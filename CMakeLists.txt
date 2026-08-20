@@ -37,6 +37,15 @@ target_include_directories(wdf_nonlinear_tests PRIVATE
 )
 target_compile_features(wdf_nonlinear_tests PRIVATE cxx_std_20)
 
+add_executable(wdf_adaptors_tests
+    tests/test_wdf_adaptors.cpp
+)
+target_include_directories(wdf_adaptors_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(wdf_adaptors_tests PRIVATE cxx_std_20)
+
 option(BUILD_PLUGIN "Build JUCE plugin target" ON)
 
 if(BUILD_PLUGIN)

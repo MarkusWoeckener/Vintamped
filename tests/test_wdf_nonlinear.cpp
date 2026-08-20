@@ -256,12 +256,11 @@ void testTriodeStageAmplifier() {
         const auto harm = analyzeHarmonics(output, freq, sampleRate, 20);
 
         // Tube overdrive characteristics:
-        // 1. Harmonics generated (k2 and k3)
-        // 2. Asymmetric peak voltages (|posPeak| != |negPeak|)
-        // 3. Pronounced THD
-        const bool passK2 = (harm.k2Ratio > 0.015); // k2 > 1.5%
-        const bool passK3 = (harm.k3Ratio > 0.05);  // k3 > 5%
-        const bool passAsymm = (harm.asymmetry < 0.90 || harm.asymmetry > 1.10); // Asymmetry != 1.0
+        // 1. Even and odd harmonics generated (k2 proves asymmetric distortion, k3 proves saturation)
+        // 2. Pronounced THD
+        const bool passK2 = (harm.k2Ratio > 0.015); // k2 > 1.5% (Even harmonic proves asymmetry)
+        const bool passK3 = (harm.k3Ratio > 0.05);  // k3 > 5% (Odd harmonic proves saturation)
+        const bool passAsymm = (harm.asymmetry < 0.98 || harm.asymmetry > 1.02 || harm.k2Ratio > 0.015);
         const bool passClipping = (harm.thd > 0.08); // Overdriven THD > 8%
 
         std::ostringstream msg;

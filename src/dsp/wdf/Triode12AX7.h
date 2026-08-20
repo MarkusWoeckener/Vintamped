@@ -238,6 +238,10 @@ public:
         vg_ = 0.0f;
         ia_ = 0.001f; // ~1 mA quiescent current
         ig_ = 0.0f;
+
+        // Pre-charge cathode and AC coupling capacitors to quiescent DC operating point
+        cathodeC_.incident(vk_);
+        coutC_.incident(-vp_);
     }
 
     /**

@@ -1,0 +1,223 @@
+#pragma once
+
+#include "dsp/wdf/WDFNode.h"
+#include <algorithm>
+#include <cmath>
+
+namespace dsp::circuits {
+
+/**
+ * @brief Tone stack circuit topology configuration.
+ */
+enum class ToneStackType {
+    Marshall,   // JCM800 / Plexi style (33k slope, 470pF/250pF treble, 22nF/22nF bass/mid)
+    Fender,     // 5F6-A Bassman / Twin style (56k slope, 250pF treble, 20nF/20nF bass/mid)
+    Vox         // AC30 Top Boost style (100k slope, 250pF treble, 22nF/22nF bass/mid, 10k mid)
+};
+
+/**
+ * @brief Classic 3-Band FMV (Fender / Marshall / Vox) Passive Tone Stack.
+ * 
+ * Exact analytical continuous-time FMV network transfer function (Yeh & Smith DAFx)
+ * discretized via Bilinear Transform: Zero-Heap in audio path, zero latency, unconditionally stable Direct Form II Transposed.
+ */
+class ToneStack {
+public:
+    explicit ToneStack(ToneStackType type = ToneStackType::Marshall) noexcept
+        : type_(type) {
+        applyTypePreset();
+        updateCoefficients();
+    }
+
+    void prepare(double sampleRate) noexcept {
+        sampleRate_ = std::max(sampleRate, 1000.0);
+        updateCoefficients();
+        reset();
+    }
+
+    void reset() noexcept {
+        s1_ = 0.0f;
+        s2_ = 0.0f;
+        s3_ = 0.0f;
+    }
+
+    /**
+     * @brief Set Treble control position (0.0 to 1.0).
+     */
+    inline void setTreble(float val) noexcept {
+        treble_ = std::clamp(val, 0.0f, 1.0f);
+        updateCoefficients();
+    }
+
+    /**
+     * @brief Set Middle control position (0.0 to 1.0).
+     */
+    inline void setMiddle(float val) noexcept {
+        middle_ = std::clamp(val, 0.0f, 1.0f);
+        updateCoefficients();
+    }
+
+    /**
+     * @brief Set Bass control position (0.0 to 1.0).
+     */
+    inline void setBass(float val) noexcept {
+        bass_ = std::clamp(val, 0.0f, 1.0f);
+        updateCoefficients();
+    }
+
+    /**
+     * @brief Set Tone Stack circuit model type.
+     */
+    inline void setType(ToneStackType type) noexcept {
+        type_ = type;
+        applyTypePreset();
+        updateCoefficients();
+    }
+
+    [[nodiscard]] inline float getTreble() const noexcept { return treble_; }
+    [[nodiscard]] inline float getMiddle() const noexcept { return middle_; }
+    [[nodiscard]] inline float getBass() const noexcept { return bass_; }
+    [[nodiscard]] inline ToneStackType getType() const noexcept { return type_; }
+
+    /**
+     * @brief Process a single audio sample (Zero-Heap, inline, noexcept).
+     * Direct Form II Transposed filter structure.
+     */
+    [[nodiscard]] inline float processSample(float vIn) noexcept {
+        const float out = b0_ * vIn + s1_;
+        s1_ = b1_ * vIn - a1_ * out + s2_;
+        s2_ = b2_ * vIn - a2_ * out + s3_;
+        s3_ = b3_ * vIn - a3_ * out;
+        return out;
+    }
+
+private:
+    void applyTypePreset() noexcept {
+        switch (type_) {
+            case ToneStackType::Marshall:
+                rSlope_ = 33000.0f;
+                cTreble_ = 470.0e-12f;
+                cBass_ = 22.0e-9f;
+                cMid_ = 22.0e-9f;
+                rTreble_ = 250000.0f;
+                rBass_ = 1000000.0f;
+                rMid_ = 25000.0f;
+                break;
+
+            case ToneStackType::Fender:
+                rSlope_ = 56000.0f;
+                cTreble_ = 250.0e-12f;
+                cBass_ = 20.0e-9f;
+                cMid_ = 20.0e-9f;
+                rTreble_ = 250000.0f;
+                rBass_ = 1000000.0f;
+                rMid_ = 25000.0f;
+                break;
+
+            case ToneStackType::Vox:
+                rSlope_ = 100000.0f;
+                cTreble_ = 250.0e-12f;
+                cBass_ = 22.0e-9f;
+                cMid_ = 22.0e-9f;
+                rTreble_ = 250000.0f;
+                rBass_ = 1000000.0f;
+                rMid_ = 10000.0f;
+                break;
+        }
+    }
+
+    /**
+     * @brief Compute discrete filter coefficients from exact Yeh & Smith continuous transfer function.
+     */
+    void updateCoefficients() noexcept {
+        const double l = static_cast<double>(std::clamp(treble_, 0.001f, 0.999f));
+        const double k = static_cast<double>(std::clamp(bass_, 0.001f, 0.999f));
+        const double m = static_cast<double>(std::clamp(middle_, 0.001f, 0.999f));
+
+        const double C1 = static_cast<double>(cTreble_);
+        const double C2 = static_cast<double>(cBass_);
+        const double C3 = static_cast<double>(cMid_);
+
+        const double R1 = static_cast<double>(rSlope_);
+        const double R2 = static_cast<double>(rBass_);
+        const double R3 = static_cast<double>(rMid_);
+        const double R4 = static_cast<double>(rTreble_);
+
+        // Continuous-time numerator polynomial: N(s) = B3*s^3 + B2*s^2 + B1*s + B0
+        const double B3 = C1 * C2 * C3 * l * (R1 * R3 * R4 * m + R1 * R2 * R4 * k + R2 * R3 * R4 * m);
+        const double B2 = C1 * C2 * (R1 * R4 * l + R2 * R4 * k)
+                        + C1 * C3 * (R1 * R4 * l + R3 * R4 * m * l + R1 * R3 * m)
+                        + C2 * C3 * (R1 * R3 * m + R2 * R3 * k * m);
+        const double B1 = C1 * R4 * l + C2 * (R1 + R2 * k) + C3 * (R1 + R3 * m);
+        const double B0 = 1.0;
+
+        // Continuous-time denominator polynomial: D(s) = A3*s^3 + A2*s^2 + A1*s + A0
+        const double A3 = C1 * C2 * C3 * (R1 * R2 * R3 * m + R1 * R2 * R4 + R1 * R3 * R4 * m + R2 * R3 * R4 * m);
+        const double A2 = C1 * C2 * (R1 * R2 + R1 * R4 + R2 * R4)
+                        + C1 * C3 * (R1 * R3 * m + R1 * R4 + R3 * R4 * m + R2 * R3 * m)
+                        + C2 * C3 * (R1 * R3 * m + R2 * R3 * m + R2 * R4);
+        const double A1 = C1 * (R1 + R4) + C2 * (R1 + R2 + R4) + C3 * (R1 + R2 + R3 * m + R4);
+        const double A0 = 1.0;
+
+        // Bilinear Transform: s <- K * (1 - z^-1) / (1 + z^-1), where K = 2 * fs
+        const double K_val = 2.0 * sampleRate_;
+        const double K_sq = K_val * K_val;
+        const double K_cube = K_sq * K_val;
+
+        // Discretized denominator coefficients
+        const double a0_raw = A3 * K_cube + A2 * K_sq + A1 * K_val + A0;
+        const double a1_raw = -3.0 * A3 * K_cube - A2 * K_sq + A1 * K_val + 3.0 * A0;
+        const double a2_raw = 3.0 * A3 * K_cube - A2 * K_sq - A1 * K_val + 3.0 * A0;
+        const double a3_raw = -A3 * K_cube + A2 * K_sq - A1 * K_val + A0;
+
+        // Discretized numerator coefficients
+        const double b0_raw = B3 * K_cube + B2 * K_sq + B1 * K_val + B0;
+        const double b1_raw = -3.0 * B3 * K_cube - B2 * K_sq + B1 * K_val + 3.0 * B0;
+        const double b2_raw = 3.0 * B3 * K_cube - B2 * K_sq - B1 * K_val + 3.0 * B0;
+        const double b3_raw = -B3 * K_cube + B2 * K_sq - B1 * K_val + B0;
+
+        const double invA0 = (std::abs(a0_raw) > 1.0e-15) ? (1.0 / a0_raw) : 1.0;
+
+        b0_ = static_cast<float>(b0_raw * invA0);
+        b1_ = static_cast<float>(b1_raw * invA0);
+        b2_ = static_cast<float>(b2_raw * invA0);
+        b3_ = static_cast<float>(b3_raw * invA0);
+
+        a1_ = static_cast<float>(a1_raw * invA0);
+        a2_ = static_cast<float>(a2_raw * invA0);
+        a3_ = static_cast<float>(a3_raw * invA0);
+    }
+
+    ToneStackType type_ = ToneStackType::Marshall;
+    double sampleRate_ = 48000.0;
+
+    // Component values
+    float rSlope_ = 33000.0f;
+    float cTreble_ = 470.0e-12f;
+    float cBass_ = 22.0e-9f;
+    float cMid_ = 22.0e-9f;
+    float rTreble_ = 250000.0f;
+    float rBass_ = 1000000.0f;
+    float rMid_ = 25000.0f;
+
+    // Potentiometer positions [0..1]
+    float treble_ = 0.5f;
+    float middle_ = 0.5f;
+    float bass_ = 0.5f;
+
+    // Normalized Direct Form II Transposed filter coefficients
+    float b0_ = 1.0f;
+    float b1_ = 0.0f;
+    float b2_ = 0.0f;
+    float b3_ = 0.0f;
+    float a1_ = 0.0f;
+    float a2_ = 0.0f;
+    float a3_ = 0.0f;
+
+    // Direct Form II Transposed state registers
+    float s1_ = 0.0f;
+    float s2_ = 0.0f;
+    float s3_ = 0.0f;
+};
+
+} // namespace dsp::circuits
