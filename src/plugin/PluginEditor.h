@@ -5,7 +5,6 @@
 #include "PluginProcessor.h"
 
 #include <memory>
-#include <vector>
 
 class WDFGuitarRigAudioProcessorEditor : public juce::AudioProcessorEditor {
 public:
@@ -26,24 +25,38 @@ private:
         std::unique_ptr<SliderAttachment> attachment;
     };
 
+    struct ComboBoxControl {
+        juce::ComboBox comboBox;
+        juce::Label label;
+        std::unique_ptr<ComboBoxAttachment> attachment;
+    };
+
     void setupKnob(KnobControl& knob, const juce::String& paramId, const juce::String& labelText, const juce::String& suffix = "");
+    void setupComboBox(ComboBoxControl& combo, const juce::String& paramId, const juce::String& labelText, const juce::StringArray& items);
 
     WDFGuitarRigAudioProcessor& processor_;
 
-    // Knobs
-    KnobControl inputGainKnob_;
-    KnobControl driveKnob_;
+    // Rig Preset & Circuit Model Selectors
+    ComboBoxControl rigPresetBox_;
+    ComboBoxControl pedalTypeBox_;
+    ComboBoxControl preampTypeBox_;
+    ComboBoxControl powerampTypeBox_;
+
+    // Pedal Controls
+    KnobControl pedalDriveKnob_;
+    KnobControl pedalToneKnob_;
+    KnobControl pedalLevelKnob_;
+
+    // Preamp Controls
+    KnobControl gainKnob_;
     KnobControl bassKnob_;
     KnobControl middleKnob_;
     KnobControl trebleKnob_;
-    KnobControl speakerDriveKnob_;
-    KnobControl breakupKnob_;
-    KnobControl masterKnob_;
 
-    // Tone Stack Topology Selector
-    juce::ComboBox toneStackComboBox_;
-    juce::Label toneStackLabel_;
-    std::unique_ptr<ComboBoxAttachment> toneStackAttachment_;
+    // Poweramp & Master Controls
+    KnobControl presenceKnob_;
+    KnobControl sagKnob_;
+    KnobControl masterKnob_;
 
     // Cabinet Convolver Bypass Toggle
     juce::ToggleButton cabBypassButton_;

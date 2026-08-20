@@ -1,8 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-#include <cmath>
-#include <numbers>
+#include <algorithm>
 #include <vector>
 
 WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
@@ -12,39 +11,91 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
       apvts_(*this, nullptr, "Parameters", createParameterLayout())
 {
     // Cache raw atomic parameter pointers for real-time safe lock-free access
-    inputGainParam_ = apvts_.getRawParameterValue("input_gain");
-    driveParam_ = apvts_.getRawParameterValue("drive");
+    rigPresetParam_ = apvts_.getRawParameterValue("rig_preset");
+    pedalTypeParam_ = apvts_.getRawParameterValue("pedal_type");
+    preampTypeParam_ = apvts_.getRawParameterValue("preamp_type");
+    powerampTypeParam_ = apvts_.getRawParameterValue("poweramp_type");
+    pedalDriveParam_ = apvts_.getRawParameterValue("pedal_drive");
+    pedalToneParam_ = apvts_.getRawParameterValue("pedal_tone");
+    pedalLevelParam_ = apvts_.getRawParameterValue("pedal_level");
+    gainParam_ = apvts_.getRawParameterValue("gain");
     bassParam_ = apvts_.getRawParameterValue("bass");
     middleParam_ = apvts_.getRawParameterValue("middle");
     trebleParam_ = apvts_.getRawParameterValue("treble");
-    toneStackTypeParam_ = apvts_.getRawParameterValue("tone_stack_type");
-    speakerDriveParam_ = apvts_.getRawParameterValue("speaker_drive");
-    breakupAmountParam_ = apvts_.getRawParameterValue("breakup_amount");
-    cabBypassParam_ = apvts_.getRawParameterValue("cab_bypass");
+    presenceParam_ = apvts_.getRawParameterValue("presence");
+    sagAmountParam_ = apvts_.getRawParameterValue("sag_amount");
     masterParam_ = apvts_.getRawParameterValue("master");
+    cabBypassParam_ = apvts_.getRawParameterValue("cab_bypass");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::createParameterLayout() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    // 1. Input Gain (-24 dB to +24 dB)
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{ "input_gain", 1 },
-        "Input Gain",
-        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f),
-        0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("dB")
+    // 1. Rig Preset
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "rig_preset", 1 },
+        "Rig Preset",
+        juce::StringArray{ "62 Bluesbreaker", "59 Tweed", "65 Blackface", "81 JCM800", "63 AC30", "Custom" },
+        0
     ));
 
-    // 2. Preamp Drive (1.0 to 10.0)
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{ "drive", 1 },
-        "Preamp Drive",
-        juce::NormalisableRange<float>(1.0f, 10.0f, 0.05f),
-        2.5f
+    // 2. Pedal Type
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "pedal_type", 1 },
+        "Pedal Type",
+        juce::StringArray{ "None", "Bluesbreaker", "TS9", "SD1", "FuzzFace", "TrebleBooster" },
+        0
     ));
 
-    // 3. Tone Stack Bass (0.0 to 1.0)
+    // 3. Preamp Type
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "preamp_type", 1 },
+        "Preamp Type",
+        juce::StringArray{ "JTM45", "Bassman 5F6-A", "Blackface AB763", "JCM800 2203", "AC30 Top Boost" },
+        0
+    ));
+
+    // 4. Poweramp Type
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "poweramp_type", 1 },
+        "Poweramp Type",
+        juce::StringArray{ "KT66 30W", "6L6 45W", "6V6 22W", "EL34 50W", "EL84 30W" },
+        0
+    ));
+
+    // 5. Pedal Drive (0.0 .. 1.0, def: 0.5)
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "pedal_drive", 1 },
+        "Pedal Drive",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.5f
+    ));
+
+    // 6. Pedal Tone (0.0 .. 1.0, def: 0.5)
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "pedal_tone", 1 },
+        "Pedal Tone",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.5f
+    ));
+
+    // 7. Pedal Level (0.0 .. 1.0, def: 0.5)
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "pedal_level", 1 },
+        "Pedal Level",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.5f
+    ));
+
+    // 8. Gain (0.0 .. 1.0, def: 0.5)
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "gain", 1 },
+        "Gain",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.5f
+    ));
+
+    // 9. Bass (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "bass", 1 },
         "Bass",
@@ -52,7 +103,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 4. Tone Stack Middle (0.0 to 1.0)
+    // 10. Middle (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "middle", 1 },
         "Middle",
@@ -60,7 +111,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 5. Tone Stack Treble (0.0 to 1.0)
+    // 11. Treble (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "treble", 1 },
         "Treble",
@@ -68,44 +119,36 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 6. Tone Stack Topology Type (Marshall, Fender, Vox)
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{ "tone_stack_type", 1 },
-        "Tone Stack Type",
-        juce::StringArray{ "Marshall", "Fender", "Vox" },
-        0
-    ));
-
-    // 7. Speaker Drive (0.0 to 1.0)
+    // 12. Presence (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{ "speaker_drive", 1 },
-        "Speaker Drive",
+        juce::ParameterID{ "presence", 1 },
+        "Presence",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
         0.5f
     ));
 
-    // 8. Cone Breakup Amount (0.0 to 1.0)
+    // 13. Sag Amount (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{ "breakup_amount", 1 },
-        "Cone Breakup",
+        juce::ParameterID{ "sag_amount", 1 },
+        "Sag",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-        0.4f
+        0.5f
     ));
 
-    // 9. Cabinet Convolver Bypass (bool)
+    // 14. Master (-48 dB .. +12 dB, def: 0.0 dB)
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "master", 1 },
+        "Master",
+        juce::NormalisableRange<float>(-48.0f, 12.0f, 0.1f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")
+    ));
+
+    // 15. Cab Bypass (Bool, def: false)
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{ "cab_bypass", 1 },
         "Cab Bypass",
         false
-    ));
-
-    // 10. Master Output Gain (-48 dB to +12 dB)
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{ "master", 1 },
-        "Master Gain",
-        juce::NormalisableRange<float>(-48.0f, 12.0f, 0.1f),
-        0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("dB")
     ));
 
     return { params.begin(), params.end() };
@@ -115,36 +158,14 @@ void WDFGuitarRigAudioProcessor::prepareToPlay(double sampleRate, int samplesPer
     const double validSampleRate = std::max(sampleRate, 1000.0);
     const size_t validBlockSize = static_cast<size_t>(std::max(samplesPerBlock, 64));
 
-    // Generate built-in 4x12 Celestion Guitar Cabinet IR (~21 ms, 1024 samples)
-    constexpr size_t kDefaultCabIrLength = 1024;
-    std::vector<float> defaultCabIr(kDefaultCabIrLength);
-    for (size_t i = 0; i < kDefaultCabIrLength; ++i) {
-        const float t = static_cast<float>(i) / static_cast<float>(validSampleRate);
-        const float decay = std::exp(-static_cast<float>(i) / 120.0f);
-        const float r85 = std::sin(2.0f * std::numbers::pi_v<float> * 85.0f * t);
-        const float r3000 = 0.6f * std::sin(2.0f * std::numbers::pi_v<float> * 3000.0f * t);
-        const float r4500 = 0.3f * std::sin(2.0f * std::numbers::pi_v<float> * 4500.0f * t);
-        defaultCabIr[i] = decay * (r85 + r3000 + r4500);
-    }
-
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
-        triodeStages_[ch].prepare(validSampleRate);
-        toneStacks_[ch].prepare(validSampleRate);
-        speakers_[ch].prepare(validSampleRate);
-        coneBreakups_[ch].prepare(validSampleRate);
-
-        convolvers_[ch].prepare(validBlockSize, kDefaultCabIrLength);
-        convolvers_[ch].loadImpulseResponse(defaultCabIr.data(), kDefaultCabIrLength);
+        rigManagers_[ch].prepare(validSampleRate, validBlockSize);
     }
 }
 
 void WDFGuitarRigAudioProcessor::releaseResources() {
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
-        triodeStages_[ch].reset();
-        toneStacks_[ch].reset();
-        speakers_[ch].reset();
-        coneBreakups_[ch].reset();
-        convolvers_[ch].reset();
+        rigManagers_[ch].reset();
     }
 }
 
@@ -177,63 +198,54 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
 
     // Read cached atomic parameters (zero locks, zero heap allocations)
-    const float inGainLinear = juce::Decibels::decibelsToGain(inputGainParam_->load(std::memory_order_relaxed));
-    const float masterGainLinear = juce::Decibels::decibelsToGain(masterParam_->load(std::memory_order_relaxed));
-    const float drive = driveParam_->load(std::memory_order_relaxed);
+    const int rigPresetIdx = static_cast<int>(rigPresetParam_->load(std::memory_order_relaxed));
+    const int pedalTypeIdx = static_cast<int>(pedalTypeParam_->load(std::memory_order_relaxed));
+    const int preampTypeIdx = static_cast<int>(preampTypeParam_->load(std::memory_order_relaxed));
+    const int powerampTypeIdx = static_cast<int>(powerampTypeParam_->load(std::memory_order_relaxed));
+
+    const float pedalDrive = pedalDriveParam_->load(std::memory_order_relaxed);
+    const float pedalTone = pedalToneParam_->load(std::memory_order_relaxed);
+    const float pedalLevel = pedalLevelParam_->load(std::memory_order_relaxed);
+    const float gain = gainParam_->load(std::memory_order_relaxed);
     const float bass = bassParam_->load(std::memory_order_relaxed);
     const float middle = middleParam_->load(std::memory_order_relaxed);
     const float treble = trebleParam_->load(std::memory_order_relaxed);
-    const int toneStackTypeIdx = static_cast<int>(toneStackTypeParam_->load(std::memory_order_relaxed));
-    const float speakerDrive = speakerDriveParam_->load(std::memory_order_relaxed);
-    const float breakupAmount = breakupAmountParam_->load(std::memory_order_relaxed);
+    const float presence = presenceParam_->load(std::memory_order_relaxed);
+    const float sagAmount = sagAmountParam_->load(std::memory_order_relaxed);
+    const float master = masterParam_->load(std::memory_order_relaxed);
     const bool cabBypass = (cabBypassParam_->load(std::memory_order_relaxed) > 0.5f);
 
-    const auto toneStackType = static_cast<dsp::circuits::ToneStackType>(std::clamp(toneStackTypeIdx, 0, 2));
+    const auto rigPreset = static_cast<dsp::circuits::RigPreset>(std::clamp(rigPresetIdx, 0, 5));
+    const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, 5));
+    const auto preampType = static_cast<dsp::circuits::PreampType>(std::clamp(preampTypeIdx, 0, 4));
+    const auto powerampType = static_cast<dsp::circuits::PowerampType>(std::clamp(powerampTypeIdx, 0, 4));
 
     const int channelsToProcess = std::min(totalNumInputChannels, static_cast<int>(kMaxChannels));
 
     for (int ch = 0; ch < channelsToProcess; ++ch) {
-        auto& triode = triodeStages_[static_cast<size_t>(ch)];
-        auto& toneStack = toneStacks_[static_cast<size_t>(ch)];
-        auto& speaker = speakers_[static_cast<size_t>(ch)];
-        auto& breakup = coneBreakups_[static_cast<size_t>(ch)];
-        auto& convolver = convolvers_[static_cast<size_t>(ch)];
+        auto& rig = rigManagers_[static_cast<size_t>(ch)];
 
-        // Update Tone Stack & Breakup parameters
-        toneStack.setType(toneStackType);
-        toneStack.setBass(bass);
-        toneStack.setMiddle(middle);
-        toneStack.setTreble(treble);
+        if (rigPreset == dsp::circuits::RigPreset::Custom) {
+            rig.setCustomRig(pedalType, preampType, powerampType);
+        } else {
+            rig.setRigPreset(rigPreset);
+        }
 
-        breakup.setDrive(1.0f + 3.0f * speakerDrive);
-        breakup.setAmount(breakupAmount);
+        rig.setPedalDrive(pedalDrive);
+        rig.setPedalTone(pedalTone);
+        rig.setPedalLevel(pedalLevel);
+        rig.setGain(gain);
+        rig.setBass(bass);
+        rig.setMiddle(middle);
+        rig.setTreble(treble);
+        rig.setPresence(presence);
+        rig.setSagAmount(sagAmount);
+        rig.setMaster(master);
+        rig.setCabBypass(cabBypass);
 
         float* channelData = buffer.getWritePointer(ch);
-
-        // Core Signal Chain:
-        // Input Gain -> 12AX7 Triode Preamp -> FMV Tone Stack -> Klippel Speaker -> Cone Breakup -> Partitioned Convolver -> Master Output
         for (int i = 0; i < numSamples; ++i) {
-            const float inSample = channelData[i] * inGainLinear;
-
-            // 1. 12AX7 Triode Preamp (Scaled to standard guitar voltage domain)
-            const float vIn = inSample * drive * 0.5f;
-            const float vPreamp = triode.processSample(vIn);
-
-            // 2. FMV Tone Stack EQ
-            const float vTone = toneStack.processSample(vPreamp);
-
-            // 3. Klippel Speaker Electromechanics
-            const float uCoil = vTone * (0.5f + 1.5f * speakerDrive);
-            const float pSpeaker = speaker.processSample(uCoil);
-
-            // 4. Paper Cone Breakup Modals
-            const float pBreakup = breakup.processSample(pSpeaker);
-
-            // 5. Zero-Latency Cabinet IR Convolver
-            const float cabOut = cabBypass ? pBreakup : convolver.processSample(pBreakup);
-
-            // 6. Master Output Gain
-            channelData[i] = cabOut * masterGainLinear;
+            channelData[i] = rig.processSample(channelData[i]);
         }
     }
 
@@ -270,3 +282,4 @@ void WDFGuitarRigAudioProcessor::setStateInformation(const void* data, int sizeI
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
     return new WDFGuitarRigAudioProcessor();
 }
+

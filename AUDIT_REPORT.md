@@ -1,7 +1,7 @@
 # AUDIT REPORT: WDF Guitar Rig (Ponytail Review)
 
 ## 1. Übersicht & Scope
-* **Geprüfter Diff / Scope:** Arbeitspaket 2.4 (`RigManager.h` & `tests/test_rigs.cpp`) + AP 2.1 (Pedale) + AP 2.2 (Preamps) + AP 2.3 (Poweramps) + Phase 1 WDF Core.
+* **Geprüfter Diff / Scope:** Arbeitspaket 2.5 (JUCE GUI & RigManager Plugin Integration) + Vollständige Phase 2 (AP 2.1 - 2.5) + Phase 1 WDF Core.
 * **Datum / Status:** 2026-08-20 / Active.
 * **Prüfmethodik:** Ponytail Standard (YAGNI, DRY, Clean-Code, Native C++20, Zero-Heap).
 
@@ -11,19 +11,19 @@
 
 ### A. YAGNI (You Aren't Gonna Need It)
 * **Status:** PASS
-* **Befund:** `RigManager` instanziiert allokationsfrei genau die benötigten Module und bietet schlanke Switch-Methoden für die 5 Werkspresets und den modularen Modus. Keine redundanten Abstraktionslayer.
+* **Befund:** `PluginProcessor` delegiert alle Signaloperationen direkt an den allokationsfreien `RigManager`. Keine Zwischenbuffer oder redundanten Routing-Adapter.
 
 ### B. DRY (Don't Repeat Yourself) & Wiederverwendung
 * **Status:** PASS
-* **Befund:** 100% Wiederverwendung aller WDF-Pedale, Röhren-Preamps, Endstufen, Klippel-Speaker und Convolver.
+* **Befund:** Hilfsmethoden `setupComboBox` und `setupKnob` in `PluginEditor` eliminieren jegliche GUI-Boilerplate-Dopplung.
 
-### C. Clean-Code & Native C++20
+### C. Clean-Code & Native JUCE / C++20
 * **Status:** PASS
-* **Befund:** Saubere Enums (`RigPreset`, `PedalType`, `PreampType`, `PowerampType`), `std::clamp`, `noexcept`, `inline`.
+* **Befund:** Saubere Trennung der GUI-Sektionen (Header/Preset, Pedal, Preamp, Poweramp/Master), direkte APVTS-Attachments.
 
 ### D. Hard-Realtime & Speicher-Audit
 * **Status:** PASS
-* **Befund:** Zero-Heap-Allocation im gesamten Signalpfad. Dynamisches Umschalten zwischen allen 5 Rigs und benutzerdefinierten Hybrid-Setups erfolgt ohne Audio-Glitches, DC-Sprünge oder Allokationen im Audio-Thread.
+* **Befund:** Zero-Heap-Allocation im Audio-Pfad (`processBlock()`), lock-freie atomare Zugriffe auf alle 15 APVTS-Parameter.
 
 ---
 

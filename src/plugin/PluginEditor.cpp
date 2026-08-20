@@ -3,34 +3,29 @@
 WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigAudioProcessor& p)
     : AudioProcessorEditor(&p), processor_(p)
 {
-    // Setup Rotary Knobs with APVTS Attachments
-    setupKnob(inputGainKnob_, "input_gain", "IN GAIN", " dB");
-    setupKnob(driveKnob_, "drive", "DRIVE");
+    // Setup Model and Preset Selectors
+    setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
+                  { "62 Bluesbreaker", "59 Tweed", "65 Blackface", "81 JCM800", "63 AC30", "Custom" });
+    setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
+                  { "None", "Bluesbreaker", "TS9", "SD1", "FuzzFace", "TrebleBooster" });
+    setupComboBox(preampTypeBox_, "preamp_type", "PREAMP TYPE",
+                  { "JTM45", "Bassman 5F6-A", "Blackface AB763", "JCM800 2203", "AC30 Top Boost" });
+    setupComboBox(powerampTypeBox_, "poweramp_type", "POWERAMP TYPE",
+                  { "KT66 30W", "6L6 45W", "6V6 22W", "EL34 50W", "EL84 30W" });
+
+    // Setup Rotary Knobs
+    setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
+    setupKnob(pedalToneKnob_, "pedal_tone", "TONE");
+    setupKnob(pedalLevelKnob_, "pedal_level", "LEVEL");
+
+    setupKnob(gainKnob_, "gain", "GAIN");
     setupKnob(bassKnob_, "bass", "BASS");
-    setupKnob(middleKnob_, "middle", "MID");
+    setupKnob(middleKnob_, "middle", "MIDDLE");
     setupKnob(trebleKnob_, "treble", "TREBLE");
-    setupKnob(speakerDriveKnob_, "speaker_drive", "SPK DRIVE");
-    setupKnob(breakupKnob_, "breakup_amount", "BREAKUP");
+
+    setupKnob(presenceKnob_, "presence", "PRESENCE");
+    setupKnob(sagKnob_, "sag_amount", "SAG");
     setupKnob(masterKnob_, "master", "MASTER", " dB");
-
-    // Setup Tone Stack Selector ComboBox
-    toneStackComboBox_.addItem("Marshall (JCM800)", 1);
-    toneStackComboBox_.addItem("Fender (Bassman)", 2);
-    toneStackComboBox_.addItem("Vox (AC30)", 3);
-    toneStackComboBox_.setJustificationType(juce::Justification::centred);
-    toneStackComboBox_.setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff23262b));
-    toneStackComboBox_.setColour(juce::ComboBox::textColourId, juce::Colour(0xffe6e8eb));
-    toneStackComboBox_.setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff3f454f));
-    addAndMakeVisible(toneStackComboBox_);
-
-    toneStackLabel_.setText("MODEL", juce::dontSendNotification);
-    toneStackLabel_.setFont(juce::FontOptions(11.0f, juce::Font::bold));
-    toneStackLabel_.setJustificationType(juce::Justification::centred);
-    toneStackLabel_.setColour(juce::Label::textColourId, juce::Colour(0xffb8bac0));
-    addAndMakeVisible(toneStackLabel_);
-
-    toneStackAttachment_ = std::make_unique<ComboBoxAttachment>(
-        processor_.getAPVTS(), "tone_stack_type", toneStackComboBox_);
 
     // Setup Cab Bypass Toggle Button
     cabBypassButton_.setButtonText("CAB BYPASS");
@@ -42,8 +37,32 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
         processor_.getAPVTS(), "cab_bypass", cabBypassButton_);
 
     // Set fixed GUI window size
-    setSize(860, 360);
+    setSize(900, 520);
     setResizable(false, false);
+}
+
+void WDFGuitarRigAudioProcessorEditor::setupComboBox(ComboBoxControl& combo,
+                                                    const juce::String& paramId,
+                                                    const juce::String& labelText,
+                                                    const juce::StringArray& items)
+{
+    for (int i = 0; i < items.size(); ++i) {
+        combo.comboBox.addItem(items[i], i + 1);
+    }
+    combo.comboBox.setJustificationType(juce::Justification::centred);
+    combo.comboBox.setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff23262b));
+    combo.comboBox.setColour(juce::ComboBox::textColourId, juce::Colour(0xffe6e8eb));
+    combo.comboBox.setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff3f454f));
+    addAndMakeVisible(combo.comboBox);
+
+    combo.label.setText(labelText, juce::dontSendNotification);
+    combo.label.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+    combo.label.setJustificationType(juce::Justification::centred);
+    combo.label.setColour(juce::Label::textColourId, juce::Colour(0xffb8bac0));
+    addAndMakeVisible(combo.label);
+
+    combo.attachment = std::make_unique<ComboBoxAttachment>(
+        processor_.getAPVTS(), paramId, combo.comboBox);
 }
 
 void WDFGuitarRigAudioProcessorEditor::setupKnob(KnobControl& knob,
@@ -52,7 +71,7 @@ void WDFGuitarRigAudioProcessorEditor::setupKnob(KnobControl& knob,
                                                 const juce::String& suffix)
 {
     knob.slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    knob.slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 18);
+    knob.slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 55, 18);
     knob.slider.setTextValueSuffix(suffix);
     knob.slider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffd48b28));
     knob.slider.setColour(juce::Slider::rotarySliderOutlineColourId, juce::Colour(0xff2a2d33));
@@ -74,7 +93,7 @@ void WDFGuitarRigAudioProcessorEditor::setupKnob(KnobControl& knob,
 
 void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 {
-    // Background metal panel
+    // Background metal chassis
     g.fillAll(juce::Colour(0xff141518));
 
     // Top Header Banner
@@ -87,7 +106,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setFont(juce::FontOptions(11.0f, juce::Font::plain));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("PHYSICALLY COUPLED TUBE & SPEAKER EMULATION (C++20)", getWidth() - 375, 0, 350, 50, juce::Justification::centredRight);
+    g.drawText("CIRCUIT-LEVEL WDF & MULTI-AMP RIG EMULATION (C++20)", getWidth() - 400, 0, 375, 50, juce::Justification::centredRight);
 
     // Section Card Backgrounds
     auto drawSection = [&](int x, int y, int w, int h, const juce::String& title) {
@@ -102,45 +121,61 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         g.drawText(title, x + 10, y + 8, w - 20, 16, juce::Justification::centredLeft);
     };
 
-    // 4 Distinct Signal Chain Sections
-    drawSection(15, 60, 190, 285, "1. 12AX7 PREAMP");
-    drawSection(215, 60, 275, 285, "2. FMV TONE STACK");
-    drawSection(500, 60, 215, 285, "3. HYBRID SPEAKER & CAB");
-    drawSection(725, 60, 120, 285, "4. MASTER");
+    // Routing bar & 3 Main Signal Chain Sections
+    drawSection(15, 60, 870, 80, "RIG PRESET & CIRCUIT TOPOLOGY");
+    drawSection(15, 150, 260, 355, "1. STOMPBOX PEDAL");
+    drawSection(290, 150, 325, 355, "2. TUBE PREAMP & TONE STACK");
+    drawSection(630, 150, 255, 355, "3. POWERAMP & MASTER");
 }
 
 void WDFGuitarRigAudioProcessorEditor::resized()
 {
-    // Section 1: Preamp (Input Gain, Drive)
-    inputGainKnob_.slider.setBounds(25, 95, 80, 105);
-    inputGainKnob_.label.setBounds(25, 205, 80, 18);
+    // Section Top: Rig Preset & Topology Routing
+    rigPresetBox_.label.setBounds(25, 76, 175, 16);
+    rigPresetBox_.comboBox.setBounds(25, 96, 175, 28);
 
-    driveKnob_.slider.setBounds(115, 95, 80, 105);
-    driveKnob_.label.setBounds(115, 205, 80, 18);
+    pedalTypeBox_.label.setBounds(215, 76, 155, 16);
+    pedalTypeBox_.comboBox.setBounds(215, 96, 155, 28);
 
-    // Section 2: Tone Stack (Bass, Middle, Treble, Topology Model)
-    bassKnob_.slider.setBounds(225, 95, 80, 105);
-    bassKnob_.label.setBounds(225, 205, 80, 18);
+    preampTypeBox_.label.setBounds(385, 76, 165, 16);
+    preampTypeBox_.comboBox.setBounds(385, 96, 165, 28);
 
-    middleKnob_.slider.setBounds(315, 95, 80, 105);
-    middleKnob_.label.setBounds(315, 205, 80, 18);
+    powerampTypeBox_.label.setBounds(565, 76, 155, 16);
+    powerampTypeBox_.comboBox.setBounds(565, 96, 155, 28);
 
-    trebleKnob_.slider.setBounds(400, 95, 80, 105);
-    trebleKnob_.label.setBounds(400, 205, 80, 18);
+    cabBypassButton_.setBounds(745, 96, 125, 28);
 
-    toneStackComboBox_.setBounds(235, 255, 235, 26);
-    toneStackLabel_.setBounds(235, 233, 235, 18);
+    // Section 1: Stompbox Pedal (Drive, Tone, Level)
+    pedalDriveKnob_.label.setBounds(25, 205, 70, 18);
+    pedalDriveKnob_.slider.setBounds(25, 230, 70, 110);
 
-    // Section 3: Speaker (Speaker Drive, Cone Breakup, Cab Bypass)
-    speakerDriveKnob_.slider.setBounds(510, 95, 80, 105);
-    speakerDriveKnob_.label.setBounds(510, 205, 80, 18);
+    pedalToneKnob_.label.setBounds(110, 205, 70, 18);
+    pedalToneKnob_.slider.setBounds(110, 230, 70, 110);
 
-    breakupKnob_.slider.setBounds(600, 95, 80, 105);
-    breakupKnob_.label.setBounds(600, 205, 80, 18);
+    pedalLevelKnob_.label.setBounds(195, 205, 70, 18);
+    pedalLevelKnob_.slider.setBounds(195, 230, 70, 110);
 
-    cabBypassButton_.setBounds(535, 255, 140, 26);
+    // Section 2: Preamp & Tone Stack (Gain, Bass, Middle, Treble)
+    gainKnob_.label.setBounds(300, 205, 70, 18);
+    gainKnob_.slider.setBounds(300, 230, 70, 110);
 
-    // Section 4: Master Output
-    masterKnob_.slider.setBounds(745, 95, 80, 105);
-    masterKnob_.label.setBounds(745, 205, 80, 18);
+    bassKnob_.label.setBounds(377, 205, 70, 18);
+    bassKnob_.slider.setBounds(377, 230, 70, 110);
+
+    middleKnob_.label.setBounds(454, 205, 70, 18);
+    middleKnob_.slider.setBounds(454, 230, 70, 110);
+
+    trebleKnob_.label.setBounds(531, 205, 70, 18);
+    trebleKnob_.slider.setBounds(531, 230, 70, 110);
+
+    // Section 3: Poweramp & Master (Presence, Sag, Master)
+    presenceKnob_.label.setBounds(640, 205, 70, 18);
+    presenceKnob_.slider.setBounds(640, 230, 70, 110);
+
+    sagKnob_.label.setBounds(722, 205, 70, 18);
+    sagKnob_.slider.setBounds(722, 230, 70, 110);
+
+    masterKnob_.label.setBounds(804, 205, 70, 18);
+    masterKnob_.slider.setBounds(804, 230, 70, 110);
 }
+

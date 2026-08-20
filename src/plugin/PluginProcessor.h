@@ -3,11 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
-#include "dsp/wdf/Triode12AX7.h"
-#include "dsp/circuits/ToneStack.h"
-#include "dsp/speaker/KlippelModel.h"
-#include "dsp/speaker/ConeBreakup.h"
-#include "dsp/convolver/PartitionedConvolver.h"
+#include "dsp/circuits/RigManager.h"
 
 #include <array>
 #include <atomic>
@@ -51,24 +47,25 @@ private:
     juce::AudioProcessorValueTreeState apvts_;
 
     // Cached atomic parameter pointers for real-time safe audio thread access
-    std::atomic<float>* inputGainParam_ = nullptr;
-    std::atomic<float>* driveParam_ = nullptr;
+    std::atomic<float>* rigPresetParam_ = nullptr;
+    std::atomic<float>* pedalTypeParam_ = nullptr;
+    std::atomic<float>* preampTypeParam_ = nullptr;
+    std::atomic<float>* powerampTypeParam_ = nullptr;
+    std::atomic<float>* pedalDriveParam_ = nullptr;
+    std::atomic<float>* pedalToneParam_ = nullptr;
+    std::atomic<float>* pedalLevelParam_ = nullptr;
+    std::atomic<float>* gainParam_ = nullptr;
     std::atomic<float>* bassParam_ = nullptr;
     std::atomic<float>* middleParam_ = nullptr;
     std::atomic<float>* trebleParam_ = nullptr;
-    std::atomic<float>* toneStackTypeParam_ = nullptr;
-    std::atomic<float>* speakerDriveParam_ = nullptr;
-    std::atomic<float>* breakupAmountParam_ = nullptr;
-    std::atomic<float>* cabBypassParam_ = nullptr;
+    std::atomic<float>* presenceParam_ = nullptr;
+    std::atomic<float>* sagAmountParam_ = nullptr;
     std::atomic<float>* masterParam_ = nullptr;
+    std::atomic<float>* cabBypassParam_ = nullptr;
 
-    // Hard real-time DSP chain instances per audio channel (Dual-Mono / Stereo)
+    // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
     static constexpr size_t kMaxChannels = 2;
-    std::array<dsp::wdf::TriodeStage, kMaxChannels> triodeStages_;
-    std::array<dsp::circuits::ToneStack, kMaxChannels> toneStacks_;
-    std::array<dsp::speaker::KlippelModel, kMaxChannels> speakers_;
-    std::array<dsp::speaker::ConeBreakup, kMaxChannels> coneBreakups_;
-    std::array<dsp::convolver::PartitionedConvolver, kMaxChannels> convolvers_;
+    std::array<dsp::circuits::RigManager, kMaxChannels> rigManagers_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WDFGuitarRigAudioProcessor)
 };
