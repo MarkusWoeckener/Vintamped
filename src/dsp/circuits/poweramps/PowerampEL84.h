@@ -30,8 +30,8 @@ class PowerampEL84 {
 public:
     PowerampEL84() noexcept {
         sag_.setNominalVoltage(320.0f);
-        sag_.setMaxSagRatio(0.12f); // 12% GZ34 rectifier sag
-        sag_.setTimeConstants(0.010f, 0.090f);
+        sag_.setMaxSagRatio(0.15f); // 15% GZ34 rectifier sag
+        sag_.setTimeConstants(0.015f, 0.100f); // 15ms attack, 100ms release
         transformer_.setPrimaryImpedance(4000.0f);
         transformer_.setSecondaryImpedance(8.0f);
         transformer_.setSaturationVoltage(280.0f);
@@ -184,8 +184,8 @@ private:
     float alphaCathode_ = 0.95f;
     float vkCathode_ = 10.0f;
 
-    PhaseInverterLTP phaseInverter_{24.0f, 0.05f, 32.0f};
-    PowerSupplySag sag_{320.0f, 0.12f, 0.010f, 0.090f};
+    PhaseInverterLTP phaseInverter_{24.0f, 0.05f, 38.0f};
+    PowerSupplySag sag_{320.0f, 0.15f, 0.015f, 0.100f};
     OutputTransformer transformer_{4000.0f, 8.0f, 280.0f};
     NFBNetwork nfb_{0.0f, 0.0f}; // Zero-NFB
 };

@@ -132,13 +132,14 @@ public:
 
 private:
     void updateGainFilter() noexcept {
-        // Audio taper pot model with 470pF bright capacitor
-        const double w = static_cast<double>(std::clamp(preampGain_ * preampGain_, 0.0001f, 1.0f));
+        // Audio taper pot model with 470pF || 470k bright-peaker: Vgain = (w + 0.05 * (1-w)) * V1a
+        const double w_raw = static_cast<double>(std::clamp(preampGain_ * preampGain_, 0.0f, 1.0f));
+        const double w = (preampGain_ > 0.0f) ? (w_raw + 0.05 * (1.0 - w_raw)) : 0.0;
         constexpr double Rp = 1000000.0;    // 1 MOhm Gain Pot
         constexpr double Cb = 470.0e-12;    // 470 pF Bright Cap
 
-        const double tau_z = (1.0 - w) * Rp * Cb;
-        const double tau_p = w * (1.0 - w) * Rp * Cb;
+        const double tau_z = (1.0 - w_raw) * Rp * Cb;
+        const double tau_p = w * (1.0 - w_raw) * Rp * Cb;
 
         const double K = 2.0 * sampleRate_;
         const double a0 = 1.0 + K * tau_p;
@@ -159,17 +160,17 @@ private:
     float gain_a1_ = 0.0f;
     float gain_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Vb = 350V, Cout = 22nF
-    wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
+    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Vb = 320V, Cout = 22nF
+    wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
 
-    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Vb = 350V, Cout = 22nF
-    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
+    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Vb = 320V, Cout = 22nF
+    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
 
-    // V2a: Ra = 100k, unbypassed Rk = 820 Ohm, Vb = 350V, Cout = 22nF
-    wdf::TriodeStage v2aStage_{100000.0f, 820.0f, 1.0e-12f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
+    // V2a: Ra = 100k, unbypassed Rk = 820 Ohm, Vb = 300V, Cout = 22nF
+    wdf::TriodeStage v2aStage_{100000.0f, 820.0f, 1.0e-12f, 68000.0f, 300.0f, 22.0e-9f, 1000000.0f};
 
-    // V2b Cathode Follower: Rk = 100k, Vb = 350V
-    CathodeFollower cathodeFollower_{100000.0f, 350.0f, 50000.0f, 1000.0f};
+    // V2b Cathode Follower: Rk = 100k, Vb = 300V
+    CathodeFollower cathodeFollower_{100000.0f, 300.0f, 50000.0f, 1000.0f};
 
     // Marshall FMV Tone Stack
     ToneStack toneStack_{ToneStackType::Marshall};

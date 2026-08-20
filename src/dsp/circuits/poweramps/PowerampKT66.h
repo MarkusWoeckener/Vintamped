@@ -28,8 +28,8 @@ public:
     PowerampKT66() noexcept {
         sag_.setNominalVoltage(400.0f);
         sag_.setMaxSagRatio(0.15f); // 15% GZ34 tube rectifier sag
-        sag_.setTimeConstants(0.010f, 0.100f); // 10ms attack, 100ms release
-        transformer_.setPrimaryImpedance(6600.0f);
+        sag_.setTimeConstants(0.015f, 0.100f); // 15ms attack, 100ms release
+        transformer_.setPrimaryImpedance(8000.0f); // 8k:8 Ohm
         transformer_.setSecondaryImpedance(8.0f);
         transformer_.setSaturationVoltage(380.0f);
         nfb_.setFeedbackFactor(0.075f);
@@ -152,8 +152,8 @@ private:
     float prevSecOut_ = 0.0f;
 
     PhaseInverterLTP phaseInverter_{26.0f, 0.07f, 38.0f};
-    PowerSupplySag sag_{400.0f, 0.15f, 0.010f, 0.100f};
-    OutputTransformer transformer_{6600.0f, 8.0f, 380.0f};
+    PowerSupplySag sag_{400.0f, 0.15f, 0.015f, 0.100f};
+    OutputTransformer transformer_{8000.0f, 8.0f, 380.0f};
     NFBNetwork nfb_{0.075f, 0.25f};
 };
 

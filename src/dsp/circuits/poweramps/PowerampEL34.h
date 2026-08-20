@@ -154,7 +154,7 @@ private:
     float resonance_ = 0.5f;
     float prevSecOut_ = 0.0f;
 
-    PhaseInverterLTP phaseInverter_{28.0f, 0.08f, 40.0f};
+    PhaseInverterLTP phaseInverter_{28.0f, 0.08f, 38.0f};
     PowerSupplySag sag_{460.0f, 0.04f, 0.005f, 0.050f};
     OutputTransformer transformer_{3400.0f, 8.0f, 360.0f};
     NFBNetwork nfb_{0.090f, 0.25f};

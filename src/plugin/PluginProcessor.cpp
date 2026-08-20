@@ -270,7 +270,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         rig.setTreble(treble);
         rig.setPresence(presence);
         rig.setSagAmount(sagAmount);
-        rig.setMaster(masterGain);
+        rig.setMasterGain(masterGain);
         rig.setCabBypass(cabBypass);
         rig.setCabType(cabType);
 

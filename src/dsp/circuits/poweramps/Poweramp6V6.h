@@ -134,7 +134,7 @@ private:
     float master_ = 1.0f;
     float prevSecOut_ = 0.0f;
 
-    PhaseInverterLTP phaseInverter_{25.0f, 0.06f, 34.0f};
+    PhaseInverterLTP phaseInverter_{25.0f, 0.06f, 38.0f};
     PowerSupplySag sag_{410.0f, 0.10f, 0.010f, 0.090f};
     OutputTransformer transformer_{6600.0f, 8.0f, 320.0f};
     NFBNetwork nfb_{0.080f, 0.25f};

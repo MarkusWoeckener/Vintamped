@@ -116,14 +116,15 @@ public:
 
 private:
     void updateVolumeFilter() noexcept {
-        const double w = static_cast<double>(std::clamp(volume_ * volume_, 0.0001f, 1.0f));
+        const double w_raw = static_cast<double>(std::clamp(volume_ * volume_, 0.0001f, 1.0f));
+        const double w = w_raw + 0.05 * (1.0 - w_raw);
 
-        if (bright_ && w < 0.999) {
+        if (bright_ && w_raw < 0.999) {
             constexpr double Rp = 1000000.0;    // 1 MOhm Volume Pot
             constexpr double Cb = 100.0e-12;    // 100 pF Bright Cap
 
-            const double tau_z = (1.0 - w) * Rp * Cb;
-            const double tau_p = w * (1.0 - w) * Rp * Cb;
+            const double tau_z = (1.0 - w_raw) * Rp * Cb;
+            const double tau_p = w * (1.0 - w_raw) * Rp * Cb;
 
             const double K = 2.0 * sampleRate_;
             const double a0 = 1.0 + K * tau_p;

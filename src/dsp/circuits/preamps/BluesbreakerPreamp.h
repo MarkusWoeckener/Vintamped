@@ -128,7 +128,8 @@ public:
 
 private:
     void updateChannelConfig() noexcept {
-        const double w = static_cast<double>(std::clamp(gain_ * gain_, 0.0001f, 1.0f));
+        const double w_raw = static_cast<double>(std::clamp(gain_ * gain_, 0.0001f, 1.0f));
+        const double w = w_raw + 0.05 * (1.0 - w_raw);
 
         if (brightChannel_) {
             // Bright/Lead: Rk = 2.7k, Ck = 0.68uF (boosts treble, cuts sub-bass below 100Hz)
@@ -136,11 +137,11 @@ private:
             v1Stage_.setCathodeCapacitor(0.68e-6f);
 
             // Bright Cap 100pF across Gain Pot
-            if (w < 0.999) {
+            if (w_raw < 0.999) {
                 constexpr double Rp = 1000000.0;
                 constexpr double Cb = 100.0e-12;
-                const double tau_z = (1.0 - w) * Rp * Cb;
-                const double tau_p = w * (1.0 - w) * Rp * Cb;
+                const double tau_z = (1.0 - w_raw) * Rp * Cb;
+                const double tau_p = w * (1.0 - w_raw) * Rp * Cb;
                 const double K = 2.0 * sampleRate_;
                 const double a0 = 1.0 + K * tau_p;
                 const double invA0 = 1.0 / a0;
@@ -178,14 +179,14 @@ private:
     // V1: 100k plate, 320V B+, 22nF coupling cap
     wdf::TriodeStage v1Stage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
 
-    // V2a: 100k plate, 820 Ohm unbypassed cathode, 320V B+
-    wdf::TriodeStage v2aStage_{100000.0f, 820.0f, 1.0e-12f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
+    // V2a: 100k plate, 820 Ohm unbypassed cathode, 300V B+
+    wdf::TriodeStage v2aStage_{100000.0f, 820.0f, 1.0e-12f, 68000.0f, 300.0f, 22.0e-9f, 1000000.0f};
 
-    // V2b: 100k Cathode Follower, 320V B+
-    CathodeFollower cathodeFollower_{100000.0f, 320.0f, 50000.0f, 1000.0f};
+    // V2b: 100k Cathode Follower, 300V B+
+    CathodeFollower cathodeFollower_{100000.0f, 300.0f, 50000.0f, 1000.0f};
 
-    // Passive Marshall Tone Stack
-    ToneStack toneStack_{ToneStackType::Marshall};
+    // Passive JTM45 / Bluesbreaker Tone Stack (56k slope, 250pF treble, 22nF bass, 22nF mid)
+    ToneStack toneStack_{ToneStackType::Bluesbreaker};
 };
 
 } // namespace dsp::circuits::preamps

@@ -90,8 +90,9 @@ public:
         // 1. V1a Input Stage
         const float v1aOut = v1aStage_.processSample(vIn);
 
-        // 2. Gain Potentiometer (Audio taper approximation)
-        const float gainScaled = gain_ * gain_;
+        // 2. Gain Potentiometer (Audio taper with baseline)
+        const float w_raw = gain_ * gain_;
+        const float gainScaled = w_raw + 0.05f * (1.0f - w_raw);
         const float vGain = v1aOut * gainScaled;
 
         // 3. V2a Gain Stage
@@ -141,8 +142,8 @@ private:
     float cut_a1_ = 0.0f;
     float cut_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 1.5k, Ck = 22uF, Vb = 300V, Cout = 22nF
-    wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 22.0e-6f, 68000.0f, 300.0f, 22.0e-9f, 1000000.0f};
+    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 300V, Cout = 22nF
+    wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 300.0f, 22.0e-9f, 1000000.0f};
 
     // V2a: Ra = 100k, unbypassed Rk = 1.5k, Vb = 300V, Cout = 22nF
     wdf::TriodeStage v2aStage_{100000.0f, 1500.0f, 1.0e-12f, 68000.0f, 300.0f, 22.0e-9f, 1000000.0f};
@@ -150,7 +151,7 @@ private:
     // V2b Cathode Follower: Rk = 100k, Vb = 300V
     CathodeFollower cathodeFollower_{100000.0f, 300.0f, 50000.0f, 1000.0f};
 
-    // Vox Top Boost Tone Stack (100k slope, 250pF treble, 22nF bass, 22nF mid, 10k mid)
+    // Vox Top Boost Tone Stack (100k slope, 47pF treble, 22nF bass, 22nF mid, 10k mid, 1M treble/bass)
     ToneStack toneStack_{ToneStackType::Vox};
 };
 

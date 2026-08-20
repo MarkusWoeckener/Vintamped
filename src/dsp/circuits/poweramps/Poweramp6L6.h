@@ -142,7 +142,7 @@ private:
     float presence_ = 0.5f;
     float prevSecOut_ = 0.0f;
 
-    PhaseInverterLTP phaseInverter_{25.0f, 0.06f, 42.0f};
+    PhaseInverterLTP phaseInverter_{25.0f, 0.06f, 38.0f};
     PowerSupplySag sag_{470.0f, 0.08f, 0.008f, 0.080f};
     OutputTransformer transformer_{4200.0f, 8.0f, 460.0f};
     NFBNetwork nfb_{0.085f, 0.25f};

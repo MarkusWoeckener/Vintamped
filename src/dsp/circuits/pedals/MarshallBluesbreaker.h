@@ -97,14 +97,14 @@ public:
         tone_s1_ = tone_b1_ * vOpAmp - tone_a1_ * vTone + tone_s2_;
         tone_s2_ = tone_b2_ * vOpAmp - tone_a2_ * vTone;
 
-        // 4. Output Volume control
+        // 4. Output Volume control (100k passive potentiometer)
         return vTone * volume_;
     }
 
 private:
     void updateParameters() noexcept {
         // --- OpAmp Gain & Clipping Stage ---
-        // Feedback resistance: R4 (10k) + Drive * 100k
+        // Av ≈ 1.5 at drive = 0.0; Av ≈ 11.0 at drive = 1.0 (voltage swing up to ±3V on 4 diodes)
         const float rFeedback = 10000.0f + drive_ * 100000.0f;
         clipper_.setPortResistance(rFeedback);
 

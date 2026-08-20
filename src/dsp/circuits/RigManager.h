@@ -506,6 +506,12 @@ public:
         powerampEL84_.setMaster(val);
     }
 
+    inline void setMasterGain(float val) noexcept {
+        masterGain_ = val;
+    }
+
+    [[nodiscard]] inline float getMasterGain() const noexcept { return masterGain_; }
+
     inline void setCabBypass(bool bypass) noexcept {
         cabBypass_ = bypass;
     }
@@ -520,26 +526,27 @@ public:
      * @return Processed output audio sample after speaker & cab.
      */
     [[nodiscard]] inline float processSample(float in) noexcept {
-        // 1. Pedal Stage
-        float vPedal = in;
+        // 1. Pedal Stage (Vin = in * 1.0V)
+        const float vIn = in * 1.0f;
+        float vPedal = vIn;
         switch (pedalType_) {
             case PedalType::None:
-                vPedal = in;
+                vPedal = vIn;
                 break;
             case PedalType::Bluesbreaker:
-                vPedal = pedalBluesbreaker_.processSample(in);
+                vPedal = pedalBluesbreaker_.processSample(vIn);
                 break;
             case PedalType::TS9:
-                vPedal = pedalTS9_.processSample(in);
+                vPedal = pedalTS9_.processSample(vIn);
                 break;
             case PedalType::SD1:
-                vPedal = pedalSD1_.processSample(in);
+                vPedal = pedalSD1_.processSample(vIn);
                 break;
             case PedalType::FuzzFace:
-                vPedal = pedalFuzzFace_.processSample(in);
+                vPedal = pedalFuzzFace_.processSample(vIn);
                 break;
             case PedalType::TrebleBooster:
-                vPedal = pedalTrebleBooster_.processSample(in);
+                vPedal = pedalTrebleBooster_.processSample(vIn);
                 break;
         }
 
@@ -597,7 +604,7 @@ public:
 
         if (cabBypass_) {
             // Direct poweramp signal output for external IR loaders
-            return vPoweramp * 0.1f;
+            return vPoweramp * 0.0015f * masterGain_;
         }
 
         // Track input envelope for transparent zero-signal noise floor management
@@ -616,10 +623,11 @@ public:
         // 5. Paper Cone Breakup Modal Filter
         const float pBreakup = coneBreakup_.processSample(pSpeaker);
 
-        // 6. Partitioned Convolver Cabinet Impulse Response
-        const float out = cabConvolver_.processSample(pBreakup) * gateGain;
+        // 6. Partitioned Convolver Cabinet Impulse Response & Nearfield Mic Calibration
+        const float pOut = cabConvolver_.processSample(pBreakup) * gateGain;
+        constexpr float kMicSensitivity = 0.0025f;
 
-        return out;
+        return pOut * kMicSensitivity * masterGain_;
     }
 
     /**
@@ -752,6 +760,7 @@ private:
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;
+    float masterGain_ = 1.0f;
 
     // DC Blocker states (5 Hz cutoff)
     float dcBlockerPreX_ = 0.0f;

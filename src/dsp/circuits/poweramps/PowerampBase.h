@@ -137,8 +137,6 @@ public:
         hpPrevOut1_ = 0.0f;
         hpPrevIn2_ = 0.0f;
         hpPrevOut2_ = 0.0f;
-        firBuf_.fill(0.0f);
-        firIdx_ = 0;
     }
 
     struct DrivePair {
@@ -153,15 +151,8 @@ public:
      * @return Balanced anti-phase grid drive pair.
      */
     [[nodiscard]] inline DrivePair processSample(float vIn, float vNfb) noexcept {
-        // 12-point linear FIR moving average: notches 4 kHz, 8 kHz, 12 kHz, 16 kHz and 24 kHz idle ripple
-        firBuf_[firIdx_] = vIn;
-        firIdx_ = (firIdx_ + 1) % 12;
-        float sum = 0.0f;
-        for (float v : firBuf_) sum += v;
-        const float vInLinear = sum * (1.0f / 12.0f);
-
-        // Differential input voltage
-        const float vDiff = vInLinear - vNfb;
+        // Differential input voltage directly without artificial FIR filtering
+        const float vDiff = vIn - vNfb;
 
         // Plate load asymmetry (e.g. 82k on non-inverting side, 100k on inverting side)
         const float gainPos = gain_ * (1.0f - asymmetry_ * 0.5f);
@@ -206,9 +197,6 @@ private:
     float hpPrevOut1_ = 0.0f;
     float hpPrevIn2_ = 0.0f;
     float hpPrevOut2_ = 0.0f;
-
-    std::array<float, 12> firBuf_{};
-    size_t firIdx_ = 0;
 };
 
 /**

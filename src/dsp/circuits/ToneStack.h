@@ -10,10 +10,11 @@ namespace dsp::circuits {
  * @brief Tone stack circuit topology configuration.
  */
 enum class ToneStackType {
-    Marshall,   // JCM800 / Plexi style (33k slope, 470pF/250pF treble, 22nF/22nF bass/mid)
-    Fender,     // 5F6-A Bassman / Twin style (56k slope, 250pF treble, 20nF/20nF bass/mid)
-    Vox,        // AC30 Top Boost style (100k slope, 250pF treble, 22nF/22nF bass/mid, 10k mid)
-    Blackface   // Fender AB763 Deluxe Reverb (100k slope, 250pF treble, 100nF bass, 47nF mid)
+    Marshall,       // JCM800 / Lead Plexi style (33k slope, 470pF treble, 22nF/22nF bass/mid)
+    Bluesbreaker,   // JTM45 / Bluesbreaker style (56k slope, 250pF treble, 22nF/22nF bass/mid)
+    Fender,         // 5F6-A Bassman / Twin style (56k slope, 250pF treble, 20nF/20nF bass/mid)
+    Vox,            // AC30 Top Boost style (100k slope, 47pF treble, 22nF/22nF bass/mid, 1M treble, 10k mid)
+    Blackface       // Fender AB763 Deluxe Reverb (100k slope, 250pF treble, 100nF bass, 47nF mid)
 };
 
 /**
@@ -105,6 +106,16 @@ private:
                 rMid_ = 25000.0f;
                 break;
 
+            case ToneStackType::Bluesbreaker:
+                rSlope_ = 56000.0f;
+                cTreble_ = 250.0e-12f;
+                cBass_ = 22.0e-9f;
+                cMid_ = 22.0e-9f;
+                rTreble_ = 250000.0f;
+                rBass_ = 1000000.0f;
+                rMid_ = 25000.0f;
+                break;
+
             case ToneStackType::Fender:
                 rSlope_ = 56000.0f;
                 cTreble_ = 250.0e-12f;
@@ -117,10 +128,10 @@ private:
 
             case ToneStackType::Vox:
                 rSlope_ = 100000.0f;
-                cTreble_ = 250.0e-12f;
+                cTreble_ = 47.0e-12f;
                 cBass_ = 22.0e-9f;
                 cMid_ = 22.0e-9f;
-                rTreble_ = 250000.0f;
+                rTreble_ = 1000000.0f;
                 rBass_ = 1000000.0f;
                 rMid_ = 10000.0f;
                 break;
