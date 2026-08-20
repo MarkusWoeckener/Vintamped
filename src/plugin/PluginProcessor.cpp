@@ -26,6 +26,7 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     sagAmountParam_ = apvts_.getRawParameterValue("sag_amount");
     masterParam_ = apvts_.getRawParameterValue("master");
     cabBypassParam_ = apvts_.getRawParameterValue("cab_bypass");
+    cabTypeParam_ = apvts_.getRawParameterValue("cab_type");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::createParameterLayout() {
@@ -63,7 +64,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0
     ));
 
-    // 5. Pedal Drive (0.0 .. 1.0, def: 0.5)
+    // 5. Cab Type
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "cab_type", 1 },
+        "Cab Type",
+        juce::StringArray{ "Greenback 4x12", "Tweed 4x10", "Deluxe 1x12", "Vintage30 4x12", "Blue Alnico 2x12" },
+        0
+    ));
+
+    // 6. Pedal Drive (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "pedal_drive", 1 },
         "Pedal Drive",
@@ -71,7 +80,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 6. Pedal Tone (0.0 .. 1.0, def: 0.5)
+    // 7. Pedal Tone (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "pedal_tone", 1 },
         "Pedal Tone",
@@ -79,7 +88,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 7. Pedal Level (0.0 .. 1.0, def: 0.5)
+    // 8. Pedal Level (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "pedal_level", 1 },
         "Pedal Level",
@@ -87,7 +96,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 8. Gain (0.0 .. 1.0, def: 0.5)
+    // 9. Gain (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "gain", 1 },
         "Gain",
@@ -95,7 +104,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 9. Bass (0.0 .. 1.0, def: 0.5)
+    // 10. Bass (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "bass", 1 },
         "Bass",
@@ -103,7 +112,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 10. Middle (0.0 .. 1.0, def: 0.5)
+    // 11. Middle (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "middle", 1 },
         "Middle",
@@ -111,7 +120,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 11. Treble (0.0 .. 1.0, def: 0.5)
+    // 12. Treble (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "treble", 1 },
         "Treble",
@@ -119,7 +128,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 12. Presence (0.0 .. 1.0, def: 0.5)
+    // 13. Presence (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "presence", 1 },
         "Presence",
@@ -127,7 +136,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 13. Sag Amount (0.0 .. 1.0, def: 0.5)
+    // 14. Sag Amount (0.0 .. 1.0, def: 0.5)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "sag_amount", 1 },
         "Sag",
@@ -135,7 +144,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 14. Master (-48 dB .. +12 dB, def: 0.0 dB)
+    // 15. Master (-48 dB .. +12 dB, def: 0.0 dB)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "master", 1 },
         "Master",
@@ -144,7 +153,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         juce::AudioParameterFloatAttributes().withLabel("dB")
     ));
 
-    // 15. Cab Bypass (Bool, def: false)
+    // 16. Cab Bypass (Bool, def: false)
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{ "cab_bypass", 1 },
         "Cab Bypass",
@@ -157,6 +166,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
 void WDFGuitarRigAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double validSampleRate = std::max(sampleRate, 1000.0);
     const size_t validBlockSize = static_cast<size_t>(std::max(samplesPerBlock, 64));
+
+    lastRigPreset_ = -1;
 
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
         rigManagers_[ch].prepare(validSampleRate, validBlockSize);
@@ -207,6 +218,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const int pedalTypeIdx = static_cast<int>(pedalTypeParam_->load(std::memory_order_relaxed));
     const int preampTypeIdx = static_cast<int>(preampTypeParam_->load(std::memory_order_relaxed));
     const int powerampTypeIdx = static_cast<int>(powerampTypeParam_->load(std::memory_order_relaxed));
+    const int cabTypeIdx = static_cast<int>(cabTypeParam_->load(std::memory_order_relaxed));
 
     const float pedalDrive = pedalDriveParam_->load(std::memory_order_relaxed);
     const float pedalTone = pedalToneParam_->load(std::memory_order_relaxed);
@@ -225,18 +237,30 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, 5));
     const auto preampType = static_cast<dsp::circuits::PreampType>(std::clamp(preampTypeIdx, 0, 4));
     const auto powerampType = static_cast<dsp::circuits::PowerampType>(std::clamp(powerampTypeIdx, 0, 4));
+    const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 4));
+
+    if (rigPresetIdx != lastRigPreset_) {
+        for (size_t ch = 0; ch < kMaxChannels; ++ch) {
+            if (rigPreset == dsp::circuits::RigPreset::Custom) {
+                rigManagers_[ch].setCustomRig(pedalType, preampType, powerampType);
+            } else {
+                rigManagers_[ch].setRigPreset(rigPreset);
+            }
+        }
+        lastRigPreset_ = rigPresetIdx;
+    } else if (rigPreset == dsp::circuits::RigPreset::Custom) {
+        for (size_t ch = 0; ch < kMaxChannels; ++ch) {
+            rigManagers_[ch].setPreampType(preampType);
+            rigManagers_[ch].setPowerampType(powerampType);
+        }
+    }
 
     const int channelsToProcess = std::min(totalNumInputChannels, static_cast<int>(kMaxChannels));
 
     for (int ch = 0; ch < channelsToProcess; ++ch) {
         auto& rig = rigManagers_[static_cast<size_t>(ch)];
 
-        if (rigPreset == dsp::circuits::RigPreset::Custom) {
-            rig.setCustomRig(pedalType, preampType, powerampType);
-        } else {
-            rig.setRigPreset(rigPreset);
-        }
-
+        rig.setPedalType(pedalType);
         rig.setPedalDrive(pedalDrive);
         rig.setPedalTone(pedalTone);
         rig.setPedalLevel(pedalLevel);
@@ -248,6 +272,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         rig.setSagAmount(sagAmount);
         rig.setMaster(masterGain);
         rig.setCabBypass(cabBypass);
+        rig.setCabType(cabType);
 
         float* channelData = buffer.getWritePointer(ch);
         for (int i = 0; i < numSamples; ++i) {

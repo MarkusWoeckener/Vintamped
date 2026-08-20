@@ -12,6 +12,8 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
                   { "JTM45", "Bassman 5F6-A", "Blackface AB763", "JCM800 2203", "AC30 Top Boost" });
     setupComboBox(powerampTypeBox_, "poweramp_type", "POWERAMP TYPE",
                   { "KT66 30W", "6L6 45W", "6V6 22W", "EL34 50W", "EL84 30W" });
+    setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
+                  { "Greenback 4x12", "Tweed 4x10", "Deluxe 1x12", "Vintage30 4x12", "Blue Alnico 2x12" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
@@ -37,7 +39,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
         processor_.getAPVTS(), "cab_bypass", cabBypassButton_);
 
     // Set fixed GUI window size
-    setSize(900, 520);
+    setSize(980, 520);
     setResizable(false, false);
 }
 
@@ -122,60 +124,63 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
     };
 
     // Routing bar & 3 Main Signal Chain Sections
-    drawSection(15, 60, 870, 80, "RIG PRESET & CIRCUIT TOPOLOGY");
-    drawSection(15, 150, 260, 355, "1. STOMPBOX PEDAL");
-    drawSection(290, 150, 325, 355, "2. TUBE PREAMP & TONE STACK");
-    drawSection(630, 150, 255, 355, "3. POWERAMP & MASTER");
+    drawSection(15, 60, 950, 80, "RIG PRESET & CIRCUIT TOPOLOGY");
+    drawSection(15, 150, 275, 355, "1. STOMPBOX PEDAL");
+    drawSection(305, 150, 350, 355, "2. TUBE PREAMP & TONE STACK");
+    drawSection(670, 150, 295, 355, "3. POWERAMP & MASTER");
 }
 
 void WDFGuitarRigAudioProcessorEditor::resized()
 {
     // Section Top: Rig Preset & Topology Routing
-    rigPresetBox_.label.setBounds(25, 76, 175, 16);
-    rigPresetBox_.comboBox.setBounds(25, 96, 175, 28);
+    rigPresetBox_.label.setBounds(25, 76, 140, 16);
+    rigPresetBox_.comboBox.setBounds(25, 96, 140, 28);
 
-    pedalTypeBox_.label.setBounds(215, 76, 155, 16);
-    pedalTypeBox_.comboBox.setBounds(215, 96, 155, 28);
+    pedalTypeBox_.label.setBounds(175, 76, 130, 16);
+    pedalTypeBox_.comboBox.setBounds(175, 96, 130, 28);
 
-    preampTypeBox_.label.setBounds(385, 76, 165, 16);
-    preampTypeBox_.comboBox.setBounds(385, 96, 165, 28);
+    preampTypeBox_.label.setBounds(315, 76, 140, 16);
+    preampTypeBox_.comboBox.setBounds(315, 96, 140, 28);
 
-    powerampTypeBox_.label.setBounds(565, 76, 155, 16);
-    powerampTypeBox_.comboBox.setBounds(565, 96, 155, 28);
+    powerampTypeBox_.label.setBounds(465, 76, 130, 16);
+    powerampTypeBox_.comboBox.setBounds(465, 96, 130, 28);
 
-    cabBypassButton_.setBounds(745, 96, 125, 28);
+    cabTypeBox_.label.setBounds(605, 76, 150, 16);
+    cabTypeBox_.comboBox.setBounds(605, 96, 150, 28);
+
+    cabBypassButton_.setBounds(770, 96, 180, 28);
 
     // Section 1: Stompbox Pedal (Drive, Tone, Level)
-    pedalDriveKnob_.label.setBounds(25, 205, 70, 18);
-    pedalDriveKnob_.slider.setBounds(25, 230, 70, 110);
+    pedalDriveKnob_.label.setBounds(25, 205, 75, 18);
+    pedalDriveKnob_.slider.setBounds(25, 230, 75, 110);
 
-    pedalToneKnob_.label.setBounds(110, 205, 70, 18);
-    pedalToneKnob_.slider.setBounds(110, 230, 70, 110);
+    pedalToneKnob_.label.setBounds(115, 205, 75, 18);
+    pedalToneKnob_.slider.setBounds(115, 230, 75, 110);
 
-    pedalLevelKnob_.label.setBounds(195, 205, 70, 18);
-    pedalLevelKnob_.slider.setBounds(195, 230, 70, 110);
+    pedalLevelKnob_.label.setBounds(205, 205, 75, 18);
+    pedalLevelKnob_.slider.setBounds(205, 230, 75, 110);
 
     // Section 2: Preamp & Tone Stack (Gain, Bass, Middle, Treble)
-    gainKnob_.label.setBounds(300, 205, 70, 18);
-    gainKnob_.slider.setBounds(300, 230, 70, 110);
+    gainKnob_.label.setBounds(315, 205, 75, 18);
+    gainKnob_.slider.setBounds(315, 230, 75, 110);
 
-    bassKnob_.label.setBounds(377, 205, 70, 18);
-    bassKnob_.slider.setBounds(377, 230, 70, 110);
+    bassKnob_.label.setBounds(400, 205, 75, 18);
+    bassKnob_.slider.setBounds(400, 230, 75, 110);
 
-    middleKnob_.label.setBounds(454, 205, 70, 18);
-    middleKnob_.slider.setBounds(454, 230, 70, 110);
+    middleKnob_.label.setBounds(485, 205, 75, 18);
+    middleKnob_.slider.setBounds(485, 230, 75, 110);
 
-    trebleKnob_.label.setBounds(531, 205, 70, 18);
-    trebleKnob_.slider.setBounds(531, 230, 70, 110);
+    trebleKnob_.label.setBounds(570, 205, 75, 18);
+    trebleKnob_.slider.setBounds(570, 230, 75, 110);
 
     // Section 3: Poweramp & Master (Presence, Sag, Master)
-    presenceKnob_.label.setBounds(640, 205, 70, 18);
-    presenceKnob_.slider.setBounds(640, 230, 70, 110);
+    presenceKnob_.label.setBounds(680, 205, 75, 18);
+    presenceKnob_.slider.setBounds(680, 230, 75, 110);
 
-    sagKnob_.label.setBounds(722, 205, 70, 18);
-    sagKnob_.slider.setBounds(722, 230, 70, 110);
+    sagKnob_.label.setBounds(775, 205, 75, 18);
+    sagKnob_.slider.setBounds(775, 230, 75, 110);
 
-    masterKnob_.label.setBounds(804, 205, 70, 18);
-    masterKnob_.slider.setBounds(804, 230, 70, 110);
+    masterKnob_.label.setBounds(870, 205, 75, 18);
+    masterKnob_.slider.setBounds(870, 230, 75, 110);
 }
 

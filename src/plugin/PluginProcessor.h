@@ -62,6 +62,9 @@ private:
     std::atomic<float>* sagAmountParam_ = nullptr;
     std::atomic<float>* masterParam_ = nullptr;
     std::atomic<float>* cabBypassParam_ = nullptr;
+    std::atomic<float>* cabTypeParam_ = nullptr;
+
+    int lastRigPreset_ = -1;
 
     // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
     static constexpr size_t kMaxChannels = 2;

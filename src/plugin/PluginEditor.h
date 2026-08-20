@@ -41,6 +41,7 @@ private:
     ComboBoxControl pedalTypeBox_;
     ComboBoxControl preampTypeBox_;
     ComboBoxControl powerampTypeBox_;
+    ComboBoxControl cabTypeBox_;
 
     // Pedal Controls
     KnobControl pedalDriveKnob_;

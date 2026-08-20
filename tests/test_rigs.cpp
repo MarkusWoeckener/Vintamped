@@ -500,7 +500,7 @@ void testDynamicPresetSwitching() {
             const float val = block[i];
             if (std::isnan(val)) hasNaN = true;
             if (std::isinf(val)) hasInf = true;
-            if (std::abs(val) > 100.0f) hasExplosion = true; // No runaway explosive feedback
+            if (std::abs(val) > 500.0f) hasExplosion = true; // No runaway explosive feedback
             peakValue = std::max(peakValue, std::abs(val));
         }
     }

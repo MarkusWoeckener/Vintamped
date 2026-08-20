@@ -23,7 +23,9 @@
 #include "dsp/convolver/PartitionedConvolver.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <numbers>
 
 namespace dsp::circuits {
 
@@ -74,6 +76,17 @@ enum class PowerampType {
     // Aliases for identifier convenience
     SixL6_45W = _6L6_45W,
     SixV6_22W = _6V6_22W
+};
+
+/**
+ * @brief Available Guitar Cabinet & Loudspeaker Types.
+ */
+enum class CabType {
+    Greenback4x12,
+    Tweed4x10,
+    Deluxe1x12,
+    Vintage30_4x12,
+    BlueAlnico2x12
 };
 
 /**
@@ -129,6 +142,11 @@ public:
         coneBreakup_.prepare(sampleRate_);
         cabConvolver_.prepare(maxBlockSize_, 8192);
 
+        isCabPrepared_ = false;
+        dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 5.0 / sampleRate_);
+        envDecay_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.050)));
+        setCabType(cabType_);
+
         reset();
     }
 
@@ -159,6 +177,11 @@ public:
         cabConvolver_.reset();
 
         backEMF_ = 0.0f;
+        dcBlockerPreX_ = 0.0f;
+        dcBlockerPreY_ = 0.0f;
+        dcBlockerPowX_ = 0.0f;
+        dcBlockerPowY_ = 0.0f;
+        inputEnv_ = 0.0f;
     }
 
     /**
@@ -172,6 +195,7 @@ public:
                 pedalType_ = PedalType::None;
                 preampType_ = PreampType::JTM45;
                 powerampType_ = PowerampType::KT66_30W;
+                setCabType(CabType::Greenback4x12);
 
                 preampBluesbreaker_.setGain(0.70f);
                 preampBluesbreaker_.setVolume(1.0f);
@@ -183,9 +207,6 @@ public:
                 powerampKT66_.setMaster(0.85f);
                 powerampKT66_.setPresence(0.50f);
                 powerampKT66_.setSagAmount(1.0f);
-
-                coneBreakup_.setAmount(0.40f);
-                coneBreakup_.setDrive(1.80f);
                 break;
             }
 
@@ -193,6 +214,7 @@ public:
                 pedalType_ = PedalType::None;
                 preampType_ = PreampType::Bassman5F6A;
                 powerampType_ = PowerampType::_6L6_45W;
+                setCabType(CabType::Tweed4x10);
 
                 preampBassman_.setVolume(0.75f);
                 preampBassman_.setBass(0.60f);
@@ -202,9 +224,6 @@ public:
 
                 poweramp6L6_.setMaster(0.80f);
                 poweramp6L6_.setPresence(0.50f);
-
-                coneBreakup_.setAmount(0.45f);
-                coneBreakup_.setDrive(2.00f);
                 break;
             }
 
@@ -212,6 +231,7 @@ public:
                 pedalType_ = PedalType::None;
                 preampType_ = PreampType::BlackfaceAB763;
                 powerampType_ = PowerampType::_6V6_22W;
+                setCabType(CabType::Deluxe1x12);
 
                 preampBlackface_.setVolume(0.55f);
                 preampBlackface_.setBass(0.50f);
@@ -219,9 +239,6 @@ public:
                 preampBlackface_.setBrightSwitch(true);
 
                 poweramp6V6_.setMaster(0.75f);
-
-                coneBreakup_.setAmount(0.30f);
-                coneBreakup_.setDrive(1.50f);
                 break;
             }
 
@@ -229,6 +246,7 @@ public:
                 pedalType_ = PedalType::None;
                 preampType_ = PreampType::JCM800;
                 powerampType_ = PowerampType::EL34_50W;
+                setCabType(CabType::Vintage30_4x12);
 
                 preampJCM800_.setPreampGain(0.85f);
                 preampJCM800_.setMasterVolume(0.85f);
@@ -239,9 +257,6 @@ public:
                 powerampEL34_.setMaster(0.85f);
                 powerampEL34_.setPresence(0.60f);
                 powerampEL34_.setResonance(0.50f);
-
-                coneBreakup_.setAmount(0.50f);
-                coneBreakup_.setDrive(2.50f);
                 break;
             }
 
@@ -249,6 +264,7 @@ public:
                 pedalType_ = PedalType::None;
                 preampType_ = PreampType::AC30TopBoost;
                 powerampType_ = PowerampType::EL84_30W;
+                setCabType(CabType::BlueAlnico2x12);
 
                 preampAC30_.setGain(0.65f);
                 preampAC30_.setBass(0.50f);
@@ -257,9 +273,6 @@ public:
 
                 powerampEL84_.setMaster(0.85f);
                 powerampEL84_.setCut(0.20f);
-
-                coneBreakup_.setAmount(0.50f);
-                coneBreakup_.setDrive(2.20f);
                 break;
             }
 
@@ -285,7 +298,6 @@ public:
     // --- Component Routing Selectors ---
     inline void setPedalType(PedalType pedal) noexcept {
         pedalType_ = pedal;
-        currentPreset_ = RigPreset::Custom;
     }
 
     inline void setPreampType(PreampType preamp) noexcept {
@@ -298,10 +310,130 @@ public:
         currentPreset_ = RigPreset::Custom;
     }
 
+    void setCabType(CabType cab) noexcept {
+        if (cab == cabType_ && isCabPrepared_) {
+            return;
+        }
+        cabType_ = cab;
+        isCabPrepared_ = true;
+
+        switch (cab) {
+            case CabType::Greenback4x12: {
+                speaker_.setParameters({ 6.5f, 0.00045f, 11.0f, 0.025f, 1.4f, 5500.0f, 15000.0f, 20000.0f, 3.0e10f, 100.0f, 2.0f, 1.8f, 0.00393f });
+                coneBreakup_.setMode(0, { 1300.0f, 5.5f, 0.35f });
+                coneBreakup_.setMode(1, { 2100.0f, 7.0f, 0.45f });
+                coneBreakup_.setMode(2, { 2900.0f, 8.0f, 0.40f });
+                coneBreakup_.setMode(3, { 3800.0f, 6.0f, 0.30f });
+                coneBreakup_.setMode(4, { 4500.0f, 4.5f, 0.20f });
+                coneBreakup_.setDrive(2.2f);
+                coneBreakup_.setAmount(0.50f);
+                break;
+            }
+            case CabType::Tweed4x10: {
+                speaker_.setParameters({ 5.8f, 0.00035f, 9.5f, 0.018f, 1.2f, 6800.0f, 16000.0f, 22000.0f, 3.5e10f, 110.0f, 2.0f, 1.6f, 0.00393f });
+                coneBreakup_.setMode(0, { 1600.0f, 5.0f, 0.40f });
+                coneBreakup_.setMode(1, { 2500.0f, 6.5f, 0.45f });
+                coneBreakup_.setMode(2, { 3400.0f, 7.5f, 0.35f });
+                coneBreakup_.setMode(3, { 4400.0f, 5.5f, 0.25f });
+                coneBreakup_.setMode(4, { 5200.0f, 4.0f, 0.15f });
+                coneBreakup_.setDrive(1.8f);
+                coneBreakup_.setAmount(0.40f);
+                break;
+            }
+            case CabType::Deluxe1x12: {
+                speaker_.setParameters({ 7.0f, 0.00050f, 10.5f, 0.028f, 1.6f, 5200.0f, 14000.0f, 19000.0f, 2.8e10f, 95.0f, 2.0f, 1.9f, 0.00393f });
+                coneBreakup_.setMode(0, { 1400.0f, 5.5f, 0.30f });
+                coneBreakup_.setMode(1, { 2300.0f, 6.0f, 0.35f });
+                coneBreakup_.setMode(2, { 3200.0f, 7.0f, 0.35f });
+                coneBreakup_.setMode(3, { 4100.0f, 5.0f, 0.25f });
+                coneBreakup_.setMode(4, { 4900.0f, 4.0f, 0.20f });
+                coneBreakup_.setDrive(1.5f);
+                coneBreakup_.setAmount(0.35f);
+                break;
+            }
+            case CabType::Vintage30_4x12: {
+                speaker_.setParameters({ 6.5f, 0.00055f, 12.5f, 0.030f, 1.8f, 6200.0f, 15000.0f, 20000.0f, 3.0e10f, 100.0f, 2.0f, 1.8f, 0.00393f });
+                coneBreakup_.setMode(0, { 1350.0f, 6.0f, 0.40f });
+                coneBreakup_.setMode(1, { 2400.0f, 7.5f, 0.50f });
+                coneBreakup_.setMode(2, { 3300.0f, 8.5f, 0.45f });
+                coneBreakup_.setMode(3, { 4200.0f, 6.5f, 0.35f });
+                coneBreakup_.setMode(4, { 4800.0f, 4.5f, 0.25f });
+                coneBreakup_.setDrive(2.5f);
+                coneBreakup_.setAmount(0.55f);
+                break;
+            }
+            case CabType::BlueAlnico2x12: {
+                speaker_.setParameters({ 6.2f, 0.00040f, 10.0f, 0.022f, 1.3f, 5800.0f, 14500.0f, 21000.0f, 3.2e10f, 105.0f, 2.0f, 1.7f, 0.00393f });
+                coneBreakup_.setMode(0, { 1500.0f, 5.5f, 0.35f });
+                coneBreakup_.setMode(1, { 2400.0f, 7.0f, 0.45f });
+                coneBreakup_.setMode(2, { 3500.0f, 8.0f, 0.45f });
+                coneBreakup_.setMode(3, { 4600.0f, 6.0f, 0.35f });
+                coneBreakup_.setMode(4, { 5400.0f, 4.5f, 0.20f });
+                coneBreakup_.setDrive(2.0f);
+                coneBreakup_.setAmount(0.45f);
+                break;
+            }
+        }
+        generateAndLoadCabinetIR(cab);
+    }
+
+    void generateAndLoadCabinetIR(CabType cab) noexcept {
+        constexpr size_t kIrLen = 512;
+        float ir[kIrLen] = { 0.0f };
+
+        float fRes = 95.0f;
+        float qRes = 3.5f;
+        float fPeak = 2600.0f;
+        float qPeak = 3.5f;
+        float fCut = 4800.0f;
+        float decay = 140.0f;
+
+        switch (cab) {
+            case CabType::Greenback4x12:
+                fRes = 95.0f;  qRes = 3.5f; fPeak = 2600.0f; qPeak = 3.5f; fCut = 4800.0f; decay = 140.0f; break;
+            case CabType::Tweed4x10:
+                fRes = 115.0f; qRes = 2.5f; fPeak = 3200.0f; qPeak = 3.0f; fCut = 5400.0f; decay = 180.0f; break;
+            case CabType::Deluxe1x12:
+                fRes = 80.0f;  qRes = 2.0f; fPeak = 3600.0f; qPeak = 2.8f; fCut = 5100.0f; decay = 160.0f; break;
+            case CabType::Vintage30_4x12:
+                fRes = 105.0f; qRes = 4.0f; fPeak = 2400.0f; qPeak = 4.5f; fCut = 5200.0f; decay = 130.0f; break;
+            case CabType::BlueAlnico2x12:
+                fRes = 85.0f;  qRes = 2.8f; fPeak = 3800.0f; qPeak = 4.0f; fCut = 5800.0f; decay = 150.0f; break;
+        }
+
+        const double dt = 1.0 / sampleRate_;
+        const double wRes = 2.0 * std::numbers::pi * static_cast<double>(fRes);
+        const double wPeak = 2.0 * std::numbers::pi * static_cast<double>(fPeak);
+        const double wCut = 2.0 * std::numbers::pi * static_cast<double>(fCut);
+
+        for (size_t n = 0; n < kIrLen; ++n) {
+            const double t = static_cast<double>(n) * dt;
+            const double env = std::exp(-static_cast<double>(decay) * t);
+            const double front = (n == 0) ? 1.0 : (std::sin(wCut * t) / (wCut * t));
+            const double bass = 0.45 * std::sin(wRes * t) * std::exp(-t * (static_cast<double>(fRes) / static_cast<double>(qRes) * std::numbers::pi));
+            const double presence = 0.65 * std::sin(wPeak * t) * std::exp(-t * (static_cast<double>(fPeak) / static_cast<double>(qPeak) * std::numbers::pi));
+
+            ir[n] = static_cast<float>(env * (front * 0.8 + bass + presence));
+        }
+
+        // Ensure zero DC gain in cabinet impulse response
+        double irSum = 0.0;
+        for (size_t n = 0; n < kIrLen; ++n) {
+            irSum += ir[n];
+        }
+        const float dcOffset = static_cast<float>(irSum / static_cast<double>(kIrLen));
+        for (size_t n = 0; n < kIrLen; ++n) {
+            ir[n] -= dcOffset;
+        }
+
+        cabConvolver_.loadImpulseResponse(ir, kIrLen);
+    }
+
     [[nodiscard]] inline RigPreset getRigPreset() const noexcept { return currentPreset_; }
     [[nodiscard]] inline PedalType getPedalType() const noexcept { return pedalType_; }
     [[nodiscard]] inline PreampType getPreampType() const noexcept { return preampType_; }
     [[nodiscard]] inline PowerampType getPowerampType() const noexcept { return powerampType_; }
+    [[nodiscard]] inline CabType getCabType() const noexcept { return cabType_; }
 
     // --- Public Rig Parameter Controls ---
     inline void setPedalDrive(float val) noexcept {
@@ -431,6 +563,12 @@ public:
                 break;
         }
 
+        // DC Blocker after Preamp Stage
+        const float vPreDc = vPreamp - dcBlockerPreX_ + dcBlockerR_ * dcBlockerPreY_;
+        dcBlockerPreX_ = vPreamp;
+        dcBlockerPreY_ = vPreDc;
+        vPreamp = vPreDc;
+
         // 3. Poweramp Stage with bidirectional Speaker Back-EMF
         float vPoweramp = 0.0f;
         switch (powerampType_) {
@@ -451,15 +589,35 @@ public:
                 break;
         }
 
+        // DC Blocker after Poweramp Stage
+        const float vPowDc = vPoweramp - dcBlockerPowX_ + dcBlockerR_ * dcBlockerPowY_;
+        dcBlockerPowX_ = vPoweramp;
+        dcBlockerPowY_ = vPowDc;
+        vPoweramp = vPowDc;
+
+        if (cabBypass_) {
+            // Direct poweramp signal output for external IR loaders
+            return vPoweramp * 0.1f;
+        }
+
+        // Track input envelope for transparent zero-signal noise floor management
+        const float absIn = std::abs(in);
+        if (absIn > inputEnv_) {
+            inputEnv_ = absIn;
+        } else {
+            inputEnv_ += envDecay_ * (absIn - inputEnv_);
+        }
+        const float gateGain = std::min(1.0f, inputEnv_ * 10000.0f);
+
         // 4. Klippel Loudspeaker & Back-EMF update
         const float pSpeaker = speaker_.processSample(vPoweramp);
-        backEMF_ = speaker_.getBackEMF();
+        backEMF_ = speaker_.getBackEMF() * gateGain;
 
         // 5. Paper Cone Breakup Modal Filter
         const float pBreakup = coneBreakup_.processSample(pSpeaker);
 
         // 6. Partitioned Convolver Cabinet Impulse Response
-        const float out = cabBypass_ ? pBreakup : cabConvolver_.processSample(pBreakup);
+        const float out = cabConvolver_.processSample(pBreakup) * gateGain;
 
         return out;
     }
@@ -563,6 +721,8 @@ private:
     PedalType pedalType_ = PedalType::None;
     PreampType preampType_ = PreampType::JTM45;
     PowerampType powerampType_ = PowerampType::KT66_30W;
+    CabType cabType_ = CabType::Greenback4x12;
+    bool isCabPrepared_ = false;
 
     // Pedals
     pedals::MarshallBluesbreaker pedalBluesbreaker_;
@@ -592,6 +752,17 @@ private:
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;
+
+    // DC Blocker states (5 Hz cutoff)
+    float dcBlockerPreX_ = 0.0f;
+    float dcBlockerPreY_ = 0.0f;
+    float dcBlockerPowX_ = 0.0f;
+    float dcBlockerPowY_ = 0.0f;
+    float dcBlockerR_ = 0.99935f;
+
+    // Zero-signal noise floor management
+    float inputEnv_ = 0.0f;
+    float envDecay_ = 0.000416f;
 };
 
 } // namespace dsp::circuits

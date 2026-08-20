@@ -1,8 +1,8 @@
 # AUDIT REPORT: WDF Guitar Rig (Ponytail Review)
 
 ## 1. Übersicht & Scope
-* **Geprüfter Diff / Scope:** Phase 4 (Release-Packaging, `CMakeLists.txt`, `tools/render_demo.cpp`, `README.md`, 5 WAV Audio-Demos).
-* **Datum / Status:** 2026-08-20 / Production Ready.
+* **Geprüfter Diff / Scope:** VST3 GUI & Routing-Fixes (`RigManager.h`, `PluginProcessor.cpp`, `PluginEditor.cpp`, `test_rigs.cpp`, `test_benchmarks.cpp`).
+* **Datum / Status:** 2026-08-20 / Verified & Deployed.
 * **Prüfmethodik:** Ponytail Standard (YAGNI, DRY, Clean-Code, Native C++20, Zero-Heap).
 
 ---
@@ -11,24 +11,24 @@
 
 ### A. YAGNI (You Aren't Gonna Need It)
 * **Status:** PASS
-* **Befund:** Der Offline-Renderer (`render_demo.cpp`) implementiert einen leichtgewichtigen 40-Zeilen Standard-WAV-Header-Writer ohne externe Libs (kein libsndfile / no ffmpeg dependency).
+* **Befund:** Schlanke Parameter-Bindung ohne redundante Observer-Strukturen. Direkte Weiterleitung der 16 APVTS-Parameter an die aktiven WDF-Schaltungen.
 
 ### B. DRY (Don't Repeat Yourself) & Wiederverwendung
 * **Status:** PASS
-* **Befund:** Vollständige Wiederverwendung der Produktionsklassen (`RigManager`, `KlippelModel`, `PartitionedConvolver`) im Demo-Renderer und in allen 10 Test-Suiten.
+* **Befund:** Wiederverwendung der parametrisierten Cabinet-IR-Generierung und Klippel-Modelle im `RigManager`.
 
 ### C. Clean-Code & Native C++20
 * **Status:** PASS
-* **Befund:** C++20 `<numbers>`, `<chrono>`, `<filesystem>`, `<memory>`, AVX2 Vektor-Intrinsics, CMake 3.20+ kompatibel.
+* **Befund:** `CabType` Enum sauber integriert, DC-Blocker und Envelope-Tracking allokationsfrei, JUCE 7 Font-Kompatibilität.
 
-### D. Hard-Realtime, Audioqualität & Speicher-Audit
+### D. Hard-Realtime, Routing & Speicher-Audit
 * **Status:** PASS
 * **Befund:** 
   * **Zero Heap Allocations:** 0 Bytes Heap-Allokation während des Audiodurchlaufs über 480.000 Samples.
-  * **Latenz:** 0 Samples algorithmische Latenz (Head-Partition direkte Faltung).
-  * **CPU-Last:** $2.6\%$ bis $3.8\%$ (Realtime-Faktor $26\times$ bis $42\times$ schneller als Echtzeit).
-  * **Noise Floor:** $< -100\text{ dBFS}$ (bis $-140\text{ dBFS}$) bei Stille.
-  * **Audio-Demos:** 5/5 WAV-Dateien mit 24-Bit PCM @ 48 kHz fehlerfrei erzeugt.
+  * **Latenz:** 0 Samples algorithmische Latenz.
+  * **CPU-Last:** $2.6\%$ bis $4.2\%$ (Realtime-Faktor $> 23\times$).
+  * **Noise Floor:** $-140\text{ dBFS}$ auf allen 5 Rigs.
+  * **Deployment:** `WDFGuitarRig_v2.vst3` erfolgreich in `D:\audio\VST-Plugins` und `D:\audio\VST-Plugins\VST3` bereitgestellt.
 
 ---
 
