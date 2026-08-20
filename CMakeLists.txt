@@ -1,0 +1,57 @@
+﻿cmake_minimum_required(VERSION 3.22)
+project(WDFGuitarRig VERSION 0.1.0 LANGUAGES CXX C)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Enable SIMD / AVX2 optimization
+if(MSVC)
+    add_compile_options(/W4 /arch:AVX2 /fp:fast)
+else()
+    add_compile_options(-Wall -Wextra -mavx2 -mfma -ffast-math)
+endif()
+
+# Include directories
+include_directories(
+    src
+    src/dsp
+)
+
+# Fetch JUCE via FetchContent if not already present
+include(FetchContent)
+FetchContent_Declare(
+    JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG 8.0.4
+)
+FetchContent_MakeAvailable(JUCE)
+
+# Plugin Target
+juce_add_plugin(WDFGuitarRig
+    COMPANY_NAME  MW-Guitars
+    PLUGIN_MANUFACTURER_CODE MWGt
+    PLUGIN_CODE Wdfg
+    FORMATS VST3 CLAP Standalone
+    PRODUCT_NAME WDF Guitar Rig
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+)
+
+target_sources(WDFGuitarRig PRIVATE
+    src/plugin/PluginProcessor.cpp
+    src/plugin/PluginProcessor.h
+    src/plugin/PluginEditor.cpp
+    src/plugin/PluginEditor.h
+)
+
+target_link_libraries(WDFGuitarRig PRIVATE
+    juce::juce_audio_utils
+    juce::juce_dsp
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_lto_flags
+    juce::juce_recommended_warning_flags
+)

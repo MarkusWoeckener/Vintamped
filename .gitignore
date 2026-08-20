@@ -1,0 +1,10 @@
+﻿# Git Ignore for C++/JUCE Audio Plugin
+build/
+bin/
+.vs/
+.vscode/
+*.user
+*.suo
+*.VC.db
+*.sln.docstates
+JUCE/
