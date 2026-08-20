@@ -1,0 +1,56 @@
+﻿# HANDOFF & PROJEKT-STATUS: WDFGuitarRig
+
+## 1. Übersicht & Kontext
+* **Projektziel:** Hard-Realtime C++20/JUCE Audio-Plugin mit physikalischer Vollkopplung (Pedal <-> Röhren-Amp <-> Hybrid-Speaker) bei minimaler Latenz (< 1 ms @ 64 Samples) und < 3% CPU.
+* **Projekt-Pfad:** D:\DevProjects\WDFGuitarRig
+* **Git-Branch:** eature/phase1-wdf-core
+* **Ursprungs-Chat:** [WDF Guitar Rig Initial Architecture Chat](conversation://4d39cd94-bfcd-4ba5-9a92-d542d600c64e)
+
+---
+
+## 2. Vorhandene Ressourcen & Assets auf System D:\
+
+| Ressource | Pfad | Inhalt / Zweck |
+| :--- | :--- | :--- |
+| **IR-Bibliothek** | D:\audio\amplifier_IRs\ | Fender ('59 Tweed, '64 Deluxe), Marshall ('67 Greenback), Vox AC30, Hiwatt, Mesa V30, OrbitCabs. |
+| **LiveSPICE (v0.15)** | D:\Audio\LiveSPICE\ | Referenz-Engine, Schaltplan-Beispiele (.schx), VST3-Bridge. |
+| **ChowDSP BYOD** | D:\Audio\ChowDSP\BYOD\ | Referenz für WDF-Röhrenstufen & Amp IRs (VST3/Standalone). |
+| **Architekturplan** | D:\DevProjects\WDFGuitarRig\docs\ARCHITECTURE_PLAN.md | Detaillierte mathematische & akustische Spezifikation. |
+
+---
+
+## 3. Verbindliche Entwicklungs-Prinzipien
+
+1. **Kommunikation:** **caveman-lite** (Direkt, prägnant, Fakten/Aufzählungen, keine Füllwörter).
+2. **Issue- & Branch-Workflow:** Jeder Task auf eigenem Branch (eature/..., ix/..., efactor/...).
+3. **Engineering Standards:**
+   * **YAGNI strikt:** Minimaler funktionierender C++20-Diff, keine spekulativen Features.
+   * **DRY:** Wiederverwendung von WDF-Knoten und SIMD-Templates.
+   * **Clean-Code:** Lesbarer, selbsterklärender Code; C++20 Bordmittel vor Zusatz-Libs.
+   * **Ponytail-Skill:** Bei jeder Code-Änderung aktiv.
+
+---
+
+## 4. Technologie- & Architektur-Entscheidungen
+
+* **Sprache & Framework:** **C++20 / C++23** mit **JUCE 8** (CMake Build-System).
+* **Core DSP:** **Wave Digital Filters (WDF)** mit Nodal K-Method (5x–15x schneller als MNA).
+* **Röhren-Engine:** 2D-Hermite-Spline LUTs mit **AVX2 SIMD** (Bilineare/Bikubische Interpolation).
+* **Multi-Rate:** Röhren-Sättigung auf **4x Oversampling** (Polyphasen-Filter); lineare Stufen latenzfrei auf **1x**.
+* **3-Stufen Hybrid-Speaker:**
+  1. *Elektromechanik (Klippel-Modell):* (x), K_{ms}(x), L_e(x,i)$, Back-EMF Rückkopplung in Endröhren-Trafo.
+  2. *Membran-Physik:* Modalsynthese für Cone-Breakup ab ~1,2 kHz.
+  3. *Akustik & Mikrofon:* Zero-Latency Uniform Partitioned FFT-Convolution.
+
+---
+
+## 5. Nächste konkrete Schritte (Start Phase 1)
+
+* [ ] **Branch:** Bleibe auf eature/phase1-wdf-core.
+* [ ] **WDF Primitives implementieren (src/dsp/wdf/):**
+  * WDFNode.h: Basis-Wellengrößen (, b$) und Port-Widerstand ($).
+  * WDFLinear.h: Resistor, Capacitor, Inductor, Potentiometer.
+  * WDFAdaptors.h: Series Adaptor, Parallel Adaptor, 3-Port Polarized.
+  * WDFNonlinear.h: 12AX7 Triode Port mit 2D-SIMD-LUT.
+* [ ] **Unit-Tests (	ests/):**
+  * Verifikation der WDF-Filterkurven gegen analytische RC/RLC-Gleichungen.
