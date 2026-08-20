@@ -12,13 +12,17 @@ else()
     add_compile_options(-Wall -Wextra -mavx2 -mfma -ffast-math)
 endif()
 
-# Include directories
+# Global Include directories
 include_directories(
     src
     src/dsp
 )
 
-# Test Executable (Standalone C++20, No GUI)
+# ==============================================================================
+# Standalone C++20 Unit Tests & Benchmarks (No GUI / Zero-Dependency)
+# ==============================================================================
+
+# 1. WDF Linear Components Test
 add_executable(wdf_tests
     tests/test_wdf_linear.cpp
 )
@@ -28,15 +32,7 @@ target_include_directories(wdf_tests PRIVATE
 )
 target_compile_features(wdf_tests PRIVATE cxx_std_20)
 
-add_executable(wdf_nonlinear_tests
-    tests/test_wdf_nonlinear.cpp
-)
-target_include_directories(wdf_nonlinear_tests PRIVATE
-    src
-    src/dsp
-)
-target_compile_features(wdf_nonlinear_tests PRIVATE cxx_std_20)
-
+# 2. WDF Adaptors Test
 add_executable(wdf_adaptors_tests
     tests/test_wdf_adaptors.cpp
 )
@@ -46,6 +42,17 @@ target_include_directories(wdf_adaptors_tests PRIVATE
 )
 target_compile_features(wdf_adaptors_tests PRIVATE cxx_std_20)
 
+# 3. WDF Non-Linear Components Test
+add_executable(wdf_nonlinear_tests
+    tests/test_wdf_nonlinear.cpp
+)
+target_include_directories(wdf_nonlinear_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(wdf_nonlinear_tests PRIVATE cxx_std_20)
+
+# 4. Klippel Loudspeaker & Cone Breakup Test
 add_executable(speaker_tests
     tests/test_speaker.cpp
 )
@@ -55,6 +62,7 @@ target_include_directories(speaker_tests PRIVATE
 )
 target_compile_features(speaker_tests PRIVATE cxx_std_20)
 
+# 5. Partitioned FFT Convolver Test
 add_executable(convolver_tests
     tests/test_convolver.cpp
 )
@@ -64,6 +72,7 @@ target_include_directories(convolver_tests PRIVATE
 )
 target_compile_features(convolver_tests PRIVATE cxx_std_20)
 
+# 6. Guitar Pedals & Overdrives Test
 add_executable(pedals_tests
     tests/test_pedals.cpp
 )
@@ -73,6 +82,7 @@ target_include_directories(pedals_tests PRIVATE
 )
 target_compile_features(pedals_tests PRIVATE cxx_std_20)
 
+# 7. Tube Preamplifiers & Tone Stacks Test
 add_executable(preamps_tests
     tests/test_preamps.cpp
 )
@@ -82,6 +92,51 @@ target_include_directories(preamps_tests PRIVATE
 )
 target_compile_features(preamps_tests PRIVATE cxx_std_20)
 
+# 8. Tube Poweramplifiers & Sag Test
+add_executable(poweramps_tests
+    tests/test_poweramps.cpp
+)
+target_include_directories(poweramps_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(poweramps_tests PRIVATE cxx_std_20)
+
+# 9. Full Rigs & Modular Signal Chains Test
+add_executable(rigs_tests
+    tests/test_rigs.cpp
+)
+target_include_directories(rigs_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(rigs_tests PRIVATE cxx_std_20)
+
+# 10. Performance Benchmarks & Validation Suite
+add_executable(benchmarks_tests
+    tests/test_benchmarks.cpp
+)
+target_include_directories(benchmarks_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(benchmarks_tests PRIVATE cxx_std_20)
+
+# ==============================================================================
+# Audio Demo Renderer Tool
+# ==============================================================================
+add_executable(render_demo
+    tools/render_demo.cpp
+)
+target_include_directories(render_demo PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(render_demo PRIVATE cxx_std_20)
+
+# ==============================================================================
+# JUCE Audio Plugin Target (VST3 / CLAP / Standalone)
+# ==============================================================================
 option(BUILD_PLUGIN "Build JUCE plugin target" ON)
 
 if(BUILD_PLUGIN)
