@@ -1,0 +1,483 @@
+#include "dsp/circuits/pedals/MarshallBluesbreaker.h"
+#include "dsp/circuits/pedals/TubeScreamerTS9.h"
+#include "dsp/circuits/pedals/SuperOverdriveSD1.h"
+#include "dsp/circuits/pedals/FuzzFace.h"
+#include "dsp/circuits/pedals/TrebleBooster.h"
+
+#include "dsp/wdf/Triode12AX7.h"
+#include "dsp/circuits/ToneStack.h"
+#include "dsp/speaker/KlippelModel.h"
+#include "dsp/speaker/ConeBreakup.h"
+#include "dsp/convolver/PartitionedConvolver.h"
+
+#include <iostream>
+#include <iomanip>
+#include <vector>
+#include <cmath>
+#include <numbers>
+#include <string>
+#include <sstream>
+
+namespace {
+
+int g_failedTests = 0;
+int g_passedTests = 0;
+
+void reportResult(const std::string& testName, bool passed, const std::string& message = "") {
+    if (passed) {
+        ++g_passedTests;
+        std::cout << "  [PASS] " << testName;
+        if (!message.empty()) {
+            std::cout << " (" << message << ")";
+        }
+        std::cout << "\n";
+    } else {
+        ++g_failedTests;
+        std::cout << "  [FAIL] " << testName << " - ERROR: " << message << "\n";
+    }
+}
+
+// Compute Fourier coefficients (fundamental k1, 2nd harmonic k2, 3rd harmonic k3) from measured time-domain signal
+struct HarmonicAnalysisResult {
+    double fundamentalRms = 0.0;
+    double k2Ratio = 0.0; // k2 / k1
+    double k3Ratio = 0.0; // k3 / k1
+    double thd = 0.0;     // Total harmonic distortion
+    double posPeak = 0.0;
+    double negPeak = 0.0;
+    double asymmetry = 0.0; // |posPeak| / |negPeak|
+};
+
+HarmonicAnalysisResult analyzeHarmonics(const std::vector<float>& signal, double freq, double sampleRate, int numPeriods) {
+    const int totalSamples = static_cast<int>(signal.size());
+    const int samplesPerPeriod = static_cast<int>(std::round(sampleRate / freq));
+    const int analysisSamples = samplesPerPeriod * numPeriods;
+    const int startIdx = totalSamples - analysisSamples;
+
+    if (startIdx < 0 || analysisSamples <= 0) {
+        return {};
+    }
+
+    double cos1 = 0.0, sin1 = 0.0;
+    double cos2 = 0.0, sin2 = 0.0;
+    double cos3 = 0.0, sin3 = 0.0;
+    double posPeak = 0.0, negPeak = 0.0;
+
+    const double dt = 1.0 / sampleRate;
+
+    for (int n = 0; n < analysisSamples; ++n) {
+        const float sample = signal[startIdx + n];
+        const double t = n * dt;
+
+        if (sample > posPeak) posPeak = sample;
+        if (sample < negPeak) negPeak = sample;
+
+        const double phi1 = 2.0 * std::numbers::pi * freq * t;
+        const double phi2 = 2.0 * std::numbers::pi * (2.0 * freq) * t;
+        const double phi3 = 2.0 * std::numbers::pi * (3.0 * freq) * t;
+
+        cos1 += sample * std::cos(phi1);
+        sin1 += sample * std::sin(phi1);
+
+        cos2 += sample * std::cos(phi2);
+        sin2 += sample * std::sin(phi2);
+
+        cos3 += sample * std::cos(phi3);
+        sin3 += sample * std::sin(phi3);
+    }
+
+    const double scale = 2.0 / analysisSamples;
+    const double a1 = std::hypot(cos1 * scale, sin1 * scale);
+    const double a2 = std::hypot(cos2 * scale, sin2 * scale);
+    const double a3 = std::hypot(cos3 * scale, sin3 * scale);
+
+    HarmonicAnalysisResult res;
+    res.fundamentalRms = a1 / std::numbers::sqrt2;
+    res.k2Ratio = (a1 > 1.0e-9) ? (a2 / a1) : 0.0;
+    res.k3Ratio = (a1 > 1.0e-9) ? (a3 / a1) : 0.0;
+    res.thd = (a1 > 1.0e-9) ? (std::hypot(a2, a3) / a1) : 0.0;
+    res.posPeak = posPeak;
+    res.negPeak = negPeak;
+    res.asymmetry = (std::abs(negPeak) > 1.0e-9) ? (posPeak / std::abs(negPeak)) : 1.0;
+
+    return res;
+}
+
+// -----------------------------------------------------------------------------
+// Test 1: Marshall Bluesbreaker Dioden-Clipping (~1.2V) & Tone-Regler
+// -----------------------------------------------------------------------------
+void testMarshallBluesbreaker() {
+    std::cout << "\n=== Test 1: Marshall Bluesbreaker (1991) ===\n";
+    const double sampleRate = 48000.0;
+    const double freq = 1000.0;
+
+    dsp::circuits::pedals::MarshallBluesbreaker bb{};
+    bb.prepare(sampleRate);
+    bb.setDrive(1.0f);
+    bb.setTone(0.5f);
+    bb.setVolume(1.0f);
+
+    // Realistic guitar overdrive input (0.5V peak) drives low-gain Bluesbreaker 4-diode clipper into steady overdrive
+    const int numSamples = 2000;
+    std::vector<float> output(numSamples);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = bb.processSample(vin);
+    }
+
+    const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
+
+    // 4 diodes in 2+2 arrangement clip at ~1.1V .. 1.4V
+    const bool passClipping = (harm.posPeak >= 1.05f && harm.posPeak <= 1.45f) &&
+                              (std::abs(harm.negPeak) >= 1.05f && std::abs(harm.negPeak) <= 1.45f);
+    const bool passSymmetry = (harm.asymmetry >= 0.94 && harm.asymmetry <= 1.06);
+
+    std::ostringstream msgClip;
+    msgClip << std::fixed << std::setprecision(3)
+            << "Peak+ = " << harm.posPeak << " V, Peak- = " << harm.negPeak
+            << " V, Symmetry = " << harm.asymmetry;
+    reportResult("Marshall Bluesbreaker 4-Diode (2+2) ~1.2V Soft-Clipping Threshold",
+                 passClipping && passSymmetry, msgClip.str());
+
+    // Tone Control Sweep at 4 kHz
+    bb.reset();
+    bb.setDrive(0.5f);
+    bb.setTone(0.0f); // Dark
+    float peakDark = 0.0f;
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 4000.0 * t));
+        const float out = bb.processSample(vin);
+        if (n > 500) peakDark = std::max(peakDark, std::abs(out));
+    }
+
+    bb.reset();
+    bb.setTone(1.0f); // Bright
+    float peakBright = 0.0f;
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 4000.0 * t));
+        const float out = bb.processSample(vin);
+        if (n > 500) peakBright = std::max(peakBright, std::abs(out));
+    }
+
+    const double toneRatioDb = 20.0 * std::log10(peakBright / std::max(peakDark, 1.0e-6f));
+    const bool passTone = (toneRatioDb > 5.0);
+
+    std::ostringstream msgTone;
+    msgTone << std::fixed << std::setprecision(2)
+            << "4 kHz Response: Dark = " << peakDark << " V, Bright = " << peakBright
+            << " V -> Tone Range = " << toneRatioDb << " dB (> 5 dB expected)";
+    reportResult("Marshall Bluesbreaker Active Tone Frequency Sweep", passTone, msgTone.str());
+}
+
+// -----------------------------------------------------------------------------
+// Test 2: TS9 Symmetrisches Clipping (~0.6V) & 720 Hz Mid-Hump
+// -----------------------------------------------------------------------------
+void testTubeScreamerTS9() {
+    std::cout << "\n=== Test 2: Ibanez TS9 Tube Screamer ===\n";
+    const double sampleRate = 48000.0;
+    const double freq = 1000.0;
+
+    dsp::circuits::pedals::TubeScreamerTS9 ts9{};
+    ts9.prepare(sampleRate);
+    ts9.setDrive(1.0f);
+    ts9.setTone(0.5f);
+    ts9.setLevel(1.0f);
+
+    // 1. Symmetrical 1+1 Diode Clipping @ 0.2V Input
+    const int numSamples = 2000;
+    std::vector<float> output(numSamples);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = ts9.processSample(vin);
+    }
+
+    const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
+
+    // 1N4148 pair clips at ~0.55V .. 0.78V
+    const bool passClipping = (harm.posPeak >= 0.55f && harm.posPeak <= 0.80f) &&
+                              (std::abs(harm.negPeak) >= 0.55f && std::abs(harm.negPeak) <= 0.80f);
+    const bool passSymmetry = (harm.asymmetry >= 0.94 && harm.asymmetry <= 1.06);
+
+    std::ostringstream msgClip;
+    msgClip << std::fixed << std::setprecision(3)
+            << "Peak+ = " << harm.posPeak << " V, Peak- = " << harm.negPeak
+            << " V, Symmetry = " << harm.asymmetry;
+    reportResult("TS9 Symmetrical 1N4148 Diode-Pair 0.6V Clipping",
+                 passClipping && passSymmetry, msgClip.str());
+
+    // 2. 720 Hz Mid-Hump Frequency Analysis
+    // Small-signal linear measurement (0.2 mV input to prevent clipping)
+    ts9.setDrive(0.8f);
+    auto measureSmallGain = [&](double testFreq) -> float {
+        ts9.reset();
+        const float peakIn = 0.0002f; // 0.2 mV
+        float peakOut = 0.0f;
+        for (int n = 0; n < numSamples; ++n) {
+            const double t = static_cast<double>(n) / sampleRate;
+            const float vin = peakIn * static_cast<float>(std::sin(2.0 * std::numbers::pi * testFreq * t));
+            const float out = ts9.processSample(vin);
+            if (n > 500) peakOut = std::max(peakOut, std::abs(out));
+        }
+        return peakOut / peakIn;
+    };
+
+    const float gain100 = measureSmallGain(100.0);
+    const float gain1000 = measureSmallGain(1000.0);
+    const double midHumpDb = 20.0 * std::log10(gain1000 / std::max(gain100, 1.0e-6f));
+
+    const bool passMidHump = (midHumpDb > 10.0); // 720 Hz highpass gives > 10 dB boost over 100 Hz
+
+    std::ostringstream msgMid;
+    msgMid << std::fixed << std::setprecision(2)
+           << "100 Hz Gain = " << gain100 << "x, 1000 Hz Gain = " << gain1000
+           << "x -> 720 Hz Mid-Hump Boost = " << midHumpDb << " dB (> 10 dB expected)";
+    reportResult("TS9 720 Hz Mid-Hump Frequency Profile", passMidHump, msgMid.str());
+}
+
+// -----------------------------------------------------------------------------
+// Test 3: Boss SD-1 Asymmetrisches Clipping & k2-Harmonische
+// -----------------------------------------------------------------------------
+void testSuperOverdriveSD1() {
+    std::cout << "\n=== Test 3: Boss SD-1 Super Overdrive ===\n";
+    const double sampleRate = 48000.0;
+    const double freq = 1000.0;
+
+    dsp::circuits::pedals::SuperOverdriveSD1 sd1{};
+    sd1.prepare(sampleRate);
+    sd1.setDrive(1.0f);
+    sd1.setTone(0.5f);
+    sd1.setLevel(1.0f);
+
+    // Feed 0.2V peak input
+    const int numSamples = 2000;
+    std::vector<float> output(numSamples);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = sd1.processSample(vin);
+    }
+
+    const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
+
+    // Asymmetric 2+1 diodes: positive peak ~ 1.0 .. 1.45V, negative peak ~ 0.55 .. 0.85V
+    // Asymmetry ratio ~ 1.5 .. 2.2
+    const bool passPosClip = (harm.posPeak >= 0.95f && harm.posPeak <= 1.5f);
+    const bool passNegClip = (std::abs(harm.negPeak) >= 0.50f && std::abs(harm.negPeak) <= 0.85f);
+    const bool passAsymmRatio = (harm.asymmetry >= 1.45 && harm.asymmetry <= 2.3);
+    const bool passK2 = (harm.k2Ratio > 0.02); // Strong 2nd harmonic > 2%
+
+    std::ostringstream msg;
+    msg << std::fixed << std::setprecision(3)
+        << "Peak+ = " << harm.posPeak << " V, Peak- = " << harm.negPeak
+        << " V (Ratio = " << harm.asymmetry << ":1), k2/k1 = " << harm.k2Ratio * 100.0 << " %";
+    reportResult("SD-1 Asymmetrical 3-Diode (2+1) Clipping & k2 Second Harmonic",
+                 passPosClip && passNegClip && passAsymmRatio && passK2, msg.str());
+}
+
+// -----------------------------------------------------------------------------
+// Test 4: Dallas-Arbiter Fuzz Face Sättigung & Dynamik
+// -----------------------------------------------------------------------------
+void testFuzzFace() {
+    std::cout << "\n=== Test 4: Dallas-Arbiter Fuzz Face ===\n";
+    const double sampleRate = 48000.0;
+    const double freq = 440.0;
+
+    dsp::circuits::pedals::FuzzFace fuzz{};
+    fuzz.prepare(sampleRate);
+    fuzz.setFuzz(1.0f);
+    fuzz.setVolume(1.0f);
+
+    const int numSamples = 3000;
+    std::vector<float> outHeavy(numSamples);
+
+    // 1. Heavy Fuzz Saturation & Harmonic Compression
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        outHeavy[n] = fuzz.processSample(vin);
+    }
+
+    const auto harmHeavy = analyzeHarmonics(outHeavy, freq, sampleRate, 10);
+    const bool passHeavySat = (harmHeavy.thd > 0.20) && (harmHeavy.posPeak > 0.6f && harmHeavy.posPeak < 1.1f);
+
+    std::ostringstream msgHeavy;
+    msgHeavy << std::fixed << std::setprecision(2)
+             << "Heavy Fuzz THD = " << harmHeavy.thd * 100.0 << " %, Peak+ = " << harmHeavy.posPeak << " V";
+    reportResult("Fuzz Face Full Saturation & Harmonic Compression", passHeavySat, msgHeavy.str());
+
+    // 2. Dynamic Volume Cleanup @ Low Input
+    fuzz.reset();
+    fuzz.setFuzz(0.3f);
+    std::vector<float> outClean(numSamples);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.01f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t)); // 10 mV
+        outClean[n] = fuzz.processSample(vin);
+    }
+
+    const auto harmClean = analyzeHarmonics(outClean, freq, sampleRate, 10);
+    const bool passClean = (harmClean.thd < 0.06); // Low THD when rolled off
+
+    std::ostringstream msgClean;
+    msgClean << std::fixed << std::setprecision(2)
+             << "Clean-Up THD = " << harmClean.thd * 100.0 << " % @ 10 mV Input";
+    reportResult("Fuzz Face Dynamic Volume Clean-Up", passClean, msgClean.str());
+}
+
+// -----------------------------------------------------------------------------
+// Test 5: Dallas Rangemaster Treble Booster Frequenzselektion (> 15 dB @ 3 kHz vs 100 Hz)
+// -----------------------------------------------------------------------------
+void testTrebleBooster() {
+    std::cout << "\n=== Test 5: Dallas Rangemaster Treble Booster ===\n";
+    const double sampleRate = 48000.0;
+
+    dsp::circuits::pedals::TrebleBooster tb{};
+    tb.prepare(sampleRate);
+    tb.setBoost(1.0f);
+
+    const int numSamples = 2000;
+    auto measureRmsGain = [&](double testFreq) -> float {
+        tb.reset();
+        const float peakIn = 0.05f; // 50 mV small signal
+        float peakOut = 0.0f;
+        for (int n = 0; n < numSamples; ++n) {
+            const double t = static_cast<double>(n) / sampleRate;
+            const float vin = peakIn * static_cast<float>(std::sin(2.0 * std::numbers::pi * testFreq * t));
+            const float out = tb.processSample(vin);
+            if (n > 500) {
+                peakOut = std::max(peakOut, std::abs(out));
+            }
+        }
+        return peakOut / peakIn;
+    };
+
+    const float gain100 = measureRmsGain(100.0);
+    const float gain3000 = measureRmsGain(3000.0);
+    const double deltaDb = 20.0 * std::log10(gain3000 / std::max(gain100, 1.0e-6f));
+
+    const bool passBoost = (deltaDb > 15.0);
+
+    std::ostringstream msg;
+    msg << std::fixed << std::setprecision(2)
+        << "100 Hz Gain = " << gain100 << "x, 3000 Hz Gain = " << gain3000
+        << "x -> Treble Boost = " << deltaDb << " dB (> 15 dB required)";
+    reportResult("Treble Booster 5nF High-Pass Frequency Selection (3 kHz vs 100 Hz)", passBoost, msg.str());
+}
+
+// -----------------------------------------------------------------------------
+// Test 6: Full Chain Integration
+// (Pedal -> TriodeStage -> ToneStack -> KlippelModel -> ConeBreakup -> PartitionedConvolver)
+// -----------------------------------------------------------------------------
+void testFullChainIntegration() {
+    std::cout << "\n=== Test 6: Full Chain Integration (Pedal -> Amp -> Speaker -> IR) ===\n";
+    const double sampleRate = 48000.0;
+
+    // 1. Overdrive Pedal (TS9)
+    dsp::circuits::pedals::TubeScreamerTS9 pedal{};
+    pedal.prepare(sampleRate);
+    pedal.setDrive(0.7f);
+    pedal.setTone(0.6f);
+    pedal.setLevel(0.8f);
+
+    // 2. 12AX7 Tube Preamp Stage
+    dsp::wdf::TriodeStage preamp{};
+    preamp.prepare(sampleRate);
+
+    // 3. FMV Tone Stack
+    dsp::circuits::ToneStack toneStack{ dsp::circuits::ToneStackType::Marshall };
+    toneStack.prepare(sampleRate);
+    toneStack.setBass(0.6f);
+    toneStack.setMiddle(0.5f);
+    toneStack.setTreble(0.7f);
+
+    // 4. Klippel Speaker Electromechanics
+    dsp::speaker::KlippelModel speaker{};
+    speaker.prepare(sampleRate);
+
+    // 5. Cone Breakup
+    dsp::speaker::ConeBreakup breakup{ 2.5f, 0.45f };
+    breakup.prepare(sampleRate);
+
+    // 6. Partitioned Convolver (Cab IR)
+    dsp::convolver::PartitionedConvolver cabConvolver{};
+    constexpr size_t kCabIrLength = 1024;
+    cabConvolver.prepare(64, kCabIrLength);
+
+    std::vector<float> cabIr(kCabIrLength);
+    for (size_t i = 0; i < kCabIrLength; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(sampleRate);
+        const float decay = std::exp(-static_cast<float>(i) / 100.0f);
+        cabIr[i] = decay * (std::sin(2.0f * std::numbers::pi_v<float> * 90.0f * t)
+                          + 0.7f * std::sin(2.0f * std::numbers::pi_v<float> * 2800.0f * t));
+    }
+    cabConvolver.loadImpulseResponse(cabIr.data(), kCabIrLength);
+
+    // Process 20,000 samples of realistic guitar signal (Power Chord)
+    constexpr size_t kNumSamples = 20000;
+    float peakOut = 0.0f;
+    float sumSqOut = 0.0f;
+    bool hasNaN = false;
+    bool hasInf = false;
+
+    for (size_t n = 0; n < kNumSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+
+        // Guitar chord input signal (~0.4V)
+        const float envelope = std::exp(-static_cast<float>(n) / 12000.0f);
+        const float guitarIn = 0.4f * envelope * (
+            static_cast<float>(std::sin(2.0 * std::numbers::pi * 82.41 * t))
+            + 0.8f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 164.82 * t))
+            + 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 247.23 * t))
+        );
+
+        // DSP Pipeline:
+        // Input -> Pedal -> Preamp -> ToneStack -> Speaker -> ConeBreakup -> CabConvolver
+        const float vPedal = pedal.processSample(guitarIn);
+        const float vPreamp = preamp.processSample(vPedal * 1.2f);
+        const float vTone = toneStack.processSample(vPreamp);
+        const float pSpeaker = speaker.processSample(vTone * 1.5f);
+        const float pBreakup = breakup.processSample(pSpeaker);
+        const float audioOut = cabConvolver.processSample(pBreakup);
+
+        if (std::isnan(audioOut)) hasNaN = true;
+        if (std::isinf(audioOut)) hasInf = true;
+
+        peakOut = std::max(peakOut, std::abs(audioOut));
+        sumSqOut += audioOut * audioOut;
+    }
+
+    const float rmsOut = std::sqrt(sumSqOut / static_cast<float>(kNumSamples));
+
+    std::ostringstream msg;
+    msg << "20,000 Samples processed end-to-end: Peak Out = " << std::fixed << std::setprecision(4) << peakOut
+        << ", RMS = " << rmsOut
+        << ", No NaN/Inf = " << (!hasNaN && !hasInf ? "YES" : "NO");
+
+    reportResult("Full Signal Chain End-to-End Integration (Pedal->Preamp->ToneStack->Speaker->Breakup->Cab)",
+                 (!hasNaN && !hasInf && peakOut > 0.01f && rmsOut > 0.005f), msg.str());
+}
+
+} // anonymous namespace
+
+int main() {
+    std::cout << "====================================================\n";
+    std::cout << "  WDF GUITAR RIG - ANALOG & WDF PEDALS TESTS (C++20)\n";
+    std::cout << "====================================================\n";
+
+    testMarshallBluesbreaker();
+    testTubeScreamerTS9();
+    testSuperOverdriveSD1();
+    testFuzzFace();
+    testTrebleBooster();
+    testFullChainIntegration();
+
+    std::cout << "\n====================================================\n";
+    std::cout << "PEDALS SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED.\n";
+    std::cout << "====================================================\n";
+
+    return (g_failedTests == 0) ? 0 : 1;
+}

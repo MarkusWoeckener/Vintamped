@@ -63,3 +63,19 @@
   * PartitionedConvolver.h: Zero-Latency Overlap-Save FFT Partitioning (Head FIR + Tail FFTs) mit AVX2/FMA SIMD.
   * PluginProcessor & PluginEditor: Vollständige DSP-Kette mit APVTS (Input Gain -> 12AX7 Triode -> FMV ToneStack -> Klippel Speaker -> Cone Breakup -> Partitioned Convolver -> Master).
 
+---
+
+## 6. Phase 2: Pedale, Preamps & Endstufen
+
+* [x] **Arbeitspaket 2.1: Analoge & WDF Pedale (Branch: `feature/phase2-pedals`):**
+  * `DiodeClipper` in `WDFNonlinear.h`: Konfigurierbare Multi-Dioden-Solver ($N_f, N_r$).
+  * `MarshallBluesbreaker.h`: 4-Dioden 1.2V Soft-Clipping & aktive Tonestufe.
+  * `TubeScreamerTS9.h`: 720 Hz Hochpass, antiparallele 1N4148 Dioden, aktive TS-Tonestufe.
+  * `SuperOverdriveSD1.h`: Asymmetrisches 3-Dioden Clipping ($2+1$ -> $+1.2\text{V} / -0.6\text{V}$) mit $k_2$-Harmonischen.
+  * `FuzzFace.h`: 2-Transistor Shunt-Feedback Modell mit Germanium/Silizium-Sättigung und dynamischem Volume-Cleanup.
+  * `TrebleBooster.h`: Germanium OC44 Transistorstufe mit 5 nF Eingangskopplung (> 20 dB Treble-Boost bei 3 kHz).
+  * `tests/test_pedals.cpp`: 9/9 Tests PASS (Dioden-Clipping, Frequenzselektion, Asymmetrie, Dynamik & Full Chain Integration).
+* [ ] **Arbeitspaket 2.2: Preamps & Kathodenfolger (`src/dsp/circuits/preamps/`)**
+* [ ] **Arbeitspaket 2.3: Endstufen & Trafo/Sag (`src/dsp/circuits/poweramps/`)**
+
+
