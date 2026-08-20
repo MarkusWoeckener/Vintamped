@@ -55,6 +55,15 @@ target_include_directories(speaker_tests PRIVATE
 )
 target_compile_features(speaker_tests PRIVATE cxx_std_20)
 
+add_executable(convolver_tests
+    tests/test_convolver.cpp
+)
+target_include_directories(convolver_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(convolver_tests PRIVATE cxx_std_20)
+
 option(BUILD_PLUGIN "Build JUCE plugin target" ON)
 
 if(BUILD_PLUGIN)

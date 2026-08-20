@@ -56,3 +56,10 @@
 * [x] **Unit-Tests (tests/):**
   * test_wdf_linear.cpp: RC-Lowpass, RLC-Bandpass & Primitives (18/18 Tests PASS).
   * test_wdf_nonlinear.cpp: DiodePair I-V, 2D-LUT Genauigkeit, 12AX7 Gain/Harmonics & Stabilität (7/7 Tests PASS).
+  * test_wdf_adaptors.cpp: Scattering & FMV Tone Stack (13/13 Tests PASS).
+  * test_speaker.cpp: Klippel Speaker & Cone Breakup (6/6 Tests PASS).
+  * test_convolver.cpp: Zero-Latency Uniform Partitioned Convolver & Full Rig (4/4 Tests PASS).
+* [x] **Arbeitspaket 1.5: Zero-Latency Convolver & JUCE Plugin:**
+  * PartitionedConvolver.h: Zero-Latency Overlap-Save FFT Partitioning (Head FIR + Tail FFTs) mit AVX2/FMA SIMD.
+  * PluginProcessor & PluginEditor: Vollständige DSP-Kette mit APVTS (Input Gain -> 12AX7 Triode -> FMV ToneStack -> Klippel Speaker -> Cone Breakup -> Partitioned Convolver -> Master).
+
