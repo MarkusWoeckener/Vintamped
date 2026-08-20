@@ -303,6 +303,83 @@ public:
     [[nodiscard]] inline PreampType getPreampType() const noexcept { return preampType_; }
     [[nodiscard]] inline PowerampType getPowerampType() const noexcept { return powerampType_; }
 
+    // --- Public Rig Parameter Controls ---
+    inline void setPedalDrive(float val) noexcept {
+        pedalBluesbreaker_.setDrive(val);
+        pedalTS9_.setDrive(val);
+        pedalSD1_.setDrive(val);
+        pedalFuzzFace_.setFuzz(val);
+        pedalTrebleBooster_.setBoost(val);
+    }
+
+    inline void setPedalTone(float val) noexcept {
+        pedalBluesbreaker_.setTone(val);
+        pedalTS9_.setTone(val);
+        pedalSD1_.setTone(val);
+    }
+
+    inline void setPedalLevel(float val) noexcept {
+        pedalBluesbreaker_.setVolume(val);
+        pedalTS9_.setLevel(val);
+        pedalSD1_.setLevel(val);
+        pedalFuzzFace_.setVolume(val);
+    }
+
+    inline void setGain(float val) noexcept {
+        preampBluesbreaker_.setGain(val);
+        preampBassman_.setVolume(val);
+        preampBlackface_.setVolume(val);
+        preampJCM800_.setPreampGain(val);
+        preampAC30_.setGain(val);
+    }
+
+    inline void setBass(float val) noexcept {
+        preampBluesbreaker_.setBass(val);
+        preampBassman_.setBass(val);
+        preampBlackface_.setBass(val);
+        preampJCM800_.setBass(val);
+        preampAC30_.setBass(val);
+    }
+
+    inline void setMiddle(float val) noexcept {
+        preampBluesbreaker_.setMiddle(val);
+        preampBassman_.setMiddle(val);
+        preampBlackface_.setMiddle(val);
+        preampJCM800_.setMiddle(val);
+    }
+
+    inline void setTreble(float val) noexcept {
+        preampBluesbreaker_.setTreble(val);
+        preampBassman_.setTreble(val);
+        preampBlackface_.setTreble(val);
+        preampJCM800_.setTreble(val);
+        preampAC30_.setTreble(val);
+    }
+
+    inline void setPresence(float val) noexcept {
+        powerampKT66_.setPresence(val);
+        poweramp6L6_.setPresence(val);
+        powerampEL34_.setPresence(val);
+    }
+
+    inline void setSagAmount(float val) noexcept {
+        powerampKT66_.setSagAmount(val);
+    }
+
+    inline void setMaster(float val) noexcept {
+        powerampKT66_.setMaster(val);
+        poweramp6L6_.setMaster(val);
+        poweramp6V6_.setMaster(val);
+        powerampEL34_.setMaster(val);
+        powerampEL84_.setMaster(val);
+    }
+
+    inline void setCabBypass(bool bypass) noexcept {
+        cabBypass_ = bypass;
+    }
+
+    [[nodiscard]] inline bool getCabBypass() const noexcept { return cabBypass_; }
+
     // --- Real-time Audio Processing ---
 
     /**
@@ -382,7 +459,7 @@ public:
         const float pBreakup = coneBreakup_.processSample(pSpeaker);
 
         // 6. Partitioned Convolver Cabinet Impulse Response
-        const float out = cabConvolver_.processSample(pBreakup);
+        const float out = cabBypass_ ? pBreakup : cabConvolver_.processSample(pBreakup);
 
         return out;
     }
@@ -514,6 +591,7 @@ private:
     convolver::PartitionedConvolver cabConvolver_;
 
     float backEMF_ = 0.0f;
+    bool cabBypass_ = false;
 };
 
 } // namespace dsp::circuits

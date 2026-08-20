@@ -197,6 +197,11 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         return;
     }
 
+    if (totalNumInputChannels == 0) {
+        buffer.clear();
+        return;
+    }
+
     // Read cached atomic parameters (zero locks, zero heap allocations)
     const int rigPresetIdx = static_cast<int>(rigPresetParam_->load(std::memory_order_relaxed));
     const int pedalTypeIdx = static_cast<int>(pedalTypeParam_->load(std::memory_order_relaxed));
@@ -212,7 +217,8 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float treble = trebleParam_->load(std::memory_order_relaxed);
     const float presence = presenceParam_->load(std::memory_order_relaxed);
     const float sagAmount = sagAmountParam_->load(std::memory_order_relaxed);
-    const float master = masterParam_->load(std::memory_order_relaxed);
+    const float masterDb = masterParam_->load(std::memory_order_relaxed);
+    const float masterGain = juce::Decibels::decibelsToGain(masterDb);
     const bool cabBypass = (cabBypassParam_->load(std::memory_order_relaxed) > 0.5f);
 
     const auto rigPreset = static_cast<dsp::circuits::RigPreset>(std::clamp(rigPresetIdx, 0, 5));
@@ -240,7 +246,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         rig.setTreble(treble);
         rig.setPresence(presence);
         rig.setSagAmount(sagAmount);
-        rig.setMaster(master);
+        rig.setMaster(masterGain);
         rig.setCabBypass(cabBypass);
 
         float* channelData = buffer.getWritePointer(ch);

@@ -56,7 +56,7 @@ void WDFGuitarRigAudioProcessorEditor::setupComboBox(ComboBoxControl& combo,
     addAndMakeVisible(combo.comboBox);
 
     combo.label.setText(labelText, juce::dontSendNotification);
-    combo.label.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+    combo.label.setFont(juce::Font(10.0f, juce::Font::bold));
     combo.label.setJustificationType(juce::Justification::centred);
     combo.label.setColour(juce::Label::textColourId, juce::Colour(0xffb8bac0));
     addAndMakeVisible(combo.label);
@@ -82,7 +82,7 @@ void WDFGuitarRigAudioProcessorEditor::setupKnob(KnobControl& knob,
     addAndMakeVisible(knob.slider);
 
     knob.label.setText(labelText, juce::dontSendNotification);
-    knob.label.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    knob.label.setFont(juce::Font(11.0f, juce::Font::bold));
     knob.label.setJustificationType(juce::Justification::centred);
     knob.label.setColour(juce::Label::textColourId, juce::Colour(0xffd4af37));
     addAndMakeVisible(knob.label);
@@ -101,10 +101,10 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
     g.fillRect(0, 0, getWidth(), 50);
 
     g.setColour(juce::Colour(0xffd4af37));
-    g.setFont(juce::FontOptions(19.0f, juce::Font::bold));
+    g.setFont(juce::Font(19.0f, juce::Font::bold));
     g.drawText("WDF GUITAR RIG", 25, 0, 300, 50, juce::Justification::centredLeft);
 
-    g.setFont(juce::FontOptions(11.0f, juce::Font::plain));
+    g.setFont(juce::Font(11.0f, juce::Font::plain));
     g.setColour(juce::Colour(0xff8a8f99));
     g.drawText("CIRCUIT-LEVEL WDF & MULTI-AMP RIG EMULATION (C++20)", getWidth() - 400, 0, 375, 50, juce::Justification::centredRight);
 
@@ -117,7 +117,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         g.drawRoundedRectangle(static_cast<float>(x), static_cast<float>(y), static_cast<float>(w), static_cast<float>(h), 6.0f, 1.0f);
 
         g.setColour(juce::Colour(0xff8d93a0));
-        g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+        g.setFont(juce::Font(10.0f, juce::Font::bold));
         g.drawText(title, x + 10, y + 8, w - 20, 16, juce::Justification::centredLeft);
     };
 

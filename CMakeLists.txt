@@ -145,7 +145,7 @@ if(BUILD_PLUGIN)
     FetchContent_Declare(
         JUCE
         GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-        GIT_TAG 8.0.4
+        GIT_TAG 7.0.12
     )
     FetchContent_MakeAvailable(JUCE)
 
@@ -154,7 +154,7 @@ if(BUILD_PLUGIN)
         COMPANY_NAME  MW-Guitars
         PLUGIN_MANUFACTURER_CODE MWGt
         PLUGIN_CODE Wdfg
-        FORMATS VST3 CLAP Standalone
+        FORMATS VST3 Standalone
         PRODUCT_NAME WDF Guitar Rig
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT TRUE
