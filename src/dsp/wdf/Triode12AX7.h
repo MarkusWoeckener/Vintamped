@@ -1,0 +1,401 @@
+#pragma once
+
+#include "WDFNode.h"
+#include "WDFLinear.h"
+#include "WDFAdaptors.h"
+
+#include <array>
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#if defined(__AVX2__) || (defined(_MSVC_LANG) && defined(__AVX2__))
+#include <immintrin.h>
+#define WDF_USE_AVX2 1
+#else
+#define WDF_USE_AVX2 0
+#endif
+
+namespace dsp::wdf {
+
+/**
+ * @brief Norman Koren Triode Model Parameters (12AX7 / ECC83 default).
+ */
+struct TriodeKorenParameters {
+    float mu = 100.0f;       // Amplification factor
+    float Kp = 600.0f;       // Koren parameter Kp
+    float Kvb = 300.0f;      // Koren parameter Kvb
+    float Kg = 1060.0f;      // Koren parameter Kg (anode current scale)
+    float Ex = 1.4f;         // Exponent (approx. 1.4)
+    float Rg0 = 1000.0f;     // Grid conduction resistance parameter (Ohms)
+};
+
+/**
+ * @brief 2D Look-Up Table (128x128) for 12AX7 Anode Current Ia(Vgk, Vpk)
+ * with Bilinear Interpolation & AVX2 / SIMD acceleration.
+ */
+class Triode2DLUT {
+public:
+    static constexpr size_t NUM_VGK = 128;
+    static constexpr size_t NUM_VPK = 128;
+
+    static constexpr float MIN_VGK = -10.0f;
+    static constexpr float MAX_VGK = 2.0f;
+    static constexpr float MIN_VPK = 0.0f;
+    static constexpr float MAX_VPK = 450.0f;
+
+    Triode2DLUT() noexcept {
+        buildTable(TriodeKorenParameters{});
+    }
+
+    explicit Triode2DLUT(const TriodeKorenParameters& params) noexcept {
+        buildTable(params);
+    }
+
+    void buildTable(const TriodeKorenParameters& params) noexcept {
+        params_ = params;
+        const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
+        const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
+
+        invDVgk_ = 1.0f / dVgk;
+        invDVpk_ = 1.0f / dVpk;
+
+        for (size_t i = 0; i < NUM_VGK; ++i) {
+            const float vgk = MIN_VGK + static_cast<float>(i) * dVgk;
+            for (size_t j = 0; j < NUM_VPK; ++j) {
+                const float vpk = MIN_VPK + static_cast<float>(j) * dVpk;
+                table_[i][j] = computeAnalyticalIa(vgk, vpk, params_);
+            }
+        }
+    }
+
+    /**
+     * @brief Analytical calculation of Koren 12AX7 anode current Ia(Vgk, Vpk).
+     */
+    [[nodiscard]] static inline float computeAnalyticalIa(float vgk, float vpk, const TriodeKorenParameters& p) noexcept {
+        if (vpk <= 0.0f) {
+            return 0.0f;
+        }
+
+        const float denomVpk = std::sqrt(p.Kvb + vpk * vpk);
+        const float argExp = p.Kp * ((1.0f / p.mu) + (vgk / denomVpk));
+
+        // Clamp exponential argument for numerical stability
+        float logTerm = 0.0f;
+        if (argExp > 30.0f) {
+            logTerm = argExp; // ln(1 + e^x) ~ x for large x
+        } else if (argExp < -30.0f) {
+            logTerm = std::exp(argExp); // ln(1 + e^x) ~ e^x for very negative x
+        } else {
+            logTerm = std::log(1.0f + std::exp(argExp));
+        }
+
+        const float E0 = (vpk / p.Kp) * logTerm;
+        if (E0 <= 0.0f) {
+            return 0.0f;
+        }
+
+        return std::pow(E0, p.Ex) / p.Kg;
+    }
+
+    /**
+     * @brief Grid current Ig(Vgk) when grid is driven positive (grid conduction / clipping).
+     */
+    [[nodiscard]] static inline float computeGridCurrent(float vgk, float Rg0) noexcept {
+        if (vgk <= 0.0f) {
+            return 0.0f;
+        }
+        // Quadratic grid current onset for smooth, authentic clipping
+        return (vgk * vgk) / std::max(Rg0, 10.0f);
+    }
+
+    /**
+     * @brief Grid dynamic conductance dIg / dVgk.
+     */
+    [[nodiscard]] static inline float computeGridConductance(float vgk, float Rg0) noexcept {
+        if (vgk <= 0.0f) {
+            return 0.0f;
+        }
+        return (2.0f * vgk) / std::max(Rg0, 10.0f);
+    }
+
+    /**
+     * @brief Bilinear interpolation of Ia(Vgk, Vpk) from 2D table with AVX2/SIMD acceleration.
+     */
+    [[nodiscard]] inline float lookupIa(float vgk, float vpk) const noexcept {
+        // Clamp to valid grid ranges
+        const float clVgk = std::clamp(vgk, MIN_VGK, MAX_VGK);
+        const float clVpk = std::clamp(vpk, MIN_VPK, MAX_VPK);
+
+        const float u = (clVgk - MIN_VGK) * invDVgk_;
+        const float v = (clVpk - MIN_VPK) * invDVpk_;
+
+        const auto i = static_cast<size_t>(std::clamp(std::floor(u), 0.0f, static_cast<float>(NUM_VGK - 2)));
+        const auto j = static_cast<size_t>(std::clamp(std::floor(v), 0.0f, static_cast<float>(NUM_VPK - 2)));
+
+        const float fx = u - static_cast<float>(i);
+        const float fy = v - static_cast<float>(j);
+
+        const float p00 = table_[i][j];
+        const float p10 = table_[i + 1][j];
+        const float p01 = table_[i][j + 1];
+        const float p11 = table_[i + 1][j + 1];
+
+#if WDF_USE_AVX2
+        // AVX2 / SSE optimized 4-weight bilinear blend
+        const __m128 p = _mm_set_ps(p11, p01, p10, p00);
+        const float w00 = (1.0f - fx) * (1.0f - fy);
+        const float w10 = fx * (1.0f - fy);
+        const float w01 = (1.0f - fx) * fy;
+        const float w11 = fx * fy;
+        const __m128 w = _mm_set_ps(w11, w01, w10, w00);
+        const __m128 prod = _mm_mul_ps(p, w);
+
+        // Sum components
+        __m128 shuf = _mm_movehdup_ps(prod);
+        __m128 sums = _mm_add_ps(prod, shuf);
+        shuf = _mm_movehl_ps(shuf, sums);
+        sums = _mm_add_ss(sums, shuf);
+        return _mm_cvtss_f32(sums);
+#else
+        const float w00 = (1.0f - fx) * (1.0f - fy);
+        const float w10 = fx * (1.0f - fy);
+        const float w01 = (1.0f - fx) * fy;
+        const float w11 = fx * fy;
+        return (w00 * p00) + (w10 * p10) + (w01 * p01) + (w11 * p11);
+#endif
+    }
+
+    /**
+     * @brief Lookup Ia and derivatives via finite differences on the LUT.
+     */
+    inline void lookupIaAndDerivatives(float vgk, float vpk, float& Ia, float& dIa_dVgk, float& dIa_dVpk) const noexcept {
+        constexpr float hG = 0.05f;
+        constexpr float hP = 0.5f;
+
+        Ia = lookupIa(vgk, vpk);
+        const float Ia_gPlus = lookupIa(vgk + hG, vpk);
+        const float Ia_pPlus = lookupIa(vgk, vpk + hP);
+
+        dIa_dVgk = (Ia_gPlus - Ia) / hG;
+        dIa_dVpk = (Ia_pPlus - Ia) / hP;
+    }
+
+private:
+    TriodeKorenParameters params_;
+    alignas(32) std::array<std::array<float, NUM_VPK>, NUM_VGK> table_{};
+    float invDVgk_ = 1.0f;
+    float invDVpk_ = 1.0f;
+};
+
+/**
+ * @brief Complete 12AX7 Triode Preamplifier Stage (Kathoden-Basis-Schaltung)
+ * 
+ * Circuit topology:
+ *  - Grid (G): Driven by input signal Vin through grid resistor Rg.
+ *  - Cathode (K): Biased by Rk || Ck parallel network to ground.
+ *  - Plate (A / P): Plate load resistor Ra connected to B+ (Vb).
+ *  - Output: AC-coupled via Cout and load resistor RL.
+ * 
+ * Wave equations & non-linear multi-port Newton-Raphson solver:
+ *   vg = ag - Rg * Ig(Vgk)
+ *   vp = ap - Ra * Ia(Vgk, Vpk)
+ *   vk = ak + Rk * (Ia(Vgk, Vpk) + Ig(Vgk))
+ */
+class TriodeStage {
+public:
+    TriodeStage(float Ra = 100000.0f,     // 100 kOhm plate resistor
+                float Rk = 1500.0f,       // 1.5 kOhm cathode resistor
+                float Ck = 22.0e-6f,      // 22 uF cathode bypass capacitor
+                float Rg = 68000.0f,      // 68 kOhm grid stopper
+                float Vb = 250.0f,        // 250 V plate supply (B+)
+                float Cout = 22.0e-9f,    // 22 nF output coupling capacitor
+                float RL = 1000000.0f)    // 1 MOhm next stage load
+        : Ra_val_(Ra), Rk_val_(Rk), Ck_val_(Ck), Rg_val_(Rg), Vb_(Vb),
+          Cout_val_(Cout), RL_val_(RL),
+          lut_(TriodeKorenParameters{})
+    {
+        updateCircuit();
+    }
+
+    void prepare(double sampleRate) noexcept {
+        sampleRate_ = sampleRate;
+        updateCircuit();
+        reset();
+    }
+
+    void reset() noexcept {
+        cathodeC_.reset();
+        cathodeAdaptor_.reset();
+        coutC_.reset();
+        coutAdaptor_.reset();
+
+        // Initialize state near quiescent DC operating point (~150V plate, ~1.5V cathode)
+        vgk_ = -1.5f;
+        vpk_ = 150.0f;
+        vk_ = 1.5f;
+        vp_ = 150.0f + 1.5f;
+        vg_ = 0.0f;
+        ia_ = 0.001f; // ~1 mA quiescent current
+        ig_ = 0.0f;
+    }
+
+    /**
+     * @brief Process a single input sample (Vin in Volts, e.g. -2V .. +2V).
+     * @return Output AC voltage in Volts.
+     */
+    [[nodiscard]] float processSample(float vin) noexcept {
+        // 1. Upstream incident waves from linear subtrees
+        // Grid incident wave
+        const float ag = vin;
+        const float Rg = Rg_val_;
+
+        // Plate incident wave (Resistive voltage source Vb with resistance Ra)
+        const float ap = Vb_;
+        const float Ra = Ra_val_;
+
+        // Cathode sub-tree incident wave (Parallel Rk || Ck)
+        const float ak = cathodeAdaptor_.reflected();
+        const float Rk = cathodeAdaptor_.getR();
+
+        // 2. Solve 2D non-linear system for (Vgk, Vpk) via 2x2 Newton-Raphson
+        // Initial guess from previous sample
+        float Vgk = vgk_;
+        float Vpk = vpk_;
+
+        for (int iter = 0; iter < 4; ++iter) {
+            float Ia = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
+            lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia, dIa_dVgk, dIa_dVpk);
+
+            const float Ig = Triode2DLUT::computeGridCurrent(Vgk, params_.Rg0);
+            const float dIg_dVgk = Triode2DLUT::computeGridConductance(Vgk, params_.Rg0);
+
+            // Residual equations:
+            // F1: Vgk + (Rg + Rk)*Ig + Rk*Ia - (ag - ak) = 0
+            // F2: Vpk + (Ra + Rk)*Ia + Rk*Ig - (ap - ak) = 0
+            const float F1 = Vgk + (Rg + Rk) * Ig + Rk * Ia - (ag - ak);
+            const float F2 = Vpk + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
+
+            // Jacobian matrix elements:
+            const float J11 = 1.0f + (Rg + Rk) * dIg_dVgk + Rk * dIa_dVgk;
+            const float J12 = Rk * dIa_dVpk;
+            const float J21 = (Ra + Rk) * dIa_dVgk + Rk * dIg_dVgk;
+            const float J22 = 1.0f + (Ra + Rk) * dIa_dVpk;
+
+            const float det = J11 * J22 - J12 * J21;
+            const float invDet = (std::abs(det) > 1.0e-12f) ? (1.0f / det) : 1.0f;
+
+            // Newton step: delta = - J^(-1) * F
+            const float dVgk = -(J22 * F1 - J12 * F2) * invDet;
+            const float dVpk = -(-J21 * F1 + J11 * F2) * invDet;
+
+            Vgk += std::clamp(dVgk, -5.0f, 5.0f);
+            Vpk += std::clamp(dVpk, -20.0f, 20.0f);
+
+            if (std::abs(dVgk) < 1.0e-5f && std::abs(dVpk) < 1.0e-4f) {
+                break;
+            }
+        }
+
+        // Store solved voltages and currents
+        vgk_ = Vgk;
+        vpk_ = Vpk;
+        ia_ = lut_.lookupIa(vgk_, vpk_);
+        ig_ = Triode2DLUT::computeGridCurrent(vgk_, params_.Rg0);
+
+        vg_ = ag - Rg * ig_;
+        vp_ = ap - Ra * ia_;
+        vk_ = ak + Rk * (ia_ + ig_);
+
+        // 3. Propagate reflected wave back into cathode sub-tree
+        const float bk = 2.0f * vk_ - ak;
+        cathodeAdaptor_.incident(bk);
+
+        // 4. Output AC coupling filter (Highpass formed by Cout and RL)
+        // Output taken across RL
+        coutAdaptor_.reflected(); // Prepare reflection
+        coutAdaptor_.incident(vp_);
+        const float vOut = rlResistor_.getVoltage();
+
+        return vOut;
+    }
+
+    // --- Parameter Modifiers ---
+
+    void setSupplyVoltage(float Vb) noexcept {
+        Vb_ = std::max(Vb, 10.0f);
+    }
+
+    void setPlateResistor(float Ra) noexcept {
+        Ra_val_ = std::max(Ra, 100.0f);
+        updateCircuit();
+    }
+
+    void setCathodeResistor(float Rk) noexcept {
+        Rk_val_ = std::max(Rk, 10.0f);
+        updateCircuit();
+    }
+
+    void setCathodeCapacitor(float Ck) noexcept {
+        Ck_val_ = std::max(Ck, 1.0e-9f);
+        updateCircuit();
+    }
+
+    // --- State & Diagnostic Accessors ---
+
+    [[nodiscard]] inline float getVgk() const noexcept { return vgk_; }
+    [[nodiscard]] inline float getVpk() const noexcept { return vpk_; }
+    [[nodiscard]] inline float getPlateVoltage() const noexcept { return vp_; }
+    [[nodiscard]] inline float getCathodeVoltage() const noexcept { return vk_; }
+    [[nodiscard]] inline float getGridVoltage() const noexcept { return vg_; }
+    [[nodiscard]] inline float getAnodeCurrent() const noexcept { return ia_; }
+    [[nodiscard]] inline float getGridCurrent() const noexcept { return ig_; }
+
+private:
+    inline void updateCircuit() noexcept {
+        cathodeR_.setResistance(Rk_val_);
+        cathodeC_.setCapacitance(Ck_val_);
+        cathodeC_.prepare(sampleRate_);
+        cathodeAdaptor_.connect(cathodeR_, cathodeC_);
+        cathodeAdaptor_.prepare(sampleRate_);
+
+        coutC_.setCapacitance(Cout_val_);
+        coutC_.prepare(sampleRate_);
+        rlResistor_.setResistance(RL_val_);
+        coutAdaptor_.connect(coutC_, rlResistor_);
+        coutAdaptor_.prepare(sampleRate_);
+    }
+
+    double sampleRate_ = 48000.0;
+    float Ra_val_ = 100000.0f;
+    float Rk_val_ = 1500.0f;
+    float Ck_val_ = 22.0e-6f;
+    float Rg_val_ = 68000.0f;
+    float Vb_ = 250.0f;
+    float Cout_val_ = 22.0e-9f;
+    float RL_val_ = 1000000.0f;
+
+    TriodeKorenParameters params_{};
+    Triode2DLUT lut_;
+
+    // Cathode WDF components
+    Resistor cathodeR_{1500.0f};
+    Capacitor cathodeC_{22.0e-6f, 48000.0};
+    ParallelAdaptor cathodeAdaptor_{cathodeR_, cathodeC_};
+
+    // Output AC coupling WDF components
+    Capacitor coutC_{22.0e-9f, 48000.0};
+    Resistor rlResistor_{1000000.0f};
+    SeriesAdaptor coutAdaptor_{coutC_, rlResistor_};
+
+    // Dynamic operating state
+    float vgk_ = -1.5f;
+    float vpk_ = 150.0f;
+    float vk_ = 1.5f;
+    float vp_ = 151.5f;
+    float vg_ = 0.0f;
+    float ia_ = 0.001f;
+    float ig_ = 0.0f;
+};
+
+} // namespace dsp::wdf

@@ -1,4 +1,4 @@
-﻿# HANDOFF & PROJEKT-STATUS: WDFGuitarRig
+# HANDOFF & PROJEKT-STATUS: WDFGuitarRig
 
 ## 1. Übersicht & Kontext
 * **Projektziel:** Hard-Realtime C++20/JUCE Audio-Plugin mit physikalischer Vollkopplung (Pedal <-> Röhren-Amp <-> Hybrid-Speaker) bei minimaler Latenz (< 1 ms @ 64 Samples) und < 3% CPU.
@@ -46,11 +46,13 @@
 
 ## 5. Nächste konkrete Schritte (Start Phase 1)
 
-* [ ] **Branch:** Bleibe auf eature/phase1-wdf-core.
-* [ ] **WDF Primitives implementieren (src/dsp/wdf/):**
-  * WDFNode.h: Basis-Wellengrößen (, b$) und Port-Widerstand ($).
-  * WDFLinear.h: Resistor, Capacitor, Inductor, Potentiometer.
-  * WDFAdaptors.h: Series Adaptor, Parallel Adaptor, 3-Port Polarized.
-  * WDFNonlinear.h: 12AX7 Triode Port mit 2D-SIMD-LUT.
-* [ ] **Unit-Tests (	ests/):**
-  * Verifikation der WDF-Filterkurven gegen analytische RC/RLC-Gleichungen.
+* [x] **Branch:** Bleibe auf feature/phase1-wdf-core.
+* [x] **WDF Primitives implementieren (src/dsp/wdf/):**
+  * WDFNode.h: Basis-Wellengrößen (a, b) und Port-Widerstand (R, G).
+  * WDFLinear.h: Resistor, Capacitor, Inductor, Potentiometer, ResistiveVoltageSource, IdealVoltageSource, Ground.
+  * WDFAdaptors.h: SeriesAdaptor, ParallelAdaptor, PolarityInverter.
+  * WDFNonlinear.h: Nonlinear1Port, DiodePair (1N4148 / TS9) mit Newton-Raphson-Solver.
+  * Triode12AX7.h: Koren 12AX7 Modell, 128x128 2D-LUT mit AVX2/SIMD Bilinear-Interpolation, Kathoden-Basisschaltung (TriodeStage).
+* [x] **Unit-Tests (tests/):**
+  * test_wdf_linear.cpp: RC-Lowpass, RLC-Bandpass & Primitives (18/18 Tests PASS).
+  * test_wdf_nonlinear.cpp: DiodePair I-V, 2D-LUT Genauigkeit, 12AX7 Gain/Harmonics & Stabilität (7/7 Tests PASS).

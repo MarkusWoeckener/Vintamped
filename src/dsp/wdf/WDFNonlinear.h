@@ -1,0 +1,150 @@
+#pragma once
+
+#include "WDFNode.h"
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace dsp::wdf {
+
+/**
+ * @brief Base class for 1-Port Non-Linear Root Elements in WDF.
+ */
+class Nonlinear1Port : public WDFNode {
+public:
+    virtual ~Nonlinear1Port() = default;
+
+    /**
+     * @brief Set upstream port resistance R (and G = 1/R) adapted from linear subtree.
+     */
+    inline void setPortResistance(float resistance) noexcept {
+        setR(resistance);
+    }
+};
+
+/**
+ * @brief Antiparallel Diode Pair (e.g. 1N4148 / TS9 clipping stage) as a WDF Root Element.
+ * 
+ * Physical I-V relation:
+ *   i(v) = 2 * Is * sinh(v / (eta * Vt))
+ * 
+ * WDF root port equations:
+ *   v = (a + b) / 2
+ *   i = (a - b) / (2 * R)
+ *   v + R * i = a  =>  v + 2 * R * Is * sinh(v / (eta * Vt)) - a = 0
+ *   b = 2 * v - a
+ * 
+ * Solved via fast asymptotically initialized Newton-Raphson iteration.
+ */
+class DiodePair : public Nonlinear1Port {
+public:
+    /**
+     * @param Is Saturation current (default: 2.52e-9 A for 1N4148)
+     * @param eta Ideality factor (default: 1.752 for 1N4148)
+     * @param Vt Thermal voltage (default: 25.85 mV at room temp)
+     */
+    explicit DiodePair(float Is = 2.52e-9f, float eta = 1.752f, float Vt = 0.02585f) noexcept
+        : Is_(Is), eta_(eta), Vt_(Vt) {
+        updateConstants();
+    }
+
+    inline void setParameters(float Is, float eta, float Vt = 0.02585f) noexcept {
+        Is_ = std::max(Is, 1.0e-15f);
+        eta_ = std::max(eta, 0.1f);
+        Vt_ = std::max(Vt, 1.0e-3f);
+        updateConstants();
+    }
+
+    [[nodiscard]] inline float getIs() const noexcept { return Is_; }
+    [[nodiscard]] inline float getEta() const noexcept { return eta_; }
+    [[nodiscard]] inline float getVt() const noexcept { return Vt_; }
+
+    void prepare([[maybe_unused]] double sampleRate) noexcept override {
+        updateConstants();
+    }
+
+    void reset() noexcept override {
+        WDFNode::reset();
+        v_ = 0.0f;
+    }
+
+    /**
+     * @brief Incident wave from linear sub-tree into the non-linear root.
+     * Computes the non-linear port voltage v via Newton-Raphson and determines reflected wave b.
+     */
+    void incident(float aVal) noexcept override {
+        a = aVal;
+        v_ = solveVoltage(aVal);
+        b = 2.0f * v_ - a;
+    }
+
+    /**
+     * @brief Reflected wave from the diode pair back into the linear sub-tree.
+     */
+    float reflected() noexcept override {
+        return b;
+    }
+
+    /**
+     * @brief Analytical current calculation i(v) = 2 * Is * sinh(v / (eta * Vt))
+     */
+    [[nodiscard]] inline float calculateCurrent(float voltage) const noexcept {
+        const float arg = std::clamp(voltage * invEtaVt_, -40.0f, 40.0f);
+        return twoIs_ * std::sinh(arg);
+    }
+
+    /**
+     * @brief Direct voltage solver for incident wave 'a' with given port resistance 'R'.
+     */
+    [[nodiscard]] inline float solveVoltage(float aVal) const noexcept {
+        if (std::abs(aVal) < 1.0e-9f) {
+            return 0.0f;
+        }
+
+        // Asymptotic initial estimate using asinh to guarantee instant convergence
+        const float signA = (aVal >= 0.0f) ? 1.0f : -1.0f;
+        const float absA = std::abs(aVal);
+        const float g0 = twoIs_ * invEtaVt_;
+
+        const float v0_small = absA / (1.0f + R * g0);
+        const float v0_large = (eta_ * Vt_) * std::asinh(absA / (R * twoIs_ + 1.0e-12f));
+        float v = signA * std::min(v0_small, v0_large);
+
+        // 4-5 unrolled Newton-Raphson iterations
+        for (int iter = 0; iter < 5; ++iter) {
+            const float arg = std::clamp(v * invEtaVt_, -40.0f, 40.0f);
+            const float s = std::sinh(arg);
+            const float c = std::cosh(arg);
+
+            // f(v) = v + 2 * R * Is * sinh(v / (eta * Vt)) - a
+            const float f = v + R * twoIs_ * s - aVal;
+
+            // f'(v) = 1 + (2 * R * Is / (eta * Vt)) * cosh(v / (eta * Vt))
+            const float fPrime = 1.0f + R * twoIs_ * invEtaVt_ * c;
+
+            const float step = f / fPrime;
+            v -= step;
+
+            if (std::abs(step) < 1.0e-7f) {
+                break;
+            }
+        }
+
+        return v;
+    }
+
+private:
+    inline void updateConstants() noexcept {
+        twoIs_ = 2.0f * Is_;
+        invEtaVt_ = 1.0f / (eta_ * Vt_);
+    }
+
+    float Is_ = 2.52e-9f;
+    float eta_ = 1.752f;
+    float Vt_ = 0.02585f;
+    float twoIs_ = 5.04e-9f;
+    float invEtaVt_ = 1.0f / (1.752f * 0.02585f);
+    float v_ = 0.0f;
+};
+
+} // namespace dsp::wdf
