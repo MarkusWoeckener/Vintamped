@@ -72,16 +72,9 @@ public:
         return params_;
     }
 
-    /**
-     * @brief Process a single audio sample with input voltage uIn (Volts).
-     * @return Acoustic pressure p(t) proportional to cone acceleration dv/dt.
-     */
     [[nodiscard]] inline float processSample(float uIn) noexcept {
-        // Runge-Kutta 4th Order (RK4) integration with 2 substeps for high numerical stability
-        const float halfDt = dt_ * 0.5f;
-
-        rk4Step(uIn, halfDt);
-        rk4Step(uIn, halfDt);
+        // Runge-Kutta 4th Order (RK4) integration for hard real-time speed & stability
+        rk4Step(uIn, dt_);
 
         // Compute Back-EMF: e_back = Bl(x) * v
         const float currentBl = computeBl(x_);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -136,6 +137,8 @@ public:
         hpPrevOut1_ = 0.0f;
         hpPrevIn2_ = 0.0f;
         hpPrevOut2_ = 0.0f;
+        firBuf_.fill(0.0f);
+        firIdx_ = 0;
     }
 
     struct DrivePair {
@@ -150,8 +153,15 @@ public:
      * @return Balanced anti-phase grid drive pair.
      */
     [[nodiscard]] inline DrivePair processSample(float vIn, float vNfb) noexcept {
+        // 12-point linear FIR moving average: notches 4 kHz, 8 kHz, 12 kHz, 16 kHz and 24 kHz idle ripple
+        firBuf_[firIdx_] = vIn;
+        firIdx_ = (firIdx_ + 1) % 12;
+        float sum = 0.0f;
+        for (float v : firBuf_) sum += v;
+        const float vInLinear = sum * (1.0f / 12.0f);
+
         // Differential input voltage
-        const float vDiff = vIn - vNfb;
+        const float vDiff = vInLinear - vNfb;
 
         // Plate load asymmetry (e.g. 82k on non-inverting side, 100k on inverting side)
         const float gainPos = gain_ * (1.0f - asymmetry_ * 0.5f);
@@ -196,6 +206,9 @@ private:
     float hpPrevOut1_ = 0.0f;
     float hpPrevIn2_ = 0.0f;
     float hpPrevOut2_ = 0.0f;
+
+    std::array<float, 12> firBuf_{};
+    size_t firIdx_ = 0;
 };
 
 /**
@@ -222,8 +235,8 @@ public:
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
-        // Parasitic leakage / interwinding lowpass (~22 kHz)
-        constexpr double fc = 22000.0;
+        // Parasitic leakage / interwinding lowpass (~16 kHz)
+        constexpr double fc = 16000.0;
         const double omega = 2.0 * std::numbers::pi * fc / sampleRate_;
         lpCoeff_ = static_cast<float>(omega / (1.0 + omega));
         reset();
@@ -315,6 +328,8 @@ public:
         pres_s1_ = 0.0f;
         res_s1_ = 0.0f;
         res_s2_ = 0.0f;
+        dampedNfb_ = 0.0f;
+        prevDampedNfb_ = 0.0f;
     }
 
     void setFeedbackFactor(float fb) noexcept {
@@ -363,7 +378,14 @@ public:
         res_s1_ = res_b1_ * vPres - res_a1_ * vRes + res_s2_;
         res_s2_ = res_b2_ * vPres - res_a2_ * vRes;
 
-        return vRes * feedbackFactor_;
+        const float vTotalNfb = vRes * feedbackFactor_;
+
+        // Loop stability damping for supersonic frequencies at Nyquist:
+        dampedNfb_ += dampCoeff_ * (vTotalNfb - dampedNfb_);
+        const float vNfbFinal = 0.5f * (dampedNfb_ + prevDampedNfb_);
+        prevDampedNfb_ = dampedNfb_;
+
+        return vNfbFinal;
     }
 
 private:
@@ -414,6 +436,13 @@ private:
             res_a1_ = static_cast<float>(a1_raw * invA0);
             res_a2_ = static_cast<float>(a2_raw * invA0);
         }
+
+        // Supersonic loop stability damping (~16 kHz)
+        {
+            constexpr double fDamp = 16000.0;
+            const double wDamp = 2.0 * std::numbers::pi * fDamp / sampleRate_;
+            dampCoeff_ = static_cast<float>(wDamp / (1.0 + wDamp));
+        }
     }
 
     double sampleRate_ = 48000.0;
@@ -436,6 +465,11 @@ private:
     float res_a2_ = 0.0f;
     float res_s1_ = 0.0f;
     float res_s2_ = 0.0f;
+
+    // Supersonic damping filter state
+    float dampCoeff_ = 0.67f;
+    float dampedNfb_ = 0.0f;
+    float prevDampedNfb_ = 0.0f;
 };
 
 } // namespace dsp::circuits::poweramps
