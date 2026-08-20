@@ -1,0 +1,154 @@
+#pragma once
+
+#include "dsp/wdf/Triode12AX7.h"
+#include "dsp/circuits/ToneStack.h"
+#include <algorithm>
+#include <cmath>
+
+namespace dsp::circuits::preamps {
+
+/**
+ * @brief Fender AB763 Deluxe Reverb / Twin Reverb Clean Preamp (1964/1965).
+ * 
+ * Physical topology:
+ *  - V1a Input Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 320V.
+ *  - AB763 Tone Stack: 100k slope resistor, 250pF treble, 100nF bass, 47nF mid.
+ *  - Volume Potentiometer (1M) with switchable 120pF Bright-Cap.
+ *  - V1b Recovery Gain Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 320V, Cout = 22nF.
+ * 
+ * Zero-Heap in audio path, noexcept, inline.
+ */
+class BlackfacePreamp {
+public:
+    BlackfacePreamp() noexcept {
+        updateVolumeFilter();
+    }
+
+    void prepare(double sampleRate) noexcept {
+        sampleRate_ = std::max(sampleRate, 1000.0);
+        v1aStage_.prepare(sampleRate_);
+        v1bRecoveryStage_.prepare(sampleRate_);
+        toneStack_.prepare(sampleRate_);
+        updateVolumeFilter();
+        reset();
+    }
+
+    void reset() noexcept {
+        v1aStage_.reset();
+        v1bRecoveryStage_.reset();
+        toneStack_.reset();
+        vol_s1_ = 0.0f;
+    }
+
+    // --- Controls ---
+
+    /**
+     * @brief Set Volume [0.0 .. 1.0].
+     */
+    inline void setVolume(float volume) noexcept {
+        volume_ = std::clamp(volume, 0.0f, 1.0f);
+        updateVolumeFilter();
+    }
+
+    /**
+     * @brief Switch 120pF Bright Capacitor on/off.
+     */
+    inline void setBrightSwitch(bool bright) noexcept {
+        brightSwitch_ = bright;
+        updateVolumeFilter();
+    }
+
+    /**
+     * @brief Set Treble [0.0 .. 1.0].
+     */
+    inline void setTreble(float treble) noexcept {
+        toneStack_.setTreble(treble);
+    }
+
+    /**
+     * @brief Set Bass [0.0 .. 1.0].
+     */
+    inline void setBass(float bass) noexcept {
+        toneStack_.setBass(bass);
+    }
+
+    /**
+     * @brief Set Middle [0.0 .. 1.0].
+     */
+    inline void setMiddle(float middle) noexcept {
+        toneStack_.setMiddle(middle);
+    }
+
+    [[nodiscard]] inline float getVolume() const noexcept { return volume_; }
+    [[nodiscard]] inline bool getBrightSwitch() const noexcept { return brightSwitch_; }
+    [[nodiscard]] inline float getTreble() const noexcept { return toneStack_.getTreble(); }
+    [[nodiscard]] inline float getBass() const noexcept { return toneStack_.getBass(); }
+    [[nodiscard]] inline float getMiddle() const noexcept { return toneStack_.getMiddle(); }
+
+    /**
+     * @brief Process a single input sample (Vin in Volts).
+     * @return Preamp output voltage in Volts.
+     */
+    [[nodiscard]] inline float processSample(float vIn) noexcept {
+        // 1. V1a Clean Input Stage
+        const float v1aOut = v1aStage_.processSample(vIn);
+
+        // 2. AB763 Passive Tone Stack
+        const float vTone = toneStack_.processSample(v1aOut);
+
+        // 3. Volume Potentiometer with switchable 120pF Bright-Cap
+        const float vVol = vol_b0_ * vTone + vol_s1_;
+        vol_s1_ = vol_b1_ * vTone - vol_a1_ * vVol;
+
+        // 4. V1b Recovery Gain Stage
+        const float vOut = v1bRecoveryStage_.processSample(vVol);
+
+        return vOut;
+    }
+
+private:
+    void updateVolumeFilter() noexcept {
+        const double w = static_cast<double>(std::clamp(volume_ * volume_, 0.0001f, 1.0f));
+
+        if (brightSwitch_ && w < 0.999) {
+            constexpr double Rp = 1000000.0;    // 1 MOhm Volume Pot
+            constexpr double Cb = 120.0e-12;    // 120 pF Bright Cap
+
+            const double tau_z = (1.0 - w) * Rp * Cb;
+            const double tau_p = w * (1.0 - w) * Rp * Cb;
+
+            const double K = 2.0 * sampleRate_;
+            const double a0 = 1.0 + K * tau_p;
+            const double invA0 = 1.0 / a0;
+
+            vol_b0_ = static_cast<float>((w * (1.0 + K * tau_z)) * invA0);
+            vol_b1_ = static_cast<float>((w * (1.0 - K * tau_z)) * invA0);
+            vol_a1_ = static_cast<float>((1.0 - K * tau_p) * invA0);
+        } else {
+            vol_b0_ = static_cast<float>(w);
+            vol_b1_ = 0.0f;
+            vol_a1_ = 0.0f;
+        }
+    }
+
+    double sampleRate_ = 48000.0;
+    float volume_ = 0.5f;
+    bool brightSwitch_ = true;
+
+    // Volume filter state
+    float vol_b0_ = 1.0f;
+    float vol_b1_ = 0.0f;
+    float vol_a1_ = 0.0f;
+    float vol_s1_ = 0.0f;
+
+    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 320V, Cout = 22nF
+    wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
+
+    // AB763 Tone Stack (100k slope, 250pF treble, 100nF bass, 47nF mid)
+    ToneStack toneStack_{ToneStackType::Blackface};
+
+    // V1b Recovery: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 320V, Cout = 22nF
+    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
+};
+
+} // namespace dsp::circuits::preamps

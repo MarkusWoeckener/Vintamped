@@ -12,11 +12,12 @@ namespace dsp::circuits {
 enum class ToneStackType {
     Marshall,   // JCM800 / Plexi style (33k slope, 470pF/250pF treble, 22nF/22nF bass/mid)
     Fender,     // 5F6-A Bassman / Twin style (56k slope, 250pF treble, 20nF/20nF bass/mid)
-    Vox         // AC30 Top Boost style (100k slope, 250pF treble, 22nF/22nF bass/mid, 10k mid)
+    Vox,        // AC30 Top Boost style (100k slope, 250pF treble, 22nF/22nF bass/mid, 10k mid)
+    Blackface   // Fender AB763 Deluxe Reverb (100k slope, 250pF treble, 100nF bass, 47nF mid)
 };
 
 /**
- * @brief Classic 3-Band FMV (Fender / Marshall / Vox) Passive Tone Stack.
+ * @brief Classic 3-Band FMV (Fender / Marshall / Vox / Blackface) Passive Tone Stack.
  * 
  * Exact analytical continuous-time FMV network transfer function (Yeh & Smith DAFx)
  * discretized via Bilinear Transform: Zero-Heap in audio path, zero latency, unconditionally stable Direct Form II Transposed.
@@ -121,6 +122,16 @@ private:
                 cMid_ = 22.0e-9f;
                 rTreble_ = 250000.0f;
                 rBass_ = 1000000.0f;
+                rMid_ = 10000.0f;
+                break;
+
+            case ToneStackType::Blackface:
+                rSlope_ = 100000.0f;
+                cTreble_ = 250.0e-12f;
+                cBass_ = 100.0e-9f;
+                cMid_ = 47.0e-9f;
+                rTreble_ = 250000.0f;
+                rBass_ = 250000.0f;
                 rMid_ = 10000.0f;
                 break;
         }

@@ -75,7 +75,14 @@
   * `FuzzFace.h`: 2-Transistor Shunt-Feedback Modell mit Germanium/Silizium-Sättigung und dynamischem Volume-Cleanup.
   * `TrebleBooster.h`: Germanium OC44 Transistorstufe mit 5 nF Eingangskopplung (> 20 dB Treble-Boost bei 3 kHz).
   * `tests/test_pedals.cpp`: 9/9 Tests PASS (Dioden-Clipping, Frequenzselektion, Asymmetrie, Dynamik & Full Chain Integration).
-* [ ] **Arbeitspaket 2.2: Preamps & Kathodenfolger (`src/dsp/circuits/preamps/`)**
+* [x] **Arbeitspaket 2.2: Preamps & Kathodenfolger (Branch: `feature/phase2-preamps`):**
+  * `CathodeFollower.h`: 12AX7 Kathodenfolger WDF-Treiber ($Z_{out} \approx 600\,\Omega < 1000\,\Omega$, $A_v \approx 0.95-0.98$), exakte Gitterstrom-Kompression ($I_g$ bei $V_g > V_k$).
+  * `BluesbreakerPreamp.h`: Marshall JTM45 / 1962 Bluesbreaker Preamp (V1 Bright/Normal, V2a, V2b Kathodenfolger, Marshall FMV Tone Stack).
+  * `JCM800Preamp.h`: Marshall JCM800 2203 Preamp (V1a, Gain-Peaker 470pF/470k, V1b Cold Clipper $10\text{ k}\Omega$ mit starker $k_2$-Asymmetrie, V2a, V2b Kathodenfolger, FMV Tone Stack).
+  * `BassmanPreamp.h`: Fender 5F6-A Tweed Bassman Preamp (V1 12AY7/12AX7, Volume mit Bright-Cap, V2a, V2b Kathodenfolger, 5F6-A Tone Stack).
+  * `BlackfacePreamp.h`: Fender AB763 Deluxe Reverb Preamp (V1a, AB763 100k Slope Tone Stack, Volume mit schaltbarem 120pF Bright-Cap, V1b Recovery).
+  * `AC30Preamp.h`: Vox AC30 Top Boost Preamp (V1, V2a, V2b Kathodenfolger, Top Boost Tone Stack, passiver Cut-Regler).
+  * `tests/test_preamps.cpp`: 9/9 Tests PASS (Zout, Av, Dynamik, Cold-Clipper Asymmetrie, Bright-Caps, Cut-Regler, Full Rig Integration).
 * [ ] **Arbeitspaket 2.3: Endstufen & Trafo/Sag (`src/dsp/circuits/poweramps/`)**
 
 

@@ -64,6 +64,24 @@ target_include_directories(convolver_tests PRIVATE
 )
 target_compile_features(convolver_tests PRIVATE cxx_std_20)
 
+add_executable(pedals_tests
+    tests/test_pedals.cpp
+)
+target_include_directories(pedals_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(pedals_tests PRIVATE cxx_std_20)
+
+add_executable(preamps_tests
+    tests/test_preamps.cpp
+)
+target_include_directories(preamps_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(preamps_tests PRIVATE cxx_std_20)
+
 option(BUILD_PLUGIN "Build JUCE plugin target" ON)
 
 if(BUILD_PLUGIN)
