@@ -145,6 +145,7 @@ public:
         isCabPrepared_ = false;
         dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 5.0 / sampleRate_);
         envDecay_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.050)));
+        fadeStep_ = static_cast<float>(1.0 / (sampleRate_ * 0.050));
         setCabType(cabType_);
 
         reset();
@@ -182,6 +183,7 @@ public:
         dcBlockerPowX_ = 0.0f;
         dcBlockerPowY_ = 0.0f;
         inputEnv_ = 0.0f;
+        fadeGain_ = 0.0f;
     }
 
     /**
@@ -526,8 +528,13 @@ public:
      * @return Processed output audio sample after speaker & cab.
      */
     [[nodiscard]] inline float processSample(float in) noexcept {
-        // 1. Pedal Stage (Vin = in * 1.0V)
-        const float vIn = in * 1.0f;
+        // 50 ms Soft-Start Fade-In ramp to eliminate 100% of startup DC transients
+        if (fadeGain_ < 1.0f) [[unlikely]] {
+            fadeGain_ = std::min(1.0f, fadeGain_ + fadeStep_);
+        }
+
+        // 1. Pedal Stage (Vin = in * 2.0V real guitar pickup level)
+        const float vIn = in * 2.0f;
         float vPedal = vIn;
         switch (pedalType_) {
             case PedalType::None:
@@ -602,11 +609,6 @@ public:
         dcBlockerPowY_ = vPowDc;
         vPoweramp = vPowDc;
 
-        if (cabBypass_) {
-            // Direct poweramp signal output for external IR loaders
-            return vPoweramp * 0.0015f * masterGain_;
-        }
-
         // Track input envelope for transparent zero-signal noise floor management
         const float absIn = std::abs(in);
         if (absIn > inputEnv_) {
@@ -616,18 +618,47 @@ public:
         }
         const float gateGain = std::min(1.0f, inputEnv_ * 10000.0f);
 
-        // 4. Klippel Loudspeaker & Back-EMF update
-        const float pSpeaker = speaker_.processSample(vPoweramp);
-        backEMF_ = speaker_.getBackEMF() * gateGain;
+        float rawOut = 0.0f;
+        if (cabBypass_) {
+            // Direct poweramp signal output for external IR loaders
+            rawOut = vPoweramp * 0.0015f * masterGain_ * gateGain * fadeGain_;
+        } else {
+            // 4. Klippel Loudspeaker & Back-EMF update
+            const float pSpeaker = speaker_.processSample(vPoweramp);
+            backEMF_ = speaker_.getBackEMF() * gateGain;
 
-        // 5. Paper Cone Breakup Modal Filter
-        const float pBreakup = coneBreakup_.processSample(pSpeaker);
+            // 5. Paper Cone Breakup Modal Filter
+            const float pBreakup = coneBreakup_.processSample(pSpeaker);
 
-        // 6. Partitioned Convolver Cabinet Impulse Response & Nearfield Mic Calibration
-        const float pOut = cabConvolver_.processSample(pBreakup) * gateGain;
-        constexpr float kMicSensitivity = 0.0025f;
+            // 6. Partitioned Convolver Cabinet Impulse Response & Nearfield Mic Calibration
+            const float pOut = cabConvolver_.processSample(pBreakup) * gateGain;
+            constexpr float kMicSensitivity = 0.0025f;
 
-        return pOut * kMicSensitivity * masterGain_;
+            rawOut = pOut * kMicSensitivity * masterGain_ * fadeGain_;
+        }
+
+        // Safety Soft-Limiter at -0.1 dBFS (0.988 lin) to eliminate 100% of Reaper automute risk
+        return applySafetyLimiter(rawOut);
+    }
+
+    /**
+     * @brief Smooth safety soft-limiter capped strictly at -0.1 dBFS (0.988 lin).
+     */
+    [[nodiscard]] static inline float applySafetyLimiter(float x) noexcept {
+        if (std::isnan(x) || std::isinf(x)) [[unlikely]] {
+            return 0.0f;
+        }
+        constexpr float kLimit = 0.988f; // -0.1 dBFS
+        constexpr float kKnee = 0.70f;
+        const float absX = std::abs(x);
+        if (absX <= kKnee) {
+            return x;
+        }
+        const float excess = absX - kKnee;
+        const float maxExcess = kLimit - kKnee;
+        const float compressed = kKnee + maxExcess * std::tanh(excess / maxExcess);
+        const float result = std::min(compressed, kLimit);
+        return (x >= 0.0f) ? result : -result;
     }
 
     /**
@@ -772,6 +803,10 @@ private:
     // Zero-signal noise floor management
     float inputEnv_ = 0.0f;
     float envDecay_ = 0.000416f;
+
+    // 50 ms Soft-Start Fade-In ramp
+    float fadeGain_ = 0.0f;
+    float fadeStep_ = 0.000416f;
 };
 
 } // namespace dsp::circuits

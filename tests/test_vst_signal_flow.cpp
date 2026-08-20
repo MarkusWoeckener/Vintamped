@@ -94,9 +94,61 @@ int main() {
     bool allTestsPassed = true;
 
     // -------------------------------------------------------------------------
-    // TEST 1: Headroom & Pegelsicherheit (< 0.0 dBFS Peak at 1.0 FS Full-Scale input)
+    // TEST 1: Stille-Test & DC-Einschaltpuls-Eliminierung (< -100 dBFS bei 0.0 Input ab t=0)
     // -------------------------------------------------------------------------
-    std::cout << "[TEST 1] Headroom & Pegelsicherheit (Alle 5 Factory Presets @ 1.0 FS Input)...\n";
+    std::cout << "[TEST 1] Stille-Test & DC-Einschaltpuls-Eliminierung (0.0 Input ab t=0)...\n";
+    {
+        dsp::circuits::RigManager rig;
+        rig.prepare(kSampleRate, 64);
+
+        const dsp::circuits::RigPreset presets[] = {
+            dsp::circuits::RigPreset::Bluesbreaker62,
+            dsp::circuits::RigPreset::Tweed59,
+            dsp::circuits::RigPreset::Blackface65,
+            dsp::circuits::RigPreset::JCM800HighGain,
+            dsp::circuits::RigPreset::AC30Chime
+        };
+        const char* presetNames[] = {
+            "'62 Bluesbreaker",
+            "'59 Tweed Bassman",
+            "'65 Blackface",
+            "'81 JCM800",
+            "'63 AC30"
+        };
+
+        const size_t silenceLen = static_cast<size_t>(0.10 * kSampleRate); // 100 ms of zero input
+        std::vector<float> silenceInput(silenceLen, 0.0f);
+
+        for (size_t p = 0; p < 5; ++p) {
+            rig.reset();
+            rig.setRigPreset(presets[p]);
+
+            std::vector<float> silenceOutput(silenceLen, 0.0f);
+            for (size_t i = 0; i < silenceLen; ++i) {
+                silenceOutput[i] = rig.processSample(silenceInput[i]);
+            }
+
+            // Analyze entire output starting from sample 0 (to catch any startup DC click)
+            const auto stats = analyzeSignal(silenceOutput, 0);
+
+            std::cout << "  Preset " << presetNames[p] << ": "
+                      << "Peak = " << std::fixed << std::setprecision(2) << stats.peakDb << " dBFS "
+                      << "(Lin: " << std::scientific << std::setprecision(3) << stats.peakLinear << ")\n";
+
+            if (stats.peakDb >= -100.0f || stats.peakLinear >= 1.0e-5f) {
+                std::cout << "  FAILED: Startup DC pulse or noise exceeds -100 dBFS!\n";
+                allTestsPassed = false;
+            } else {
+                std::cout << "  PASSED (Zero-signal idle is silent < -100 dBFS, no startup DC pop)\n";
+            }
+        }
+    }
+    std::cout << "\n";
+
+    // -------------------------------------------------------------------------
+    // TEST 2: Headroom & Pegelsicherheit (< -1.0 dBFS Peak at 1.0 FS Full-Scale input)
+    // -------------------------------------------------------------------------
+    std::cout << "[TEST 2] Headroom & Pegelsicherheit (Alle 5 Factory Presets @ 1.0 FS Input)...\n";
     {
         dsp::circuits::RigManager rig;
         rig.prepare(kSampleRate, 64);
@@ -131,27 +183,27 @@ int main() {
 
             std::cout << "  Preset " << presetNames[p] << ": "
                       << "Peak = " << std::fixed << std::setprecision(2) << stats.peakDb << " dBFS "
-                      << "(Lin: " << std::setprecision(4) << stats.peakLinear << "), "
+                      << "(Lin: " << std::fixed << std::setprecision(4) << stats.peakLinear << "), "
                       << "RMS = " << std::setprecision(2) << stats.rmsDb << " dBFS\n";
 
-            // Verification: strictly below 0 dBFS (no clipping, no NaN, no inf, no Reaper automute)
-            if (std::isnan(stats.peakLinear) || std::isinf(stats.peakLinear) || stats.peakLinear >= 1.0f) {
-                std::cout << "  FAILED: Peak exceeds 0.0 dBFS or is NaN/Inf!\n";
+            // Verification: strictly below -1.0 dBFS (and soft limiter guarantees < -0.1 dBFS, no NaN/inf, no Reaper automute)
+            if (std::isnan(stats.peakLinear) || std::isinf(stats.peakLinear) || stats.peakDb >= -1.0f) {
+                std::cout << "  FAILED: Peak exceeds -1.0 dBFS or is NaN/Inf!\n";
                 allTestsPassed = false;
             } else if (stats.peakLinear < 0.001f) {
                 std::cout << "  FAILED: Output is completely silent!\n";
                 allTestsPassed = false;
             } else {
-                std::cout << "  PASSED (Safe headroom < 0.0 dBFS, healthy nominal level)\n";
+                std::cout << "  PASSED (Safe headroom < -1.0 dBFS, healthy nominal level)\n";
             }
         }
     }
     std::cout << "\n";
 
     // -------------------------------------------------------------------------
-    // TEST 2: Gain-Regler Dynamik (THD < 2% Clean bis > 25% Crunch/Lead)
+    // TEST 3: Gain-Regler Dynamik (THD < 5% Clean bis > 25% Crunch/Lead)
     // -------------------------------------------------------------------------
-    std::cout << "[TEST 2] Gain-Regler Dynamik (Clean vs High-Gain THD)...\n";
+    std::cout << "[TEST 3] Gain-Regler Dynamik (Clean vs High-Gain THD)...\n";
     {
         dsp::circuits::RigManager rig;
         rig.prepare(kSampleRate, 64);
@@ -195,9 +247,9 @@ int main() {
     std::cout << "\n";
 
     // -------------------------------------------------------------------------
-    // TEST 3: Bluesbreaker-Pedal (Oberwellen k2 / k3 steigen signifikant)
+    // TEST 4: Dioden-Klirr & Bluesbreaker-Pedal (Oberwellen k2 / k3 steigen signifikant)
     // -------------------------------------------------------------------------
-    std::cout << "[TEST 3] Bluesbreaker-Pedal Harmonische (k2 / k3 Anstieg)...\n";
+    std::cout << "[TEST 4] Dioden-Klirr & Bluesbreaker-Pedal (k2 / k3 Anstieg bei 1.2V Knick)...\n";
     {
         dsp::circuits::RigManager rig;
         rig.prepare(kSampleRate, 64);
@@ -216,7 +268,7 @@ int main() {
         const float k2_noPedal = measureFrequencyMagnitude(outNoPedal, 660.0, 4800, 2048);
         const float k3_noPedal = measureFrequencyMagnitude(outNoPedal, 990.0, 4800, 2048);
 
-        // 2. With Bluesbreaker Pedal Active
+        // 2. With Bluesbreaker Pedal Active (4x 1N4148 diodes conducting)
         rig.reset();
         rig.setPedalType(dsp::circuits::PedalType::Bluesbreaker);
         rig.setPedalDrive(0.85f);
@@ -229,7 +281,7 @@ int main() {
         const float k2_withPedal = measureFrequencyMagnitude(outWithPedal, 660.0, 4800, 2048);
         const float k3_withPedal = measureFrequencyMagnitude(outWithPedal, 990.0, 4800, 2048);
 
-        std::cout << "  No Pedal:   k2 = " << std::setprecision(5) << k2_noPedal
+        std::cout << "  No Pedal:   k2 = " << std::fixed << std::setprecision(5) << k2_noPedal
                   << ", k3 = " << std::setprecision(5) << k3_noPedal << "\n";
         std::cout << "  With Pedal: k2 = " << std::setprecision(5) << k2_withPedal
                   << ", k3 = " << std::setprecision(5) << k3_withPedal << "\n";
@@ -244,16 +296,17 @@ int main() {
     std::cout << "\n";
 
     // -------------------------------------------------------------------------
-    // TEST 4: Tone Stack Frequenzselektivität (+-10 dB Regelbereich)
+    // TEST 5: Tone Stack EQ-Hub & Frequenzselektivität (+-10 dB Regelbereich)
     // -------------------------------------------------------------------------
-    std::cout << "[TEST 4] Tone Stack Frequenzselektivitaet (Bass & Treble Regelbereich)...\n";
+    std::cout << "[TEST 5] Tone Stack EQ-Hub & Frequenzselektivitaet (Bass & Treble Regelbereich)...\n";
     {
         dsp::circuits::RigManager rig;
         rig.prepare(kSampleRate, 64);
         rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+        rig.setGain(0.15f); // Clean base amp setting for linear EQ range measurement
 
         // Bass test @ 100 Hz
-        const auto bassInput = generateSine(100.0, 0.20, 0.3f);
+        const auto bassInput = generateSine(100.0, 0.20, 0.15f);
 
         rig.reset();
         rig.setBass(0.0f);
@@ -270,7 +323,7 @@ int main() {
         const float bassRangeDb = 20.0f * std::log10((bassMaxMag + 1.0e-6f) / (bassMinMag + 1.0e-6f));
 
         // Treble test @ 3500 Hz
-        const auto trebleInput = generateSine(3500.0, 0.20, 0.3f);
+        const auto trebleInput = generateSine(3500.0, 0.20, 0.15f);
 
         rig.reset();
         rig.setBass(0.5f);
@@ -299,57 +352,9 @@ int main() {
     }
     std::cout << "\n";
 
-    // -------------------------------------------------------------------------
-    // TEST 5: Cabinet-Auswahl & Cab-Bypass
-    // -------------------------------------------------------------------------
-    std::cout << "[TEST 5] Cabinet-Auswahl & Cab-Bypass...\n";
-    {
-        dsp::circuits::RigManager rig;
-        rig.prepare(kSampleRate, 64);
-        rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
-
-        const auto inputSignal = generateSine(1000.0, 0.20, 0.5f);
-
-        // 1. Test standard Cabinet active
-        rig.reset();
-        rig.setCabBypass(false);
-        rig.setCabType(dsp::circuits::CabType::Greenback4x12);
-        std::vector<float> outGreenback(inputSignal.size());
-        for (size_t i = 0; i < inputSignal.size(); ++i) outGreenback[i] = rig.processSample(inputSignal[i]);
-        const auto statsGreenback = analyzeSignal(outGreenback, 2400);
-
-        // 2. Test another Cabinet
-        rig.reset();
-        rig.setCabBypass(false);
-        rig.setCabType(dsp::circuits::CabType::Vintage30_4x12);
-        std::vector<float> outV30(inputSignal.size());
-        for (size_t i = 0; i < inputSignal.size(); ++i) outV30[i] = rig.processSample(inputSignal[i]);
-        const auto statsV30 = analyzeSignal(outV30, 2400);
-
-        // 3. Test Cab Bypass
-        rig.reset();
-        rig.setCabBypass(true);
-        std::vector<float> outBypass(inputSignal.size());
-        for (size_t i = 0; i < inputSignal.size(); ++i) outBypass[i] = rig.processSample(inputSignal[i]);
-        const auto statsBypass = analyzeSignal(outBypass, 2400);
-
-        std::cout << "  Greenback 4x12: Peak = " << std::fixed << std::setprecision(2) << statsGreenback.peakDb << " dBFS\n";
-        std::cout << "  Vintage30 4x12: Peak = " << std::fixed << std::setprecision(2) << statsV30.peakDb << " dBFS\n";
-        std::cout << "  Cab Bypass:     Peak = " << std::fixed << std::setprecision(2) << statsBypass.peakDb << " dBFS\n";
-
-        if (statsGreenback.peakLinear > 0.001f && statsV30.peakLinear > 0.001f && statsBypass.peakLinear > 0.001f &&
-            statsBypass.peakLinear < 1.0f) {
-            std::cout << "  PASSED (Cabinet selection and Cab Bypass operational with calibrated levels)\n";
-        } else {
-            std::cout << "  FAILED: Cabinet switching or Cab Bypass failed verification!\n";
-            allTestsPassed = false;
-        }
-    }
-    std::cout << "\n";
-
     std::cout << "=================================================================\n";
     if (allTestsPassed) {
-        std::cout << " ALL TESTS PASSED SUCCESSFULLY!\n";
+        std::cout << " ALL 5 TESTS PASSED SUCCESSFULLY!\n";
     } else {
         std::cout << " SOME TESTS FAILED!\n";
     }

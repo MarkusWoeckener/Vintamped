@@ -106,9 +106,9 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
     g.setFont(juce::Font(19.0f, juce::Font::bold));
     g.drawText("WDF GUITAR RIG", 25, 0, 300, 50, juce::Justification::centredLeft);
 
-    g.setFont(juce::Font(11.0f, juce::Font::plain));
+    g.setFont(juce::Font(11.0f, juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("CIRCUIT-LEVEL WDF & MULTI-AMP RIG EMULATION (C++20)", getWidth() - 400, 0, 375, 50, juce::Justification::centredRight);
+    g.drawText("v1.2.0 (Build 2026-08-20)", getWidth() - 300, 0, 275, 50, juce::Justification::centredRight);
 
     // Section Card Backgrounds
     auto drawSection = [&](int x, int y, int w, int h, const juce::String& title) {

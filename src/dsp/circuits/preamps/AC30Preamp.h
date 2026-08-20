@@ -92,7 +92,7 @@ public:
 
         // 2. Gain Potentiometer (Audio taper with baseline)
         const float w_raw = gain_ * gain_;
-        const float gainScaled = w_raw + 0.05f * (1.0f - w_raw);
+        const float gainScaled = (gain_ > 0.0f) ? (w_raw + 0.05f * (1.0f - w_raw)) : 0.0f;
         const float vGain = v1aOut * gainScaled;
 
         // 3. V2a Gain Stage
