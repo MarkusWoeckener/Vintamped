@@ -1,0 +1,538 @@
+#include "dsp/circuits/RigManager.h"
+
+#include <iostream>
+#include <iomanip>
+#include <vector>
+#include <cmath>
+#include <numeric>
+#include <numbers>
+#include <string>
+#include <sstream>
+
+namespace {
+
+int g_failedTests = 0;
+int g_passedTests = 0;
+
+void reportResult(const std::string& testName, bool passed, const std::string& message = "") {
+    if (passed) {
+        ++g_passedTests;
+        std::cout << "  [PASS] " << testName;
+        if (!message.empty()) {
+            std::cout << " (" << message << ")";
+        }
+        std::cout << "\n";
+    } else {
+        ++g_failedTests;
+        std::cout << "  [FAIL] " << testName << " - ERROR: " << message << "\n";
+    }
+}
+
+// Compute Fourier coefficients (fundamental k1, 2nd harmonic k2, 3rd harmonic k3)
+struct HarmonicAnalysisResult {
+    double fundamentalRms = 0.0;
+    double k2Ratio = 0.0; // k2 / k1
+    double k3Ratio = 0.0; // k3 / k1
+    double thd = 0.0;     // Total harmonic distortion
+    double posPeak = 0.0;
+    double negPeak = 0.0;
+    double asymmetry = 0.0; // |posPeak| / |negPeak|
+};
+
+HarmonicAnalysisResult analyzeHarmonics(const std::vector<float>& signal, double freq, double sampleRate, int numPeriods) {
+    const int totalSamples = static_cast<int>(signal.size());
+    const int samplesPerPeriod = static_cast<int>(std::round(sampleRate / freq));
+    const int analysisSamples = samplesPerPeriod * numPeriods;
+    const int startIdx = totalSamples - analysisSamples;
+
+    if (startIdx < 0 || analysisSamples <= 0) {
+        return {};
+    }
+
+    double mean = 0.0;
+    for (int n = 0; n < analysisSamples; ++n) {
+        mean += signal[startIdx + n];
+    }
+    mean /= analysisSamples;
+
+    double cos1 = 0.0, sin1 = 0.0;
+    double cos2 = 0.0, sin2 = 0.0;
+    double cos3 = 0.0, sin3 = 0.0;
+    double posPeak = -1.0e9, negPeak = 1.0e9;
+
+    const double dt = 1.0 / sampleRate;
+
+    for (int n = 0; n < analysisSamples; ++n) {
+        const double sample = static_cast<double>(signal[startIdx + n]) - mean;
+        const double t = n * dt;
+
+        if (sample > posPeak) posPeak = sample;
+        if (sample < negPeak) negPeak = sample;
+
+        const double phi1 = 2.0 * std::numbers::pi * freq * t;
+        const double phi2 = 2.0 * std::numbers::pi * (2.0 * freq) * t;
+        const double phi3 = 2.0 * std::numbers::pi * (3.0 * freq) * t;
+
+        cos1 += sample * std::cos(phi1);
+        sin1 += sample * std::sin(phi1);
+
+        cos2 += sample * std::cos(phi2);
+        sin2 += sample * std::sin(phi2);
+
+        cos3 += sample * std::cos(phi3);
+        sin3 += sample * std::sin(phi3);
+    }
+
+    const double scale = 2.0 / analysisSamples;
+    const double a1 = std::hypot(cos1 * scale, sin1 * scale);
+    const double a2 = std::hypot(cos2 * scale, sin2 * scale);
+    const double a3 = std::hypot(cos3 * scale, sin3 * scale);
+
+    HarmonicAnalysisResult res;
+    res.fundamentalRms = a1 / std::numbers::sqrt2;
+    res.k2Ratio = (a1 > 1.0e-9) ? (a2 / a1) : 0.0;
+    res.k3Ratio = (a1 > 1.0e-9) ? (a3 / a1) : 0.0;
+    res.thd = (a1 > 1.0e-9) ? (std::hypot(a2, a3) / a1) : 0.0;
+    res.posPeak = posPeak;
+    res.negPeak = negPeak;
+    res.asymmetry = (std::abs(negPeak) > 1.0e-6) ? (std::abs(posPeak) / std::abs(negPeak)) : 1.0;
+
+    return res;
+}
+
+// Measure exact Fourier fundamental amplitude at frequency 'freq'
+double measureFourierResponse(dsp::circuits::RigManager& rig, double freq, double sampleRate, float amplitude = 0.02f, int warmupSamples = 9600, int measureSamples = 4800) {
+    rig.reset();
+
+    for (int i = 0; i < warmupSamples; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = amplitude * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        (void)rig.processSample(in);
+    }
+
+    double cosSum = 0.0;
+    double sinSum = 0.0;
+    const double dt = 1.0 / sampleRate;
+
+    for (int i = 0; i < measureSamples; ++i) {
+        const double t = static_cast<double>(warmupSamples + i) * dt;
+        const float in = amplitude * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        const float out = rig.processSample(in);
+
+        const double phi = 2.0 * std::numbers::pi * freq * t;
+        cosSum += out * std::cos(phi);
+        sinSum += out * std::sin(phi);
+    }
+
+    const double scale = 2.0 / measureSamples;
+    return std::hypot(cosSum * scale, sinSum * scale);
+}
+
+// ============================================================================
+// Test 1: Rig 1 ('62 Bluesbreaker) End-to-End Frequency Response, Sag & Harmonics
+// ============================================================================
+void testRig1Bluesbreaker() {
+    std::cout << "\n--- Test 1: Rig 1 ('62 Bluesbreaker) ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate);
+    rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+
+    // 1. Frequency response checks
+    const double resp100 = measureFourierResponse(rig, 100.0, sampleRate, 0.02f);
+    const double resp440 = measureFourierResponse(rig, 440.0, sampleRate, 0.02f);
+    const double resp2000 = measureFourierResponse(rig, 2000.0, sampleRate, 0.02f);
+
+    std::ostringstream freqMsg;
+    freqMsg << "End-to-End Response: 100Hz = " << std::fixed << std::setprecision(4) << resp100
+            << ", 440Hz = " << resp440 << ", 2kHz = " << resp2000;
+    const bool freqPassed = (resp440 > 0.001 && resp100 > 0.0005 && resp2000 > 0.0005);
+    reportResult("Rig 1: '62 Bluesbreaker End-to-End Frequency Response", freqPassed, freqMsg.str());
+
+    // 2. GZ34 Sag test under heavy drive
+    rig.reset();
+    constexpr int kSagSamples = 19200; // 400 ms
+    for (int i = 0; i < kSagSamples; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.25f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 110.0 * t));
+        (void)rig.processSample(in);
+    }
+
+    const float supplyVoltage = rig.getKT66Poweramp().getSupplyVoltage();
+    const float sagVoltage = rig.getKT66Poweramp().getSagVoltage();
+
+    std::ostringstream sagMsg;
+    sagMsg << "B+ Supply = " << std::fixed << std::setprecision(1) << supplyVoltage
+           << " V (Nominal: 400.0V, Sag: " << sagVoltage << " V)";
+    const bool sagPassed = (supplyVoltage < 395.0f && sagVoltage > 2.0f);
+    reportResult("Rig 1: GZ34 Tube Rectifier Dynamic Sag under Drive", sagPassed, sagMsg.str());
+
+    // 3. Harmonic Saturation & THD
+    rig.reset();
+    std::vector<float> buffer(9600);
+    for (size_t i = 0; i < buffer.size(); ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
+        buffer[i] = rig.processSample(in);
+    }
+
+    const auto harm = analyzeHarmonics(buffer, 440.0, sampleRate, 10);
+    std::ostringstream harmMsg;
+    harmMsg << "THD = " << std::fixed << std::setprecision(2) << (harm.thd * 100.0) << "%"
+            << ", k2 = " << (harm.k2Ratio * 100.0) << "%"
+            << ", k3 = " << (harm.k3Ratio * 100.0) << "%";
+    const bool harmPassed = (harm.thd > 0.02 && (harm.k2Ratio > 0.01 || harm.k3Ratio > 0.01));
+    reportResult("Rig 1: Harmonic Saturation & KT66 / 12AX7 Richness", harmPassed, harmMsg.str());
+}
+
+// ============================================================================
+// Test 2: Rig 2 ('59 Tweed Bassman) Sound Profile & Dynamic Compression
+// ============================================================================
+void testRig2TweedBassman() {
+    std::cout << "\n--- Test 2: Rig 2 ('59 Tweed Bassman) ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate);
+    rig.setRigPreset(dsp::circuits::RigPreset::Tweed59);
+
+    // 1. Tweed Sound Profile & Routing
+    const bool routingPassed = (rig.getPreampType() == dsp::circuits::PreampType::Bassman5F6A &&
+                                rig.getPowerampType() == dsp::circuits::PowerampType::_6L6_45W &&
+                                rig.getPedalType() == dsp::circuits::PedalType::None);
+    reportResult("Rig 2: 5F6-A Preamp + 6L6 Poweramp Factory Configuration", routingPassed);
+
+    // 2. Dynamic Tweed Compression: Measure output RMS with clean/crunch vs cranked poweramp saturation
+    rig.reset();
+    constexpr int kTestLen = 9600;
+    double sumSqMid = 0.0;
+    for (int i = 0; i < kTestLen; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.10f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * t));
+        const float out = rig.processSample(in);
+        if (i >= 4800) sumSqMid += out * out;
+    }
+    const double rmsMid = std::sqrt(sumSqMid / 4800.0);
+
+    rig.reset();
+    double sumSqHigh = 0.0;
+    for (int i = 0; i < kTestLen; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.50f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * t)); // 5x (+14 dB) input
+        const float out = rig.processSample(in);
+        if (i >= 4800) sumSqHigh += out * out;
+    }
+    const double rmsHigh = std::sqrt(sumSqHigh / 4800.0);
+
+    const double compressionRatio = (rmsMid > 1.0e-9) ? (rmsHigh / rmsMid) : 0.0;
+
+    std::ostringstream compMsg;
+    compMsg << "Input Ratio = 5.0x (+14.0 dB), Output Ratio = " << std::fixed << std::setprecision(2)
+            << compressionRatio << "x (Tweed compression reduction: "
+            << (5.0 / std::max(1.0, compressionRatio)) << "x)";
+    // 5x input into saturated 6L6/Tweed compresses to well under 3.5x output voltage
+    const bool compPassed = (compressionRatio > 1.0 && compressionRatio < 3.5);
+    reportResult("Rig 2: Dynamic Tweed Compression & 6L6 Saturation", compPassed, compMsg.str());
+}
+
+// ============================================================================
+// Test 3: Rig 3 ('65 Blackface Deluxe) Bright-Cap Sparkle & Clean Headroom
+// ============================================================================
+void testRig3BlackfaceDeluxe() {
+    std::cout << "\n--- Test 3: Rig 3 ('65 Blackface Deluxe) ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate);
+    rig.setRigPreset(dsp::circuits::RigPreset::Blackface65);
+
+    // 1. Clean Headroom at moderate levels
+    rig.reset();
+    std::vector<float> cleanBuffer(9600);
+    for (size_t i = 0; i < cleanBuffer.size(); ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.015f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
+        cleanBuffer[i] = rig.processSample(in);
+    }
+    const auto harmClean = analyzeHarmonics(cleanBuffer, 440.0, sampleRate, 10);
+
+    std::ostringstream cleanMsg;
+    cleanMsg << "Low Input (15mV): Fundamental RMS = " << std::fixed << std::setprecision(4) << harmClean.fundamentalRms
+             << ", THD = " << std::setprecision(2) << (harmClean.thd * 100.0) << "% (Clean Headroom)";
+    const bool cleanPassed = (harmClean.fundamentalRms > 0.001 && harmClean.thd < 0.08);
+    reportResult("Rig 3: Clean Headroom & AB763 / 6V6 Fidelity", cleanPassed, cleanMsg.str());
+
+    // 2. Bright-Cap Sparkle Test
+    // At lower volume (0.3), the 120pF bright cap has maximum high-frequency bypass effect
+    rig.getBlackfacePreamp().setVolume(0.30f);
+
+    rig.getBlackfacePreamp().setBrightSwitch(false);
+    const double respNormal = measureFourierResponse(rig, 5000.0, sampleRate, 0.02f);
+
+    rig.getBlackfacePreamp().setBrightSwitch(true);
+    const double respBright = measureFourierResponse(rig, 5000.0, sampleRate, 0.02f);
+
+    const double sparkleBoostDb = 20.0 * std::log10(respBright / std::max(1.0e-9, respNormal));
+
+    std::ostringstream brightMsg;
+    brightMsg << "5 kHz Response: Normal = " << std::fixed << std::setprecision(5) << respNormal
+              << ", Bright = " << respBright
+              << " (" << std::setprecision(2) << sparkleBoostDb << " dB sparkle boost)";
+    const bool brightPassed = (sparkleBoostDb >= 2.0);
+    reportResult("Rig 3: 120pF Bright-Cap Sparkle Boost at 5 kHz", brightPassed, brightMsg.str());
+}
+
+// ============================================================================
+// Test 4: Rig 4 ('81 High-Gain JCM800) Cold-Clipper Bite & EL34 Poweramp Punch
+// ============================================================================
+void testRig4JCM800HighGain() {
+    std::cout << "\n--- Test 4: Rig 4 ('81 High-Gain JCM800) ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate);
+    rig.setRigPreset(dsp::circuits::RigPreset::JCM800HighGain);
+
+    // 1. Cold Clipper Asymmetry & Bite
+    rig.reset();
+    std::vector<float> leadBuffer(9600);
+    for (size_t i = 0; i < leadBuffer.size(); ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
+        leadBuffer[i] = rig.processSample(in);
+    }
+    const auto harmLead = analyzeHarmonics(leadBuffer, 440.0, sampleRate, 10);
+
+    const bool isAsymmetrical = (harmLead.asymmetry < 0.90 || harmLead.asymmetry > 1.10);
+    std::ostringstream biteMsg;
+    biteMsg << "High-Gain Sättigung: THD = " << std::fixed << std::setprecision(2) << (harmLead.thd * 100.0) << "%"
+            << ", k2 (Cold Clipper) = " << (harmLead.k2Ratio * 100.0) << "%"
+            << ", Asymmetry = " << harmLead.asymmetry;
+    const bool bitePassed = (harmLead.thd > 0.08 && isAsymmetrical);
+    reportResult("Rig 4: Cold-Clipper Bite & Asymmetrical Harmonic Saturation", bitePassed, biteMsg.str());
+
+    // 2. EL34 Poweramp Stiff Supply & Punch
+    const float supplyVoltage = rig.getEL34Poweramp().getSupplyVoltage();
+    std::ostringstream punchMsg;
+    punchMsg << "EL34 Stiff Diode Rectifier B+ = " << std::fixed << std::setprecision(1) << supplyVoltage
+             << " V (Punchy transient headroom)";
+    const bool punchPassed = (supplyVoltage >= 430.0f);
+    reportResult("Rig 4: EL34 Stiff Poweramp Punch & Dynamic Delivery", punchPassed, punchMsg.str());
+}
+
+// ============================================================================
+// Test 5: Rig 5 ('63 Class-A AC30) Zero-NFB Chime & Cut Control
+// ============================================================================
+void testRig5AC30Chime() {
+    std::cout << "\n--- Test 5: Rig 5 ('63 Class-A AC30) ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate);
+    rig.setRigPreset(dsp::circuits::RigPreset::AC30Chime);
+
+    // 1. Zero-NFB Open Dynamics & Cathode Bias Shift
+    rig.reset();
+    for (int i = 0; i < 9600; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.10f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 330.0 * t));
+        (void)rig.processSample(in);
+    }
+    const float vkCathode = rig.getEL84Poweramp().getCathodeVoltage();
+
+    std::ostringstream vkMsg;
+    vkMsg << "EL84 Cathode Bias = " << std::fixed << std::setprecision(2) << vkCathode
+          << " V (Dynamic Class-A bias compression, Zero-NFB)";
+    const bool vkPassed = (vkCathode > 7.0f);
+    reportResult("Rig 5: Zero-NFB Open Dynamics & Dynamic Cathode Bias Shift", vkPassed, vkMsg.str());
+
+    // 2. Cut Control: High-Frequency Shunt Lowpass
+    rig.getAC30Preamp().setCut(0.0f);
+    rig.getEL84Poweramp().setCut(0.0f);
+    const double respBright = measureFourierResponse(rig, 4500.0, sampleRate, 0.02f);
+
+    rig.getAC30Preamp().setCut(1.0f);
+    rig.getEL84Poweramp().setCut(1.0f);
+    const double respCut = measureFourierResponse(rig, 4500.0, sampleRate, 0.02f);
+
+    const double cutAttenuationDb = 20.0 * std::log10(respBright / std::max(1.0e-9, respCut));
+
+    std::ostringstream cutMsg;
+    cutMsg << "4.5 kHz Response: Cut=0 (Bright) = " << std::fixed << std::setprecision(5) << respBright
+           << ", Cut=1 (Max Cut) = " << respCut
+           << " (Cut Attenuation: " << std::setprecision(2) << cutAttenuationDb << " dB)";
+    const bool cutPassed = (cutAttenuationDb >= 4.0);
+    reportResult("Rig 5: AC30 Passive Cut Control High-Frequency Damping", cutPassed, cutMsg.str());
+}
+
+// ============================================================================
+// Test 6: Custom Hybrid Modular Rig (SD-1 -> AC30 Preamp -> KT66 Poweramp -> Cab)
+// ============================================================================
+void testCustomModularRig() {
+    std::cout << "\n--- Test 6: Custom Hybrid Modular Rig ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate);
+
+    // Configure Hybrid Rig: Boss SD-1 -> Vox AC30 Top Boost Preamp -> Marshall KT66 Poweramp
+    rig.setCustomRig(dsp::circuits::PedalType::SD1,
+                     dsp::circuits::PreampType::AC30TopBoost,
+                     dsp::circuits::PowerampType::KT66_30W);
+
+    const bool rigCheck = (rig.getRigPreset() == dsp::circuits::RigPreset::Custom &&
+                           rig.getPedalType() == dsp::circuits::PedalType::SD1 &&
+                           rig.getPreampType() == dsp::circuits::PreampType::AC30TopBoost &&
+                           rig.getPowerampType() == dsp::circuits::PowerampType::KT66_30W);
+    reportResult("Rig 6: Modular Routing (SD-1 -> AC30 Preamp -> KT66 Poweramp)", rigCheck);
+
+    // Configure specific parameters
+    rig.getSD1Pedal().setDrive(0.5f);
+    rig.getSD1Pedal().setTone(0.6f);
+    rig.getSD1Pedal().setLevel(0.7f);
+
+    rig.getAC30Preamp().setGain(0.6f);
+    rig.getAC30Preamp().setTreble(0.65f);
+    rig.getAC30Preamp().setBass(0.55f);
+
+    rig.getKT66Poweramp().setMaster(0.80f);
+    rig.getKT66Poweramp().setPresence(0.50f);
+
+    // Stream complex audio through full hybrid chain
+    constexpr int kNumSamples = 10000;
+    float peakOut = 0.0f;
+    double sumSq = 0.0;
+    bool hasNaN = false;
+    bool hasInf = false;
+    float maxBackEMF = 0.0f;
+
+    for (int i = 0; i < kNumSamples; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.08f * (
+            static_cast<float>(std::sin(2.0 * std::numbers::pi * 110.0 * t)) +
+            0.6f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * t))
+        );
+
+        const float out = rig.processSample(in);
+
+        if (std::isnan(out)) hasNaN = true;
+        if (std::isinf(out)) hasInf = true;
+
+        peakOut = std::max(peakOut, std::abs(out));
+        sumSq += out * out;
+
+        maxBackEMF = std::max(maxBackEMF, std::abs(rig.getBackEMF()));
+    }
+
+    const float rmsOut = static_cast<float>(std::sqrt(sumSq / kNumSamples));
+
+    std::ostringstream modularMsg;
+    modularMsg << "End-to-End Hybrid Output: Peak = " << std::fixed << std::setprecision(4) << peakOut
+               << ", RMS = " << rmsOut
+               << ", Max Back-EMF = " << maxBackEMF << " V"
+               << ", Clean Signal = " << (!hasNaN && !hasInf ? "YES" : "NO");
+
+    const bool modularPassed = (!hasNaN && !hasInf && peakOut > 0.005f && rmsOut > 0.002f && maxBackEMF > 0.001f);
+    reportResult("Rig 6: Full Modular Pipeline Processing & Bidirectional Back-EMF", modularPassed, modularMsg.str());
+}
+
+// ============================================================================
+// Test 7: Real-Time Dynamic Preset Switching without Glitches / NaN / Inf
+// ============================================================================
+void testDynamicPresetSwitching() {
+    std::cout << "\n--- Test 7: Dynamic Real-Time Preset Switching ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    constexpr size_t blockSize = 64;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate, blockSize);
+
+    const std::vector<dsp::circuits::RigPreset> presets = {
+        dsp::circuits::RigPreset::Bluesbreaker62,
+        dsp::circuits::RigPreset::Tweed59,
+        dsp::circuits::RigPreset::Blackface65,
+        dsp::circuits::RigPreset::JCM800HighGain,
+        dsp::circuits::RigPreset::AC30Chime,
+        dsp::circuits::RigPreset::Custom
+    };
+
+    constexpr int kTotalSamples = 60000; // ~1.25 seconds of continuous audio
+    constexpr int kSwitchInterval = 800; // switch preset every 800 samples (~16.6 ms)
+
+    bool hasNaN = false;
+    bool hasInf = false;
+    bool hasExplosion = false;
+    float peakValue = 0.0f;
+    size_t switchCount = 0;
+
+    std::vector<float> block(blockSize);
+
+    for (int sampleIdx = 0; sampleIdx < kTotalSamples; sampleIdx += static_cast<int>(blockSize)) {
+        // Trigger dynamic preset switch
+        if ((sampleIdx % kSwitchInterval) < static_cast<int>(blockSize)) {
+            const auto nextPreset = presets[switchCount % presets.size()];
+            if (nextPreset == dsp::circuits::RigPreset::Custom) {
+                rig.setCustomRig(dsp::circuits::PedalType::TrebleBooster,
+                                 dsp::circuits::PreampType::BlackfaceAB763,
+                                 dsp::circuits::PowerampType::EL34_50W);
+            } else {
+                rig.setRigPreset(nextPreset);
+            }
+            ++switchCount;
+        }
+
+        // Fill audio block with realistic guitar chords
+        for (size_t i = 0; i < blockSize; ++i) {
+            const double t = static_cast<double>(sampleIdx + i) / sampleRate;
+            block[i] = 0.06f * (
+                static_cast<float>(std::sin(2.0 * std::numbers::pi * 164.81 * t)) +
+                0.7f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 246.94 * t)) +
+                0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 329.63 * t))
+            );
+        }
+
+        // Process in-place block
+        rig.processBlock(block.data(), blockSize);
+
+        // Verify sample values
+        for (size_t i = 0; i < blockSize; ++i) {
+            const float val = block[i];
+            if (std::isnan(val)) hasNaN = true;
+            if (std::isinf(val)) hasInf = true;
+            if (std::abs(val) > 100.0f) hasExplosion = true; // No runaway explosive feedback
+            peakValue = std::max(peakValue, std::abs(val));
+        }
+    }
+
+    std::ostringstream switchMsg;
+    switchMsg << "60,000 Samples, " << switchCount << " dynamic switches: Peak = "
+              << std::fixed << std::setprecision(4) << peakValue
+              << ", No NaN/Inf = " << (!hasNaN && !hasInf ? "YES" : "NO")
+              << ", Bounded/Stable = " << (!hasExplosion ? "YES" : "NO");
+
+    const bool switchPassed = (!hasNaN && !hasInf && !hasExplosion && peakValue > 0.001f);
+    reportResult("Rig 7: Continuous Streaming with Dynamic Preset Switching", switchPassed, switchMsg.str());
+}
+
+} // anonymous namespace
+
+int main() {
+    std::cout << "====================================================\n";
+    std::cout << "  WDF GUITAR RIG - RIG MANAGER & 5 PRESETS (C++20)\n";
+    std::cout << "====================================================\n";
+
+    testRig1Bluesbreaker();
+    testRig2TweedBassman();
+    testRig3BlackfaceDeluxe();
+    testRig4JCM800HighGain();
+    testRig5AC30Chime();
+    testCustomModularRig();
+    testDynamicPresetSwitching();
+
+    std::cout << "\n====================================================\n";
+    std::cout << "  TEST SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED\n";
+    std::cout << "====================================================\n";
+
+    return (g_failedTests == 0) ? 0 : 1;
+}

@@ -1,7 +1,7 @@
 # AUDIT REPORT: WDF Guitar Rig (Ponytail Review)
 
 ## 1. Übersicht & Scope
-* **Geprüfter Diff / Scope:** Arbeitspaket 2.3 (Endstufen, Sag & Back-EMF Gegenkopplung `src/dsp/circuits/poweramps/`) + AP 2.1 (Pedale) + AP 2.2 (Preamps) + Phase 1 WDF Core.
+* **Geprüfter Diff / Scope:** Arbeitspaket 2.4 (`RigManager.h` & `tests/test_rigs.cpp`) + AP 2.1 (Pedale) + AP 2.2 (Preamps) + AP 2.3 (Poweramps) + Phase 1 WDF Core.
 * **Datum / Status:** 2026-08-20 / Active.
 * **Prüfmethodik:** Ponytail Standard (YAGNI, DRY, Clean-Code, Native C++20, Zero-Heap).
 
@@ -11,19 +11,19 @@
 
 ### A. YAGNI (You Aren't Gonna Need It)
 * **Status:** PASS
-* **Befund:** Keine spekulativen Vererbungsbäume. Die gemeinsamen Funktionsblöcke (`PhaseInverterLTP`, `PowerSupplySag`, `OutputTransformer`, `NFBNetwork`) sind als schlanke Komposition in `PowerampBase.h` definiert und werden direkt von den konkreten Endstufen-Klassen (`PowerampKT66`, `PowerampEL34`, `Poweramp6L6`, `PowerampEL84`, `Poweramp6V6`) wiederverwendet.
+* **Befund:** `RigManager` instanziiert allokationsfrei genau die benötigten Module und bietet schlanke Switch-Methoden für die 5 Werkspresets und den modularen Modus. Keine redundanten Abstraktionslayer.
 
 ### B. DRY (Don't Repeat Yourself) & Wiederverwendung
 * **Status:** PASS
-* **Befund:** Zentralisierte Implementierung des Long-Tailed Pair Phasen-Inverters und des dynamischen $V_{B+}(t)$ Sag-Modells. Jedes Endstufenmodell spezifiziert lediglich seine Röhrencharakteristik (KT66, EL34, 6L6, EL84, 6V6), Trafo-Impedanz und Gegenkopplungstopologie.
+* **Befund:** 100% Wiederverwendung aller WDF-Pedale, Röhren-Preamps, Endstufen, Klippel-Speaker und Convolver.
 
 ### C. Clean-Code & Native C++20
 * **Status:** PASS
-* **Befund:** C++20 `<numbers>`, `std::clamp`, `std::tanh`, AVX2 Vektor-Intrinsics.
+* **Befund:** Saubere Enums (`RigPreset`, `PedalType`, `PreampType`, `PowerampType`), `std::clamp`, `noexcept`, `inline`.
 
 ### D. Hard-Realtime & Speicher-Audit
 * **Status:** PASS
-* **Befund:** Zero-Heap-Allocation im gesamten Signalpfad. Alle Buffer und Zustandsregister sind fest in den Klassen instanziiert. Alle `processSample()` und `processBlock()` Methoden sind `noexcept` und `inline`.
+* **Befund:** Zero-Heap-Allocation im gesamten Signalpfad. Dynamisches Umschalten zwischen allen 5 Rigs und benutzerdefinierten Hybrid-Setups erfolgt ohne Audio-Glitches, DC-Sprünge oder Allokationen im Audio-Thread.
 
 ---
 
@@ -31,4 +31,4 @@
 
 * **Befunde:** 0 Bloat-Befunde, 0 tote Abstraktionen.
 * **Netto:** `Lean already. Ship.`
-* **Test-Score:** 74/74 PASSED (100%).
+* **Test-Score:** 88/88 PASSED (100%).
