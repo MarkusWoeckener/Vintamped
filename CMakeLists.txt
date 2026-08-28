@@ -241,4 +241,25 @@ if(BUILD_PLUGIN)
         juce::juce_recommended_config_flags
     )
     target_compile_features(buffer_stress_tests PRIVATE cxx_std_20)
+
+    # 16. CPU Load & Real-Time Throughput Benchmark Suite (Phase 4 Ticket 02)
+    add_executable(cpu_throughput_tests
+        tests/test_cpu_throughput.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(cpu_throughput_tests PRIVATE
+        src
+        src/dsp
+    )
+    target_compile_options(cpu_throughput_tests PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -mavx2 -mfma>
+        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2>
+    )
+    target_link_libraries(cpu_throughput_tests PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(cpu_throughput_tests PRIVATE cxx_std_20)
 endif()
