@@ -63,6 +63,7 @@ private:
     std::atomic<float>* masterParam_ = nullptr;
     std::atomic<float>* cabBypassParam_ = nullptr;
     std::atomic<float>* cabTypeParam_ = nullptr;
+    std::atomic<float>* oversamplingParam_ = nullptr;
 
     int lastRigPreset_ = -1;
 

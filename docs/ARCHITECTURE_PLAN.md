@@ -53,10 +53,19 @@
 
 ---
 
-## 4. Phase 2 Ablaufplan
+## 4. Status Phase 2 (Abgeschlossen)
 
-* **AP 2.1:** Pedale (`Bluesbreaker`, `TS9`, `SD-1`, `Fuzz Face`) + Tests (`test_pedals.cpp`).
-* **AP 2.2:** Preamps (`JTM45 Bluesbreaker`, `JCM800`, `5F6-A`, `AB763`, `AC30`) + Tests (`test_preamps.cpp`).
-* **AP 2.3:** Endstufen (`KT66`, `EL34`, `6L6`, `EL84`) mit Trafo & Back-EMF NFB + Tests (`test_poweramps.cpp`).
-* **AP 2.4:** Die 5 Rig-Kombinationen als wählbare Presets in Plugin-Engine verdrahten.
-* **AP 2.5:** UI-Preset-Browser & Signalchain-Umschaltung in JUCE-Editor.
+* [x] **AP 2.1:** Pedale (`Bluesbreaker`, `TS9`, `SD-1`, `Fuzz Face`, `Treble Booster`) + Tests (`test_pedals.cpp`).
+* [x] **AP 2.2:** Preamps (`JTM45 Bluesbreaker`, `JCM800`, `5F6-A`, `AB763`, `AC30`) + Tests (`test_preamps.cpp`).
+* [x] **AP 2.3:** Endstufen (`KT66`, `EL34`, `6L6`, `EL84`, `6V6`) mit Trafo & Sag + Tests (`test_poweramps.cpp`).
+* [x] **AP 2.4:** RigManager mit 5 Rig-Kombinationen verdrahtet + Tests (`test_rigs.cpp`, `test_vst_signal_flow.cpp`).
+
+---
+
+## 5. Phase 3: JUCE 8 UI, APVTS & Minimum-Phase Oversampling
+
+* **AP 3.1:** 4x Global Block Oversampling (IIR Halfband Minimum-Phase, < 0.2 ms Latenz) in `PluginProcessor`.
+* **AP 3.2:** APVTS Parameter Binding & Sub-Sampled Smoothing (16 Samples Intervall, flache Parameter-IDs).
+* **AP 3.3:** JUCE 8 Single-View Rack UI mit Pure Vector Graphics (`PluginEditor`).
+* **AP 3.4:** Embedded Reference IRs & Stereo Convolver Integration.
+

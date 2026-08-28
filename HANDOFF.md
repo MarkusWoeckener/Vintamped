@@ -83,6 +83,20 @@
   * `BlackfacePreamp.h`: Fender AB763 Deluxe Reverb Preamp (V1a, AB763 100k Slope Tone Stack, Volume mit schaltbarem 120pF Bright-Cap, V1b Recovery).
   * `AC30Preamp.h`: Vox AC30 Top Boost Preamp (V1, V2a, V2b Kathodenfolger, Top Boost Tone Stack, passiver Cut-Regler).
   * `tests/test_preamps.cpp`: 9/9 Tests PASS (Zout, Av, Dynamik, Cold-Clipper Asymmetrie, Bright-Caps, Cut-Regler, Full Rig Integration).
-* [ ] **Arbeitspaket 2.3: Endstufen & Trafo/Sag (`src/dsp/circuits/poweramps/`)**
+* [x] **Arbeitspaket 2.3: Endstufen & Trafo/Sag (`src/dsp/circuits/poweramps/`):**
+  * `PowerampBase.h`: Push-Pull & Single-Ended Röhren-Topologie, Phasen-Inverter, dynamic Sag & Transformer Saturation.
+  * `PowerampKT66.h`, `PowerampEL34.h`, `Poweramp6L6.h`, `PowerampEL84.h`, `Poweramp6V6.h`.
+  * `tests/test_poweramps.cpp`: Tests PASS (Harmonische Verzerrung, Sag-Kompression, Push-Pull Symmetrie).
+* [x] **Arbeitspaket 2.4: RigManager & Test-Suiten:**
+  * `RigManager.h`: Verdrahtung aller 5 Kern-Rigs mit ToneStack, Poweramp und Klippel-Speaker.
+  * `tests/test_rigs.cpp` & `tests/test_vst_signal_flow.cpp`: Tests PASS.
 
+---
 
+## 7. Nächste Phase: JUCE 8 UI, APVTS Binding & Minimum-Phase Oversampling
+
+Gemäß ADR 0001, ADR 0002 und ADR 0003:
+* [ ] **AP 3.1: Global Block 4x Oversampling** (IIR Halfband Minimum-Phase, < 0.2 ms Latenz).
+* [ ] **AP 3.2: APVTS Parameter Binding & Sub-Sampled Smoothing** (16-Sample Intervall, flache Parameter-IDs).
+* [ ] **AP 3.3: JUCE 8 Single-View Rack UI** (Pure Vector Graphics, Rig-Selector, Amp-Controls, Cab-Sektion).
+* [ ] **AP 3.4: Embedded Binary Reference IRs & Stereo Convolver Integration**.

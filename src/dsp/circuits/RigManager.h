@@ -21,10 +21,14 @@
 #include "dsp/speaker/KlippelModel.h"
 #include "dsp/speaker/ConeBreakup.h"
 #include "dsp/convolver/PartitionedConvolver.h"
+#include "dsp/wdf/Oversampler4x.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <iostream>
+#include <memory>
 #include <numbers>
 
 namespace dsp::circuits {
@@ -115,35 +119,39 @@ public:
     void prepare(double sampleRate, size_t maxBlockSize = 64) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         maxBlockSize_ = std::max(maxBlockSize, size_t(1));
+        const double ampRate = oversamplingEnabled_ ? (sampleRate_ * 4.0) : sampleRate_;
 
         // 1. Pedals
-        pedalBluesbreaker_.prepare(sampleRate_);
-        pedalTS9_.prepare(sampleRate_);
-        pedalSD1_.prepare(sampleRate_);
-        pedalFuzzFace_.prepare(sampleRate_);
-        pedalTrebleBooster_.prepare(sampleRate_);
+        pedalBluesbreaker_.prepare(ampRate);
+        pedalTS9_.prepare(ampRate);
+        pedalSD1_.prepare(ampRate);
+        pedalFuzzFace_.prepare(ampRate);
+        pedalTrebleBooster_.prepare(ampRate);
 
         // 2. Preamps
-        preampBluesbreaker_.prepare(sampleRate_);
-        preampBassman_.prepare(sampleRate_);
-        preampBlackface_.prepare(sampleRate_);
-        preampJCM800_.prepare(sampleRate_);
-        preampAC30_.prepare(sampleRate_);
+        preampBluesbreaker_.prepare(ampRate);
+        preampBassman_.prepare(ampRate);
+        preampBlackface_.prepare(ampRate);
+        preampJCM800_.prepare(ampRate);
+        preampAC30_.prepare(ampRate);
 
         // 3. Poweramps
-        powerampKT66_.prepare(sampleRate_);
-        poweramp6L6_.prepare(sampleRate_);
-        poweramp6V6_.prepare(sampleRate_);
-        powerampEL34_.prepare(sampleRate_);
-        powerampEL84_.prepare(sampleRate_);
+        powerampKT66_.prepare(ampRate);
+        poweramp6L6_.prepare(ampRate);
+        poweramp6V6_.prepare(ampRate);
+        powerampEL34_.prepare(ampRate);
+        powerampEL84_.prepare(ampRate);
 
         // 4. Speaker, Breakup, Cabinet Convolver
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
         cabConvolver_.prepare(maxBlockSize_, 8192);
 
+        oversampler_.prepare(sampleRate_, maxBlockSize_);
+        ampBuffer1x_.resize(maxBlockSize_);
+
         isCabPrepared_ = false;
-        dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 5.0 / sampleRate_);
+        dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 5.0 / ampRate);
         envDecay_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.050)));
         fadeStep_ = static_cast<float>(1.0 / (sampleRate_ * 0.050));
         setCabType(cabType_);
@@ -176,6 +184,7 @@ public:
         speaker_.reset();
         coneBreakup_.reset();
         cabConvolver_.reset();
+        oversampler_.reset();
 
         backEMF_ = 0.0f;
         dcBlockerPreX_ = 0.0f;
@@ -520,19 +529,27 @@ public:
 
     [[nodiscard]] inline bool getCabBypass() const noexcept { return cabBypass_; }
 
+    inline void setOversamplingEnabled(bool enabled) noexcept {
+        if (oversamplingEnabled_ != enabled) {
+            oversamplingEnabled_ = enabled;
+            prepare(sampleRate_, maxBlockSize_);
+        }
+    }
+
+    [[nodiscard]] inline bool isOversamplingEnabled() const noexcept {
+        return oversamplingEnabled_;
+    }
+
+    [[nodiscard]] inline float getLatencyInSamples() const noexcept {
+        return oversamplingEnabled_ ? dsp::wdf::Oversampler4x::getLatencyInSamples() : 0.0f;
+    }
+
     // --- Real-time Audio Processing ---
 
     /**
-     * @brief Process a single audio sample through the entire active rig (Zero-Heap, noexcept, inline).
-     * @param in Input audio voltage from guitar.
-     * @return Processed output audio sample after speaker & cab.
+     * @brief Process a single sample through the non-linear amplifier core (Pedal, Preamp, Poweramp, DC-Blockers).
      */
-    [[nodiscard]] inline float processSample(float in) noexcept {
-        // 50 ms Soft-Start Fade-In ramp to eliminate 100% of startup DC transients
-        if (fadeGain_ < 1.0f) [[unlikely]] {
-            fadeGain_ = std::min(1.0f, fadeGain_ + fadeStep_);
-        }
-
+    [[nodiscard]] inline float processAmpSample(float in, float backEMF) noexcept {
         // 1. Pedal Stage (Vin = in * 2.0V real guitar pickup level)
         const float vIn = in * 2.0f;
         float vPedal = vIn;
@@ -587,19 +604,19 @@ public:
         float vPoweramp = 0.0f;
         switch (powerampType_) {
             case PowerampType::KT66_30W:
-                vPoweramp = powerampKT66_.processSample(vPreamp, backEMF_);
+                vPoweramp = powerampKT66_.processSample(vPreamp, backEMF);
                 break;
             case PowerampType::_6L6_45W:
-                vPoweramp = poweramp6L6_.processSample(vPreamp, backEMF_);
+                vPoweramp = poweramp6L6_.processSample(vPreamp, backEMF);
                 break;
             case PowerampType::_6V6_22W:
-                vPoweramp = poweramp6V6_.processSample(vPreamp, backEMF_);
+                vPoweramp = poweramp6V6_.processSample(vPreamp, backEMF);
                 break;
             case PowerampType::EL34_50W:
-                vPoweramp = powerampEL34_.processSample(vPreamp, backEMF_);
+                vPoweramp = powerampEL34_.processSample(vPreamp, backEMF);
                 break;
             case PowerampType::EL84_30W:
-                vPoweramp = powerampEL84_.processSample(vPreamp, backEMF_);
+                vPoweramp = powerampEL84_.processSample(vPreamp, backEMF);
                 break;
         }
 
@@ -607,38 +624,7 @@ public:
         const float vPowDc = vPoweramp - dcBlockerPowX_ + dcBlockerR_ * dcBlockerPowY_;
         dcBlockerPowX_ = vPoweramp;
         dcBlockerPowY_ = vPowDc;
-        vPoweramp = vPowDc;
-
-        // Track input envelope for transparent zero-signal noise floor management
-        const float absIn = std::abs(in);
-        if (absIn > inputEnv_) {
-            inputEnv_ = absIn;
-        } else {
-            inputEnv_ += envDecay_ * (absIn - inputEnv_);
-        }
-        const float gateGain = std::min(1.0f, inputEnv_ * 10000.0f);
-
-        float rawOut = 0.0f;
-        if (cabBypass_) {
-            // Direct poweramp signal output for external IR loaders
-            rawOut = vPoweramp * 0.0015f * masterGain_ * gateGain * fadeGain_;
-        } else {
-            // 4. Klippel Loudspeaker & Back-EMF update
-            const float pSpeaker = speaker_.processSample(vPoweramp);
-            backEMF_ = speaker_.getBackEMF() * gateGain;
-
-            // 5. Paper Cone Breakup Modal Filter
-            const float pBreakup = coneBreakup_.processSample(pSpeaker);
-
-            // 6. Partitioned Convolver Cabinet Impulse Response & Nearfield Mic Calibration
-            const float pOut = cabConvolver_.processSample(pBreakup) * gateGain;
-            constexpr float kMicSensitivity = 0.0025f;
-
-            rawOut = pOut * kMicSensitivity * masterGain_ * fadeGain_;
-        }
-
-        // Safety Soft-Limiter at -0.1 dBFS (0.988 lin) to eliminate 100% of Reaper automute risk
-        return applySafetyLimiter(rawOut);
+        return vPowDc;
     }
 
     /**
@@ -666,9 +652,80 @@ public:
      */
     inline void processBlock(float* buffer, size_t numSamples) noexcept {
         if (buffer == nullptr || numSamples == 0) return;
-        for (size_t i = 0; i < numSamples; ++i) {
-            buffer[i] = processSample(buffer[i]);
+
+        if (ampBuffer1x_.size() < numSamples) {
+            ampBuffer1x_.resize(numSamples);
         }
+        float* ampOut = ampBuffer1x_.data();
+
+        if (oversamplingEnabled_) {
+            auto& buf4x = oversampler_.getOversampledBuffer(numSamples);
+            oversampler_.upsample(buffer, buf4x.data(), numSamples);
+            const size_t numSamples4x = numSamples * 4;
+            for (size_t i = 0; i < numSamples4x; ++i) {
+                buf4x[i] = processAmpSample(buf4x[i], backEMF_);
+            }
+            oversampler_.downsample(buf4x.data(), ampOut, numSamples);
+        } else {
+            for (size_t i = 0; i < numSamples; ++i) {
+                ampOut[i] = processAmpSample(buffer[i], backEMF_);
+            }
+        }
+
+        // Output stage: speaker, envelope tracking, breakup, convolver, limiter
+        for (size_t i = 0; i < numSamples; ++i) {
+            if (fadeGain_ < 1.0f) [[unlikely]] {
+                fadeGain_ = std::min(1.0f, fadeGain_ + fadeStep_);
+            }
+            const float inSample = buffer[i];
+            float vPoweramp = ampOut[i];
+
+            // Safety check against NaN / Inf in poweramp output
+            if (!std::isfinite(vPoweramp)) [[unlikely]] {
+                vPoweramp = 0.0f;
+            }
+
+            // Output stage: speaker, envelope tracking, breakup, convolver, limiter
+            const float absIn = std::abs(inSample);
+            if (absIn > inputEnv_) {
+                inputEnv_ = absIn;
+            } else {
+                inputEnv_ += envDecay_ * (absIn - inputEnv_);
+            }
+            const float gateGain = std::min(1.0f, inputEnv_ * 10000.0f);
+
+            float rawOut = 0.0f;
+            if (cabBypass_) {
+                // Cab bypass: scale down poweramp output directly to line level
+                rawOut = vPoweramp * 0.0015f * masterGain_ * gateGain * fadeGain_;
+            } else {
+                // Full physical acoustic chain:
+                // 1. Voice coil dynamics & non-linear compliance / Bl(x)
+                const float pSpeaker = speaker_.processSample(vPoweramp);
+                backEMF_ = speaker_.getBackEMF() * gateGain;
+
+                // 2. Dynamic cone breakup & mechanical membrane saturation
+                const float pBreakup = coneBreakup_.processSample(pSpeaker);
+
+                // 3. Cabinet impulse response convolution (frequency response & cabinet resonances)
+                const float pOut = cabConvolver_.processSample(pBreakup) * gateGain;
+
+                // 4. Microphone sensitivity calibration (typical dynamic mic ~2.5 mV/Pa)
+                constexpr float kMicSensitivity = 0.0025f;
+                rawOut = pOut * kMicSensitivity * masterGain_ * fadeGain_;
+            }
+
+            buffer[i] = applySafetyLimiter(rawOut);
+        }
+    }
+
+    /**
+     * @brief Process a single audio sample (Zero-Heap, noexcept, inline).
+     */
+    [[nodiscard]] inline float processSample(float in) noexcept {
+        float sample = in;
+        processBlock(&sample, 1);
+        return sample;
     }
 
     /**
@@ -807,6 +864,11 @@ private:
     // 50 ms Soft-Start Fade-In ramp
     float fadeGain_ = 0.0f;
     float fadeStep_ = 0.000416f;
+
+    // 4x Minimum-Phase Oversampling
+    dsp::wdf::Oversampler4x oversampler_;
+    bool oversamplingEnabled_ = true;
+    std::vector<float> ampBuffer1x_;
 };
 
 } // namespace dsp::circuits

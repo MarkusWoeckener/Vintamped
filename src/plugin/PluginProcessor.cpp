@@ -27,6 +27,7 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     masterParam_ = apvts_.getRawParameterValue("master");
     cabBypassParam_ = apvts_.getRawParameterValue("cab_bypass");
     cabTypeParam_ = apvts_.getRawParameterValue("cab_type");
+    oversamplingParam_ = apvts_.getRawParameterValue("oversampling_enabled");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::createParameterLayout() {
@@ -160,6 +161,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         false
     ));
 
+    // 17. 4x Oversampling Enabled (Bool, def: true)
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{ "oversampling_enabled", 1 },
+        "4x Oversampling",
+        true
+    ));
+
     return { params.begin(), params.end() };
 }
 
@@ -172,6 +180,8 @@ void WDFGuitarRigAudioProcessor::prepareToPlay(double sampleRate, int samplesPer
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
         rigManagers_[ch].prepare(validSampleRate, validBlockSize);
     }
+
+    setLatencySamples(static_cast<int>(std::round(rigManagers_[0].getLatencyInSamples())));
 }
 
 void WDFGuitarRigAudioProcessor::releaseResources() {
@@ -232,6 +242,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float masterDb = masterParam_->load(std::memory_order_relaxed);
     const float masterGain = juce::Decibels::decibelsToGain(masterDb);
     const bool cabBypass = (cabBypassParam_->load(std::memory_order_relaxed) > 0.5f);
+    const bool oversamplingEnabled = (oversamplingParam_->load(std::memory_order_relaxed) > 0.5f);
 
     const auto rigPreset = static_cast<dsp::circuits::RigPreset>(std::clamp(rigPresetIdx, 0, 5));
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, 5));
@@ -260,6 +271,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     for (int ch = 0; ch < channelsToProcess; ++ch) {
         auto& rig = rigManagers_[static_cast<size_t>(ch)];
 
+        rig.setOversamplingEnabled(oversamplingEnabled);
         rig.setPedalType(pedalType);
         rig.setPedalDrive(pedalDrive);
         rig.setPedalTone(pedalTone);
@@ -275,9 +287,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         rig.setCabType(cabType);
 
         float* channelData = buffer.getWritePointer(ch);
-        for (int i = 0; i < numSamples; ++i) {
-            channelData[i] = rig.processSample(channelData[i]);
-        }
+        rig.processBlock(channelData, static_cast<size_t>(numSamples));
     }
 
     // Handle Mono-in -> Stereo-out copy

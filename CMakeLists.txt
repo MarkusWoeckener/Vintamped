@@ -122,6 +122,16 @@ target_include_directories(benchmarks_tests PRIVATE
 )
 target_compile_features(benchmarks_tests PRIVATE cxx_std_20)
 
+# 11. 4x Oversampling Test Suite
+add_executable(oversampling_tests
+    tests/test_oversampling.cpp
+)
+target_include_directories(oversampling_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(oversampling_tests PRIVATE cxx_std_20)
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

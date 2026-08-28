@@ -1,5 +1,7 @@
-﻿# Git Ignore for C++/JUCE Audio Plugin
+# Git Ignore for C++/JUCE Audio Plugin
 build/
+build_cmake/
+build_vst/
 bin/
 .vs/
 .vscode/
@@ -7,4 +9,5 @@ bin/
 *.suo
 *.VC.db
 *.sln.docstates
+*.wav
 JUCE/
