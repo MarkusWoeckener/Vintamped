@@ -175,7 +175,8 @@ public:
         setTreble(cfg.treble);
         setPresence(cfg.presence);
         setSagAmount(cfg.sag);
-        setMaster(cfg.masterDb);
+        setMaster(cfg.powerampMaster);
+        applyAllCurrentParams();
     }
 
     /**
@@ -189,6 +190,8 @@ public:
         preampType_ = preamp;
         powerampType_ = poweramp;
         currentPreset_ = RigPreset::Custom;
+        setMaster(0.85f);
+        applyAllCurrentParams();
     }
 
     // --- Component Routing Selectors ---
@@ -199,11 +202,13 @@ public:
     inline void setPreampType(PreampType preamp) noexcept {
         preampType_ = preamp;
         currentPreset_ = RigPreset::Custom;
+        applyAllCurrentParams();
     }
 
     inline void setPowerampType(PowerampType poweramp) noexcept {
         powerampType_ = poweramp;
         currentPreset_ = RigPreset::Custom;
+        applyAllCurrentParams();
     }
 
     void setCabType(CabType cab) noexcept {
@@ -979,6 +984,19 @@ private:
 
     inline void applySagAmount(float val) noexcept {
         powerampKT66_.setSagAmount(val);
+    }
+
+    inline void applyAllCurrentParams() noexcept {
+        applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
+        applyPedalTone(smoothedPedalTone_.getCurrentValue());
+        applyPedalLevel(smoothedPedalLevel_.getCurrentValue());
+        applyGain(smoothedGain_.getCurrentValue());
+        applyBass(smoothedBass_.getCurrentValue());
+        applyMiddle(smoothedMiddle_.getCurrentValue());
+        applyTreble(smoothedTreble_.getCurrentValue());
+        applyPresence(smoothedPresence_.getCurrentValue());
+        applySagAmount(smoothedSagAmount_.getCurrentValue());
+        masterGain_ = smoothedMasterGain_.getCurrentValue();
     }
 };
 

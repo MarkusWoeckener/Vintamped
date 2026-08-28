@@ -1,17 +1,17 @@
 #include "PluginEditor.h"
 
 // =============================================================================
-// VintageChassisLookAndFeel Implementation (Pure-Vector Rendering)
+// VintageChassisLookAndFeel Implementation (Pure-Vector High-DPI Rendering)
 // =============================================================================
 
 VintageChassisLookAndFeel::VintageChassisLookAndFeel() {
-    setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(0xff121417));
+    setColour(juce::Slider::textBoxOutlineColourId, juce::Colour(0x33454a54));
+    setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(0xff101114));
     setColour(juce::Slider::textBoxTextColourId, juce::Colour(0xffe6e8eb));
-    setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff1e2025));
-    setColour(juce::ComboBox::textColourId, juce::Colour(0xffe6e8eb));
-    setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff3c424e));
-    setColour(juce::ComboBox::arrowColourId, juce::Colour(0xffd48b28));
+    setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff181a1f));
+    setColour(juce::ComboBox::textColourId, juce::Colour(0xfff0f2f5));
+    setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff3a3f4a));
+    setColour(juce::ComboBox::arrowColourId, juce::Colour(0xffe5a83b));
 }
 
 void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
@@ -23,6 +23,8 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     const auto bounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
                                                static_cast<float>(width), static_cast<float>(height)).reduced(2.0f);
     const auto radius = std::min(bounds.getWidth(), bounds.getHeight()) * 0.5f;
+    if (radius <= 2.0f) return;
+
     const auto centreX = bounds.getCentreX();
     const auto centreY = bounds.getCentreY();
     const auto rx = centreX - radius;
@@ -31,14 +33,14 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
 
     const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
-    // 1. Outer Metallic Bezel Ring
+    // 1. Outer Metallic Bezel Ring with Chamfer
     g.setGradientFill(juce::ColourGradient(
-        juce::Colour(0xff454a54), centreX, ry,
-        juce::Colour(0xff1f2126), centreX, ry + rw, false));
+        juce::Colour(0xff4a505b), centreX, ry,
+        juce::Colour(0xff1c1e22), centreX, ry + rw, false));
     g.fillEllipse(rx, ry, rw, rw);
 
     // 2. Bezel Border Rim
-    g.setColour(juce::Colour(0xff151619));
+    g.setColour(juce::Colour(0xff121316));
     g.drawEllipse(rx, ry, rw, rw, 1.5f);
 
     // 3. Dark Bakelite Knob Body
@@ -48,24 +50,24 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     const auto irw = innerRadius * 2.0f;
 
     g.setGradientFill(juce::ColourGradient(
-        juce::Colour(0xff2a2d33), centreX, iry,
-        juce::Colour(0xff111214), centreX, iry + irw, false));
+        juce::Colour(0xff2d3037), centreX, iry,
+        juce::Colour(0xff0d0e10), centreX, iry + irw, false));
     g.fillEllipse(irx, iry, irw, irw);
 
     // 4. Concentric Machined Texture Grooves
-    g.setColour(juce::Colour(0x22ffffff));
-    g.drawEllipse(centreX - innerRadius * 0.65f, centreY - innerRadius * 0.65f, innerRadius * 1.30f, innerRadius * 1.30f, 0.8f);
-    g.drawEllipse(centreX - innerRadius * 0.40f, centreY - innerRadius * 0.40f, innerRadius * 0.80f, innerRadius * 0.80f, 0.8f);
+    g.setColour(juce::Colour(0x1fffffff));
+    g.drawEllipse(centreX - innerRadius * 0.70f, centreY - innerRadius * 0.70f, innerRadius * 1.40f, innerRadius * 1.40f, 0.8f);
+    g.drawEllipse(centreX - innerRadius * 0.45f, centreY - innerRadius * 0.45f, innerRadius * 0.90f, innerRadius * 0.90f, 0.8f);
 
     // 5. Active Sweep Arc (Amber Glowing Line)
     juce::Path arcPath;
-    const auto arcRadius = radius * 0.92f;
+    const auto arcRadius = radius * 0.93f;
     arcPath.addCentredArc(centreX, centreY, arcRadius, arcRadius, 0.0f, rotaryStartAngle, angle, true);
     g.setColour(juce::Colour(0xffd48b28));
-    g.strokePath(arcPath, juce::PathStrokeType(2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath(arcPath, juce::PathStrokeType(std::max(1.5f, radius * 0.08f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    // 6. Glowing Pointer Line / Dot
-    const auto notchStartRadius = innerRadius * 0.25f;
+    // 6. Glowing Pointer Line
+    const auto notchStartRadius = innerRadius * 0.20f;
     const auto notchEndRadius = innerRadius * 0.90f;
 
     juce::Path pointer;
@@ -75,14 +77,14 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     pointer.startNewSubPath(centreX + notchStartRadius * sinA, centreY + notchStartRadius * cosA);
     pointer.lineTo(centreX + notchEndRadius * sinA, centreY + notchEndRadius * cosA);
 
-    g.setColour(juce::Colour(0xfff0b853));
-    g.strokePath(pointer, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour(juce::Colour(0xfff5c063));
+    g.strokePath(pointer, juce::PathStrokeType(std::max(1.8f, radius * 0.09f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    // Center Gold Cap
+    // 7. Center Gold Cap
     g.setGradientFill(juce::ColourGradient(
-        juce::Colour(0xffd4af37), centreX, centreY - innerRadius * 0.20f,
-        juce::Colour(0xff8a6d1c), centreX, centreY + innerRadius * 0.20f, false));
-    g.fillEllipse(centreX - innerRadius * 0.20f, centreY - innerRadius * 0.20f, innerRadius * 0.40f, innerRadius * 0.40f);
+        juce::Colour(0xffd4af37), centreX, centreY - innerRadius * 0.25f,
+        juce::Colour(0xff8a6d1c), centreX, centreY + innerRadius * 0.25f, false));
+    g.fillEllipse(centreX - innerRadius * 0.25f, centreY - innerRadius * 0.25f, innerRadius * 0.50f, innerRadius * 0.50f);
 }
 
 void VintageChassisLookAndFeel::drawComboBox(juce::Graphics& g,
@@ -116,20 +118,21 @@ void VintageChassisLookAndFeel::drawToggleButton(juce::Graphics& g,
                                                 bool /*shouldDrawButtonAsHighlighted*/,
                                                 bool /*shouldDrawButtonAsDown*/) {
     const auto bounds = button.getLocalBounds().toFloat().reduced(2.0f);
-    const float toggleHeight = bounds.getHeight();
+    const float toggleHeight = std::min(bounds.getHeight(), 22.0f);
     const float toggleWidth = toggleHeight * 1.8f;
-    const auto toggleRect = juce::Rectangle<float>(bounds.getX(), bounds.getY(), toggleWidth, toggleHeight).reduced(2.0f);
+    const float toggleY = bounds.getCentreY() - toggleHeight * 0.5f;
+    const auto toggleRect = juce::Rectangle<float>(bounds.getX(), toggleY, toggleWidth, toggleHeight);
 
     const bool isOn = button.getToggleState();
 
     // Toggle Slot Background
-    g.setColour(isOn ? juce::Colour(0xff2d2212) : juce::Colour(0xff181a1d));
+    g.setColour(isOn ? juce::Colour(0xff2d2010) : juce::Colour(0xff16171a));
     g.fillRoundedRectangle(toggleRect, toggleRect.getHeight() * 0.5f);
     g.setColour(isOn ? juce::Colour(0xffd48b28) : juce::Colour(0xff3f454f));
     g.drawRoundedRectangle(toggleRect, toggleRect.getHeight() * 0.5f, 1.2f);
 
     // Rocker Switch Knob / LED Lamp
-    const float knobRadius = toggleRect.getHeight() * 0.40f;
+    const float knobRadius = toggleRect.getHeight() * 0.38f;
     const float knobX = isOn ? (toggleRect.getRight() - knobRadius - 3.0f) : (toggleRect.getX() + knobRadius + 3.0f);
     const float knobY = toggleRect.getCentreY();
 
@@ -138,9 +141,9 @@ void VintageChassisLookAndFeel::drawToggleButton(juce::Graphics& g,
         isOn ? juce::Colour(0xffd48b28) : juce::Colour(0xff383b42), knobX, knobY + knobRadius, false));
     g.fillEllipse(knobX - knobRadius, knobY - knobRadius, knobRadius * 2.0f, knobRadius * 2.0f);
 
-    // Text Label
+    // Text Label with scalable font
     g.setColour(button.findColour(juce::ToggleButton::textColourId));
-    g.setFont(juce::Font(11.0f, juce::Font::bold));
+    g.setFont(juce::Font(std::clamp(bounds.getHeight() * 0.45f, 10.0f, 13.0f), juce::Font::bold));
     g.drawText(button.getButtonText(),
                static_cast<int>(toggleRect.getRight() + 8.0f),
                0,
@@ -206,9 +209,11 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
         }
     };
 
-    // Set fixed GUI window size
+    // Enable Resizability and constrain aspect ratio (980 x 520 base canvas)
+    setResizable(true, true);
+    setResizeLimits(800, 425, 1920, 1020);
+    getConstrainer()->setFixedAspectRatio(980.0 / 520.0);
     setSize(980, 520);
-    setResizable(false, false);
 }
 
 WDFGuitarRigAudioProcessorEditor::~WDFGuitarRigAudioProcessorEditor() {
@@ -258,92 +263,188 @@ void WDFGuitarRigAudioProcessorEditor::setupKnob(KnobControl& knob,
 
 void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 {
+    const float w = static_cast<float>(getWidth());
+    const float h = static_cast<float>(getHeight());
+    const float scale = w / 980.0f;
+
     // Background metal chassis
-    g.fillAll(juce::Colour(0xff141518));
+    g.fillAll(juce::Colour(0xff121316));
 
-    // Top Header Banner
-    g.setColour(juce::Colour(0xff1c1e23));
-    g.fillRect(0, 0, getWidth(), 50);
+    // Top Header Banner with Brushed Faceplate Gradient
+    const float headerH = 48.0f * scale;
+    g.setGradientFill(juce::ColourGradient(
+        juce::Colour(0xff22252c), 0.0f, 0.0f,
+        juce::Colour(0xff16171b), 0.0f, headerH, false));
+    g.fillRect(0.0f, 0.0f, w, headerH);
 
+    // Header Gold/Amber Trim Accent Line
     g.setColour(juce::Colour(0xffd4af37));
-    g.setFont(juce::Font(19.0f, juce::Font::bold));
-    g.drawText("WDF GUITAR RIG", 25, 0, 300, 50, juce::Justification::centredLeft);
+    g.fillRect(0.0f, headerH - 2.0f * scale, w, 2.0f * scale);
 
-    g.setFont(juce::Font(11.0f, juce::Font::bold));
+    // Vintage Jewel Pilot Lamp (Glowing Amber Glass Gem)
+    const float jewelX = 22.0f * scale;
+    const float jewelY = 14.0f * scale;
+    const float jewelSize = 20.0f * scale;
+
+    // Outer Glow
+    g.setGradientFill(juce::ColourGradient(
+        juce::Colour(0x66f5a623), jewelX + jewelSize * 0.5f, jewelY + jewelSize * 0.5f,
+        juce::Colour(0x00f5a623), jewelX + jewelSize * 1.2f, jewelY + jewelSize * 1.2f, true));
+    g.fillEllipse(jewelX - jewelSize * 0.3f, jewelY - jewelSize * 0.3f, jewelSize * 1.6f, jewelSize * 1.6f);
+
+    // Bezel & Gem
+    g.setColour(juce::Colour(0xff3a3d45));
+    g.fillEllipse(jewelX - 2.0f * scale, jewelY - 2.0f * scale, jewelSize + 4.0f * scale, jewelSize + 4.0f * scale);
+
+    g.setGradientFill(juce::ColourGradient(
+        juce::Colour(0xfffff0a0), jewelX + jewelSize * 0.35f, jewelY + jewelSize * 0.35f,
+        juce::Colour(0xffc4720e), jewelX + jewelSize * 0.75f, jewelY + jewelSize * 0.75f, false));
+    g.fillEllipse(jewelX, jewelY, jewelSize, jewelSize);
+
+    // Header Title & Version Label
+    g.setColour(juce::Colour(0xffd4af37));
+    g.setFont(juce::Font(std::clamp(18.0f * scale, 14.0f, 26.0f), juce::Font::bold));
+    g.drawText("WDF GUITAR RIG", static_cast<int>(50.0f * scale), 0, static_cast<int>(350.0f * scale), static_cast<int>(headerH), juce::Justification::centredLeft);
+
+    g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("JUCE 8 Pure-Vector Engine | Phase 3", getWidth() - 300, 0, 275, 50, juce::Justification::centredRight);
+    g.drawText("JUCE 8 Pure-Vector Engine | Phase 4 Release", static_cast<int>(w - 380.0f * scale), 0, static_cast<int>(360.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
-    // Section Card Backgrounds
-    auto drawSection = [&](int x, int y, int w, int h, const juce::String& title) {
-        g.setColour(juce::Colour(0xff1b1d22));
-        g.fillRoundedRectangle(static_cast<float>(x), static_cast<float>(y), static_cast<float>(w), static_cast<float>(h), 6.0f);
+    // Section Card Renderer Helper
+    auto drawSectionCard = [&](float x, float y, float cw, float ch, const juce::String& title, juce::Colour accent) {
+        // Outer Card Shadow / Background
+        g.setColour(juce::Colour(0xff181a1f));
+        g.fillRoundedRectangle(x, y, cw, ch, 6.0f * scale);
 
-        g.setColour(juce::Colour(0xff2d313a));
-        g.drawRoundedRectangle(static_cast<float>(x), static_cast<float>(y), static_cast<float>(w), static_cast<float>(h), 6.0f, 1.0f);
+        // Subtle Machined Border
+        g.setColour(juce::Colour(0xff2c303a));
+        g.drawRoundedRectangle(x, y, cw, ch, 6.0f * scale, 1.2f * scale);
 
-        g.setColour(juce::Colour(0xff8d93a0));
-        g.setFont(juce::Font(10.0f, juce::Font::bold));
-        g.drawText(title, x + 10, y + 8, w - 20, 16, juce::Justification::centredLeft);
+        // Header Tab Pill
+        const float tabH = 22.0f * scale;
+        g.setColour(juce::Colour(0xff1f2229));
+        g.fillRoundedRectangle(x + 1.0f, y + 1.0f, cw - 2.0f, tabH, 5.0f * scale);
+
+        // Card Accent Tag
+        g.setColour(accent);
+        g.fillRoundedRectangle(x + 10.0f * scale, y + 6.0f * scale, 4.0f * scale, tabH - 12.0f * scale, 2.0f * scale);
+
+        g.setFont(juce::Font(std::clamp(10.5f * scale, 8.5f, 14.0f), juce::Font::bold));
+        g.setColour(juce::Colour(0xffc5cad4));
+        g.drawText(title, static_cast<int>(x + 20.0f * scale), static_cast<int>(y), static_cast<int>(cw - 30.0f * scale), static_cast<int>(tabH), juce::Justification::centredLeft);
+
+        // Vintage Corner Screw Rivets
+        auto drawRivet = [&](float rx, float ry) {
+            g.setColour(juce::Colour(0xff333740));
+            g.fillEllipse(rx - 3.0f * scale, ry - 3.0f * scale, 6.0f * scale, 6.0f * scale);
+            g.setColour(juce::Colour(0xff151619));
+            g.drawLine(rx - 2.0f * scale, ry, rx + 2.0f * scale, ry, 0.8f * scale);
+        };
+        drawRivet(x + 8.0f * scale, y + 8.0f * scale);
+        drawRivet(x + cw - 8.0f * scale, y + 8.0f * scale);
+        drawRivet(x + 8.0f * scale, y + ch - 8.0f * scale);
+        drawRivet(x + cw - 8.0f * scale, y + ch - 8.0f * scale);
     };
 
-    // Routing bar & 3 Main Signal Chain Sections
-    drawSection(15, 60, 950, 80, "RIG PRESET & CIRCUIT TOPOLOGY");
-    drawSection(15, 150, 275, 355, "1. STOMPBOX PEDAL");
-    drawSection(305, 150, 350, 355, "2. TUBE PREAMP & TONE STACK");
-    drawSection(670, 150, 295, 355, "3. POWERAMP & MASTER");
+    // 1. Top Routing Section Card
+    const float topCardX = 14.0f * scale;
+    const float topCardY = 56.0f * scale;
+    const float topCardW = w - 28.0f * scale;
+    const float topCardH = 76.0f * scale;
+    drawSectionCard(topCardX, topCardY, topCardW, topCardH, "CIRCUIT TOPOLOGY & MODULAR ROUTING", juce::Colour(0xffd4af37));
+
+    // 2. Lower 3 Signal Chain Sections (Height optimized to eliminate empty bottom space)
+    const float lowerCardY = 140.0f * scale;
+    const float lowerCardH = h - lowerCardY - 14.0f * scale;
+
+    const float card1W = (topCardW - 24.0f * scale) * 0.30f;
+    const float card2W = (topCardW - 24.0f * scale) * 0.38f;
+    const float card3W = (topCardW - 24.0f * scale) * 0.32f;
+
+    const float card1X = topCardX;
+    const float card2X = card1X + card1W + 12.0f * scale;
+    const float card3X = card2X + card2W + 12.0f * scale;
+
+    drawSectionCard(card1X, lowerCardY, card1W, lowerCardH, "1. STOMPBOX PEDAL", juce::Colour(0xffd48b28));
+    drawSectionCard(card2X, lowerCardY, card2W, lowerCardH, "2. TUBE PREAMP & TONE STACK", juce::Colour(0xffe5a83b));
+    drawSectionCard(card3X, lowerCardY, card3W, lowerCardH, "3. POWERAMP & MASTER", juce::Colour(0xfff0c168));
 }
 
 void WDFGuitarRigAudioProcessorEditor::resized()
 {
-    // Section Top: Rig Preset & Topology Routing
-    rigPresetBox_.label.setBounds(25, 76, 125, 16);
-    rigPresetBox_.comboBox.setBounds(25, 96, 125, 28);
+    const float w = static_cast<float>(getWidth());
+    const float h = static_cast<float>(getHeight());
+    const float scale = w / 980.0f;
 
-    pedalTypeBox_.label.setBounds(160, 76, 115, 16);
-    pedalTypeBox_.comboBox.setBounds(160, 96, 115, 28);
+    // 1. Section Top: Rig Preset & Topology Routing
+    const float topCardX = 14.0f * scale;
+    const float topCardY = 56.0f * scale;
+    const float topCardW = w - 28.0f * scale;
+    const float elemY = topCardY + 28.0f * scale;
+    const float elemH = 26.0f * scale;
+    const float labelY = topCardY + 12.0f * scale;
+    const float labelH = 14.0f * scale;
 
-    preampTypeBox_.label.setBounds(285, 76, 130, 16);
-    preampTypeBox_.comboBox.setBounds(285, 96, 130, 28);
+    const float boxW = (topCardW - 320.0f * scale) / 5.0f;
 
-    powerampTypeBox_.label.setBounds(425, 76, 120, 16);
-    powerampTypeBox_.comboBox.setBounds(425, 96, 120, 28);
+    rigPresetBox_.label.setBounds(static_cast<int>(topCardX + 15.0f * scale), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
+    rigPresetBox_.comboBox.setBounds(static_cast<int>(topCardX + 15.0f * scale), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
 
-    cabTypeBox_.label.setBounds(555, 76, 135, 16);
-    cabTypeBox_.comboBox.setBounds(555, 96, 135, 28);
+    pedalTypeBox_.label.setBounds(static_cast<int>(topCardX + 20.0f * scale + boxW), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
+    pedalTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 20.0f * scale + boxW), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
 
-    cabBypassButton_.setBounds(700, 96, 120, 28);
-    oversamplingButton_.setBounds(825, 96, 135, 28);
+    preampTypeBox_.label.setBounds(static_cast<int>(topCardX + 25.0f * scale + boxW * 2.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
+    preampTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 25.0f * scale + boxW * 2.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
+
+    powerampTypeBox_.label.setBounds(static_cast<int>(topCardX + 30.0f * scale + boxW * 3.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
+    powerampTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 30.0f * scale + boxW * 3.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
+
+    cabTypeBox_.label.setBounds(static_cast<int>(topCardX + 35.0f * scale + boxW * 4.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
+    cabTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 35.0f * scale + boxW * 4.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
+
+    // Toggle Switches (Generous width to prevent any text clipping)
+    cabBypassButton_.setBounds(static_cast<int>(topCardX + topCardW - 275.0f * scale), static_cast<int>(elemY), static_cast<int>(115.0f * scale), static_cast<int>(elemH));
+    oversamplingButton_.setBounds(static_cast<int>(topCardX + topCardW - 155.0f * scale), static_cast<int>(elemY), static_cast<int>(150.0f * scale), static_cast<int>(elemH));
+
+    // 2. Lower 3 Signal Chain Sections
+    const float lowerCardY = 140.0f * scale;
+    const float lowerCardH = h - lowerCardY - 14.0f * scale;
+
+    const float card1W = (topCardW - 24.0f * scale) * 0.30f;
+    const float card2W = (topCardW - 24.0f * scale) * 0.38f;
+    const float card3W = (topCardW - 24.0f * scale) * 0.32f;
+
+    const float card1X = topCardX;
+    const float card2X = card1X + card1W + 12.0f * scale;
+    const float card3X = card2X + card2W + 12.0f * scale;
+
+    const float knobAreaY = lowerCardY + 28.0f * scale;
+    const float knobAreaH = lowerCardH - 35.0f * scale;
+    const float knobLabelH = 18.0f * scale;
+    const float knobSliderH = knobAreaH - knobLabelH - 6.0f * scale;
+
+    // Helper to position Knob and its Label
+    auto layoutKnob = [&](KnobControl& knob, float kx, float kw) {
+        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY), static_cast<int>(kw), static_cast<int>(knobLabelH));
+        knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY + knobLabelH), static_cast<int>(kw), static_cast<int>(knobSliderH));
+    };
 
     // Section 1: Stompbox Pedal (Drive, Tone, Level)
-    pedalDriveKnob_.label.setBounds(25, 205, 75, 18);
-    pedalDriveKnob_.slider.setBounds(25, 230, 75, 110);
-
-    pedalToneKnob_.label.setBounds(115, 205, 75, 18);
-    pedalToneKnob_.slider.setBounds(115, 230, 75, 110);
-
-    pedalLevelKnob_.label.setBounds(205, 205, 75, 18);
-    pedalLevelKnob_.slider.setBounds(205, 230, 75, 110);
+    const float k1W = (card1W - 20.0f * scale) / 3.0f;
+    layoutKnob(pedalDriveKnob_, card1X + 10.0f * scale, k1W);
+    layoutKnob(pedalToneKnob_, card1X + 10.0f * scale + k1W, k1W);
+    layoutKnob(pedalLevelKnob_, card1X + 10.0f * scale + k1W * 2.0f, k1W);
 
     // Section 2: Preamp & Tone Stack (Gain, Bass, Middle, Treble)
-    gainKnob_.label.setBounds(315, 205, 75, 18);
-    gainKnob_.slider.setBounds(315, 230, 75, 110);
-
-    bassKnob_.label.setBounds(400, 205, 75, 18);
-    bassKnob_.slider.setBounds(400, 230, 75, 110);
-
-    middleKnob_.label.setBounds(485, 205, 75, 18);
-    middleKnob_.slider.setBounds(485, 230, 75, 110);
-
-    trebleKnob_.label.setBounds(570, 205, 75, 18);
-    trebleKnob_.slider.setBounds(570, 230, 75, 110);
+    const float k2W = (card2W - 20.0f * scale) / 4.0f;
+    layoutKnob(gainKnob_, card2X + 10.0f * scale, k2W);
+    layoutKnob(bassKnob_, card2X + 10.0f * scale + k2W, k2W);
+    layoutKnob(middleKnob_, card2X + 10.0f * scale + k2W * 2.0f, k2W);
+    layoutKnob(trebleKnob_, card2X + 10.0f * scale + k2W * 3.0f, k2W);
 
     // Section 3: Poweramp & Master (Presence, Sag, Master)
-    presenceKnob_.label.setBounds(680, 205, 75, 18);
-    presenceKnob_.slider.setBounds(680, 230, 75, 110);
-
-    sagKnob_.label.setBounds(775, 205, 75, 18);
-    sagKnob_.slider.setBounds(775, 230, 75, 110);
-
-    masterKnob_.label.setBounds(870, 205, 75, 18);
-    masterKnob_.slider.setBounds(870, 230, 75, 110);
+    const float k3W = (card3W - 20.0f * scale) / 3.0f;
+    layoutKnob(presenceKnob_, card3X + 10.0f * scale, k3W);
+    layoutKnob(sagKnob_, card3X + 10.0f * scale + k3W, k3W);
+    layoutKnob(masterKnob_, card3X + 10.0f * scale + k3W * 2.0f, k3W);
 }

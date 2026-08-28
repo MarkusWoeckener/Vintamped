@@ -53,12 +53,12 @@ void testSmartPresetDefaults() {
         return -1;
     };
 
-    const bool bbPassed = (std::abs(gainParam->load() - 0.55f) < 0.05f) &&
-                          (std::abs(trebleParam->load() - 0.65f) < 0.05f) &&
+    const bool bbPassed = (std::abs(gainParam->load() - 0.70f) < 0.05f) &&
+                          (std::abs(trebleParam->load() - 0.60f) < 0.05f) &&
                           (getChoiceIndex("cab_type") == static_cast<int>(dsp::circuits::CabType::Greenback4x12));
 
     reportResult("Bluesbreaker '62 Smart Sweet-Spot Defaults", bbPassed,
-                 "Gain=0.55, Treble=0.65, Cab=Greenback4x12");
+                 "Gain=0.70, Treble=0.60, Cab=Greenback4x12");
 
     // 2. Check JCM800 High Gain Defaults
     processor->applySmartPresetDefaults(dsp::circuits::RigPreset::JCM800HighGain);
@@ -107,22 +107,26 @@ void testCustomRigModularRouting() {
     processor->prepareToPlay(48000.0, 256);
 
     juce::AudioBuffer<float> buffer(2, 256);
-    for (int i = 0; i < 256; ++i) {
-        buffer.setSample(0, i, 0.1f * std::sin(2.0 * 3.14159 * 440.0 * i / 48000.0));
-    }
     juce::MidiBuffer midi;
-    processor->processBlock(buffer, midi);
+
+    for (int b = 0; b < 10; ++b) {
+        for (int i = 0; i < 256; ++i) {
+            buffer.setSample(0, i, 0.2f * std::sin(2.0 * 3.14159 * 440.0 * (b * 256 + i) / 48000.0));
+            buffer.setSample(1, i, 0.0f);
+        }
+        processor->processBlock(buffer, midi);
+    }
     processor->releaseResources();
 
     float maxSampleL = 0.0f, maxSampleR = 0.0f;
-    for (int i = 64; i < 256; ++i) {
+    for (int i = 0; i < 256; ++i) {
         maxSampleL = std::max(maxSampleL, std::abs(buffer.getSample(0, i)));
         maxSampleR = std::max(maxSampleR, std::abs(buffer.getSample(1, i)));
     }
 
     const bool audioValid = (maxSampleL > 1.0e-5f && maxSampleR > 1.0e-5f);
     reportResult("Custom Hybrid Routing Audio Processing", audioValid,
-                 "SD-1 -> AC30 -> 6L6 -> Tweed 4x10 processed cleanly");
+                 "SD-1 -> AC30 -> 6L6 -> Tweed 4x10 processed cleanly (MaxL=" + std::to_string(maxSampleL) + ", MaxR=" + std::to_string(maxSampleR) + ")");
 }
 
 // =============================================================================

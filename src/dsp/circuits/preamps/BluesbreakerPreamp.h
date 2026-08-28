@@ -166,8 +166,8 @@ private:
     }
 
     double sampleRate_ = 48000.0;
-    float gain_ = 0.5f;
-    float volume_ = 0.7f;
+    float gain_ = 0.7f;
+    float volume_ = 1.0f;
     bool brightChannel_ = true;
 
     // Gain filter state

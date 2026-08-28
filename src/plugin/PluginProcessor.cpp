@@ -249,11 +249,11 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
 
     // Read cached atomic parameters (zero locks, zero heap allocations)
-    const int rigPresetIdx = static_cast<int>(rigPresetParam_->load(std::memory_order_relaxed));
-    const int pedalTypeIdx = static_cast<int>(pedalTypeParam_->load(std::memory_order_relaxed));
-    const int preampTypeIdx = static_cast<int>(preampTypeParam_->load(std::memory_order_relaxed));
-    const int powerampTypeIdx = static_cast<int>(powerampTypeParam_->load(std::memory_order_relaxed));
-    const int cabTypeIdx = static_cast<int>(cabTypeParam_->load(std::memory_order_relaxed));
+    const int rigPresetIdx = static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed)));
+    const int pedalTypeIdx = static_cast<int>(std::round(pedalTypeParam_->load(std::memory_order_relaxed)));
+    const int preampTypeIdx = static_cast<int>(std::round(preampTypeParam_->load(std::memory_order_relaxed)));
+    const int powerampTypeIdx = static_cast<int>(std::round(powerampTypeParam_->load(std::memory_order_relaxed)));
+    const int cabTypeIdx = static_cast<int>(std::round(cabTypeParam_->load(std::memory_order_relaxed)));
 
     const float pedalDrive = pedalDriveParam_->load(std::memory_order_relaxed);
     const float pedalTone = pedalToneParam_->load(std::memory_order_relaxed);
