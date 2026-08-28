@@ -1,0 +1,217 @@
+#include "dsp/circuits/RigEnums.h"
+#include "dsp/circuits/RigManager.h"
+#include "plugin/PluginProcessor.h"
+
+#include <iostream>
+#include <iomanip>
+#include <vector>
+#include <cmath>
+#include <cassert>
+
+namespace {
+
+int g_failedTests = 0;
+int g_passedTests = 0;
+
+void reportResult(const std::string& testName, bool passed, const std::string& message = "") {
+    if (passed) {
+        ++g_passedTests;
+        std::cout << "  [PASS] " << testName;
+        if (!message.empty()) {
+            std::cout << " (" << message << ")";
+        }
+        std::cout << "\n";
+    } else {
+        ++g_failedTests;
+        std::cout << "  [FAIL] " << testName << " - ERROR: " << message << "\n";
+    }
+}
+
+// =============================================================================
+// Test 1: Smart Preset Default Parameter Values
+// =============================================================================
+void testSmartPresetDefaults() {
+    std::cout << "\n--- Test 1: Smart Default Preset Values ---\n";
+
+    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::Bluesbreaker62);
+
+    auto* gainParam = processor->getAPVTS().getRawParameterValue("gain");
+    auto* trebleParam = processor->getAPVTS().getRawParameterValue("treble");
+    auto* pedalParam = processor->getAPVTS().getRawParameterValue("pedal_type");
+    auto* cabParam = processor->getAPVTS().getRawParameterValue("cab_type");
+
+    if (gainParam == nullptr || trebleParam == nullptr || pedalParam == nullptr || cabParam == nullptr) {
+        reportResult("Parameter Pointer Integrity", false, "One or more parameter pointers was null");
+        return;
+    }
+
+    auto getChoiceIndex = [&processor](const char* id) -> int {
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(processor->getAPVTS().getParameter(id))) {
+            return choice->getIndex();
+        }
+        return -1;
+    };
+
+    const bool bbPassed = (std::abs(gainParam->load() - 0.55f) < 0.05f) &&
+                          (std::abs(trebleParam->load() - 0.65f) < 0.05f) &&
+                          (getChoiceIndex("cab_type") == static_cast<int>(dsp::circuits::CabType::Greenback4x12));
+
+    reportResult("Bluesbreaker '62 Smart Sweet-Spot Defaults", bbPassed,
+                 "Gain=0.55, Treble=0.65, Cab=Greenback4x12");
+
+    // 2. Check JCM800 High Gain Defaults
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::JCM800HighGain);
+    const bool jcmPassed = (std::abs(gainParam->load() - 0.80f) < 0.05f) &&
+                           (getChoiceIndex("cab_type") == static_cast<int>(dsp::circuits::CabType::Vintage30_4x12));
+
+    reportResult("JCM800 High Gain Smart Sweet-Spot Defaults", jcmPassed,
+                 "Gain=0.80, Cab=Vintage30_4x12");
+
+    // 3. Check Blackface '65 Defaults
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::Blackface65);
+    const bool bfPassed = (std::abs(gainParam->load() - 0.40f) < 0.05f) &&
+                          (std::abs(trebleParam->load() - 0.70f) < 0.05f) &&
+                          (getChoiceIndex("cab_type") == static_cast<int>(dsp::circuits::CabType::Deluxe1x12));
+
+    reportResult("Blackface '65 Smart Sweet-Spot Defaults", bfPassed,
+                 "Gain=0.40, Treble=0.70, Cab=Deluxe1x12");
+}
+
+// =============================================================================
+// Test 2: Custom Rig Modular Routing Independent Selection
+// =============================================================================
+void testCustomRigModularRouting() {
+    std::cout << "\n--- Test 2: Custom Rig Modular Routing ---\n";
+
+    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto& apvts = processor->getAPVTS();
+
+    auto setChoice = [&apvts](const char* id, float val) {
+        if (auto* param = apvts.getParameter(id)) {
+            param->setValueNotifyingHost(param->convertTo0to1(val));
+        }
+    };
+
+    // Select Custom mode
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Custom));
+
+    // Set custom hybrid routing: SD-1 -> AC30 Preamp -> 6L6 Poweramp -> Tweed Cab
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::SD1));
+    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
+    setChoice("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::_6L6_45W));
+    setChoice("cab_type", static_cast<float>(dsp::circuits::CabType::Tweed4x10));
+
+    // Process a block and verify audio generation (Mono-in -> Stereo-out)
+    processor->setPlayConfigDetails(1, 2, 48000.0, 256);
+    processor->prepareToPlay(48000.0, 256);
+
+    juce::AudioBuffer<float> buffer(2, 256);
+    for (int i = 0; i < 256; ++i) {
+        buffer.setSample(0, i, 0.1f * std::sin(2.0 * 3.14159 * 440.0 * i / 48000.0));
+    }
+    juce::MidiBuffer midi;
+    processor->processBlock(buffer, midi);
+    processor->releaseResources();
+
+    float maxSampleL = 0.0f, maxSampleR = 0.0f;
+    for (int i = 64; i < 256; ++i) {
+        maxSampleL = std::max(maxSampleL, std::abs(buffer.getSample(0, i)));
+        maxSampleR = std::max(maxSampleR, std::abs(buffer.getSample(1, i)));
+    }
+
+    const bool audioValid = (maxSampleL > 1.0e-5f && maxSampleR > 1.0e-5f);
+    reportResult("Custom Hybrid Routing Audio Processing", audioValid,
+                 "SD-1 -> AC30 -> 6L6 -> Tweed 4x10 processed cleanly");
+}
+
+// =============================================================================
+// Test 3: APVTS Full Session State Save / Restore (XML Chunk)
+// =============================================================================
+void testAPVTSStateSaveRestore() {
+    std::cout << "\n--- Test 3: APVTS State Save / Restore ---\n";
+
+    juce::MemoryBlock stateBlock;
+    {
+        auto proc1 = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto& apvts1 = proc1->getAPVTS();
+
+        auto setFloat = [&apvts1](const char* id, float val) {
+            if (auto* param = apvts1.getParameter(id)) {
+                param->setValueNotifyingHost(param->convertTo0to1(val));
+            }
+        };
+
+        // Configure distinct parameter values in instance 1
+        setFloat("gain", 0.88f);
+        setFloat("bass", 0.22f);
+        setFloat("treble", 0.77f);
+        setFloat("presence", 0.91f);
+        setFloat("sag_amount", 0.66f);
+        setFloat("oversampling_enabled", 1.0f);
+
+        // Save state to memory block
+        proc1->getStateInformation(stateBlock);
+    }
+    assert(stateBlock.getSize() > 0);
+
+    // Restore state in fresh instance 2
+    auto proc2 = std::make_unique<WDFGuitarRigAudioProcessor>();
+    proc2->setStateInformation(stateBlock.getData(), static_cast<int>(stateBlock.getSize()));
+
+    auto& apvts2 = proc2->getAPVTS();
+    const float g2 = apvts2.getRawParameterValue("gain")->load();
+    const float b2 = apvts2.getRawParameterValue("bass")->load();
+    const float t2 = apvts2.getRawParameterValue("treble")->load();
+    const float p2 = apvts2.getRawParameterValue("presence")->load();
+    const float s2 = apvts2.getRawParameterValue("sag_amount")->load();
+    const float os2 = apvts2.getRawParameterValue("oversampling_enabled")->load();
+
+    const bool stateMatches = (std::abs(g2 - 0.88f) < 0.02f) &&
+                              (std::abs(b2 - 0.22f) < 0.02f) &&
+                              (std::abs(t2 - 0.77f) < 0.02f) &&
+                              (std::abs(p2 - 0.91f) < 0.02f) &&
+                              (std::abs(s2 - 0.66f) < 0.02f) &&
+                              (os2 > 0.5f);
+
+    reportResult("APVTS XML Full Session Serialization", stateMatches,
+                 "Restored exact gain, bass, treble, presence, sag, and oversampling state");
+}
+
+} // namespace
+
+int main() {
+    std::cout << std::unitbuf;
+    std::cerr << std::unitbuf;
+
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    juce::MessageManager::getInstance()->setCurrentThreadAsMessageThread();
+
+    std::cout << "====================================================\n";
+    std::cout << "  WDF GUITAR RIG - UI & SMART PRESETS TEST SUITE    \n";
+    std::cout << "====================================================\n";
+
+    try {
+        std::cout << "Running testSmartPresetDefaults()..." << std::endl;
+        testSmartPresetDefaults();
+        std::cout << "testSmartPresetDefaults() done." << std::endl;
+
+        std::cout << "Running testCustomRigModularRouting()..." << std::endl;
+        testCustomRigModularRouting();
+        std::cout << "testCustomRigModularRouting() done." << std::endl;
+
+        std::cout << "Running testAPVTSStateSaveRestore()..." << std::endl;
+        testAPVTSStateSaveRestore();
+        std::cout << "testAPVTSStateSaveRestore() done." << std::endl;
+    } catch (const std::exception& e) {
+        std::cerr << "Exception in tests: " << e.what() << std::endl;
+        return 1;
+    }
+
+    std::cout << "\n====================================================\n";
+    std::cout << "  UI & PRESETS SUMMARY: " << g_passedTests << " PASSED, "
+              << g_failedTests << " FAILED.\n";
+    std::cout << "====================================================\n";
+
+    return (g_failedTests == 0) ? 0 : 1;
+}

@@ -207,4 +207,21 @@ if(BUILD_PLUGIN)
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
     )
+
+    # 14. UI & Smart Presets Test Suite
+    add_executable(ui_presets_tests
+        tests/test_ui_and_presets.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(ui_presets_tests PRIVATE
+        src
+        src/dsp
+    )
+    target_link_libraries(ui_presets_tests PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(ui_presets_tests PRIVATE cxx_std_20)
 endif()

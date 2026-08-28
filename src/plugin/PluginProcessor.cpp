@@ -319,6 +319,89 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
 }
 
+void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPreset preset) {
+    auto setParam = [this](const char* id, float val) {
+        if (auto* param = apvts_.getParameter(id)) {
+            param->setValueNotifyingHost(param->convertTo0to1(val));
+        }
+    };
+
+    switch (preset) {
+        case dsp::circuits::RigPreset::Bluesbreaker62:
+            setParam("gain", 0.55f);
+            setParam("bass", 0.60f);
+            setParam("middle", 0.50f);
+            setParam("treble", 0.65f);
+            setParam("presence", 0.50f);
+            setParam("sag_amount", 0.60f);
+            setParam("master", 0.0f);
+            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
+            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::JTM45));
+            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::KT66_30W));
+            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::Greenback4x12));
+            break;
+
+        case dsp::circuits::RigPreset::Tweed59:
+            setParam("gain", 0.65f);
+            setParam("bass", 0.55f);
+            setParam("middle", 0.60f);
+            setParam("treble", 0.70f);
+            setParam("presence", 0.60f);
+            setParam("sag_amount", 0.50f);
+            setParam("master", 0.0f);
+            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
+            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::Tweed5F6A));
+            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::_6L6_45W));
+            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::Tweed4x10));
+            break;
+
+        case dsp::circuits::RigPreset::Blackface65:
+            setParam("gain", 0.40f);
+            setParam("bass", 0.50f);
+            setParam("middle", 0.50f);
+            setParam("treble", 0.70f);
+            setParam("presence", 0.40f);
+            setParam("sag_amount", 0.45f);
+            setParam("master", 0.0f);
+            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
+            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::BlackfaceAB763));
+            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::_6V6_22W));
+            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::Deluxe1x12));
+            break;
+
+        case dsp::circuits::RigPreset::JCM800HighGain:
+            setParam("gain", 0.80f);
+            setParam("bass", 0.60f);
+            setParam("middle", 0.55f);
+            setParam("treble", 0.65f);
+            setParam("presence", 0.65f);
+            setParam("sag_amount", 0.30f);
+            setParam("master", 0.0f);
+            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
+            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::JCM800_2203));
+            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::EL34_50W));
+            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::Vintage30_4x12));
+            break;
+
+        case dsp::circuits::RigPreset::AC30Chime:
+            setParam("gain", 0.60f);
+            setParam("bass", 0.50f);
+            setParam("middle", 0.50f);
+            setParam("treble", 0.60f);
+            setParam("presence", 0.70f);
+            setParam("sag_amount", 0.70f);
+            setParam("master", 0.0f);
+            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
+            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
+            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::EL84_30W_ClassA));
+            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::BlueAlnico2x12));
+            break;
+
+        case dsp::circuits::RigPreset::Custom:
+            break;
+    }
+}
+
 juce::AudioProcessorEditor* WDFGuitarRigAudioProcessor::createEditor() {
     return new WDFGuitarRigAudioProcessorEditor(*this);
 }
@@ -326,7 +409,9 @@ juce::AudioProcessorEditor* WDFGuitarRigAudioProcessor::createEditor() {
 void WDFGuitarRigAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = apvts_.copyState();
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
-    copyXmlToBinary(*xml, destData);
+    if (xml != nullptr) {
+        copyXmlToBinary(*xml, destData);
+    }
 }
 
 void WDFGuitarRigAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {

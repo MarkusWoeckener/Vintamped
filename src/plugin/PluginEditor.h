@@ -6,10 +6,42 @@
 
 #include <memory>
 
+/**
+ * @brief Custom Pure-Vector Vintage Chassis Look & Feel.
+ * 
+ * Features:
+ *  - Brushed dark aluminum & metallic gold knob bezels
+ *  - Glowing amber/orange LED notch indicators & active sweep arc
+ *  - Sleek dark rack-mount combo boxes and toggle switches
+ *  - 100% vector-rendered using JUCE Graphics (Zero PNG / Bitmap files, perfect High-DPI scaling)
+ */
+class VintageChassisLookAndFeel : public juce::LookAndFeel_V4 {
+public:
+    VintageChassisLookAndFeel();
+
+    void drawRotarySlider(juce::Graphics& g,
+                          int x, int y, int width, int height,
+                          float sliderPosProportional,
+                          float rotaryStartAngle,
+                          float rotaryEndAngle,
+                          juce::Slider& slider) override;
+
+    void drawComboBox(juce::Graphics& g,
+                      int width, int height,
+                      bool isButtonDown,
+                      int buttonX, int buttonY, int buttonW, int buttonH,
+                      juce::ComboBox& box) override;
+
+    void drawToggleButton(juce::Graphics& g,
+                          juce::ToggleButton& button,
+                          bool shouldDrawButtonAsHighlighted,
+                          bool shouldDrawButtonAsDown) override;
+};
+
 class WDFGuitarRigAudioProcessorEditor : public juce::AudioProcessorEditor {
 public:
     explicit WDFGuitarRigAudioProcessorEditor(WDFGuitarRigAudioProcessor&);
-    ~WDFGuitarRigAudioProcessorEditor() override = default;
+    ~WDFGuitarRigAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -35,6 +67,7 @@ private:
     void setupComboBox(ComboBoxControl& combo, const juce::String& paramId, const juce::String& labelText, const juce::StringArray& items);
 
     WDFGuitarRigAudioProcessor& processor_;
+    VintageChassisLookAndFeel lookAndFeel_;
 
     // Rig Preset & Circuit Model Selectors
     ComboBoxControl rigPresetBox_;
@@ -59,9 +92,12 @@ private:
     KnobControl sagKnob_;
     KnobControl masterKnob_;
 
-    // Cabinet Convolver Bypass Toggle
+    // Switches: Cabinet Convolver Bypass & 4x Oversampling Toggle
     juce::ToggleButton cabBypassButton_;
     std::unique_ptr<ButtonAttachment> cabBypassAttachment_;
+
+    juce::ToggleButton oversamplingButton_;
+    std::unique_ptr<ButtonAttachment> oversamplingAttachment_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WDFGuitarRigAudioProcessorEditor)
 };

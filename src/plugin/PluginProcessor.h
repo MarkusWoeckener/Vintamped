@@ -39,6 +39,8 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
+    void applySmartPresetDefaults(dsp::circuits::RigPreset preset);
+
     [[nodiscard]] juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts_; }
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
