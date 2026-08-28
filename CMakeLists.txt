@@ -224,4 +224,21 @@ if(BUILD_PLUGIN)
         juce::juce_recommended_config_flags
     )
     target_compile_features(ui_presets_tests PRIVATE cxx_std_20)
+
+    # 15. Multi-Sample-Rate & Buffer-Size Stress Test Suite
+    add_executable(buffer_stress_tests
+        tests/test_buffer_and_samplerate_stress.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(buffer_stress_tests PRIVATE
+        src
+        src/dsp
+    )
+    target_link_libraries(buffer_stress_tests PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(buffer_stress_tests PRIVATE cxx_std_20)
 endif()
