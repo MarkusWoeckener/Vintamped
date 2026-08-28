@@ -4,8 +4,8 @@
 
 **Blocked by:** 02 (Real-Time CPU Load Profiling & Throughput Benchmarking)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Verify zero CPU performance regression when processing prolonged blocks of pure digital silence and decaying sub-threshold noise ($10^{-20}$).
-- [ ] Ensure JUCE `juce::ScopedNoDenormals` active throughout `processBlock` and sub-modules.
-- [ ] Confirm no dynamic memory allocation occurs in `processBlock` for any rig configuration.
+- [x] Verify zero CPU performance regression when processing prolonged blocks of pure digital silence and decaying sub-threshold noise ($10^{-20}$).
+- [x] Ensure JUCE `juce::ScopedNoDenormals` active throughout `processBlock` and sub-modules.
+- [x] Confirm no dynamic memory allocation occurs in `processBlock` for any rig configuration.

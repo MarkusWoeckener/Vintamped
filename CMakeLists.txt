@@ -262,4 +262,25 @@ if(BUILD_PLUGIN)
         juce::juce_recommended_config_flags
     )
     target_compile_features(cpu_throughput_tests PRIVATE cxx_std_20)
+
+    # 17. Denormal Immunity & Audio Thread RT Safety Test Suite (Phase 4 Ticket 03)
+    add_executable(denormal_rt_tests
+        tests/test_denormal_and_rt_safety.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(denormal_rt_tests PRIVATE
+        src
+        src/dsp
+    )
+    target_compile_options(denormal_rt_tests PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -mavx2 -mfma>
+        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2>
+    )
+    target_link_libraries(denormal_rt_tests PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(denormal_rt_tests PRIVATE cxx_std_20)
 endif()
