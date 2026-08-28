@@ -266,40 +266,56 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         }
     }
 
-    const int channelsToProcess = std::min(totalNumInputChannels, static_cast<int>(kMaxChannels));
+    auto& mainRig = rigManagers_[0];
+    mainRig.setOversamplingEnabled(oversamplingEnabled);
+    mainRig.setPedalType(pedalType);
+    mainRig.setTargetPedalDrive(pedalDrive);
+    mainRig.setTargetPedalTone(pedalTone);
+    mainRig.setTargetPedalLevel(pedalLevel);
+    mainRig.setTargetGain(gain);
+    mainRig.setTargetBass(bass);
+    mainRig.setTargetMiddle(middle);
+    mainRig.setTargetTreble(treble);
+    mainRig.setTargetPresence(presence);
+    mainRig.setTargetSagAmount(sagAmount);
+    mainRig.setTargetMasterGain(masterGain);
+    mainRig.setCabBypass(cabBypass);
+    mainRig.setCabType(cabType);
 
-    for (int ch = 0; ch < channelsToProcess; ++ch) {
-        auto& rig = rigManagers_[static_cast<size_t>(ch)];
-
-        rig.setOversamplingEnabled(oversamplingEnabled);
-        rig.setPedalType(pedalType);
-        rig.setTargetPedalDrive(pedalDrive);
-        rig.setTargetPedalTone(pedalTone);
-        rig.setTargetPedalLevel(pedalLevel);
-        rig.setTargetGain(gain);
-        rig.setTargetBass(bass);
-        rig.setTargetMiddle(middle);
-        rig.setTargetTreble(treble);
-        rig.setTargetPresence(presence);
-        rig.setTargetSagAmount(sagAmount);
-        rig.setTargetMasterGain(masterGain);
-        rig.setCabBypass(cabBypass);
-        rig.setCabType(cabType);
-
-        float* channelData = buffer.getWritePointer(ch);
-        rig.processBlock(channelData, static_cast<size_t>(numSamples));
-    }
-
-    // Handle Mono-in -> Stereo-out copy
-    if (totalNumInputChannels == 1 && totalNumOutputChannels > 1) {
-        buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-    }
-
-    // Clear any remaining silent output channels
-    for (int ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch) {
-        if (ch > 1) {
-            buffer.clear(ch, 0, numSamples);
+    if (totalNumInputChannels == 1 && totalNumOutputChannels >= 2) {
+        // High-Performance Mono-in -> Stereo-out Spatial Routing
+        mainRig.processBlockStereo(buffer.getReadPointer(0),
+                                   buffer.getWritePointer(0),
+                                   buffer.getWritePointer(1),
+                                   static_cast<size_t>(numSamples));
+    } else {
+        const int channelsToProcess = std::min(totalNumInputChannels, static_cast<int>(kMaxChannels));
+        for (int ch = 0; ch < channelsToProcess; ++ch) {
+            auto& rig = rigManagers_[static_cast<size_t>(ch)];
+            if (ch > 0) {
+                rig.setOversamplingEnabled(oversamplingEnabled);
+                rig.setPedalType(pedalType);
+                rig.setTargetPedalDrive(pedalDrive);
+                rig.setTargetPedalTone(pedalTone);
+                rig.setTargetPedalLevel(pedalLevel);
+                rig.setTargetGain(gain);
+                rig.setTargetBass(bass);
+                rig.setTargetMiddle(middle);
+                rig.setTargetTreble(treble);
+                rig.setTargetPresence(presence);
+                rig.setTargetSagAmount(sagAmount);
+                rig.setTargetMasterGain(masterGain);
+                rig.setCabBypass(cabBypass);
+                rig.setCabType(cabType);
+            }
+            float* channelData = buffer.getWritePointer(ch);
+            rig.processBlock(channelData, static_cast<size_t>(numSamples));
         }
+    }
+
+    // Clear any remaining silent output channels (> 2)
+    for (int ch = 2; ch < totalNumOutputChannels; ++ch) {
+        buffer.clear(ch, 0, numSamples);
     }
 }
 

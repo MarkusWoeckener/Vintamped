@@ -4,8 +4,8 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] All 5 factory cabinet IRs load and process out-of-the-box without requiring external disk paths.
-- [ ] Mono poweramp output is processed into a stereo spatial soundstage via partitioned FFT convolution.
-- [ ] Cabinet bypass toggle passes raw amplifier output cleanly to stereo channels.
+- [x] All 5 factory cabinet IRs load and process out-of-the-box without requiring external disk paths.
+- [x] Mono poweramp output is processed into a stereo spatial soundstage via partitioned FFT convolution.
+- [x] Cabinet bypass toggle passes raw amplifier output cleanly to stereo channels.

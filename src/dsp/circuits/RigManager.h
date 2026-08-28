@@ -21,8 +21,11 @@
 #include "dsp/speaker/KlippelModel.h"
 #include "dsp/speaker/ConeBreakup.h"
 #include "dsp/convolver/PartitionedConvolver.h"
+#include "dsp/convolver/EmbeddedCabinetIRs.h"
+#include "dsp/convolver/WavLoader.h"
 #include "dsp/wdf/Oversampler4x.h"
 #include "dsp/utils/SmoothedValue.h"
+#include "dsp/circuits/RigEnums.h"
 
 #include <algorithm>
 #include <array>
@@ -33,66 +36,6 @@
 #include <numbers>
 
 namespace dsp::circuits {
-
-/**
- * @brief Factory and Custom Rig Presets.
- */
-enum class RigPreset {
-    Bluesbreaker62,
-    Tweed59,
-    Blackface65,
-    JCM800HighGain,
-    AC30Chime,
-    Custom
-};
-
-/**
- * @brief Available Stompbox / Overdrive Pedal Types.
- */
-enum class PedalType {
-    None,
-    Bluesbreaker,
-    TS9,
-    SD1,
-    FuzzFace,
-    TrebleBooster
-};
-
-/**
- * @brief Available Tube Preamplifier Types.
- */
-enum class PreampType {
-    JTM45,
-    Bassman5F6A,
-    BlackfaceAB763,
-    JCM800,
-    AC30TopBoost
-};
-
-/**
- * @brief Available Tube Poweramplifier Types.
- */
-enum class PowerampType {
-    KT66_30W,
-    _6L6_45W,
-    _6V6_22W,
-    EL34_50W,
-    EL84_30W,
-    // Aliases for identifier convenience
-    SixL6_45W = _6L6_45W,
-    SixV6_22W = _6V6_22W
-};
-
-/**
- * @brief Available Guitar Cabinet & Loudspeaker Types.
- */
-enum class CabType {
-    Greenback4x12,
-    Tweed4x10,
-    Deluxe1x12,
-    Vintage30_4x12,
-    BlueAlnico2x12
-};
 
 /**
  * @brief Modular Rig Manager for authentic and custom guitar signal chains.
@@ -145,10 +88,11 @@ public:
         powerampEL34_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
 
-        // 4. Speaker, Breakup, Cabinet Convolver
+        // 4. Speaker, Breakup, Cabinet Convolver (Stereo L & R)
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
-        cabConvolver_.prepare(maxBlockSize_, 8192);
+        cabConvolverL_.prepare(maxBlockSize_, 8192);
+        cabConvolverR_.prepare(maxBlockSize_, 8192);
 
         oversampler_.prepare(sampleRate_, maxBlockSize_);
         ampBuffer1x_.resize(maxBlockSize_);
@@ -199,7 +143,8 @@ public:
 
         speaker_.reset();
         coneBreakup_.reset();
-        cabConvolver_.reset();
+        cabConvolverL_.reset();
+        cabConvolverR_.reset();
         oversampler_.reset();
 
         backEMF_ = 0.0f;
@@ -406,54 +351,13 @@ public:
 
     void generateAndLoadCabinetIR(CabType cab) noexcept {
         constexpr size_t kIrLen = 512;
-        float ir[kIrLen] = { 0.0f };
+        float irL[kIrLen] = { 0.0f };
+        float irR[kIrLen] = { 0.0f };
 
-        float fRes = 95.0f;
-        float qRes = 3.5f;
-        float fPeak = 2600.0f;
-        float qPeak = 3.5f;
-        float fCut = 4800.0f;
-        float decay = 140.0f;
+        convolver::EmbeddedCabinetIRs::generateStereoIR(cab, sampleRate_, irL, irR, kIrLen);
 
-        switch (cab) {
-            case CabType::Greenback4x12:
-                fRes = 95.0f;  qRes = 3.5f; fPeak = 2600.0f; qPeak = 3.5f; fCut = 4800.0f; decay = 140.0f; break;
-            case CabType::Tweed4x10:
-                fRes = 115.0f; qRes = 2.5f; fPeak = 3200.0f; qPeak = 3.0f; fCut = 5400.0f; decay = 180.0f; break;
-            case CabType::Deluxe1x12:
-                fRes = 80.0f;  qRes = 2.0f; fPeak = 3600.0f; qPeak = 2.8f; fCut = 5100.0f; decay = 160.0f; break;
-            case CabType::Vintage30_4x12:
-                fRes = 105.0f; qRes = 4.0f; fPeak = 2400.0f; qPeak = 4.5f; fCut = 5200.0f; decay = 130.0f; break;
-            case CabType::BlueAlnico2x12:
-                fRes = 85.0f;  qRes = 2.8f; fPeak = 3800.0f; qPeak = 4.0f; fCut = 5800.0f; decay = 150.0f; break;
-        }
-
-        const double dt = 1.0 / sampleRate_;
-        const double wRes = 2.0 * std::numbers::pi * static_cast<double>(fRes);
-        const double wPeak = 2.0 * std::numbers::pi * static_cast<double>(fPeak);
-        const double wCut = 2.0 * std::numbers::pi * static_cast<double>(fCut);
-
-        for (size_t n = 0; n < kIrLen; ++n) {
-            const double t = static_cast<double>(n) * dt;
-            const double env = std::exp(-static_cast<double>(decay) * t);
-            const double front = (n == 0) ? 1.0 : (std::sin(wCut * t) / (wCut * t));
-            const double bass = 0.45 * std::sin(wRes * t) * std::exp(-t * (static_cast<double>(fRes) / static_cast<double>(qRes) * std::numbers::pi));
-            const double presence = 0.65 * std::sin(wPeak * t) * std::exp(-t * (static_cast<double>(fPeak) / static_cast<double>(qPeak) * std::numbers::pi));
-
-            ir[n] = static_cast<float>(env * (front * 0.8 + bass + presence));
-        }
-
-        // Ensure zero DC gain in cabinet impulse response
-        double irSum = 0.0;
-        for (size_t n = 0; n < kIrLen; ++n) {
-            irSum += ir[n];
-        }
-        const float dcOffset = static_cast<float>(irSum / static_cast<double>(kIrLen));
-        for (size_t n = 0; n < kIrLen; ++n) {
-            ir[n] -= dcOffset;
-        }
-
-        cabConvolver_.loadImpulseResponse(ir, kIrLen);
+        cabConvolverL_.loadImpulseResponse(irL, kIrLen);
+        cabConvolverR_.loadImpulseResponse(irR, kIrLen);
     }
 
     [[nodiscard]] inline RigPreset getRigPreset() const noexcept { return currentPreset_; }
@@ -782,7 +686,8 @@ public:
                 const float pBreakup = coneBreakup_.processSample(pSpeaker);
 
                 // 3. Cabinet impulse response convolution (frequency response & cabinet resonances)
-                const float pOut = cabConvolver_.processSample(pBreakup) * gateGain;
+                const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
+                (void)cabConvolverR_.processSample(pBreakup); // keep Right convolver synchronized
 
                 // 4. Microphone sensitivity calibration (typical dynamic mic ~2.5 mV/Pa)
                 constexpr float kMicSensitivity = 0.0025f;
@@ -790,6 +695,72 @@ public:
             }
 
             buffer[i] = applySafetyLimiter(rawOut);
+        }
+    }
+
+    /**
+     * @brief Process a sub-block of samples through mono amplifier into stereo acoustic soundstage.
+     */
+    inline void processSubBlockStereo(const float* inMono, float* outL, float* outR, size_t numSamples) noexcept {
+        if (inMono == nullptr || outL == nullptr || outR == nullptr || numSamples == 0) return;
+
+        if (ampBuffer1x_.size() < numSamples) {
+            ampBuffer1x_.resize(numSamples);
+        }
+        float* ampOut = ampBuffer1x_.data();
+
+        if (oversamplingEnabled_) {
+            auto& buf4x = oversampler_.getOversampledBuffer(numSamples);
+            oversampler_.upsample(inMono, buf4x.data(), numSamples);
+            const size_t numSamples4x = numSamples * 4;
+            for (size_t i = 0; i < numSamples4x; ++i) {
+                buf4x[i] = processAmpSample(buf4x[i], backEMF_);
+            }
+            oversampler_.downsample(buf4x.data(), ampOut, numSamples);
+        } else {
+            for (size_t i = 0; i < numSamples; ++i) {
+                ampOut[i] = processAmpSample(inMono[i], backEMF_);
+            }
+        }
+
+        for (size_t i = 0; i < numSamples; ++i) {
+            if (fadeGain_ < 1.0f) [[unlikely]] {
+                fadeGain_ = std::min(1.0f, fadeGain_ + fadeStep_);
+            }
+            const float inSample = inMono[i];
+            float vPoweramp = ampOut[i];
+
+            if (!std::isfinite(vPoweramp)) [[unlikely]] {
+                vPoweramp = 0.0f;
+            }
+
+            const float absIn = std::abs(inSample);
+            if (absIn > inputEnv_) {
+                inputEnv_ = absIn;
+            } else {
+                inputEnv_ += envDecay_ * (absIn - inputEnv_);
+            }
+            const float gateGain = std::min(1.0f, inputEnv_ * 10000.0f);
+
+            float rawOutL = 0.0f;
+            float rawOutR = 0.0f;
+            if (cabBypass_) {
+                rawOutL = vPoweramp * 0.0015f * masterGain_ * gateGain * fadeGain_;
+                rawOutR = rawOutL;
+            } else {
+                const float pSpeaker = speaker_.processSample(vPoweramp);
+                backEMF_ = speaker_.getBackEMF() * gateGain;
+                const float pBreakup = coneBreakup_.processSample(pSpeaker);
+                const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;
+                const float pOutR = cabConvolverR_.processSample(pBreakup) * gateGain;
+
+                constexpr float kMicSensitivity = 0.0025f;
+                rawOutL = pOutL * kMicSensitivity * masterGain_ * fadeGain_;
+                rawOutR = pOutR * kMicSensitivity * masterGain_ * fadeGain_;
+            }
+
+            outL[i] = applySafetyLimiter(rawOutL);
+            outR[i] = applySafetyLimiter(rawOutR);
         }
     }
 
@@ -811,6 +782,33 @@ public:
             offset += chunkSize;
             samplesRemaining -= chunkSize;
         }
+    }
+
+    /**
+     * @brief Process mono guitar input into realistic stereo acoustic soundstage.
+     */
+    inline void processBlockStereo(const float* inMono, float* outL, float* outR, size_t numSamples) noexcept {
+        if (inMono == nullptr || outL == nullptr || outR == nullptr || numSamples == 0) return;
+
+        size_t samplesRemaining = numSamples;
+        size_t offset = 0;
+
+        while (samplesRemaining > 0) {
+            const size_t chunkSize = std::min(samplesRemaining, kSubsampleInterval);
+            if (isAnySmoothingActive()) {
+                advanceAndApplySmoothing(chunkSize);
+            }
+            processSubBlockStereo(inMono + offset, outL + offset, outR + offset, chunkSize);
+            offset += chunkSize;
+            samplesRemaining -= chunkSize;
+        }
+    }
+
+    /**
+     * @brief In-place stereo block processing (channel 0 = Left / Mono input, channel 1 = Right).
+     */
+    inline void processBlockStereo(float* left, float* right, size_t numSamples) noexcept {
+        processBlockStereo(left, left, right, numSamples);
     }
 
     /**
@@ -889,15 +887,34 @@ public:
     [[nodiscard]] inline speaker::ConeBreakup& getConeBreakup() noexcept { return coneBreakup_; }
     [[nodiscard]] inline const speaker::ConeBreakup& getConeBreakup() const noexcept { return coneBreakup_; }
 
-    [[nodiscard]] inline convolver::PartitionedConvolver& getCabConvolver() noexcept { return cabConvolver_; }
-    [[nodiscard]] inline const convolver::PartitionedConvolver& getCabConvolver() const noexcept { return cabConvolver_; }
+    [[nodiscard]] inline convolver::PartitionedConvolver& getCabConvolver() noexcept { return cabConvolverL_; }
+    [[nodiscard]] inline const convolver::PartitionedConvolver& getCabConvolver() const noexcept { return cabConvolverL_; }
+    [[nodiscard]] inline convolver::PartitionedConvolver& getCabConvolverL() noexcept { return cabConvolverL_; }
+    [[nodiscard]] inline const convolver::PartitionedConvolver& getCabConvolverL() const noexcept { return cabConvolverL_; }
+    [[nodiscard]] inline convolver::PartitionedConvolver& getCabConvolverR() noexcept { return cabConvolverR_; }
+    [[nodiscard]] inline const convolver::PartitionedConvolver& getCabConvolverR() const noexcept { return cabConvolverR_; }
 
     inline void loadCabinetIR(const float* irData, size_t irLength) noexcept {
-        cabConvolver_.loadImpulseResponse(irData, irLength);
+        cabConvolverL_.loadImpulseResponse(irData, irLength);
+        cabConvolverR_.loadImpulseResponse(irData, irLength);
+    }
+
+    inline void loadStereoCabinetIR(const float* irL, const float* irR, size_t irLength) noexcept {
+        if (irL != nullptr) cabConvolverL_.loadImpulseResponse(irL, irLength);
+        if (irR != nullptr) cabConvolverR_.loadImpulseResponse(irR, irLength);
+    }
+
+    inline bool loadWavIR(const std::string& wavFilePath) {
+        auto wavData = convolver::WavLoader::loadWav(wavFilePath);
+        if (!wavData) return false;
+        cabConvolverL_.loadImpulseResponse(wavData->samplesLeft.data(), wavData->samplesLeft.size());
+        cabConvolverR_.loadImpulseResponse(wavData->samplesRight.data(), wavData->samplesRight.size());
+        return true;
     }
 
     inline void loadDeltaImpulse() noexcept {
-        cabConvolver_.loadDeltaImpulse();
+        cabConvolverL_.loadDeltaImpulse();
+        cabConvolverR_.loadDeltaImpulse();
     }
 
     [[nodiscard]] inline float getBackEMF() const noexcept { return backEMF_; }
@@ -935,10 +952,11 @@ private:
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL84 powerampEL84_;
 
-    // Speaker, Breakup, Convolver
+    // Speaker, Breakup, Dual Convolvers (Stereo L & R)
     speaker::KlippelModel speaker_;
     speaker::ConeBreakup coneBreakup_;
-    convolver::PartitionedConvolver cabConvolver_;
+    convolver::PartitionedConvolver cabConvolverL_;
+    convolver::PartitionedConvolver cabConvolverR_;
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;

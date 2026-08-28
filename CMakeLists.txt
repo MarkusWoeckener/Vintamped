@@ -142,6 +142,16 @@ target_include_directories(smoothing_tests PRIVATE
 )
 target_compile_features(smoothing_tests PRIVATE cxx_std_20)
 
+# 13. Embedded Reference IRs & Stereo Convolution Test Suite
+add_executable(embedded_irs_tests
+    tests/test_embedded_irs.cpp
+)
+target_include_directories(embedded_irs_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(embedded_irs_tests PRIVATE cxx_std_20)
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================
