@@ -68,6 +68,7 @@ private:
     std::atomic<float>* oversamplingParam_ = nullptr;
 
     int lastRigPreset_ = -1;
+    bool lastOversamplingEnabled_ = false;
 
     // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
     static constexpr size_t kMaxChannels = 2;

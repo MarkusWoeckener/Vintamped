@@ -38,8 +38,8 @@ public:
      * @brief Generate and return stereo impulse response for the specified cabinet.
      */
     static StereoIRView getStereoIR(dsp::circuits::CabType cab, double sampleRate) noexcept {
-        static std::array<float, kIrLength> s_leftBuffer;
-        static std::array<float, kIrLength> s_rightBuffer;
+        thread_local std::array<float, kIrLength> s_leftBuffer;
+        thread_local std::array<float, kIrLength> s_rightBuffer;
 
         generateStereoIR(cab, sampleRate, s_leftBuffer.data(), s_rightBuffer.data(), kIrLength);
 

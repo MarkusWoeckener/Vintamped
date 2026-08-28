@@ -230,9 +230,9 @@ void benchmarkWorstCaseModularChain() {
         }
     };
 
-    // Custom Modular: SD-1 -> AC30 Preamp -> EL34 Poweramp -> Tweed Cab + 4x OS
+    // Custom Modular: FuzzFace -> AC30 Preamp -> EL34 Poweramp -> V30 Cab + 4x OS
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Custom));
-    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::SD1));
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::FuzzFace));
     setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
     setChoice("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::EL34_50W));
     setChoice("cab_type", static_cast<float>(dsp::circuits::CabType::Vintage30_4x12));

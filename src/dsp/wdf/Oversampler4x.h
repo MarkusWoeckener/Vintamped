@@ -24,11 +24,15 @@ public:
         reset();
     }
 
-    void prepare(double /*sampleRate*/, size_t maxBlockSize = 64) {
-        maxBlockSize_ = std::max(maxBlockSize, size_t(1));
+    void prepare(size_t maxBlockSize) {
+        maxBlockSize_ = std::max<size_t>(maxBlockSize, 32);
         buffer2x_.resize(maxBlockSize_ * 2);
         buffer4x_.resize(maxBlockSize_ * 4);
         reset();
+    }
+
+    void prepare(double /*sampleRate*/, size_t maxBlockSize) {
+        prepare(maxBlockSize);
     }
 
     void reset() noexcept {
@@ -56,10 +60,7 @@ public:
      */
     void upsample(const float* in, float* out4x, size_t numSamples) noexcept {
         if (in == nullptr || out4x == nullptr || numSamples == 0) return;
-
-        if (buffer2x_.size() < numSamples * 2) {
-            buffer2x_.resize(numSamples * 2);
-        }
+        assert(numSamples <= maxBlockSize_);
 
         // --- Stage 1: 1x -> 2x ---
         float* buf2x = buffer2x_.data();
@@ -92,10 +93,7 @@ public:
      */
     void downsample(const float* in4x, float* out, size_t numSamples) noexcept {
         if (in4x == nullptr || out == nullptr || numSamples == 0) return;
-
-        if (buffer2x_.size() < numSamples * 2) {
-            buffer2x_.resize(numSamples * 2);
-        }
+        assert(numSamples <= maxBlockSize_);
 
         // --- Stage 2 Downsampling: 4x -> 2x ---
         float* buf2x = buffer2x_.data();

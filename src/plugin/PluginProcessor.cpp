@@ -207,6 +207,31 @@ bool WDFGuitarRigAudioProcessor::isBusesLayoutSupported(const BusesLayout& layou
     return true;
 }
 
+namespace {
+void applyParamsToRig(dsp::circuits::RigManager& rig,
+                      bool oversamplingEnabled,
+                      dsp::circuits::PedalType pedalType,
+                      float pedalDrive, float pedalTone, float pedalLevel,
+                      float gain, float bass, float middle, float treble,
+                      float presence, float sagAmount, float masterGain,
+                      bool cabBypass, dsp::circuits::CabType cabType) noexcept {
+    rig.setOversamplingEnabled(oversamplingEnabled);
+    rig.setPedalType(pedalType);
+    rig.setTargetPedalDrive(pedalDrive);
+    rig.setTargetPedalTone(pedalTone);
+    rig.setTargetPedalLevel(pedalLevel);
+    rig.setTargetGain(gain);
+    rig.setTargetBass(bass);
+    rig.setTargetMiddle(middle);
+    rig.setTargetTreble(treble);
+    rig.setTargetPresence(presence);
+    rig.setTargetSagAmount(sagAmount);
+    rig.setTargetMasterGain(masterGain);
+    rig.setCabBypass(cabBypass);
+    rig.setCabType(cabType);
+}
+} // namespace
+
 void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& /*midiMessages*/) {
     juce::ScopedNoDenormals noDenormals;
 
@@ -244,6 +269,12 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const bool cabBypass = (cabBypassParam_->load(std::memory_order_relaxed) > 0.5f);
     const bool oversamplingEnabled = (oversamplingParam_->load(std::memory_order_relaxed) > 0.5f);
 
+    // Dynamic Host Latency Compensation Update on Oversampling Toggle
+    if (oversamplingEnabled != lastOversamplingEnabled_) {
+        setLatencySamples(oversamplingEnabled ? 5 : 0);
+        lastOversamplingEnabled_ = oversamplingEnabled;
+    }
+
     const auto rigPreset = static_cast<dsp::circuits::RigPreset>(std::clamp(rigPresetIdx, 0, 5));
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, 5));
     const auto preampType = static_cast<dsp::circuits::PreampType>(std::clamp(preampTypeIdx, 0, 4));
@@ -251,6 +282,9 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 4));
 
     if (rigPresetIdx != lastRigPreset_) {
+        if (rigPreset != dsp::circuits::RigPreset::Custom) {
+            applySmartPresetDefaults(rigPreset);
+        }
         for (size_t ch = 0; ch < kMaxChannels; ++ch) {
             if (rigPreset == dsp::circuits::RigPreset::Custom) {
                 rigManagers_[ch].setCustomRig(pedalType, preampType, powerampType);
@@ -267,20 +301,10 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
 
     auto& mainRig = rigManagers_[0];
-    mainRig.setOversamplingEnabled(oversamplingEnabled);
-    mainRig.setPedalType(pedalType);
-    mainRig.setTargetPedalDrive(pedalDrive);
-    mainRig.setTargetPedalTone(pedalTone);
-    mainRig.setTargetPedalLevel(pedalLevel);
-    mainRig.setTargetGain(gain);
-    mainRig.setTargetBass(bass);
-    mainRig.setTargetMiddle(middle);
-    mainRig.setTargetTreble(treble);
-    mainRig.setTargetPresence(presence);
-    mainRig.setTargetSagAmount(sagAmount);
-    mainRig.setTargetMasterGain(masterGain);
-    mainRig.setCabBypass(cabBypass);
-    mainRig.setCabType(cabType);
+    applyParamsToRig(mainRig, oversamplingEnabled, pedalType,
+                     pedalDrive, pedalTone, pedalLevel,
+                     gain, bass, middle, treble, presence, sagAmount,
+                     masterGain, cabBypass, cabType);
 
     if (totalNumInputChannels == 1 && totalNumOutputChannels >= 2) {
         // High-Performance Mono-in -> Stereo-out Spatial Routing
@@ -293,20 +317,10 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         for (int ch = 0; ch < channelsToProcess; ++ch) {
             auto& rig = rigManagers_[static_cast<size_t>(ch)];
             if (ch > 0) {
-                rig.setOversamplingEnabled(oversamplingEnabled);
-                rig.setPedalType(pedalType);
-                rig.setTargetPedalDrive(pedalDrive);
-                rig.setTargetPedalTone(pedalTone);
-                rig.setTargetPedalLevel(pedalLevel);
-                rig.setTargetGain(gain);
-                rig.setTargetBass(bass);
-                rig.setTargetMiddle(middle);
-                rig.setTargetTreble(treble);
-                rig.setTargetPresence(presence);
-                rig.setTargetSagAmount(sagAmount);
-                rig.setTargetMasterGain(masterGain);
-                rig.setCabBypass(cabBypass);
-                rig.setCabType(cabType);
+                applyParamsToRig(rig, oversamplingEnabled, pedalType,
+                                 pedalDrive, pedalTone, pedalLevel,
+                                 gain, bass, middle, treble, presence, sagAmount,
+                                 masterGain, cabBypass, cabType);
             }
             float* channelData = buffer.getWritePointer(ch);
             rig.processBlock(channelData, static_cast<size_t>(numSamples));
@@ -320,86 +334,26 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
 }
 
 void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPreset preset) {
+    if (preset == dsp::circuits::RigPreset::Custom) return;
+
     auto setParam = [this](const char* id, float val) {
         if (auto* param = apvts_.getParameter(id)) {
             param->setValueNotifyingHost(param->convertTo0to1(val));
         }
     };
 
-    switch (preset) {
-        case dsp::circuits::RigPreset::Bluesbreaker62:
-            setParam("gain", 0.55f);
-            setParam("bass", 0.60f);
-            setParam("middle", 0.50f);
-            setParam("treble", 0.65f);
-            setParam("presence", 0.50f);
-            setParam("sag_amount", 0.60f);
-            setParam("master", 0.0f);
-            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
-            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::JTM45));
-            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::KT66_30W));
-            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::Greenback4x12));
-            break;
-
-        case dsp::circuits::RigPreset::Tweed59:
-            setParam("gain", 0.65f);
-            setParam("bass", 0.55f);
-            setParam("middle", 0.60f);
-            setParam("treble", 0.70f);
-            setParam("presence", 0.60f);
-            setParam("sag_amount", 0.50f);
-            setParam("master", 0.0f);
-            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
-            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::Tweed5F6A));
-            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::_6L6_45W));
-            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::Tweed4x10));
-            break;
-
-        case dsp::circuits::RigPreset::Blackface65:
-            setParam("gain", 0.40f);
-            setParam("bass", 0.50f);
-            setParam("middle", 0.50f);
-            setParam("treble", 0.70f);
-            setParam("presence", 0.40f);
-            setParam("sag_amount", 0.45f);
-            setParam("master", 0.0f);
-            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
-            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::BlackfaceAB763));
-            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::_6V6_22W));
-            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::Deluxe1x12));
-            break;
-
-        case dsp::circuits::RigPreset::JCM800HighGain:
-            setParam("gain", 0.80f);
-            setParam("bass", 0.60f);
-            setParam("middle", 0.55f);
-            setParam("treble", 0.65f);
-            setParam("presence", 0.65f);
-            setParam("sag_amount", 0.30f);
-            setParam("master", 0.0f);
-            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
-            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::JCM800_2203));
-            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::EL34_50W));
-            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::Vintage30_4x12));
-            break;
-
-        case dsp::circuits::RigPreset::AC30Chime:
-            setParam("gain", 0.60f);
-            setParam("bass", 0.50f);
-            setParam("middle", 0.50f);
-            setParam("treble", 0.60f);
-            setParam("presence", 0.70f);
-            setParam("sag_amount", 0.70f);
-            setParam("master", 0.0f);
-            setParam("pedal_type", static_cast<float>(dsp::circuits::PedalType::None));
-            setParam("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
-            setParam("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::EL84_30W_ClassA));
-            setParam("cab_type", static_cast<float>(dsp::circuits::CabType::BlueAlnico2x12));
-            break;
-
-        case dsp::circuits::RigPreset::Custom:
-            break;
-    }
+    const auto cfg = dsp::circuits::getPresetConfig(preset);
+    setParam("gain", cfg.gain);
+    setParam("bass", cfg.bass);
+    setParam("middle", cfg.middle);
+    setParam("treble", cfg.treble);
+    setParam("presence", cfg.presence);
+    setParam("sag_amount", cfg.sag);
+    setParam("master", cfg.masterDb);
+    setParam("pedal_type", static_cast<float>(cfg.pedal));
+    setParam("preamp_type", static_cast<float>(cfg.preamp));
+    setParam("poweramp_type", static_cast<float>(cfg.poweramp));
+    setParam("cab_type", static_cast<float>(cfg.cab));
 }
 
 juce::AudioProcessorEditor* WDFGuitarRigAudioProcessor::createEditor() {

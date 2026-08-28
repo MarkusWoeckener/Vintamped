@@ -161,97 +161,21 @@ public:
      */
     void setRigPreset(RigPreset preset) noexcept {
         currentPreset_ = preset;
+        if (preset == RigPreset::Custom) return;
 
-        switch (preset) {
-            case RigPreset::Bluesbreaker62: {
-                pedalType_ = PedalType::None;
-                preampType_ = PreampType::JTM45;
-                powerampType_ = PowerampType::KT66_30W;
-                setCabType(CabType::Greenback4x12);
+        const auto cfg = getPresetConfig(preset);
+        pedalType_ = cfg.pedal;
+        preampType_ = cfg.preamp;
+        powerampType_ = cfg.poweramp;
+        setCabType(cfg.cab);
 
-                preampBluesbreaker_.setGain(0.70f);
-                preampBluesbreaker_.setVolume(1.0f);
-                preampBluesbreaker_.setBass(0.60f);
-                preampBluesbreaker_.setMiddle(0.60f);
-                preampBluesbreaker_.setTreble(0.60f);
-                preampBluesbreaker_.setBrightChannel(true);
-
-                powerampKT66_.setMaster(0.85f);
-                powerampKT66_.setPresence(0.50f);
-                powerampKT66_.setSagAmount(1.0f);
-                break;
-            }
-
-            case RigPreset::Tweed59: {
-                pedalType_ = PedalType::None;
-                preampType_ = PreampType::Bassman5F6A;
-                powerampType_ = PowerampType::_6L6_45W;
-                setCabType(CabType::Tweed4x10);
-
-                preampBassman_.setVolume(0.75f);
-                preampBassman_.setBass(0.60f);
-                preampBassman_.setMiddle(0.65f);
-                preampBassman_.setTreble(0.60f);
-                preampBassman_.setBright(true);
-
-                poweramp6L6_.setMaster(0.80f);
-                poweramp6L6_.setPresence(0.50f);
-                break;
-            }
-
-            case RigPreset::Blackface65: {
-                pedalType_ = PedalType::None;
-                preampType_ = PreampType::BlackfaceAB763;
-                powerampType_ = PowerampType::_6V6_22W;
-                setCabType(CabType::Deluxe1x12);
-
-                preampBlackface_.setVolume(0.55f);
-                preampBlackface_.setBass(0.50f);
-                preampBlackface_.setTreble(0.70f);
-                preampBlackface_.setBrightSwitch(true);
-
-                poweramp6V6_.setMaster(0.75f);
-                break;
-            }
-
-            case RigPreset::JCM800HighGain: {
-                pedalType_ = PedalType::None;
-                preampType_ = PreampType::JCM800;
-                powerampType_ = PowerampType::EL34_50W;
-                setCabType(CabType::Vintage30_4x12);
-
-                preampJCM800_.setPreampGain(0.85f);
-                preampJCM800_.setMasterVolume(0.85f);
-                preampJCM800_.setBass(0.60f);
-                preampJCM800_.setMiddle(0.70f);
-                preampJCM800_.setTreble(0.65f);
-
-                powerampEL34_.setMaster(0.85f);
-                powerampEL34_.setPresence(0.60f);
-                powerampEL34_.setResonance(0.50f);
-                break;
-            }
-
-            case RigPreset::AC30Chime: {
-                pedalType_ = PedalType::None;
-                preampType_ = PreampType::AC30TopBoost;
-                powerampType_ = PowerampType::EL84_30W;
-                setCabType(CabType::BlueAlnico2x12);
-
-                preampAC30_.setGain(0.65f);
-                preampAC30_.setBass(0.50f);
-                preampAC30_.setTreble(0.75f);
-                preampAC30_.setCut(0.20f);
-
-                powerampEL84_.setMaster(0.85f);
-                powerampEL84_.setCut(0.20f);
-                break;
-            }
-
-            case RigPreset::Custom:
-                // Keep currently active types and settings
-                break;
-        }
+        setGain(cfg.gain);
+        setBass(cfg.bass);
+        setMiddle(cfg.middle);
+        setTreble(cfg.treble);
+        setPresence(cfg.presence);
+        setSagAmount(cfg.sag);
+        setMaster(cfg.masterDb);
     }
 
     /**
