@@ -22,6 +22,7 @@
 #include "dsp/speaker/ConeBreakup.h"
 #include "dsp/convolver/PartitionedConvolver.h"
 #include "dsp/wdf/Oversampler4x.h"
+#include "dsp/utils/SmoothedValue.h"
 
 #include <algorithm>
 #include <array>
@@ -107,6 +108,8 @@ enum class CabType {
  */
 class RigManager {
 public:
+    static constexpr size_t kSubsampleInterval = 16;
+
     RigManager() noexcept {
         setRigPreset(RigPreset::Bluesbreaker62);
     }
@@ -149,6 +152,19 @@ public:
 
         oversampler_.prepare(sampleRate_, maxBlockSize_);
         ampBuffer1x_.resize(maxBlockSize_);
+
+        // 5. Sub-sampled parameter smoothers (20 ms default ramp time)
+        constexpr double kDefaultRampTimeSec = 0.020;
+        smoothedPedalDrive_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedPedalTone_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedPedalLevel_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedGain_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedBass_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedMiddle_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedTreble_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedPresence_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedSagAmount_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedMasterGain_.reset(sampleRate_, kDefaultRampTimeSec);
 
         isCabPrepared_ = false;
         dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 5.0 / ampRate);
@@ -446,68 +462,69 @@ public:
     [[nodiscard]] inline PowerampType getPowerampType() const noexcept { return powerampType_; }
     [[nodiscard]] inline CabType getCabType() const noexcept { return cabType_; }
 
-    // --- Public Rig Parameter Controls ---
+    // --- Public Rig Parameter Controls (Immediate & Target) ---
     inline void setPedalDrive(float val) noexcept {
-        pedalBluesbreaker_.setDrive(val);
-        pedalTS9_.setDrive(val);
-        pedalSD1_.setDrive(val);
-        pedalFuzzFace_.setFuzz(val);
-        pedalTrebleBooster_.setBoost(val);
+        smoothedPedalDrive_.setCurrentAndTargetValue(val);
+        applyPedalDrive(val);
     }
+    inline void setTargetPedalDrive(float val) noexcept { smoothedPedalDrive_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedPedalDrive() const noexcept { return smoothedPedalDrive_.getCurrentValue(); }
 
     inline void setPedalTone(float val) noexcept {
-        pedalBluesbreaker_.setTone(val);
-        pedalTS9_.setTone(val);
-        pedalSD1_.setTone(val);
+        smoothedPedalTone_.setCurrentAndTargetValue(val);
+        applyPedalTone(val);
     }
+    inline void setTargetPedalTone(float val) noexcept { smoothedPedalTone_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedPedalTone() const noexcept { return smoothedPedalTone_.getCurrentValue(); }
 
     inline void setPedalLevel(float val) noexcept {
-        pedalBluesbreaker_.setVolume(val);
-        pedalTS9_.setLevel(val);
-        pedalSD1_.setLevel(val);
-        pedalFuzzFace_.setVolume(val);
+        smoothedPedalLevel_.setCurrentAndTargetValue(val);
+        applyPedalLevel(val);
     }
+    inline void setTargetPedalLevel(float val) noexcept { smoothedPedalLevel_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedPedalLevel() const noexcept { return smoothedPedalLevel_.getCurrentValue(); }
 
     inline void setGain(float val) noexcept {
-        preampBluesbreaker_.setGain(val);
-        preampBassman_.setVolume(val);
-        preampBlackface_.setVolume(val);
-        preampJCM800_.setPreampGain(val);
-        preampAC30_.setGain(val);
+        smoothedGain_.setCurrentAndTargetValue(val);
+        applyGain(val);
     }
+    inline void setTargetGain(float val) noexcept { smoothedGain_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedGain() const noexcept { return smoothedGain_.getCurrentValue(); }
 
     inline void setBass(float val) noexcept {
-        preampBluesbreaker_.setBass(val);
-        preampBassman_.setBass(val);
-        preampBlackface_.setBass(val);
-        preampJCM800_.setBass(val);
-        preampAC30_.setBass(val);
+        smoothedBass_.setCurrentAndTargetValue(val);
+        applyBass(val);
     }
+    inline void setTargetBass(float val) noexcept { smoothedBass_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedBass() const noexcept { return smoothedBass_.getCurrentValue(); }
 
     inline void setMiddle(float val) noexcept {
-        preampBluesbreaker_.setMiddle(val);
-        preampBassman_.setMiddle(val);
-        preampBlackface_.setMiddle(val);
-        preampJCM800_.setMiddle(val);
+        smoothedMiddle_.setCurrentAndTargetValue(val);
+        applyMiddle(val);
     }
+    inline void setTargetMiddle(float val) noexcept { smoothedMiddle_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedMiddle() const noexcept { return smoothedMiddle_.getCurrentValue(); }
 
     inline void setTreble(float val) noexcept {
-        preampBluesbreaker_.setTreble(val);
-        preampBassman_.setTreble(val);
-        preampBlackface_.setTreble(val);
-        preampJCM800_.setTreble(val);
-        preampAC30_.setTreble(val);
+        smoothedTreble_.setCurrentAndTargetValue(val);
+        applyTreble(val);
     }
+    inline void setTargetTreble(float val) noexcept { smoothedTreble_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedTreble() const noexcept { return smoothedTreble_.getCurrentValue(); }
 
     inline void setPresence(float val) noexcept {
-        powerampKT66_.setPresence(val);
-        poweramp6L6_.setPresence(val);
-        powerampEL34_.setPresence(val);
+        smoothedPresence_.setCurrentAndTargetValue(val);
+        applyPresence(val);
     }
+    inline void setTargetPresence(float val) noexcept { smoothedPresence_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedPresence() const noexcept { return smoothedPresence_.getCurrentValue(); }
 
     inline void setSagAmount(float val) noexcept {
-        powerampKT66_.setSagAmount(val);
+        smoothedSagAmount_.setCurrentAndTargetValue(val);
+        applySagAmount(val);
     }
+    inline void setTargetSagAmount(float val) noexcept { smoothedSagAmount_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedSagAmount() const noexcept { return smoothedSagAmount_.getCurrentValue(); }
 
     inline void setMaster(float val) noexcept {
         powerampKT66_.setMaster(val);
@@ -518,9 +535,11 @@ public:
     }
 
     inline void setMasterGain(float val) noexcept {
+        smoothedMasterGain_.setCurrentAndTargetValue(val);
         masterGain_ = val;
     }
-
+    inline void setTargetMasterGain(float val) noexcept { smoothedMasterGain_.setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedMasterGain() const noexcept { return smoothedMasterGain_.getCurrentValue(); }
     [[nodiscard]] inline float getMasterGain() const noexcept { return masterGain_; }
 
     inline void setCabBypass(bool bypass) noexcept {
@@ -646,11 +665,66 @@ public:
         const float result = std::min(compressed, kLimit);
         return (x >= 0.0f) ? result : -result;
     }
+    [[nodiscard]] inline bool isAnySmoothingActive() const noexcept {
+        return smoothedPedalDrive_.isSmoothing() ||
+               smoothedPedalTone_.isSmoothing()  ||
+               smoothedPedalLevel_.isSmoothing() ||
+               smoothedGain_.isSmoothing()       ||
+               smoothedBass_.isSmoothing()       ||
+               smoothedMiddle_.isSmoothing()     ||
+               smoothedTreble_.isSmoothing()     ||
+               smoothedPresence_.isSmoothing()   ||
+               smoothedSagAmount_.isSmoothing()  ||
+               smoothedMasterGain_.isSmoothing();
+    }
+
+    inline void advanceAndApplySmoothing(size_t numSamples) noexcept {
+        if (smoothedPedalDrive_.isSmoothing()) {
+            smoothedPedalDrive_.skip(numSamples);
+            applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
+        }
+        if (smoothedPedalTone_.isSmoothing()) {
+            smoothedPedalTone_.skip(numSamples);
+            applyPedalTone(smoothedPedalTone_.getCurrentValue());
+        }
+        if (smoothedPedalLevel_.isSmoothing()) {
+            smoothedPedalLevel_.skip(numSamples);
+            applyPedalLevel(smoothedPedalLevel_.getCurrentValue());
+        }
+        if (smoothedGain_.isSmoothing()) {
+            smoothedGain_.skip(numSamples);
+            applyGain(smoothedGain_.getCurrentValue());
+        }
+        if (smoothedBass_.isSmoothing()) {
+            smoothedBass_.skip(numSamples);
+            applyBass(smoothedBass_.getCurrentValue());
+        }
+        if (smoothedMiddle_.isSmoothing()) {
+            smoothedMiddle_.skip(numSamples);
+            applyMiddle(smoothedMiddle_.getCurrentValue());
+        }
+        if (smoothedTreble_.isSmoothing()) {
+            smoothedTreble_.skip(numSamples);
+            applyTreble(smoothedTreble_.getCurrentValue());
+        }
+        if (smoothedPresence_.isSmoothing()) {
+            smoothedPresence_.skip(numSamples);
+            applyPresence(smoothedPresence_.getCurrentValue());
+        }
+        if (smoothedSagAmount_.isSmoothing()) {
+            smoothedSagAmount_.skip(numSamples);
+            applySagAmount(smoothedSagAmount_.getCurrentValue());
+        }
+        if (smoothedMasterGain_.isSmoothing()) {
+            smoothedMasterGain_.skip(numSamples);
+            masterGain_ = smoothedMasterGain_.getCurrentValue();
+        }
+    }
 
     /**
-     * @brief Process an audio block in-place (Zero-Heap, noexcept, inline).
+     * @brief Process a sub-block of samples through the amplifier and acoustic stages.
      */
-    inline void processBlock(float* buffer, size_t numSamples) noexcept {
+    inline void processSubBlock(float* buffer, size_t numSamples) noexcept {
         if (buffer == nullptr || numSamples == 0) return;
 
         if (ampBuffer1x_.size() < numSamples) {
@@ -716,6 +790,26 @@ public:
             }
 
             buffer[i] = applySafetyLimiter(rawOut);
+        }
+    }
+
+    /**
+     * @brief Process an audio block in-place with sub-sampled parameter smoothing (Zero-Heap, noexcept, inline).
+     */
+    inline void processBlock(float* buffer, size_t numSamples) noexcept {
+        if (buffer == nullptr || numSamples == 0) return;
+
+        size_t samplesRemaining = numSamples;
+        size_t offset = 0;
+
+        while (samplesRemaining > 0) {
+            const size_t chunkSize = std::min(samplesRemaining, kSubsampleInterval);
+            if (isAnySmoothingActive()) {
+                advanceAndApplySmoothing(chunkSize);
+            }
+            processSubBlock(buffer + offset, chunkSize);
+            offset += chunkSize;
+            samplesRemaining -= chunkSize;
         }
     }
 
@@ -869,6 +963,81 @@ private:
     dsp::wdf::Oversampler4x oversampler_;
     bool oversamplingEnabled_ = true;
     std::vector<float> ampBuffer1x_;
+
+    // Sub-sampled Parameter Smoothing
+    dsp::utils::SmoothedValue<float> smoothedPedalDrive_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedPedalTone_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedPedalLevel_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedGain_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedBass_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedMiddle_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedTreble_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedPresence_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedSagAmount_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedMasterGain_{1.0f};
+
+    // Internal circuit parameter applicators
+    inline void applyPedalDrive(float val) noexcept {
+        pedalBluesbreaker_.setDrive(val);
+        pedalTS9_.setDrive(val);
+        pedalSD1_.setDrive(val);
+        pedalFuzzFace_.setFuzz(val);
+        pedalTrebleBooster_.setBoost(val);
+    }
+
+    inline void applyPedalTone(float val) noexcept {
+        pedalBluesbreaker_.setTone(val);
+        pedalTS9_.setTone(val);
+        pedalSD1_.setTone(val);
+    }
+
+    inline void applyPedalLevel(float val) noexcept {
+        pedalBluesbreaker_.setVolume(val);
+        pedalTS9_.setLevel(val);
+        pedalSD1_.setLevel(val);
+        pedalFuzzFace_.setVolume(val);
+    }
+
+    inline void applyGain(float val) noexcept {
+        preampBluesbreaker_.setGain(val);
+        preampBassman_.setVolume(val);
+        preampBlackface_.setVolume(val);
+        preampJCM800_.setPreampGain(val);
+        preampAC30_.setGain(val);
+    }
+
+    inline void applyBass(float val) noexcept {
+        preampBluesbreaker_.setBass(val);
+        preampBassman_.setBass(val);
+        preampBlackface_.setBass(val);
+        preampJCM800_.setBass(val);
+        preampAC30_.setBass(val);
+    }
+
+    inline void applyMiddle(float val) noexcept {
+        preampBluesbreaker_.setMiddle(val);
+        preampBassman_.setMiddle(val);
+        preampBlackface_.setMiddle(val);
+        preampJCM800_.setMiddle(val);
+    }
+
+    inline void applyTreble(float val) noexcept {
+        preampBluesbreaker_.setTreble(val);
+        preampBassman_.setTreble(val);
+        preampBlackface_.setTreble(val);
+        preampJCM800_.setTreble(val);
+        preampAC30_.setTreble(val);
+    }
+
+    inline void applyPresence(float val) noexcept {
+        powerampKT66_.setPresence(val);
+        poweramp6L6_.setPresence(val);
+        powerampEL34_.setPresence(val);
+    }
+
+    inline void applySagAmount(float val) noexcept {
+        powerampKT66_.setSagAmount(val);
+    }
 };
 
 } // namespace dsp::circuits

@@ -132,6 +132,16 @@ target_include_directories(oversampling_tests PRIVATE
 )
 target_compile_features(oversampling_tests PRIVATE cxx_std_20)
 
+# 12. Sub-Sampled Parameter Smoothing Test Suite
+add_executable(smoothing_tests
+    tests/test_parameter_smoothing.cpp
+)
+target_include_directories(smoothing_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(smoothing_tests PRIVATE cxx_std_20)
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

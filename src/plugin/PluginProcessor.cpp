@@ -273,16 +273,16 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
 
         rig.setOversamplingEnabled(oversamplingEnabled);
         rig.setPedalType(pedalType);
-        rig.setPedalDrive(pedalDrive);
-        rig.setPedalTone(pedalTone);
-        rig.setPedalLevel(pedalLevel);
-        rig.setGain(gain);
-        rig.setBass(bass);
-        rig.setMiddle(middle);
-        rig.setTreble(treble);
-        rig.setPresence(presence);
-        rig.setSagAmount(sagAmount);
-        rig.setMasterGain(masterGain);
+        rig.setTargetPedalDrive(pedalDrive);
+        rig.setTargetPedalTone(pedalTone);
+        rig.setTargetPedalLevel(pedalLevel);
+        rig.setTargetGain(gain);
+        rig.setTargetBass(bass);
+        rig.setTargetMiddle(middle);
+        rig.setTargetTreble(treble);
+        rig.setTargetPresence(presence);
+        rig.setTargetSagAmount(sagAmount);
+        rig.setTargetMasterGain(masterGain);
         rig.setCabBypass(cabBypass);
         rig.setCabType(cabType);
 

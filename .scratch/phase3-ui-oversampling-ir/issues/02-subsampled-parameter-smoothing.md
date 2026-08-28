@@ -4,8 +4,8 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Rapid continuous knob movements and DAW automation curves produce smooth audio transitions with zero zipper noise or clicking artifacts.
-- [ ] WDF node port resistances and matrix calculations execute strictly once every 16 samples.
-- [ ] Automated regression tests verify zero audio dropouts, denormals, or NaN spikes during fast modulation.
+- [x] Rapid continuous knob movements and DAW automation curves produce smooth audio transitions with zero zipper noise or clicking artifacts.
+- [x] WDF node port resistances and matrix calculations execute strictly once every 16 samples.
+- [x] Automated regression tests verify zero audio dropouts, denormals, or NaN spikes during fast modulation.
