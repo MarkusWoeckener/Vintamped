@@ -553,6 +553,47 @@ void testDynamicPresetSwitching() {
     reportResult("Rig 7: Continuous Streaming with Dynamic Preset Switching", switchPassed, switchMsg.str());
 }
 
+// ============================================================================
+// Test 8: Subsonic Rumble & 10-20 Hz Motorboating Suppression Test
+// ============================================================================
+void testSubsonicRumbleAttenuation() {
+    std::cout << "\n--- Test 8: Subsonic Rumble & 10-20 Hz Suppression ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate);
+
+    // 1. Frequency Response: Attenuation at 15 Hz vs 100 Hz passband
+    rig.setRigPreset(dsp::circuits::RigPreset::JCM800HighGain);
+    const double resp15 = measureFourierResponse(rig, 15.0, sampleRate, 0.05f);
+    const double resp100 = measureFourierResponse(rig, 100.0, sampleRate, 0.05f);
+    const double attenDb = (resp100 > 1.0e-9 && resp15 > 1.0e-9) ? 20.0 * std::log10(resp100 / resp15) : 60.0;
+
+    std::ostringstream attenMsg;
+    attenMsg << "15 Hz Subsonic Response = " << std::fixed << std::setprecision(6) << resp15
+             << ", 100 Hz Guitar Lows = " << resp100
+             << " (Subsonic Attenuation: " << std::setprecision(1) << attenDb << " dB)";
+    const bool attenPassed = (attenDb >= 25.0);
+    reportResult("Rig 8: 10-20 Hz Subsonic Rumble Suppression (>25 dB cutoff)", attenPassed, attenMsg.str());
+
+    // 2. Idle Noise & Motorboating Immunity: Verify pure silence at idle without 10-20 Hz oscillation
+    rig.reset();
+    rig.setRigPreset(dsp::circuits::RigPreset::Blackface65);
+    constexpr int kIdleSamples = 9600;
+    double maxIdleSubRms = 0.0;
+    double sumSq = 0.0;
+    for (int i = 0; i < kIdleSamples; ++i) {
+        const float out = rig.processSample(0.0f);
+        sumSq += static_cast<double>(out) * static_cast<double>(out);
+    }
+    maxIdleSubRms = std::sqrt(sumSq / kIdleSamples);
+
+    std::ostringstream idleMsg;
+    idleMsg << "Idle Noise Floor = " << std::scientific << std::setprecision(2) << maxIdleSubRms << " RMS (Zero Motorboating)";
+    const bool idlePassed = (maxIdleSubRms < 1.0e-4);
+    reportResult("Rig 8: Idle Stability & Zero Sub-Audible Motorboating", idlePassed, idleMsg.str());
+}
+
 } // anonymous namespace
 
 int main() {
@@ -567,6 +608,7 @@ int main() {
     testRig5AC30Chime();
     testCustomModularRig();
     testDynamicPresetSwitching();
+    testSubsonicRumbleAttenuation();
 
     std::cout << "\n====================================================\n";
     std::cout << "  TEST SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED\n";

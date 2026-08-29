@@ -124,8 +124,8 @@ public:
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
-        // Coupling cap highpass: 22nF into 220k grid leak -> fc ~ 33 Hz
-        constexpr double fc = 33.0;
+        // Coupling cap highpass: 47nF into 330k grid leak -> fc ~ 10 Hz for sub-bass loop stability
+        constexpr double fc = 10.0;
         const double omega = 2.0 * std::numbers::pi * fc / sampleRate_;
         const double alpha = 1.0 / (1.0 + omega);
         hpCoeff_ = static_cast<float>(alpha);

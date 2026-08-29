@@ -38,6 +38,85 @@
 namespace dsp::circuits {
 
 /**
+ * @brief 4th-Order Butterworth Subsonic Highpass Filter (24 dB/octave).
+ * Cascaded two 2nd-order biquads in Direct Form II Transposed with 64-bit double precision.
+ * Completely eliminates sub-audible mechanical rumblings (< 35 Hz), DC bias pumping, and motorboating.
+ */
+class SubsonicFilter4thOrder {
+public:
+    void prepare(double sampleRate, double fc = 35.0) noexcept {
+        sampleRate_ = std::max(sampleRate, 1000.0);
+        fc_ = fc;
+        updateCoefficients();
+        reset();
+    }
+
+    void reset() noexcept {
+        s1_1_ = 0.0; s2_1_ = 0.0;
+        s1_2_ = 0.0; s2_2_ = 0.0;
+    }
+
+    [[nodiscard]] inline float processSample(float in) noexcept {
+        const double x = static_cast<double>(in);
+        // Stage 1 (Q = 0.54119610)
+        const double y1 = b0_1_ * x + s1_1_;
+        s1_1_ = b1_1_ * x - a1_1_ * y1 + s2_1_;
+        s2_1_ = b2_1_ * x - a2_1_ * y1;
+
+        // Stage 2 (Q = 1.30656296)
+        const double y2 = b0_2_ * y1 + s1_2_;
+        s1_2_ = b1_2_ * y1 - a1_2_ * y2 + s2_2_;
+        s2_2_ = b2_2_ * y1 - a2_2_ * y2;
+
+        return static_cast<float>(y2);
+    }
+
+private:
+    void updateCoefficients() noexcept {
+        const double w0 = 2.0 * std::numbers::pi * fc_ / sampleRate_;
+        const double cosw0 = std::cos(w0);
+        const double sinw0 = std::sin(w0);
+
+        // 4th-order Butterworth pole Qs: Q1 = 1 / (2 * cos(pi/8)), Q2 = 1 / (2 * cos(3*pi/8))
+        constexpr double q1 = 0.541196100146197;
+        constexpr double q2 = 1.3065629648763765;
+
+        // Stage 1
+        {
+            const double alpha = sinw0 / (2.0 * q1);
+            const double a0 = 1.0 + alpha;
+            const double invA0 = 1.0 / a0;
+            b0_1_ = ((1.0 + cosw0) * 0.5) * invA0;
+            b1_1_ = -(1.0 + cosw0) * invA0;
+            b2_1_ = ((1.0 + cosw0) * 0.5) * invA0;
+            a1_1_ = (-2.0 * cosw0) * invA0;
+            a2_1_ = (1.0 - alpha) * invA0;
+        }
+
+        // Stage 2
+        {
+            const double alpha = sinw0 / (2.0 * q2);
+            const double a0 = 1.0 + alpha;
+            const double invA0 = 1.0 / a0;
+            b0_2_ = ((1.0 + cosw0) * 0.5) * invA0;
+            b1_2_ = -(1.0 + cosw0) * invA0;
+            b2_2_ = ((1.0 + cosw0) * 0.5) * invA0;
+            a1_2_ = (-2.0 * cosw0) * invA0;
+            a2_2_ = (1.0 - alpha) * invA0;
+        }
+    }
+
+    double sampleRate_ = 48000.0;
+    double fc_ = 35.0;
+
+    double b0_1_ = 1.0, b1_1_ = 0.0, b2_1_ = 0.0, a1_1_ = 0.0, a2_1_ = 0.0;
+    double b0_2_ = 1.0, b1_2_ = 0.0, b2_2_ = 0.0, a1_2_ = 0.0, a2_2_ = 0.0;
+
+    double s1_1_ = 0.0, s2_1_ = 0.0;
+    double s1_2_ = 0.0, s2_2_ = 0.0;
+};
+
+/**
  * @brief Modular Rig Manager for authentic and custom guitar signal chains.
  * 
  * Manages full end-to-end signal processing:
@@ -111,9 +190,11 @@ public:
         smoothedMasterGain_.reset(sampleRate_, kDefaultRampTimeSec);
 
         isCabPrepared_ = false;
-        dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 5.0 / ampRate);
+        dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 25.0 / ampRate);
         envDecay_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.050)));
         fadeStep_ = static_cast<float>(1.0 / (sampleRate_ * 0.050));
+        subsonicFilterL_.prepare(sampleRate_, 35.0);
+        subsonicFilterR_.prepare(sampleRate_, 35.0);
         setCabType(cabType_);
 
         reset();
@@ -146,6 +227,8 @@ public:
         cabConvolverL_.reset();
         cabConvolverR_.reset();
         oversampler_.reset();
+        subsonicFilterL_.reset();
+        subsonicFilterR_.reset();
 
         backEMF_ = 0.0f;
         dcBlockerPreX_ = 0.0f;
@@ -624,7 +707,9 @@ public:
                 rawOut = pOut * kMicSensitivity * masterGain_ * fadeGain_;
             }
 
-            buffer[i] = applySafetyLimiter(rawOut);
+            // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting
+            const float outClean = subsonicFilterL_.processSample(rawOut);
+            buffer[i] = applySafetyLimiter(outClean);
         }
     }
 
@@ -689,8 +774,12 @@ public:
                 rawOutR = pOutR * kMicSensitivity * masterGain_ * fadeGain_;
             }
 
-            outL[i] = applySafetyLimiter(rawOutL);
-            outR[i] = applySafetyLimiter(rawOutR);
+            // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting
+            const float outCleanL = subsonicFilterL_.processSample(rawOutL);
+            const float outCleanR = subsonicFilterR_.processSample(rawOutR);
+
+            outL[i] = applySafetyLimiter(outCleanL);
+            outR[i] = applySafetyLimiter(outCleanR);
         }
     }
 
@@ -887,6 +976,8 @@ private:
     speaker::ConeBreakup coneBreakup_;
     convolver::PartitionedConvolver cabConvolverL_;
     convolver::PartitionedConvolver cabConvolverR_;
+    SubsonicFilter4thOrder subsonicFilterL_;
+    SubsonicFilter4thOrder subsonicFilterR_;
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;
