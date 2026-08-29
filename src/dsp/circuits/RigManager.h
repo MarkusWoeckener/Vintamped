@@ -704,7 +704,8 @@ public:
                 const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
                 (void)cabConvolverR_.processSample(pBreakup); // keep Right convolver synchronized
 
-                rawOut = pOut * masterGain_ * fadeGain_;
+                constexpr float kOutputCalibration = 0.18f;
+                rawOut = pOut * kOutputCalibration * masterGain_ * fadeGain_;
             }
 
             // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting
@@ -775,8 +776,9 @@ public:
                 const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;
                 const float pOutR = cabConvolverR_.processSample(pBreakup) * gateGain;
 
-                rawOutL = pOutL * masterGain_ * fadeGain_;
-                rawOutR = pOutR * masterGain_ * fadeGain_;
+                constexpr float kOutputCalibration = 0.18f;
+                rawOutL = pOutL * kOutputCalibration * masterGain_ * fadeGain_;
+                rawOutR = pOutR * kOutputCalibration * masterGain_ * fadeGain_;
             }
 
             // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting
