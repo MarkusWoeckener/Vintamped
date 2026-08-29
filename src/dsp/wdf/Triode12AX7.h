@@ -230,16 +230,30 @@ public:
         coutC_.reset();
         coutAdaptor_.reset();
 
-        // Initialize state near quiescent DC operating point (~150V plate, ~1.5V cathode)
-        vgk_ = -1.5f;
-        vpk_ = 150.0f;
-        vk_ = 1.5f;
-        vp_ = 150.0f + 1.5f;
+        // 1. Solve exact DC operating point (C_k and C_out open-circuit, v_in = 0, i_g = 0)
+        float Ia = 0.001f;
+        for (int iter = 0; iter < 8; ++iter) {
+            const float Vgk = -Rk_val_ * Ia;
+            const float Vpk = Vb_ - (Ra_val_ + Rk_val_) * Ia;
+            float Ia_eval = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
+            lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia_eval, dIa_dVgk, dIa_dVpk);
+
+            const float F = Ia - Ia_eval;
+            const float dF = 1.0f + Rk_val_ * dIa_dVgk + (Ra_val_ + Rk_val_) * dIa_dVpk;
+            const float step = (std::abs(dF) > 1.0e-6f) ? (F / dF) : 0.0f;
+            Ia -= std::clamp(step, -0.001f, 0.001f);
+            if (std::abs(step) < 1.0e-7f) break;
+        }
+
+        ia_ = Ia;
+        vk_ = Rk_val_ * ia_;
+        vp_ = Vb_ - Ra_val_ * ia_;
+        vgk_ = -vk_;
+        vpk_ = vp_ - vk_;
         vg_ = 0.0f;
-        ia_ = 0.001f; // ~1 mA quiescent current
         ig_ = 0.0f;
 
-        // Pre-charge cathode and AC coupling capacitors to quiescent DC operating point
+        // 2. Pre-charge cathode and AC coupling capacitors to exact DC operating point equilibrium
         cathodeC_.incident(vk_);
         coutC_.incident(-vp_);
     }

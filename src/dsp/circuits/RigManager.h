@@ -153,7 +153,7 @@ public:
         dcBlockerPowX_ = 0.0f;
         dcBlockerPowY_ = 0.0f;
         inputEnv_ = 0.0f;
-        fadeGain_ = 0.0f;
+        fadeGain_ = 1.0f;
     }
 
     /**
@@ -476,6 +476,7 @@ public:
         const float vPowDc = vPoweramp - dcBlockerPowX_ + dcBlockerR_ * dcBlockerPowY_;
         dcBlockerPowX_ = vPoweramp;
         dcBlockerPowY_ = vPowDc;
+
         return vPowDc;
     }
 

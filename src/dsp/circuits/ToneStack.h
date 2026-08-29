@@ -3,6 +3,7 @@
 #include "dsp/wdf/WDFNode.h"
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 
 namespace dsp::circuits {
 
@@ -86,11 +87,12 @@ public:
      * Direct Form II Transposed filter structure.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        const float out = b0_ * vIn + s1_;
-        s1_ = b1_ * vIn - a1_ * out + s2_;
-        s2_ = b2_ * vIn - a2_ * out + s3_;
-        s3_ = b3_ * vIn - a3_ * out;
-        return out;
+        const double in = static_cast<double>(vIn);
+        const double out = b0_ * in + s1_;
+        s1_ = b1_ * in - a1_ * out + s2_;
+        s2_ = b2_ * in - a2_ * out + s3_;
+        s3_ = b3_ * in - a3_ * out;
+        return static_cast<float>(out);
     }
 
 private:
@@ -117,10 +119,10 @@ private:
                 break;
 
             case ToneStackType::Fender:
-                rSlope_ = 56000.0f;
+                rSlope_ = 100000.0f;
                 cTreble_ = 250.0e-12f;
-                cBass_ = 20.0e-9f;
-                cMid_ = 20.0e-9f;
+                cBass_ = 22.0e-9f;
+                cMid_ = 22.0e-9f;
                 rTreble_ = 250000.0f;
                 rBass_ = 1000000.0f;
                 rMid_ = 25000.0f;
@@ -128,7 +130,7 @@ private:
 
             case ToneStackType::Vox:
                 rSlope_ = 100000.0f;
-                cTreble_ = 47.0e-12f;
+                cTreble_ = 50.0e-12f;
                 cBass_ = 22.0e-9f;
                 cMid_ = 22.0e-9f;
                 rTreble_ = 1000000.0f;
@@ -200,14 +202,14 @@ private:
 
         const double invA0 = (std::abs(a0_raw) > 1.0e-15) ? (1.0 / a0_raw) : 1.0;
 
-        b0_ = static_cast<float>(b0_raw * invA0);
-        b1_ = static_cast<float>(b1_raw * invA0);
-        b2_ = static_cast<float>(b2_raw * invA0);
-        b3_ = static_cast<float>(b3_raw * invA0);
+        b0_ = b0_raw * invA0;
+        b1_ = b1_raw * invA0;
+        b2_ = b2_raw * invA0;
+        b3_ = b3_raw * invA0;
 
-        a1_ = static_cast<float>(a1_raw * invA0);
-        a2_ = static_cast<float>(a2_raw * invA0);
-        a3_ = static_cast<float>(a3_raw * invA0);
+        a1_ = a1_raw * invA0;
+        a2_ = a2_raw * invA0;
+        a3_ = a3_raw * invA0;
     }
 
     ToneStackType type_ = ToneStackType::Marshall;
@@ -227,19 +229,19 @@ private:
     float middle_ = 0.5f;
     float bass_ = 0.5f;
 
-    // Normalized Direct Form II Transposed filter coefficients
-    float b0_ = 1.0f;
-    float b1_ = 0.0f;
-    float b2_ = 0.0f;
-    float b3_ = 0.0f;
-    float a1_ = 0.0f;
-    float a2_ = 0.0f;
-    float a3_ = 0.0f;
+    // Normalized Direct Form II Transposed filter coefficients (64-bit double for numerical stability at high sample rates)
+    double b0_ = 1.0;
+    double b1_ = 0.0;
+    double b2_ = 0.0;
+    double b3_ = 0.0;
+    double a1_ = 0.0;
+    double a2_ = 0.0;
+    double a3_ = 0.0;
 
-    // Direct Form II Transposed state registers
-    float s1_ = 0.0f;
-    float s2_ = 0.0f;
-    float s3_ = 0.0f;
+    // Direct Form II Transposed state registers (64-bit double)
+    double s1_ = 0.0;
+    double s2_ = 0.0;
+    double s3_ = 0.0;
 };
 
 } // namespace dsp::circuits

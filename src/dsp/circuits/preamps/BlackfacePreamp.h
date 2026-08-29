@@ -4,6 +4,7 @@
 #include "dsp/circuits/ToneStack.h"
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 
 namespace dsp::circuits::preamps {
 
@@ -90,7 +91,7 @@ public:
      * @return Preamp output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. V1a Clean Input Stage
+        // 1. V1a Clean Input Stage (AC coupled through 22nF Cout)
         const float v1aOut = v1aStage_.processSample(vIn);
 
         // 2. AB763 Passive Tone Stack
@@ -100,7 +101,7 @@ public:
         const float vVol = vol_b0_ * vTone + vol_s1_;
         vol_s1_ = vol_b1_ * vTone - vol_a1_ * vVol;
 
-        // 4. V1b Recovery Gain Stage
+        // 4. V1b Recovery Gain Stage (AC coupled through 22nF Cout)
         const float vOut = v1bRecoveryStage_.processSample(vVol);
 
         return vOut;

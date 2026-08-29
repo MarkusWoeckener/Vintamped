@@ -115,31 +115,72 @@ public:
             }
         }
 
-        // DC offset removal and peak normalization
-        normalizeAndRemoveDC(outL, nSamples);
-        normalizeAndRemoveDC(outR, nSamples);
+        // Acoustic high-pass filtering (75 Hz cutoff) and 1 kHz passband calibration
+        normalizeAndCalibrateIR(outL, nSamples, sampleRate);
+        normalizeAndCalibrateIR(outR, nSamples, sampleRate);
     }
 
 private:
-    static void normalizeAndRemoveDC(float* buffer, size_t length) noexcept {
+    static void normalizeAndCalibrateIR(float* buffer, size_t length, double sampleRate) noexcept {
         if (buffer == nullptr || length == 0) return;
 
-        double sum = 0.0;
-        for (size_t i = 0; i < length; ++i) {
-            sum += buffer[i];
-        }
-        const float dc = static_cast<float>(sum / static_cast<double>(length));
+        // 1. 2nd-order Butterworth Acoustic High-Pass Filter (fc = 75 Hz) to eliminate sub-bass rumble
+        constexpr double fc = 75.0;
+        const double omega = 2.0 * std::numbers::pi * fc / std::max(sampleRate, 1000.0);
+        const double cosw = std::cos(omega);
+        const double sinw = std::sin(omega);
+        constexpr double Q = 0.7071067811865475; // Butterworth Q
+        const double alpha = sinw / (2.0 * Q);
 
-        float maxPeak = 0.0f;
+        const double b0 = (1.0 + cosw) / 2.0;
+        const double b1 = -(1.0 + cosw);
+        const double b2 = (1.0 + cosw) / 2.0;
+        const double a0 = 1.0 + alpha;
+        const double a1 = -2.0 * cosw;
+        const double a2 = 1.0 - alpha;
+
+        const double invA0 = 1.0 / a0;
+        const double nb0 = b0 * invA0;
+        const double nb1 = b1 * invA0;
+        const double nb2 = b2 * invA0;
+        const double na1 = a1 * invA0;
+        const double na2 = a2 * invA0;
+
+        double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
         for (size_t i = 0; i < length; ++i) {
-            buffer[i] -= dc;
-            maxPeak = std::max(maxPeak, std::abs(buffer[i]));
+            const double x = static_cast<double>(buffer[i]);
+            const double y = nb0 * x + nb1 * x1 + nb2 * x2 - na1 * y1 - na2 * y2;
+            x2 = x1;
+            x1 = x;
+            y2 = y1;
+            y1 = y;
+            buffer[i] = static_cast<float>(y);
         }
 
-        if (maxPeak > 1.0e-6f) {
-            const float invPeak = 1.0f / maxPeak;
+        // 2. Smooth Hann window fade-out on the tail (last 32 samples)
+        constexpr size_t kFadeLen = 32;
+        if (length > kFadeLen) {
+            const size_t fadeStart = length - kFadeLen;
+            for (size_t i = 0; i < kFadeLen; ++i) {
+                const double w = 0.5 * (1.0 + std::cos(std::numbers::pi * static_cast<double>(i) / static_cast<double>(kFadeLen)));
+                buffer[fadeStart + i] *= static_cast<float>(w);
+            }
+        }
+
+        // 3. Calibrate Passband Gain to unity (0 dB) at 1000 Hz
+        const double w1k = 2.0 * std::numbers::pi * 1000.0 / std::max(sampleRate, 1000.0);
+        double cosSum = 0.0, sinSum = 0.0;
+        for (size_t i = 0; i < length; ++i) {
+            const double phi = w1k * static_cast<double>(i);
+            cosSum += static_cast<double>(buffer[i]) * std::cos(phi);
+            sinSum += static_cast<double>(buffer[i]) * std::sin(phi);
+        }
+        const double mag1k = std::hypot(cosSum, sinSum);
+
+        if (mag1k > 1.0e-6) {
+            const float scale = static_cast<float>(1.0 / mag1k);
             for (size_t i = 0; i < length; ++i) {
-                buffer[i] *= invPeak;
+                buffer[i] *= scale;
             }
         }
     }
