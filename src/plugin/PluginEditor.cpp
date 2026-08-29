@@ -209,11 +209,11 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
         }
     };
 
-    // Enable Resizability and constrain aspect ratio (980 x 520 base canvas)
+    // Enable Resizability and constrain aspect ratio (980 x 520 base canvas, high-accessibility default 1350 x 716)
     setResizable(true, true);
-    setResizeLimits(800, 425, 1920, 1020);
+    setResizeLimits(900, 477, 2800, 1485);
     getConstrainer()->setFixedAspectRatio(980.0 / 520.0);
-    setSize(980, 520);
+    setSize(1350, 716);
 }
 
 WDFGuitarRigAudioProcessorEditor::~WDFGuitarRigAudioProcessorEditor() {

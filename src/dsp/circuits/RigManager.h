@@ -193,8 +193,8 @@ public:
         dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 25.0 / ampRate);
         envDecay_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.050)));
         fadeStep_ = static_cast<float>(1.0 / (sampleRate_ * 0.050));
-        subsonicFilterL_.prepare(sampleRate_, 35.0);
-        subsonicFilterR_.prepare(sampleRate_, 35.0);
+        subsonicFilterL_.prepare(sampleRate_, 50.0);
+        subsonicFilterR_.prepare(sampleRate_, 50.0);
         setCabType(cabType_);
 
         reset();
@@ -691,20 +691,20 @@ public:
                 rawOut = vPoweramp * 0.0015f * masterGain_ * gateGain * fadeGain_;
             } else {
                 // Full physical acoustic chain:
-                // 1. Voice coil dynamics & non-linear compliance / Bl(x)
-                const float pSpeaker = speaker_.processSample(vPoweramp);
+                // 1. Voice coil dynamics & non-linear electro-mechanical Back-EMF into poweramp
+                (void)speaker_.processSample(vPoweramp);
                 backEMF_ = speaker_.getBackEMF() * gateGain;
 
-                // 2. Dynamic cone breakup & mechanical membrane saturation
-                const float pBreakup = coneBreakup_.processSample(pSpeaker);
+                // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
+                // Decoupled from mechanical 75 Hz resonance to prevent duplicate bass boosting with IR
+                constexpr float kDriveScale = 0.05f;
+                const float pBreakup = coneBreakup_.processSample(vPoweramp * kDriveScale);
 
-                // 3. Cabinet impulse response convolution (frequency response & cabinet resonances)
+                // 3. Cabinet impulse response convolution (authentic speaker & cabinet acoustics)
                 const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
                 (void)cabConvolverR_.processSample(pBreakup); // keep Right convolver synchronized
 
-                // 4. Microphone sensitivity calibration (typical dynamic mic ~2.5 mV/Pa)
-                constexpr float kMicSensitivity = 0.0025f;
-                rawOut = pOut * kMicSensitivity * masterGain_ * fadeGain_;
+                rawOut = pOut * masterGain_ * fadeGain_;
             }
 
             // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting
@@ -763,15 +763,20 @@ public:
                 rawOutL = vPoweramp * 0.0015f * masterGain_ * gateGain * fadeGain_;
                 rawOutR = rawOutL;
             } else {
-                const float pSpeaker = speaker_.processSample(vPoweramp);
+                // 1. Voice coil dynamics & electro-mechanical Back-EMF into poweramp
+                (void)speaker_.processSample(vPoweramp);
                 backEMF_ = speaker_.getBackEMF() * gateGain;
-                const float pBreakup = coneBreakup_.processSample(pSpeaker);
+
+                // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
+                constexpr float kDriveScale = 0.05f;
+                const float pBreakup = coneBreakup_.processSample(vPoweramp * kDriveScale);
+
+                // 3. Cabinet impulse response convolution (authentic stereo speaker soundstage)
                 const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;
                 const float pOutR = cabConvolverR_.processSample(pBreakup) * gateGain;
 
-                constexpr float kMicSensitivity = 0.0025f;
-                rawOutL = pOutL * kMicSensitivity * masterGain_ * fadeGain_;
-                rawOutR = pOutR * kMicSensitivity * masterGain_ * fadeGain_;
+                rawOutL = pOutL * masterGain_ * fadeGain_;
+                rawOutR = pOutR * masterGain_ * fadeGain_;
             }
 
             // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting

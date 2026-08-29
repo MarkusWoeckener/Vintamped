@@ -564,9 +564,9 @@ void testSubsonicRumbleAttenuation() {
     rig.prepare(sampleRate);
 
     // 1. Frequency Response: Attenuation at 15 Hz vs 100 Hz passband
-    rig.setRigPreset(dsp::circuits::RigPreset::JCM800HighGain);
-    const double resp15 = measureFourierResponse(rig, 15.0, sampleRate, 0.05f);
-    const double resp100 = measureFourierResponse(rig, 100.0, sampleRate, 0.05f);
+    rig.setRigPreset(dsp::circuits::RigPreset::Blackface65);
+    const double resp15 = measureFourierResponse(rig, 15.0, sampleRate, 0.005f, 9600, 9600);
+    const double resp100 = measureFourierResponse(rig, 100.0, sampleRate, 0.005f, 9600, 9600);
     const double attenDb = (resp100 > 1.0e-9 && resp15 > 1.0e-9) ? 20.0 * std::log10(resp100 / resp15) : 60.0;
 
     std::ostringstream attenMsg;
