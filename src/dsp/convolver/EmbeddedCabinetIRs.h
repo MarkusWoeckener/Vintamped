@@ -66,24 +66,24 @@ public:
         std::fill_n(outL, length, 0.0f);
         std::fill_n(outR, length, 0.0f);
 
-        float fRes = 95.0f;
-        float qRes = 3.5f;
-        float fPeak = 2600.0f;
-        float qPeak = 3.5f;
-        float fCut = 4800.0f;
-        float decay = 140.0f;
+        float fRes = 110.0f;
+        float qRes = 1.8f;
+        float fPeak = 2800.0f;
+        float qPeak = 3.2f;
+        float fCut = 5000.0f;
+        float decay = 180.0f;
 
         switch (cab) {
             case dsp::circuits::CabType::Greenback4x12:
-                fRes = 95.0f;  qRes = 3.5f; fPeak = 2600.0f; qPeak = 3.5f; fCut = 4800.0f; decay = 140.0f; break;
+                fRes = 110.0f; qRes = 1.8f; fPeak = 2800.0f; qPeak = 3.2f; fCut = 5000.0f; decay = 180.0f; break;
             case dsp::circuits::CabType::Tweed4x10:
-                fRes = 115.0f; qRes = 2.5f; fPeak = 3200.0f; qPeak = 3.0f; fCut = 5400.0f; decay = 180.0f; break;
+                fRes = 125.0f; qRes = 1.6f; fPeak = 3200.0f; qPeak = 2.8f; fCut = 5500.0f; decay = 220.0f; break;
             case dsp::circuits::CabType::Deluxe1x12:
-                fRes = 80.0f;  qRes = 2.0f; fPeak = 3600.0f; qPeak = 2.8f; fCut = 5100.0f; decay = 160.0f; break;
+                fRes = 100.0f; qRes = 1.5f; fPeak = 3500.0f; qPeak = 2.5f; fCut = 5200.0f; decay = 200.0f; break;
             case dsp::circuits::CabType::Vintage30_4x12:
-                fRes = 105.0f; qRes = 4.0f; fPeak = 2400.0f; qPeak = 4.5f; fCut = 5200.0f; decay = 130.0f; break;
+                fRes = 115.0f; qRes = 2.0f; fPeak = 2600.0f; qPeak = 3.8f; fCut = 5400.0f; decay = 170.0f; break;
             case dsp::circuits::CabType::BlueAlnico2x12:
-                fRes = 85.0f;  qRes = 2.8f; fPeak = 3800.0f; qPeak = 4.0f; fCut = 5800.0f; decay = 150.0f; break;
+                fRes = 105.0f; qRes = 1.6f; fPeak = 3800.0f; qPeak = 3.5f; fCut = 6000.0f; decay = 190.0f; break;
         }
 
         const double dt = 1.0 / std::max(sampleRate, 1000.0);
@@ -98,24 +98,24 @@ public:
             const double t = static_cast<double>(n) * dt;
             const double envL = std::exp(-static_cast<double>(decay) * t);
 
-            // Left (SM57 on-axis direct)
+            // Left (SM57 on-axis direct: crisp presence, tight punch)
             const double frontL = (n == 0) ? 1.0 : (std::sin(wCut * t) / (wCut * t));
-            const double bassL = 0.45 * std::sin(wRes * t) * std::exp(-t * (static_cast<double>(fRes) / static_cast<double>(qRes) * std::numbers::pi));
-            const double presL = 0.65 * std::sin(wPeak * t) * std::exp(-t * (static_cast<double>(fPeak) / static_cast<double>(qPeak) * std::numbers::pi));
-            outL[n] = static_cast<float>(envL * (frontL * 0.80 + bassL + presL));
+            const double bassL = 0.12 * std::sin(wRes * t) * std::exp(-t * (static_cast<double>(fRes) / static_cast<double>(qRes) * std::numbers::pi));
+            const double presL = 0.85 * std::sin(wPeak * t) * std::exp(-t * (static_cast<double>(fPeak) / static_cast<double>(qPeak) * std::numbers::pi));
+            outL[n] = static_cast<float>(envL * (frontL * 1.0 + bassL + presL));
 
             // Right (R-121 ribbon off-axis with micro-delay & warm low-mid presence)
             if (n >= ribbonDelaySamples) {
                 const double tR = static_cast<double>(n - ribbonDelaySamples) * dt;
-                const double envR = std::exp(-static_cast<double>(decay * 0.90f) * tR);
-                const double frontR = (n == ribbonDelaySamples) ? 0.90 : (std::sin((wCut * 0.85) * tR) / ((wCut * 0.85) * tR));
-                const double bassR = 0.55 * std::sin(wRes * tR) * std::exp(-tR * (static_cast<double>(fRes) / static_cast<double>(qRes) * std::numbers::pi));
-                const double presR = 0.45 * std::sin((wPeak * 0.92) * tR) * std::exp(-tR * (static_cast<double>(fPeak) / static_cast<double>(qPeak) * std::numbers::pi));
-                outR[n] = static_cast<float>(envR * (frontR * 0.75 + bassR + presR));
+                const double envR = std::exp(-static_cast<double>(decay * 0.92f) * tR);
+                const double frontR = (n == ribbonDelaySamples) ? 0.90 : (std::sin((wCut * 0.88) * tR) / ((wCut * 0.88) * tR));
+                const double bassR = 0.16 * std::sin(wRes * tR) * std::exp(-tR * (static_cast<double>(fRes) / static_cast<double>(qRes) * std::numbers::pi));
+                const double presR = 0.70 * std::sin((wPeak * 0.95) * tR) * std::exp(-tR * (static_cast<double>(fPeak) / static_cast<double>(qPeak) * std::numbers::pi));
+                outR[n] = static_cast<float>(envR * (frontR * 0.90 + bassR + presR));
             }
         }
 
-        // Acoustic high-pass filtering (75 Hz cutoff) and 1 kHz passband calibration
+        // Acoustic high-pass filtering (100 Hz cutoff) and peak calibration
         normalizeAndCalibrateIR(outL, nSamples, sampleRate);
         normalizeAndCalibrateIR(outR, nSamples, sampleRate);
     }
@@ -124,8 +124,8 @@ private:
     static void normalizeAndCalibrateIR(float* buffer, size_t length, double sampleRate) noexcept {
         if (buffer == nullptr || length == 0) return;
 
-        // 1. 2nd-order Butterworth Acoustic High-Pass Filter (fc = 75 Hz) to eliminate sub-bass rumble
-        constexpr double fc = 75.0;
+        // 1. 2nd-order Butterworth Acoustic High-Pass Filter (fc = 100 Hz) to eliminate low-end mud
+        constexpr double fc = 100.0;
         const double omega = 2.0 * std::numbers::pi * fc / std::max(sampleRate, 1000.0);
         const double cosw = std::cos(omega);
         const double sinw = std::sin(omega);
@@ -167,18 +167,14 @@ private:
             }
         }
 
-        // 3. Calibrate Passband Gain to unity (0 dB) at 1000 Hz
-        const double w1k = 2.0 * std::numbers::pi * 1000.0 / std::max(sampleRate, 1000.0);
-        double cosSum = 0.0, sinSum = 0.0;
+        // 3. Peak Normalization (Natural Acoustic Linearity)
+        float maxVal = 0.0f;
         for (size_t i = 0; i < length; ++i) {
-            const double phi = w1k * static_cast<double>(i);
-            cosSum += static_cast<double>(buffer[i]) * std::cos(phi);
-            sinSum += static_cast<double>(buffer[i]) * std::sin(phi);
+            maxVal = std::max(maxVal, std::abs(buffer[i]));
         }
-        const double mag1k = std::hypot(cosSum, sinSum);
 
-        if (mag1k > 1.0e-6) {
-            const float scale = static_cast<float>(1.0 / mag1k);
+        if (maxVal > 1.0e-6f) {
+            const float scale = 0.85f / maxVal;
             for (size_t i = 0; i < length; ++i) {
                 buffer[i] *= scale;
             }
