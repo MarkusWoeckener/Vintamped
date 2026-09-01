@@ -704,7 +704,7 @@ public:
                 const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
                 (void)cabConvolverR_.processSample(pBreakup); // keep Right convolver synchronized
 
-                constexpr float kOutputCalibration = 0.18f;
+                constexpr float kOutputCalibration = 0.05f;
                 rawOut = pOut * kOutputCalibration * masterGain_ * fadeGain_;
             }
 
@@ -776,7 +776,7 @@ public:
                 const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;
                 const float pOutR = cabConvolverR_.processSample(pBreakup) * gateGain;
 
-                constexpr float kOutputCalibration = 0.18f;
+                constexpr float kOutputCalibration = 0.05f;
                 rawOutL = pOutL * kOutputCalibration * masterGain_ * fadeGain_;
                 rawOutR = pOutR * kOutputCalibration * masterGain_ * fadeGain_;
             }

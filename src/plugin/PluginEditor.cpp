@@ -163,15 +163,15 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
 
     // Setup Model and Preset Selectors
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
-                  { "62 Bluesbreaker", "59 Tweed", "65 Blackface", "81 JCM800", "63 AC30", "Custom" });
+                  { "65 Blackface", "59 Tweed", "62 Bluesbreaker", "63 AC30", "81 JCM800", "Custom" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
                   { "None", "Bluesbreaker", "TS9", "SD1", "FuzzFace", "TrebleBooster" });
     setupComboBox(preampTypeBox_, "preamp_type", "PREAMP TYPE",
-                  { "JTM45", "Bassman 5F6-A", "Blackface AB763", "JCM800 2203", "AC30 Top Boost" });
+                  { "Blackface AB763", "Bassman 5F6-A", "JTM45", "AC30 Top Boost", "JCM800 2203" });
     setupComboBox(powerampTypeBox_, "poweramp_type", "POWERAMP TYPE",
-                  { "KT66 30W", "6L6 45W", "6V6 22W", "EL34 50W", "EL84 30W" });
+                  { "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "EL34 50W" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
-                  { "Greenback 4x12", "Tweed 4x10", "Deluxe 1x12", "Vintage30 4x12", "Blue Alnico 2x12" });
+                  { "Deluxe 1x12", "Tweed 4x10", "Greenback 4x12", "Blue Alnico 2x12", "Vintage30 4x12" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
@@ -308,7 +308,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("v0.4.3 (Gain Staged) | Pure-Vector WDF", static_cast<int>(w - 380.0f * scale), 0, static_cast<int>(360.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
+    g.drawText("v0.4.5 (Clean Default) | Pure-Vector WDF", static_cast<int>(w - 380.0f * scale), 0, static_cast<int>(360.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
     // Section Card Renderer Helper
     auto drawSectionCard = [&](float x, float y, float cw, float ch, const juce::String& title, juce::Colour accent) {

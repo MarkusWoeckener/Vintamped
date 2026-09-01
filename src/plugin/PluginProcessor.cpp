@@ -37,7 +37,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "rig_preset", 1 },
         "Rig Preset",
-        juce::StringArray{ "62 Bluesbreaker", "59 Tweed", "65 Blackface", "81 JCM800", "63 AC30", "Custom" },
+        juce::StringArray{ "65 Blackface", "59 Tweed", "62 Bluesbreaker", "63 AC30", "81 JCM800", "Custom" },
         0
     ));
 
@@ -53,7 +53,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "preamp_type", 1 },
         "Preamp Type",
-        juce::StringArray{ "JTM45", "Bassman 5F6-A", "Blackface AB763", "JCM800 2203", "AC30 Top Boost" },
+        juce::StringArray{ "Blackface AB763", "Bassman 5F6-A", "JTM45", "AC30 Top Boost", "JCM800 2203" },
         0
     ));
 
@@ -61,7 +61,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "poweramp_type", 1 },
         "Poweramp Type",
-        juce::StringArray{ "KT66 30W", "6L6 45W", "6V6 22W", "EL34 50W", "EL84 30W" },
+        juce::StringArray{ "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "EL34 50W" },
         0
     ));
 
@@ -69,7 +69,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "cab_type", 1 },
         "Cab Type",
-        juce::StringArray{ "Greenback 4x12", "Tweed 4x10", "Deluxe 1x12", "Vintage30 4x12", "Blue Alnico 2x12" },
+        juce::StringArray{ "Deluxe 1x12", "Tweed 4x10", "Greenback 4x12", "Blue Alnico 2x12", "Vintage30 4x12" },
         0
     ));
 
@@ -97,12 +97,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 9. Gain (0.0 .. 1.0, def: 0.5)
+    // 9. Gain (0.0 .. 1.0, def: 0.28)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "gain", 1 },
         "Gain",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-        0.5f
+        0.28f
     ));
 
     // 10. Bass (0.0 .. 1.0, def: 0.5)

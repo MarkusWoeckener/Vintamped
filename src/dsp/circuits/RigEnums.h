@@ -6,11 +6,11 @@ namespace dsp::circuits {
  * @brief Available Rig Presets (5 authentic historical rigs + Custom modular routing).
  */
 enum class RigPreset {
-    Bluesbreaker62,
-    Tweed59,
     Blackface65,
-    JCM800HighGain,
+    Tweed59,
+    Bluesbreaker62,
     AC30Chime,
+    JCM800HighGain,
     Custom
 };
 
@@ -30,38 +30,38 @@ enum class PedalType {
  * @brief Available Preamplifier Circuit Types.
  */
 enum class PreampType {
-    JTM45,
+    BlackfaceAB763,
     Tweed5F6A,
     Bassman5F6A = Tweed5F6A,
-    BlackfaceAB763,
+    JTM45,
+    AC30TopBoost,
     JCM800_2203,
-    JCM800 = JCM800_2203,
-    AC30TopBoost
+    JCM800 = JCM800_2203
 };
 
 /**
  * @brief Available Poweramplifier Stage Types.
  */
 enum class PowerampType {
-    KT66_30W,
-    _6L6_45W,
-    SixL6_45W = _6L6_45W,
     _6V6_22W,
     SixV6_22W = _6V6_22W,
-    EL34_50W,
+    _6L6_45W,
+    SixL6_45W = _6L6_45W,
+    KT66_30W,
     EL84_30W_ClassA,
-    EL84_30W = EL84_30W_ClassA
+    EL84_30W = EL84_30W_ClassA,
+    EL34_50W
 };
 
 /**
  * @brief Available Cabinet Impulse Response Types.
  */
 enum class CabType {
-    Greenback4x12,
-    Tweed4x10,
     Deluxe1x12,
-    Vintage30_4x12,
-    BlueAlnico2x12
+    Tweed4x10,
+    Greenback4x12,
+    BlueAlnico2x12,
+    Vintage30_4x12
 };
 
 /**
@@ -69,30 +69,30 @@ enum class CabType {
  */
 struct PresetConfig {
     PedalType pedal = PedalType::None;
-    PreampType preamp = PreampType::JTM45;
-    PowerampType poweramp = PowerampType::KT66_30W;
-    CabType cab = CabType::Greenback4x12;
+    PreampType preamp = PreampType::BlackfaceAB763;
+    PowerampType poweramp = PowerampType::_6V6_22W;
+    CabType cab = CabType::Deluxe1x12;
 
-    float gain = 0.50f;
+    float gain = 0.28f;
     float bass = 0.50f;
     float middle = 0.50f;
-    float treble = 0.50f;
-    float presence = 0.50f;
-    float sag = 0.40f;
-    float powerampMaster = 0.85f;
+    float treble = 0.60f;
+    float presence = 0.30f;
+    float sag = 0.25f;
+    float powerampMaster = 0.75f;
     float masterDb = 0.0f;
 };
 
 [[nodiscard]] inline constexpr PresetConfig getPresetConfig(RigPreset preset) noexcept {
     switch (preset) {
-        case RigPreset::Bluesbreaker62:
+        case RigPreset::Blackface65:
             return {
                 .pedal = PedalType::None,
-                .preamp = PreampType::JTM45,
-                .poweramp = PowerampType::KT66_30W,
-                .cab = CabType::Greenback4x12,
-                .gain = 0.70f, .bass = 0.60f, .middle = 0.60f, .treble = 0.60f,
-                .presence = 0.50f, .sag = 1.00f, .powerampMaster = 0.85f, .masterDb = 0.0f
+                .preamp = PreampType::BlackfaceAB763,
+                .poweramp = PowerampType::_6V6_22W,
+                .cab = CabType::Deluxe1x12,
+                .gain = 0.28f, .bass = 0.50f, .middle = 0.50f, .treble = 0.60f,
+                .presence = 0.30f, .sag = 0.25f, .powerampMaster = 0.75f, .masterDb = 0.0f
             };
         case RigPreset::Tweed59:
             return {
@@ -100,26 +100,17 @@ struct PresetConfig {
                 .preamp = PreampType::Tweed5F6A,
                 .poweramp = PowerampType::_6L6_45W,
                 .cab = CabType::Tweed4x10,
-                .gain = 0.65f, .bass = 0.70f, .middle = 0.60f, .treble = 0.55f,
-                .presence = 0.60f, .sag = 0.55f, .powerampMaster = 0.80f, .masterDb = 0.0f
+                .gain = 0.42f, .bass = 0.55f, .middle = 0.55f, .treble = 0.55f,
+                .presence = 0.55f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
-        case RigPreset::Blackface65:
+        case RigPreset::Bluesbreaker62:
             return {
                 .pedal = PedalType::None,
-                .preamp = PreampType::BlackfaceAB763,
-                .poweramp = PowerampType::_6V6_22W,
-                .cab = CabType::Deluxe1x12,
-                .gain = 0.40f, .bass = 0.50f, .middle = 0.50f, .treble = 0.70f,
-                .presence = 0.30f, .sag = 0.30f, .powerampMaster = 0.75f, .masterDb = 0.0f
-            };
-        case RigPreset::JCM800HighGain:
-            return {
-                .pedal = PedalType::None,
-                .preamp = PreampType::JCM800_2203,
-                .poweramp = PowerampType::EL34_50W,
-                .cab = CabType::Vintage30_4x12,
-                .gain = 0.80f, .bass = 0.60f, .middle = 0.70f, .treble = 0.60f,
-                .presence = 0.65f, .sag = 0.20f, .powerampMaster = 0.85f, .masterDb = 0.0f
+                .preamp = PreampType::JTM45,
+                .poweramp = PowerampType::KT66_30W,
+                .cab = CabType::Greenback4x12,
+                .gain = 0.55f, .bass = 0.50f, .middle = 0.60f, .treble = 0.60f,
+                .presence = 0.50f, .sag = 0.85f, .powerampMaster = 0.85f, .masterDb = 0.0f
             };
         case RigPreset::AC30Chime:
             return {
@@ -127,8 +118,17 @@ struct PresetConfig {
                 .preamp = PreampType::AC30TopBoost,
                 .poweramp = PowerampType::EL84_30W_ClassA,
                 .cab = CabType::BlueAlnico2x12,
-                .gain = 0.60f, .bass = 0.45f, .middle = 0.50f, .treble = 0.75f,
-                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.85f, .masterDb = 0.0f
+                .gain = 0.40f, .bass = 0.40f, .middle = 0.50f, .treble = 0.70f,
+                .presence = 0.45f, .sag = 0.40f, .powerampMaster = 0.85f, .masterDb = 0.0f
+            };
+        case RigPreset::JCM800HighGain:
+            return {
+                .pedal = PedalType::None,
+                .preamp = PreampType::JCM800_2203,
+                .poweramp = PowerampType::EL34_50W,
+                .cab = CabType::Vintage30_4x12,
+                .gain = 0.75f, .bass = 0.55f, .middle = 0.70f, .treble = 0.60f,
+                .presence = 0.60f, .sag = 0.20f, .powerampMaster = 0.85f, .masterDb = 0.0f
             };
         case RigPreset::Custom:
         default:
