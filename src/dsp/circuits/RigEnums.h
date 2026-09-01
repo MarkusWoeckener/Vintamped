@@ -91,8 +91,8 @@ struct PresetConfig {
                 .preamp = PreampType::BlackfaceAB763,
                 .poweramp = PowerampType::_6V6_22W,
                 .cab = CabType::Deluxe1x12,
-                .gain = 0.28f, .bass = 0.50f, .middle = 0.50f, .treble = 0.60f,
-                .presence = 0.30f, .sag = 0.25f, .powerampMaster = 0.75f, .masterDb = 0.0f
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
         case RigPreset::Tweed59:
             return {
@@ -100,8 +100,8 @@ struct PresetConfig {
                 .preamp = PreampType::Tweed5F6A,
                 .poweramp = PowerampType::_6L6_45W,
                 .cab = CabType::Tweed4x10,
-                .gain = 0.42f, .bass = 0.55f, .middle = 0.55f, .treble = 0.55f,
-                .presence = 0.55f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
         case RigPreset::Bluesbreaker62:
             return {
@@ -109,8 +109,8 @@ struct PresetConfig {
                 .preamp = PreampType::JTM45,
                 .poweramp = PowerampType::KT66_30W,
                 .cab = CabType::Greenback4x12,
-                .gain = 0.55f, .bass = 0.50f, .middle = 0.60f, .treble = 0.60f,
-                .presence = 0.50f, .sag = 0.85f, .powerampMaster = 0.85f, .masterDb = 0.0f
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
         case RigPreset::AC30Chime:
             return {
@@ -118,8 +118,8 @@ struct PresetConfig {
                 .preamp = PreampType::AC30TopBoost,
                 .poweramp = PowerampType::EL84_30W_ClassA,
                 .cab = CabType::BlueAlnico2x12,
-                .gain = 0.40f, .bass = 0.40f, .middle = 0.50f, .treble = 0.70f,
-                .presence = 0.45f, .sag = 0.40f, .powerampMaster = 0.85f, .masterDb = 0.0f
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
         case RigPreset::JCM800HighGain:
             return {
@@ -127,8 +127,8 @@ struct PresetConfig {
                 .preamp = PreampType::JCM800_2203,
                 .poweramp = PowerampType::EL34_50W,
                 .cab = CabType::Vintage30_4x12,
-                .gain = 0.75f, .bass = 0.55f, .middle = 0.70f, .treble = 0.60f,
-                .presence = 0.60f, .sag = 0.20f, .powerampMaster = 0.85f, .masterDb = 0.0f
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
         case RigPreset::Custom:
         default:

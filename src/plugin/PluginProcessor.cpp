@@ -97,12 +97,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 9. Gain (0.0 .. 1.0, def: 0.28)
+    // 9. Gain (0.0 .. 1.0, def: 0.50)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "gain", 1 },
         "Gain",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-        0.28f
+        0.50f
     ));
 
     // 10. Bass (0.0 .. 1.0, def: 0.5)
