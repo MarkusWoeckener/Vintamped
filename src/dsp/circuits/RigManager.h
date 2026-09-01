@@ -485,8 +485,8 @@ public:
      * @brief Process a single sample through the non-linear amplifier core (Pedal, Preamp, Poweramp, DC-Blockers).
      */
     [[nodiscard]] inline float processAmpSample(float in, float backEMF) noexcept {
-        // 1. Pedal Stage (Vin = in * 2.0V real guitar pickup level)
-        const float vIn = in * 2.0f;
+        // 1. Pedal Stage (Vin = in * 0.50V nominal passive guitar pickup level)
+        const float vIn = in * 0.50f;
         float vPedal = vIn;
         switch (pedalType_) {
             case PedalType::None:
@@ -704,7 +704,7 @@ public:
                 const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
                 (void)cabConvolverR_.processSample(pBreakup); // keep Right convolver synchronized
 
-                constexpr float kOutputCalibration = 0.05f;
+                constexpr float kOutputCalibration = 0.15f;
                 rawOut = pOut * kOutputCalibration * masterGain_ * fadeGain_;
             }
 
@@ -776,7 +776,7 @@ public:
                 const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;
                 const float pOutR = cabConvolverR_.processSample(pBreakup) * gateGain;
 
-                constexpr float kOutputCalibration = 0.05f;
+                constexpr float kOutputCalibration = 0.15f;
                 rawOutL = pOutL * kOutputCalibration * masterGain_ * fadeGain_;
                 rawOutR = pOutR * kOutputCalibration * masterGain_ * fadeGain_;
             }

@@ -161,17 +161,13 @@ private:
             vgk = vgk / (1.0f + vgk * 0.18f);
         }
 
-        const float vAboveCutoff = vgk + V_cutoff;
-        if (vAboveCutoff <= 0.0f) {
-            return 0.005f;
-        }
-
-        const float u = vAboveCutoff / V_cutoff;
+        const float vNorm = (vgk + V_cutoff) / V_cutoff;
+        const float u = (vNorm > 0.0f) ? (vNorm + 0.05f * std::log1p(std::exp(-vNorm / 0.05f))) : (0.05f * std::exp(vNorm / 0.05f));
         // Smooth Class-A curve with earlier compression
         const float uPow = std::pow(u, 1.40f);
         const float satScale = vSupply / 320.0f;
 
-        return I_max * satScale * (uPow / (1.0f + 0.45f * uPow));
+        return 0.005f + I_max * satScale * (uPow / (1.0f + 0.45f * uPow));
     }
 
     double sampleRate_ = 48000.0;

@@ -7,6 +7,7 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numbers>
 
 #if defined(__AVX2__) || (defined(_MSVC_LANG) && defined(__AVX2__))
@@ -36,37 +37,51 @@ struct TriodeKorenParameters {
  */
 class Triode2DLUT {
 public:
-    static constexpr size_t NUM_VGK = 128;
-    static constexpr size_t NUM_VPK = 128;
+    static constexpr size_t NUM_VGK = 256;
+    static constexpr size_t NUM_VPK = 256;
 
-    static constexpr float MIN_VGK = -10.0f;
-    static constexpr float MAX_VGK = 2.0f;
+    static constexpr float MIN_VGK = -30.0f;
+    static constexpr float MAX_VGK = 6.0f;
     static constexpr float MIN_VPK = 0.0f;
-    static constexpr float MAX_VPK = 450.0f;
+    static constexpr float MAX_VPK = 500.0f;
+
+    struct TableData {
+        alignas(32) std::array<std::array<float, NUM_VPK>, NUM_VGK> table{};
+    };
+
+    static const TableData& getSharedTable() noexcept {
+        static const auto s_table = []() {
+            auto data = std::make_unique<TableData>();
+            const TriodeKorenParameters params{};
+            const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
+            const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
+            for (size_t i = 0; i < NUM_VGK; ++i) {
+                const float vgk = MIN_VGK + static_cast<float>(i) * dVgk;
+                for (size_t j = 0; j < NUM_VPK; ++j) {
+                    const float vpk = MIN_VPK + static_cast<float>(j) * dVpk;
+                    data->table[i][j] = computeAnalyticalIa(vgk, vpk, params);
+                }
+            }
+            return data;
+        }();
+        return *s_table;
+    }
 
     Triode2DLUT() noexcept {
-        buildTable(TriodeKorenParameters{});
-    }
-
-    explicit Triode2DLUT(const TriodeKorenParameters& params) noexcept {
-        buildTable(params);
-    }
-
-    void buildTable(const TriodeKorenParameters& params) noexcept {
-        params_ = params;
+        params_ = TriodeKorenParameters{};
         const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
         const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
-
         invDVgk_ = 1.0f / dVgk;
         invDVpk_ = 1.0f / dVpk;
+    }
 
-        for (size_t i = 0; i < NUM_VGK; ++i) {
-            const float vgk = MIN_VGK + static_cast<float>(i) * dVgk;
-            for (size_t j = 0; j < NUM_VPK; ++j) {
-                const float vpk = MIN_VPK + static_cast<float>(j) * dVpk;
-                table_[i][j] = computeAnalyticalIa(vgk, vpk, params_);
-            }
-        }
+    explicit Triode2DLUT(const TriodeKorenParameters& params) noexcept
+        : params_(params)
+    {
+        const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
+        const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
+        invDVgk_ = 1.0f / dVgk;
+        invDVpk_ = 1.0f / dVpk;
     }
 
     /**
@@ -123,12 +138,12 @@ public:
      * @brief Bilinear interpolation of Ia(Vgk, Vpk) from 2D table with AVX2/SIMD acceleration.
      */
     [[nodiscard]] inline float lookupIa(float vgk, float vpk) const noexcept {
-        // Clamp to valid grid ranges
-        const float clVgk = std::clamp(vgk, MIN_VGK, MAX_VGK);
-        const float clVpk = std::clamp(vpk, MIN_VPK, MAX_VPK);
+        if (vgk < MIN_VGK || vgk > MAX_VGK || vpk < MIN_VPK || vpk > MAX_VPK) {
+            return computeAnalyticalIa(vgk, vpk, params_);
+        }
 
-        const float u = (clVgk - MIN_VGK) * invDVgk_;
-        const float v = (clVpk - MIN_VPK) * invDVpk_;
+        const float u = (vgk - MIN_VGK) * invDVgk_;
+        const float v = (vpk - MIN_VPK) * invDVpk_;
 
         const auto i = static_cast<size_t>(std::clamp(std::floor(u), 0.0f, static_cast<float>(NUM_VGK - 2)));
         const auto j = static_cast<size_t>(std::clamp(std::floor(v), 0.0f, static_cast<float>(NUM_VPK - 2)));
@@ -136,10 +151,11 @@ public:
         const float fx = u - static_cast<float>(i);
         const float fy = v - static_cast<float>(j);
 
-        const float p00 = table_[i][j];
-        const float p10 = table_[i + 1][j];
-        const float p01 = table_[i][j + 1];
-        const float p11 = table_[i + 1][j + 1];
+        const auto& table = getSharedTable().table;
+        const float p00 = table[i][j];
+        const float p10 = table[i + 1][j];
+        const float p01 = table[i][j + 1];
+        const float p11 = table[i + 1][j + 1];
 
 #if WDF_USE_AVX2
         // AVX2 / SSE optimized 4-weight bilinear blend
@@ -182,8 +198,7 @@ public:
     }
 
 private:
-    TriodeKorenParameters params_;
-    alignas(32) std::array<std::array<float, NUM_VPK>, NUM_VGK> table_{};
+    TriodeKorenParameters params_{};
     float invDVgk_ = 1.0f;
     float invDVpk_ = 1.0f;
 };
