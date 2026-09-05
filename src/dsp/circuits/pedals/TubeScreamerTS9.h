@@ -94,8 +94,9 @@ public:
         tone_s1_ = tone_b1_ * vPreTone - tone_a1_ * vTone + tone_s2_;
         tone_s2_ = tone_b2_ * vPreTone - tone_a2_ * vTone;
 
-        // 5. Output Level control
-        return vTone * level_;
+        // 5. Output Level control with authentic boost headroom (+12..+14 dB at max)
+        const float levelScale = level_ * (0.5f + 3.5f * level_);
+        return vTone * levelScale;
     }
 
 private:

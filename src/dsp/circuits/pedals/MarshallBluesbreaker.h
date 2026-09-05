@@ -97,8 +97,9 @@ public:
         tone_s1_ = tone_b1_ * vOpAmp - tone_a1_ * vTone + tone_s2_;
         tone_s2_ = tone_b2_ * vOpAmp - tone_a2_ * vTone;
 
-        // 4. Output Volume control (100k passive potentiometer)
-        return vTone * volume_;
+        // 4. Output Volume control with authentic boost headroom (+12..+14 dB at max)
+        const float volumeScale = volume_ * (0.5f + 3.5f * volume_);
+        return vTone * volumeScale;
     }
 
 private:

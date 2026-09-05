@@ -45,7 +45,15 @@ public:
         updateParameters();
     }
 
+    /**
+     * @brief Set Level parameter [0.0 .. 1.0].
+     */
+    inline void setLevel(float level) noexcept {
+        level_ = std::clamp(level, 0.0f, 1.0f);
+    }
+
     [[nodiscard]] inline float getBoost() const noexcept { return boost_; }
+    [[nodiscard]] inline float getLevel() const noexcept { return level_; }
 
     /**
      * @brief Process a single input sample (Zero-Heap, inline, noexcept).
@@ -70,7 +78,9 @@ public:
         const float vOut = lp_b0_ * vSat + lp_s1_;
         lp_s1_ = lp_b1_ * vSat - lp_a1_ * vOut;
 
-        return vOut;
+        // 4. Output Level potentiometer with authentic boost headroom
+        const float levelScale = level_ * (0.5f + 3.5f * level_);
+        return vOut * levelScale;
     }
 
 private:
@@ -109,6 +119,7 @@ private:
 
     double sampleRate_ = 48000.0;
     float boost_ = 0.8f;
+    float level_ = 0.7f;
 
     // Highpass coefficients & state
     float hp_b0_ = 1.0f;

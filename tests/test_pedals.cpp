@@ -115,7 +115,7 @@ void testMarshallBluesbreaker() {
     bb.prepare(sampleRate);
     bb.setDrive(1.0f);
     bb.setTone(0.5f);
-    bb.setVolume(1.0f);
+    bb.setVolume(0.468f); // Calibrated unity output level for diode clipping analysis
 
     // Realistic guitar overdrive input (0.5V peak) drives low-gain Bluesbreaker 4-diode clipper into steady overdrive
     const int numSamples = 2000;
@@ -139,6 +139,18 @@ void testMarshallBluesbreaker() {
             << " V, Symmetry = " << harm.asymmetry;
     reportResult("Marshall Bluesbreaker 4-Diode (2+2) ~1.2V Soft-Clipping Threshold",
                  passClipping && passSymmetry, msgClip.str());
+
+    // Boost Headroom verification at Volume = 1.0
+    bb.setVolume(1.0f);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = bb.processSample(vin);
+    }
+    const auto harmBoost = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passBoost = (harmBoost.posPeak >= 4.5f);
+    reportResult("Marshall Bluesbreaker Output Boost Headroom (> 4.5V @ Max Volume)", passBoost,
+                 "Peak+ = " + std::to_string(harmBoost.posPeak) + " V");
 
     // Tone Control Sweep at 4 kHz
     bb.reset();
@@ -184,7 +196,7 @@ void testTubeScreamerTS9() {
     ts9.prepare(sampleRate);
     ts9.setDrive(1.0f);
     ts9.setTone(0.5f);
-    ts9.setLevel(1.0f);
+    ts9.setLevel(0.468f); // Calibrated unity output level for diode clipping analysis
 
     // 1. Symmetrical 1+1 Diode Clipping @ 0.2V Input
     const int numSamples = 2000;
@@ -197,7 +209,7 @@ void testTubeScreamerTS9() {
 
     const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
 
-    // 1N4148 pair clips at ~0.55V .. 0.78V
+    // 1N4148 pair clips at ~0.55V .. 0.80V
     const bool passClipping = (harm.posPeak >= 0.55f && harm.posPeak <= 0.80f) &&
                               (std::abs(harm.negPeak) >= 0.55f && std::abs(harm.negPeak) <= 0.80f);
     const bool passSymmetry = (harm.asymmetry >= 0.94 && harm.asymmetry <= 1.06);
@@ -208,6 +220,18 @@ void testTubeScreamerTS9() {
             << " V, Symmetry = " << harm.asymmetry;
     reportResult("TS9 Symmetrical 1N4148 Diode-Pair 0.6V Clipping",
                  passClipping && passSymmetry, msgClip.str());
+
+    // Boost Headroom verification at Level = 1.0
+    ts9.setLevel(1.0f);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = ts9.processSample(vin);
+    }
+    const auto harmBoost = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passBoost = (harmBoost.posPeak >= 2.2f);
+    reportResult("TS9 Output Boost Headroom (> 2.2V @ Max Level)", passBoost,
+                 "Peak+ = " + std::to_string(harmBoost.posPeak) + " V");
 
     // 2. 720 Hz Mid-Hump Frequency Analysis
     // Small-signal linear measurement (0.2 mV input to prevent clipping)
@@ -250,7 +274,7 @@ void testSuperOverdriveSD1() {
     sd1.prepare(sampleRate);
     sd1.setDrive(1.0f);
     sd1.setTone(0.5f);
-    sd1.setLevel(1.0f);
+    sd1.setLevel(0.468f); // Calibrated unity output level for diode clipping analysis
 
     // Feed 0.2V peak input
     const int numSamples = 2000;
@@ -276,6 +300,18 @@ void testSuperOverdriveSD1() {
         << " V (Ratio = " << harm.asymmetry << ":1), k2/k1 = " << harm.k2Ratio * 100.0 << " %";
     reportResult("SD-1 Asymmetrical 3-Diode (2+1) Clipping & k2 Second Harmonic",
                  passPosClip && passNegClip && passAsymmRatio && passK2, msg.str());
+
+    // Boost Headroom verification at Level = 1.0
+    sd1.setLevel(1.0f);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = sd1.processSample(vin);
+    }
+    const auto harmBoost = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passBoost = (harmBoost.posPeak >= 3.5f);
+    reportResult("SD-1 Output Boost Headroom (> 3.5V @ Max Level)", passBoost,
+                 "Peak+ = " + std::to_string(harmBoost.posPeak) + " V");
 }
 
 // -----------------------------------------------------------------------------
@@ -289,7 +325,7 @@ void testFuzzFace() {
     dsp::circuits::pedals::FuzzFace fuzz{};
     fuzz.prepare(sampleRate);
     fuzz.setFuzz(1.0f);
-    fuzz.setVolume(1.0f);
+    fuzz.setVolume(0.50f); // Calibrated unity output level for saturation analysis
 
     const int numSamples = 3000;
     std::vector<float> outHeavy(numSamples);
@@ -308,6 +344,18 @@ void testFuzzFace() {
     msgHeavy << std::fixed << std::setprecision(2)
              << "Heavy Fuzz THD = " << harmHeavy.thd * 100.0 << " %, Peak+ = " << harmHeavy.posPeak << " V";
     reportResult("Fuzz Face Full Saturation & Harmonic Compression", passHeavySat, msgHeavy.str());
+
+    // Boost Headroom verification at Volume = 1.0
+    fuzz.setVolume(1.0f);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        outHeavy[n] = fuzz.processSample(vin);
+    }
+    const auto harmBoost = analyzeHarmonics(outHeavy, freq, sampleRate, 10);
+    const bool passBoost = (harmBoost.posPeak >= 2.8f);
+    reportResult("Fuzz Face Output Boost Headroom (> 2.8V @ Max Volume)", passBoost,
+                 "Peak+ = " + std::to_string(harmBoost.posPeak) + " V");
 
     // 2. Dynamic Volume Cleanup @ Low Input
     fuzz.reset();
@@ -366,6 +414,16 @@ void testTrebleBooster() {
         << "100 Hz Gain = " << gain100 << "x, 3000 Hz Gain = " << gain3000
         << "x -> Treble Boost = " << deltaDb << " dB (> 15 dB required)";
     reportResult("Treble Booster 5nF High-Pass Frequency Selection (3 kHz vs 100 Hz)", passBoost, msg.str());
+
+    // Level knob verification: Level 0.0 mutes output, Level 1.0 boosts output
+    tb.reset();
+    tb.setLevel(0.0f);
+    const float outMute = tb.processSample(0.1f);
+    tb.setLevel(1.0f);
+    const float outBoost = std::abs(tb.processSample(0.1f));
+    const bool passLevel = (outMute == 0.0f) && (outBoost > 0.0f);
+    reportResult("Treble Booster Level Knob Dynamic Attenuation & Boost", passLevel,
+                 "Mute = " + std::to_string(outMute) + ", Boost = " + std::to_string(outBoost));
 }
 
 // -----------------------------------------------------------------------------

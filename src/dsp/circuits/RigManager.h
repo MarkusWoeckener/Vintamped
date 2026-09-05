@@ -1042,6 +1042,7 @@ private:
         pedalTS9_.setLevel(val);
         pedalSD1_.setLevel(val);
         pedalFuzzFace_.setVolume(val);
+        pedalTrebleBooster_.setLevel(val);
     }
 
     inline void applyGain(float val) noexcept {
