@@ -113,9 +113,10 @@ public:
         tone_s1_ = tone_b1_ * vClip - tone_a1_ * vTone + tone_s2_;
         tone_s2_ = tone_b2_ * vClip - tone_a2_ * vTone;
 
-        // --- Stage 4: Output Volume Potentiometer (authentic 9V ceiling ~1.44V peak) ---
-        const float volumeScale = volume_ * (0.40f + 0.75f * volume_);
-        return vTone * volumeScale;
+        // --- Stage 4: Output Volume Potentiometer (100k Log / Audio A-taper) ---
+        // Typical analog A100k stompbox pot: ~35% gain at 12 o'clock, unity boost around 1-2 o'clock, full ceiling at 100%
+        const float vAudioTaper = volume_ * (0.35f + 0.65f * volume_);
+        return vTone * vAudioTaper;
     }
 
 private:
