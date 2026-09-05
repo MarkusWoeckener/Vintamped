@@ -24,6 +24,8 @@ namespace dsp::circuits::preamps {
 class AC30Preamp {
 public:
     AC30Preamp() noexcept {
+        toneStack_.setMiddle(1.0f); // Authentic fixed 10k tail resistor in Top Boost stack
+        updateGainFilter();
         updateCutFilter();
     }
 
@@ -33,6 +35,8 @@ public:
         v2aStage_.prepare(sampleRate_);
         cathodeFollower_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
+        toneStack_.setMiddle(1.0f);
+        updateGainFilter();
         updateCutFilter();
         reset();
     }
@@ -42,6 +46,7 @@ public:
         v2aStage_.reset();
         cathodeFollower_.reset();
         toneStack_.reset();
+        gain_s1_ = 0.0f;
         cut_s1_ = 0.0f;
     }
 
@@ -52,6 +57,7 @@ public:
      */
     inline void setGain(float gain) noexcept {
         gain_ = std::clamp(gain, 0.0f, 1.0f);
+        updateGainFilter();
     }
 
     /**
@@ -87,13 +93,12 @@ public:
      * @return Preamp output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. V1a Input Stage
+        // 1. V1a Input Stage (calibrated 4.7nF coupling)
         const float v1aOut = v1aStage_.processSample(vIn);
 
-        // 2. Gain Potentiometer (Audio taper with baseline)
-        const float w_raw = gain_ * gain_;
-        const float gainScaled = (gain_ > 0.0f) ? (w_raw + 0.05f * (1.0f - w_raw)) : 0.0f;
-        const float vGain = v1aOut * gainScaled;
+        // 2. Gain Potentiometer with 120pF Bright-Cap (Vox Chime & Sparkle)
+        const float vGain = gain_b0_ * v1aOut + gain_s1_;
+        gain_s1_ = gain_b1_ * v1aOut - gain_a1_ * vGain;
 
         // 3. V2a Gain Stage
         const float v2aOut = v2aStage_.processSample(vGain);
@@ -112,6 +117,31 @@ public:
     }
 
 private:
+    void updateGainFilter() noexcept {
+        const double w_raw = static_cast<double>(std::clamp(gain_ * gain_, 0.0001f, 1.0f));
+        const double w = (gain_ > 0.0f) ? (w_raw + 0.05 * (1.0 - w_raw)) : 0.0;
+
+        if (w_raw < 0.999 && gain_ > 0.0f) {
+            constexpr double Rp = 1000000.0;    // 1 MOhm Gain Pot
+            constexpr double Cb = 120.0e-12;    // 120 pF Bright Cap
+
+            const double tau_z = (1.0 - w_raw) * Rp * Cb;
+            const double tau_p = w * (1.0 - w_raw) * Rp * Cb;
+
+            const double K = 2.0 * sampleRate_;
+            const double a0 = 1.0 + K * tau_p;
+            const double invA0 = 1.0 / a0;
+
+            gain_b0_ = static_cast<float>((w * (1.0 + K * tau_z)) * invA0);
+            gain_b1_ = static_cast<float>((w * (1.0 - K * tau_z)) * invA0);
+            gain_a1_ = static_cast<float>((1.0 - K * tau_p) * invA0);
+        } else {
+            gain_b0_ = static_cast<float>(w);
+            gain_b1_ = 0.0f;
+            gain_a1_ = 0.0f;
+        }
+    }
+
     void updateCutFilter() noexcept {
         // Cut pot 250k with 4.7nF capacitor across signal path
         // cut_ = 0.0 -> Rvar = 251k (minimal damping / flat)
@@ -136,14 +166,20 @@ private:
     float gain_ = 0.6f;
     float cut_ = 0.0f; // 0.0 = Wide open (brightest)
 
+    // Gain filter with bright cap
+    float gain_b0_ = 1.0f;
+    float gain_b1_ = 0.0f;
+    float gain_a1_ = 0.0f;
+    float gain_s1_ = 0.0f;
+
     // Cut filter state
     float cut_b0_ = 1.0f;
     float cut_b1_ = 0.0f;
     float cut_a1_ = 0.0f;
     float cut_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 300V, Cout = 22nF
-    wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 300.0f, 22.0e-9f, 1000000.0f};
+    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 300V, Cout = 4.7nF (tight low-end)
+    wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 300.0f, 4.7e-9f, 1000000.0f};
 
     // V2a: Ra = 100k, unbypassed Rk = 1.5k, Vb = 300V, Cout = 22nF
     wdf::TriodeStage v2aStage_{100000.0f, 1500.0f, 1.0e-12f, 68000.0f, 300.0f, 22.0e-9f, 1000000.0f};
@@ -151,7 +187,7 @@ private:
     // V2b Cathode Follower: Rk = 100k, Vb = 300V
     CathodeFollower cathodeFollower_{100000.0f, 300.0f, 50000.0f, 1000.0f};
 
-    // Vox Top Boost Tone Stack (100k slope, 47pF treble, 22nF bass, 22nF mid, 10k mid, 1M treble/bass)
+    // Vox Top Boost Tone Stack (100k slope, 220pF treble, 22nF bass, 22nF mid, 10k mid, 1M treble/bass)
     ToneStack toneStack_{ToneStackType::Vox};
 };
 

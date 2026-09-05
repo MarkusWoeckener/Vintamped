@@ -1080,6 +1080,8 @@ private:
         powerampKT66_.setPresence(val);
         poweramp6L6_.setPresence(val);
         powerampEL34_.setPresence(val);
+        // On Vox AC30 (Zero-NFB), Presence acts as top-end Cut/Chime control (1.0 = wide open chime, 0.0 = dark)
+        powerampEL84_.setCut(1.0f - val);
     }
 
     inline void applySagAmount(float val) noexcept {

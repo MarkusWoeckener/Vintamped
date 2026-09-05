@@ -130,7 +130,7 @@ private:
 
             case ToneStackType::Vox:
                 rSlope_ = 100000.0f;
-                cTreble_ = 50.0e-12f;
+                cTreble_ = 220.0e-12f;
                 cBass_ = 22.0e-9f;
                 cMid_ = 22.0e-9f;
                 rTreble_ = 1000000.0f;
