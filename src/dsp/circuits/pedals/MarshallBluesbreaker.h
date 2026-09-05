@@ -99,13 +99,9 @@ public:
         dc1_s1_ = dc1_b1_ * vStage1 - dc1_a1_ * vAc;
 
         // --- Stage 2: IC1B Inverting Soft-Clipper Stage ---
-        // Virtual ground inverting node driven through R8 (10k)
-        // Linear feedback path: R10 = 220k (Av_max = -220k / 10k = -22.0)
-        // Non-linear diode feedback path: R11 (6.8k) + 4 diodes in parallel with R10
-        // Current entering virtual ground from input: i_in = vAc / 10k
-        // Linear voltage component: vLin = -i_in * 220k = -22.0 * vAc
-        const float vLin = -22.0f * vAc;
-        // The diodes clip the feedback voltage to ~1.2V + R11*i_diode:
+        // Virtual ground inverting node driven through R8 (10k) + feedback network
+        // Authentic gain into diode clipper: scales progressively so full saturation is reached towards max drive
+        const float vLin = -stage2Gain_ * vAc;
         const float vClip = clipper_.solveVoltage(vLin);
 
         // --- Stage 3: Passive Tone Control ---
@@ -121,9 +117,15 @@ public:
 
 private:
     void updateParameters() noexcept {
-        // --- Stage 1: IC1A Feedback Resistance ---
-        // R_fb1 = R8 (10k) + Drive * 100k
-        const float rFeedback = 10000.0f + drive_ * 100000.0f;
+        // --- Stage 1 & 2: Progressive Drive Taper ---
+        // The physical linear 100k pot in this circuit has most of its noticeable breakup in the upper travel.
+        // We use a progressive curve so drive expands smoothly from clean edge-of-breakup (0.0 - 0.4)
+        // to dynamic crunch (0.5 - 0.8) and saturated singing overdrive (0.8 - 1.0):
+        const double d = static_cast<double>(drive_);
+        const float effDrive = static_cast<float>(0.15 * d + 0.85 * std::pow(d, 1.8));
+
+        const float rFeedback = 10000.0f + effDrive * 100000.0f;
+        stage2Gain_ = 4.0f + 14.0f * effDrive;
 
         // Branch 1: R3 = 27k, C3 = 10nF -> H1(s) = (s * Rfb * C3) / (1 + s * R3 * C3)
         {
@@ -205,6 +207,7 @@ private:
     float drive_ = 0.5f;
     float tone_ = 0.5f;
     float volume_ = 0.7f;
+    float stage2Gain_ = 18.0f;
 
     wdf::DiodeClipper clipper_{2, 2}; // 2 forward, 2 reverse (1.2V threshold)
 
