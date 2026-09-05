@@ -94,38 +94,38 @@ public:
 
         const float vStage1 = vIn + a1 + a2;
 
-        // AC coupling between stages (C6 = 0.1uF, R8 = 10k -> fc ~ 159 Hz)
+        // AC coupling between stages: C6 = 0.1uF, R8 = 10k (fc = 159.15 Hz)
         const float vAc = dc1_b0_ * vStage1 + dc1_s1_;
         dc1_s1_ = dc1_b1_ * vStage1 - dc1_a1_ * vAc;
 
         // --- Stage 2: IC1B Inverting Soft-Clipper Stage ---
-        // Virtual ground inverting node driven through R8 (10k) + feedback network
-        // Authentic gain into diode clipper: scales progressively so full saturation is reached towards max drive
-        const float vLin = -stage2Gain_ * vAc;
-        const float vClip = clipper_.solveVoltage(vLin);
+        // Input resistor: R8 = 10k into inverting virtual ground
+        // Linear feedback path: R10 = 220k
+        // Non-linear diode feedback path: R11 (6.8k) + 4 diodes (2+2 1N4148 antiparallel)
+        // Thévenin equivalent driving the clipping diodes:
+        // vThev = - (R10 / R8) * vAc = -22.0 * vAc
+        // RThev = R10 || R11 = (220k * 6.8k) / (220k + 6.8k) = 6596.1 Ohm
+        const float vThev = -22.0f * vAc;
+        const float vClip = clipper_.solveVoltage(vThev);
 
         // --- Stage 3: Passive Tone Control ---
+        // Tone pot R16 (25k), R12 (6.8k), C8 (10nF), C9 (10nF)
         const float vTone = tone_b0_ * vClip + tone_s1_;
         tone_s1_ = tone_b1_ * vClip - tone_a1_ * vTone + tone_s2_;
         tone_s2_ = tone_b2_ * vClip - tone_a2_ * vTone;
 
         // --- Stage 4: Output Volume Potentiometer (100k Log / Audio A-taper) ---
-        // Typical analog A100k stompbox pot: ~35% gain at 12 o'clock, unity boost around 1-2 o'clock, full ceiling at 100%
+        // Passive voltage divider into amplifier input impedance (~35% voltage at 50% rotation)
         const float vAudioTaper = volume_ * (0.35f + 0.65f * volume_);
         return vTone * vAudioTaper;
     }
 
 private:
     void updateParameters() noexcept {
-        // --- Stage 1 & 2: Progressive Drive Taper ---
-        // The physical linear 100k pot in this circuit has most of its noticeable breakup in the upper travel.
-        // We use a progressive curve so drive expands smoothly from clean edge-of-breakup (0.0 - 0.4)
-        // to dynamic crunch (0.5 - 0.8) and saturated singing overdrive (0.8 - 1.0):
-        const double d = static_cast<double>(drive_);
-        const float effDrive = static_cast<float>(0.15 * d + 0.85 * std::pow(d, 1.8));
-
-        const float rFeedback = 10000.0f + effDrive * 100000.0f;
-        stage2Gain_ = 4.0f + 14.0f * effDrive;
+        // --- Stage 1: IC1A Feedback Resistance ---
+        // Pure physical potentiometer: R15 (100k linear) + R8 (10k fixed)
+        const float rFeedback = 10000.0f + drive_ * 100000.0f;
+        clipper_.setPortResistance(6596.13f); // R10 || R11 = 220k || 6.8k
 
         // Branch 1: R3 = 27k, C3 = 10nF -> H1(s) = (s * Rfb * C3) / (1 + s * R3 * C3)
         {
@@ -207,7 +207,6 @@ private:
     float drive_ = 0.5f;
     float tone_ = 0.5f;
     float volume_ = 0.7f;
-    float stage2Gain_ = 18.0f;
 
     wdf::DiodeClipper clipper_{2, 2}; // 2 forward, 2 reverse (1.2V threshold)
 
