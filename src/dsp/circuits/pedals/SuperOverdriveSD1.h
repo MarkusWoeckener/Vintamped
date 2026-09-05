@@ -89,8 +89,8 @@ public:
         tone_s1_ = tone_b1_ * vOpAmp - tone_a1_ * vTone + tone_s2_;
         tone_s2_ = tone_b2_ * vOpAmp - tone_a2_ * vTone;
 
-        // 4. Output Level control with authentic boost headroom (+12..+14 dB at max)
-        const float levelScale = level_ * (0.5f + 3.5f * level_);
+        // 4. Output Level control (authentic 9V stompbox ceiling ~+1.44V / -0.78V peak)
+        const float levelScale = level_ * (0.45f + 0.75f * level_);
         return vTone * levelScale;
     }
 

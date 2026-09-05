@@ -115,7 +115,7 @@ void testMarshallBluesbreaker() {
     bb.prepare(sampleRate);
     bb.setDrive(1.0f);
     bb.setTone(0.5f);
-    bb.setVolume(0.468f); // Calibrated unity output level for diode clipping analysis
+    bb.setVolume(1.0f);
 
     // Realistic guitar overdrive input (0.5V peak) drives low-gain Bluesbreaker 4-diode clipper into steady overdrive
     const int numSamples = 2000;
@@ -128,29 +128,29 @@ void testMarshallBluesbreaker() {
 
     const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
 
-    // 4 diodes in 2+2 arrangement clip at ~1.1V .. 1.4V
-    const bool passClipping = (harm.posPeak >= 1.05f && harm.posPeak <= 1.45f) &&
-                              (std::abs(harm.negPeak) >= 1.05f && std::abs(harm.negPeak) <= 1.45f);
+    // Authentic 9V output ceiling with 4 diodes: peak ~ 1.30V .. 1.65V
+    const bool passClipping = (harm.posPeak >= 1.30f && harm.posPeak <= 1.65f) &&
+                              (std::abs(harm.negPeak) >= 1.30f && std::abs(harm.negPeak) <= 1.65f);
     const bool passSymmetry = (harm.asymmetry >= 0.94 && harm.asymmetry <= 1.06);
 
     std::ostringstream msgClip;
     msgClip << std::fixed << std::setprecision(3)
             << "Peak+ = " << harm.posPeak << " V, Peak- = " << harm.negPeak
             << " V, Symmetry = " << harm.asymmetry;
-    reportResult("Marshall Bluesbreaker 4-Diode (2+2) ~1.2V Soft-Clipping Threshold",
+    reportResult("Marshall Bluesbreaker 4-Diode (2+2) ~1.45V Authentic Output Ceiling",
                  passClipping && passSymmetry, msgClip.str());
 
-    // Boost Headroom verification at Volume = 1.0
-    bb.setVolume(1.0f);
+    // Unity level verification at Volume = 0.5
+    bb.setVolume(0.5f);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
         output[n] = bb.processSample(vin);
     }
-    const auto harmBoost = analyzeHarmonics(output, freq, sampleRate, 10);
-    const bool passBoost = (harmBoost.posPeak >= 4.5f);
-    reportResult("Marshall Bluesbreaker Output Boost Headroom (> 4.5V @ Max Volume)", passBoost,
-                 "Peak+ = " + std::to_string(harmBoost.posPeak) + " V");
+    const auto harmUnity = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passUnity = (harmUnity.posPeak >= 0.40f && harmUnity.posPeak <= 0.60f);
+    reportResult("Marshall Bluesbreaker Unity Output at 12 O'Clock (~0.5V)", passUnity,
+                 "Peak+ = " + std::to_string(harmUnity.posPeak) + " V");
 
     // Tone Control Sweep at 4 kHz
     bb.reset();
@@ -196,9 +196,9 @@ void testTubeScreamerTS9() {
     ts9.prepare(sampleRate);
     ts9.setDrive(1.0f);
     ts9.setTone(0.5f);
-    ts9.setLevel(0.468f); // Calibrated unity output level for diode clipping analysis
+    ts9.setLevel(1.0f);
 
-    // 1. Symmetrical 1+1 Diode Clipping @ 0.2V Input
+    // 1. Symmetrical 1+1 Diode Clipping @ 0.2V Input with authentic 9V ceiling
     const int numSamples = 2000;
     std::vector<float> output(numSamples);
     for (int n = 0; n < numSamples; ++n) {
@@ -209,29 +209,29 @@ void testTubeScreamerTS9() {
 
     const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
 
-    // 1N4148 pair clips at ~0.55V .. 0.80V
-    const bool passClipping = (harm.posPeak >= 0.55f && harm.posPeak <= 0.80f) &&
-                              (std::abs(harm.negPeak) >= 0.55f && std::abs(harm.negPeak) <= 0.80f);
+    // Authentic TS9 maximum output ceiling: peak ~ 1.00V .. 1.30V
+    const bool passClipping = (harm.posPeak >= 1.00f && harm.posPeak <= 1.30f) &&
+                              (std::abs(harm.negPeak) >= 1.00f && std::abs(harm.negPeak) <= 1.30f);
     const bool passSymmetry = (harm.asymmetry >= 0.94 && harm.asymmetry <= 1.06);
 
     std::ostringstream msgClip;
     msgClip << std::fixed << std::setprecision(3)
             << "Peak+ = " << harm.posPeak << " V, Peak- = " << harm.negPeak
             << " V, Symmetry = " << harm.asymmetry;
-    reportResult("TS9 Symmetrical 1N4148 Diode-Pair 0.6V Clipping",
+    reportResult("TS9 Symmetrical 1N4148 Diode-Pair ~1.15V Authentic Output Ceiling",
                  passClipping && passSymmetry, msgClip.str());
 
-    // Boost Headroom verification at Level = 1.0
-    ts9.setLevel(1.0f);
+    // Unity level verification at Level = 0.5
+    ts9.setLevel(0.5f);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
         output[n] = ts9.processSample(vin);
     }
-    const auto harmBoost = analyzeHarmonics(output, freq, sampleRate, 10);
-    const bool passBoost = (harmBoost.posPeak >= 2.2f);
-    reportResult("TS9 Output Boost Headroom (> 2.2V @ Max Level)", passBoost,
-                 "Peak+ = " + std::to_string(harmBoost.posPeak) + " V");
+    const auto harmUnity = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passUnity = (harmUnity.posPeak >= 0.30f && harmUnity.posPeak <= 0.45f);
+    reportResult("TS9 Unity Output at 12 O'Clock (~0.38V)", passUnity,
+                 "Peak+ = " + std::to_string(harmUnity.posPeak) + " V");
 
     // 2. 720 Hz Mid-Hump Frequency Analysis
     // Small-signal linear measurement (0.2 mV input to prevent clipping)
@@ -274,9 +274,9 @@ void testSuperOverdriveSD1() {
     sd1.prepare(sampleRate);
     sd1.setDrive(1.0f);
     sd1.setTone(0.5f);
-    sd1.setLevel(0.468f); // Calibrated unity output level for diode clipping analysis
-
-    // Feed 0.2V peak input
+    // Authentic asymmetric 3-diode (2+1) clipping at Level = 1.0:
+    // Positive peak ~ 1.20 .. 1.55V, Negative peak ~ 0.65 .. 0.90V
+    sd1.setLevel(1.0f);
     const int numSamples = 2000;
     std::vector<float> output(numSamples);
     for (int n = 0; n < numSamples; ++n) {
@@ -287,10 +287,8 @@ void testSuperOverdriveSD1() {
 
     const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
 
-    // Asymmetric 2+1 diodes: positive peak ~ 1.0 .. 1.45V, negative peak ~ 0.55 .. 0.85V
-    // Asymmetry ratio ~ 1.5 .. 2.2
-    const bool passPosClip = (harm.posPeak >= 0.95f && harm.posPeak <= 1.5f);
-    const bool passNegClip = (std::abs(harm.negPeak) >= 0.50f && std::abs(harm.negPeak) <= 0.85f);
+    const bool passPosClip = (harm.posPeak >= 1.20f && harm.posPeak <= 1.55f);
+    const bool passNegClip = (std::abs(harm.negPeak) >= 0.65f && std::abs(harm.negPeak) <= 0.90f);
     const bool passAsymmRatio = (harm.asymmetry >= 1.45 && harm.asymmetry <= 2.3);
     const bool passK2 = (harm.k2Ratio > 0.02); // Strong 2nd harmonic > 2%
 
@@ -298,20 +296,20 @@ void testSuperOverdriveSD1() {
     msg << std::fixed << std::setprecision(3)
         << "Peak+ = " << harm.posPeak << " V, Peak- = " << harm.negPeak
         << " V (Ratio = " << harm.asymmetry << ":1), k2/k1 = " << harm.k2Ratio * 100.0 << " %";
-    reportResult("SD-1 Asymmetrical 3-Diode (2+1) Clipping & k2 Second Harmonic",
+    reportResult("SD-1 Asymmetrical 3-Diode (2+1) ~1.44V Authentic Output Ceiling",
                  passPosClip && passNegClip && passAsymmRatio && passK2, msg.str());
 
-    // Boost Headroom verification at Level = 1.0
-    sd1.setLevel(1.0f);
+    // Unity level verification at Level = 0.5
+    sd1.setLevel(0.5f);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
         output[n] = sd1.processSample(vin);
     }
-    const auto harmBoost = analyzeHarmonics(output, freq, sampleRate, 10);
-    const bool passBoost = (harmBoost.posPeak >= 3.5f);
-    reportResult("SD-1 Output Boost Headroom (> 3.5V @ Max Level)", passBoost,
-                 "Peak+ = " + std::to_string(harmBoost.posPeak) + " V");
+    const auto harmUnity = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passUnity = (harmUnity.posPeak >= 0.35f && harmUnity.posPeak <= 0.55f);
+    reportResult("SD-1 Unity Output at 12 O'Clock (~0.44V)", passUnity,
+                 "Peak+ = " + std::to_string(harmUnity.posPeak) + " V");
 }
 
 // -----------------------------------------------------------------------------
@@ -325,7 +323,7 @@ void testFuzzFace() {
     dsp::circuits::pedals::FuzzFace fuzz{};
     fuzz.prepare(sampleRate);
     fuzz.setFuzz(1.0f);
-    fuzz.setVolume(0.50f); // Calibrated unity output level for saturation analysis
+    fuzz.setVolume(1.0f); // Authentic 9V output ceiling
 
     const int numSamples = 3000;
     std::vector<float> outHeavy(numSamples);
@@ -338,24 +336,24 @@ void testFuzzFace() {
     }
 
     const auto harmHeavy = analyzeHarmonics(outHeavy, freq, sampleRate, 10);
-    const bool passHeavySat = (harmHeavy.thd > 0.20) && (harmHeavy.posPeak > 0.6f && harmHeavy.posPeak < 1.1f);
+    const bool passHeavySat = (harmHeavy.thd > 0.20) && (harmHeavy.posPeak >= 1.05f && harmHeavy.posPeak <= 1.35f);
 
     std::ostringstream msgHeavy;
     msgHeavy << std::fixed << std::setprecision(2)
              << "Heavy Fuzz THD = " << harmHeavy.thd * 100.0 << " %, Peak+ = " << harmHeavy.posPeak << " V";
-    reportResult("Fuzz Face Full Saturation & Harmonic Compression", passHeavySat, msgHeavy.str());
+    reportResult("Fuzz Face Full Saturation ~1.22V Authentic Output Ceiling", passHeavySat, msgHeavy.str());
 
-    // Boost Headroom verification at Volume = 1.0
-    fuzz.setVolume(1.0f);
+    // Unity level verification at Volume = 0.5
+    fuzz.setVolume(0.5f);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
         outHeavy[n] = fuzz.processSample(vin);
     }
-    const auto harmBoost = analyzeHarmonics(outHeavy, freq, sampleRate, 10);
-    const bool passBoost = (harmBoost.posPeak >= 2.8f);
-    reportResult("Fuzz Face Output Boost Headroom (> 2.8V @ Max Volume)", passBoost,
-                 "Peak+ = " + std::to_string(harmBoost.posPeak) + " V");
+    const auto harmUnity = analyzeHarmonics(outHeavy, freq, sampleRate, 10);
+    const bool passUnity = (harmUnity.posPeak >= 0.40f && harmUnity.posPeak <= 0.60f);
+    reportResult("Fuzz Face Unity Output at 12 O'Clock (~0.48V)", passUnity,
+                 "Peak+ = " + std::to_string(harmUnity.posPeak) + " V");
 
     // 2. Dynamic Volume Cleanup @ Low Input
     fuzz.reset();

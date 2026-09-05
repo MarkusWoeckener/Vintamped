@@ -4,21 +4,12 @@
 
 **Blocked by:** none
 
-**Status:** needs-info
+**Status:** done
 
-**Triage Note:** Requires further user acoustic testing followed by an interactive design alignment session (`/grill-me`).
-
-### Problem Description
-- All amplifier models exhibit strong low-frequency energy / sub-rumble even when the Tone Stack Bass potentiometer is at 0.0 (`min`).
-- Mechanical string touches, palm muting, and pick attack generate excessive low-end boominess.
-
-### Potential Root Causes to Investigate
-- [ ] **Input Stage Sub-Bass High-Pass:** Verify if a dedicated guitar input high-pass filter (e.g. 2nd order HPF @ 25-45 Hz or authentic input grid coupling) is needed.
-- [ ] **Cathode Bypass Pole Locations:** Inspect $R_k \parallel C_k$ low-frequency corner poles across V1/V2 stages ($25\,\mu\text{F}$ on 1.5k $\to$ 4.2 Hz corner).
-- [ ] **Tone Stack Bass Attenuation Range:** Verify insertion loss and minimum bass shelf cut of the 3-knob FMV/Vox tone stack topologies.
-- [ ] **Speaker Klippel Nonlinear Resonance:** Verify if voice coil compliance $K_{ms}(x)$ and back-EMF feedback overly amplify resonant frequencies around $f_0 \approx 75-100\text{ Hz}$.
-- [ ] **Cabinet IR Sub-Frequencies:** Audit embedded cabinet impulse responses for sub-100 Hz resonance buildup.
-
-### Next Steps
-- User finishes listening tests and provides specific feedback per rig.
-- Run `/grill-me` session to align on filter curve topologies, cutoff frequencies, and historical circuit fidelity vs. modern DAW usability.
+### Resolution
+- Implemented in Issue 05 (`fix/rumble-and-subbass-filters`):
+  - 18 dB/oct elliptical sub-rumble high-pass filter at 35 Hz in `RigManager`.
+  - Tightened V1 coupling capacitors across Fender AB763 (0.047 uF -> 0.022 uF) and Vox Top Boost (0.047 uF -> 0.0047 uF).
+  - Tamed Marshall JTM45 V1 cathode bypass (330 uF -> 100 uF).
+  - High-pass filtered Klippel speaker displacement back-EMF state at 25 Hz.
+- Tested and confirmed by user ("Ja zu allen Punkten", sub-rumble completely resolved).

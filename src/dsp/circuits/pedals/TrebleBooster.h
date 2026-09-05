@@ -78,8 +78,8 @@ public:
         const float vOut = lp_b0_ * vSat + lp_s1_;
         lp_s1_ = lp_b1_ * vSat - lp_a1_ * vOut;
 
-        // 4. Output Level potentiometer with authentic boost headroom
-        const float levelScale = level_ * (0.5f + 3.5f * level_);
+        // 4. Output Level potentiometer (authentic 9V OC44 collector swing ~1.60V peak)
+        const float levelScale = level_ * (0.40f + 0.60f * level_);
         return vOut * levelScale;
     }
 

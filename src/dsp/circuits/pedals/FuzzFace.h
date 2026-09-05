@@ -87,8 +87,8 @@ public:
         const float vOut = lp_b0_ * vSat + lp_s1_;
         lp_s1_ = lp_b1_ * vSat - lp_a1_ * vOut;
 
-        // 6. Volume potentiometer with authentic output headroom (+12 dB at max)
-        const float volumeScale = volume_ * (0.5f + 3.0f * volume_);
+        // 6. Volume potentiometer (authentic 9V Germanium collector swing ~1.22V peak)
+        const float volumeScale = volume_ * (0.50f + 0.85f * volume_);
         return vOut * volumeScale;
     }
 
