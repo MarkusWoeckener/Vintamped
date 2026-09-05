@@ -308,7 +308,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("v0.5.0 (Authentic 9V Pedals) | Pure-Vector WDF", static_cast<int>(w - 380.0f * scale), 0, static_cast<int>(360.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
+    g.drawText("v0.5.1 (2-Stage BB & Authentic Gain) | Pure-Vector WDF", static_cast<int>(w - 380.0f * scale), 0, static_cast<int>(360.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
     // Section Card Renderer Helper
     auto drawSectionCard = [&](float x, float y, float cw, float ch, const juce::String& title, juce::Colour accent) {

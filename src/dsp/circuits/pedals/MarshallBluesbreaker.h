@@ -11,21 +11,25 @@ namespace dsp::circuits::pedals {
 /**
  * @brief Marshall Bluesbreaker Overdrive (1991 / 1992).
  * 
- * Physical topology:
- *  - Non-inverting OpAmp gain stage with dual high-pass feedback ground network:
- *      Z1: R3 (27k) + C3 (10nF)
- *      Z2: R2 (33k) + C2 (10nF)
- *  - Symmetrical 4-diode feedback clipping (2+2 antiparallel 1N4148 diodes -> ~1.2V threshold).
- *  - Variable Drive pot (100k) + R4 (10k).
- *  - Active Tone filter stage with variable lowpass/shelf (25k pot + 10nF + 6.8k + 10nF).
- *  - Output Level / Volume pot (100k).
+ * Authentic physical two-stage topology:
+ *  - Stage 1 (IC1A): Non-inverting pre-gain stage
+ *      Feedback: R15 (100k Linear Drive pot) + R8 (10k)
+ *      Ground network: R2 (33k) + C2 (10nF) in parallel with R3 (27k) + C3 (10nF)
+ *      Gain ranges from Av = 1.0 (min drive) up to Av ≈ 8.0 (+18 dB at peak mids/highs)
+ *  - Stage 2 (IC1B): Inverting soft-clipper stage
+ *      Input resistor: R8_in (10k) + C6 (0.1uF)
+ *      Feedback loop: R10 (220k) || R11 (6.8k) + Symmetrical 4-diode clipper (2+2 antiparallel 1N4148 diodes)
+ *      Gain ceiling into clipping: Av2 ≈ 22x (220k / 10k), pushing diodes hard into authentic Marshall warm overdrive!
+ *  - Stage 3: Passive tone network (Tone pot 25k, C8 = 10nF, R12 = 6.8k, C9 = 10nF)
+ *  - Stage 4: Output Level / Volume pot (100k log).
  * 
  * Zero-Heap in audio path, unconditionally stable Direct Form II Transposed filters, noexcept, inline.
  */
 class MarshallBluesbreaker {
 public:
     MarshallBluesbreaker() noexcept {
-        clipper_.setDiodeConfiguration(2, 2); // 2 forward, 2 reverse (1.2V threshold)
+        clipper_.setDiodeConfiguration(2, 2); // 2 forward, 2 reverse (~1.2V threshold)
+        clipper_.setPortResistance(6800.0f);   // R11 = 6.8k in series with 4 diodes
         updateParameters();
     }
 
@@ -40,6 +44,7 @@ public:
         clipper_.reset();
         hp1_s1_ = 0.0f;
         hp2_s1_ = 0.0f;
+        dc1_s1_ = 0.0f;
         tone_s1_ = 0.0f;
         tone_s2_ = 0.0f;
     }
@@ -77,7 +82,8 @@ public:
      * @return Output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. Dual high-pass branch currents driving feedback loop
+        // --- Stage 1: IC1A Non-Inverting Variable Gain Stage ---
+        // Dual high-pass feedback ground branches:
         // Branch 1: R3 (27k) + C3 (10nF)
         const float a1 = hp1_b0_ * vIn + hp1_s1_;
         hp1_s1_ = hp1_b1_ * vIn - hp1_a1_ * a1;
@@ -86,28 +92,37 @@ public:
         const float a2 = hp2_b0_ * vIn + hp2_s1_;
         hp2_s1_ = hp2_b1_ * vIn - hp2_a1_ * a2;
 
-        const float aTotal = a1 + a2;
+        const float vStage1 = vIn + a1 + a2;
 
-        // 2. Non-linear WDF Diode Clipper (2+2 diodes -> ~1.2V soft-knee clipping)
-        const float vFeedback = clipper_.solveVoltage(aTotal);
-        const float vOpAmp = vIn + vFeedback;
+        // AC coupling between stages (C6 = 0.1uF, R8 = 10k -> fc ~ 159 Hz)
+        const float vAc = dc1_b0_ * vStage1 + dc1_s1_;
+        dc1_s1_ = dc1_b1_ * vStage1 - dc1_a1_ * vAc;
 
-        // 3. Tone filter stage (Direct Form II Transposed biquad)
-        const float vTone = tone_b0_ * vOpAmp + tone_s1_;
-        tone_s1_ = tone_b1_ * vOpAmp - tone_a1_ * vTone + tone_s2_;
-        tone_s2_ = tone_b2_ * vOpAmp - tone_a2_ * vTone;
+        // --- Stage 2: IC1B Inverting Soft-Clipper Stage ---
+        // Virtual ground inverting node driven through R8 (10k)
+        // Linear feedback path: R10 = 220k (Av_max = -220k / 10k = -22.0)
+        // Non-linear diode feedback path: R11 (6.8k) + 4 diodes in parallel with R10
+        // Current entering virtual ground from input: i_in = vAc / 10k
+        // Linear voltage component: vLin = -i_in * 220k = -22.0 * vAc
+        const float vLin = -22.0f * vAc;
+        // The diodes clip the feedback voltage to ~1.2V + R11*i_diode:
+        const float vClip = clipper_.solveVoltage(vLin);
 
-        // 4. Output Volume control (authentic 9V stompbox ceiling ~1.44V peak)
+        // --- Stage 3: Passive Tone Control ---
+        const float vTone = tone_b0_ * vClip + tone_s1_;
+        tone_s1_ = tone_b1_ * vClip - tone_a1_ * vTone + tone_s2_;
+        tone_s2_ = tone_b2_ * vClip - tone_a2_ * vTone;
+
+        // --- Stage 4: Output Volume Potentiometer (authentic 9V ceiling ~1.44V peak) ---
         const float volumeScale = volume_ * (0.40f + 0.75f * volume_);
         return vTone * volumeScale;
     }
 
 private:
     void updateParameters() noexcept {
-        // --- OpAmp Gain & Clipping Stage ---
-        // Av ≈ 1.5 at drive = 0.0; Av ≈ 11.0 at drive = 1.0 (voltage swing up to ±3V on 4 diodes)
+        // --- Stage 1: IC1A Feedback Resistance ---
+        // R_fb1 = R8 (10k) + Drive * 100k
         const float rFeedback = 10000.0f + drive_ * 100000.0f;
-        clipper_.setPortResistance(rFeedback);
 
         // Branch 1: R3 = 27k, C3 = 10nF -> H1(s) = (s * Rfb * C3) / (1 + s * R3 * C3)
         {
@@ -117,7 +132,6 @@ private:
             const double tau1 = R3 * C3;
             const double gain1 = Rfb * C3;
 
-            // Bilinear transform: s <- 2*fs * (1 - z^-1)/(1 + z^-1)
             const double K = 2.0 * sampleRate_;
             const double a0 = 1.0 + K * tau1;
             const double invA0 = 1.0 / a0;
@@ -142,6 +156,18 @@ private:
             hp2_b0_ = static_cast<float>((K * gain2) * invA0);
             hp2_b1_ = static_cast<float>((-K * gain2) * invA0);
             hp2_a1_ = static_cast<float>((1.0 - K * tau2) * invA0);
+        }
+
+        // Interstage Highpass: C6 = 0.1uF, R8 = 10k -> tau = 0.001 s (fc = 159.15 Hz)
+        {
+            const double tauDc = 10000.0 * 0.1e-6;
+            const double K = 2.0 * sampleRate_;
+            const double a0 = 1.0 + K * tauDc;
+            const double invA0 = 1.0 / a0;
+
+            dc1_b0_ = static_cast<float>((K * tauDc) * invA0);
+            dc1_b1_ = static_cast<float>((-K * tauDc) * invA0);
+            dc1_a1_ = static_cast<float>((1.0 - K * tauDc) * invA0);
         }
 
         // --- Tone Stage ---
@@ -192,6 +218,12 @@ private:
     float hp2_b1_ = 0.0f;
     float hp2_a1_ = 0.0f;
     float hp2_s1_ = 0.0f;
+
+    // Interstage DC coupling coefficients & state
+    float dc1_b0_ = 1.0f;
+    float dc1_b1_ = -1.0f;
+    float dc1_a1_ = 0.0f;
+    float dc1_s1_ = 0.0f;
 
     // Tone biquad coefficients & state
     float tone_b0_ = 1.0f;
