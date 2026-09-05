@@ -29,7 +29,7 @@ class MarshallBluesbreaker {
 public:
     MarshallBluesbreaker() noexcept {
         clipper_.setDiodeConfiguration(2, 2); // 2 forward, 2 reverse (~1.2V threshold)
-        clipper_.setPortResistance(6800.0f);   // R11 = 6.8k in series with 4 diodes
+        clipper_.setPortResistance(6596.13f); // R10 || R11 = 220k || 6.8k
         updateParameters();
     }
 
@@ -102,7 +102,7 @@ public:
         // Input resistor: R8 = 10k into inverting virtual ground
         // Linear feedback path: R10 = 220k
         // Non-linear diode feedback path: R11 (6.8k) + 4 diodes (2+2 1N4148 antiparallel)
-        // Thévenin equivalent driving the clipping diodes:
+        // Thévenin port driving the clipping diodes:
         // vThev = - (R10 / R8) * vAc = -22.0 * vAc
         // RThev = R10 || R11 = (220k * 6.8k) / (220k + 6.8k) = 6596.1 Ohm
         const float vThev = -22.0f * vAc;
@@ -115,16 +115,16 @@ public:
         tone_s2_ = tone_b2_ * vClip - tone_a2_ * vTone;
 
         // --- Stage 4: Output Volume Potentiometer (100k Log / Audio A-taper) ---
-        // Passive voltage divider into amplifier input impedance (~35% voltage at 50% rotation)
-        const float vAudioTaper = volume_ * (0.35f + 0.65f * volume_);
+        // Commercial A100k audio pot: ~2.3% at 9 o'clock, ~14.4% at 12 o'clock, unity boost around 2:30 o'clock (~0.75)
+        const float vAudioTaper = volume_ * volume_ * (0.15f + 0.85f * volume_);
         return vTone * vAudioTaper;
     }
 
 private:
     void updateParameters() noexcept {
         // --- Stage 1: IC1A Feedback Resistance ---
-        // Pure physical potentiometer: R15 (100k linear) + R8 (10k fixed)
-        const float rFeedback = 10000.0f + drive_ * 100000.0f;
+        // Pure physical potentiometer: R15 (100k linear, 0 to 100k)
+        const float rFeedback = drive_ * 100000.0f;
         clipper_.setPortResistance(6596.13f); // R10 || R11 = 220k || 6.8k
 
         // Branch 1: R3 = 27k, C3 = 10nF -> H1(s) = (s * Rfb * C3) / (1 + s * R3 * C3)

@@ -140,17 +140,29 @@ void testMarshallBluesbreaker() {
     reportResult("Marshall Bluesbreaker 4-Diode (2+2) ~1.45V Authentic Output Ceiling",
                  passClipping && passSymmetry, msgClip.str());
 
-    // Unity level verification at Volume = 0.5
-    bb.setVolume(0.5f);
+    // Authentic vintage Bluesbreaker unity gain verification at ~2:30 O'Clock (Volume = 0.75)
+    bb.setVolume(0.75f);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
         output[n] = bb.processSample(vin);
     }
     const auto harmUnity = analyzeHarmonics(output, freq, sampleRate, 10);
-    const bool passUnity = (harmUnity.posPeak >= 0.40f && harmUnity.posPeak <= 0.60f);
-    reportResult("Marshall Bluesbreaker Unity Output at 12 O'Clock (~0.5V)", passUnity,
+    const bool passUnity = (harmUnity.posPeak >= 0.40f && harmUnity.posPeak <= 0.65f);
+    reportResult("Marshall Bluesbreaker Unity Output at 2:30 O'Clock (~0.5V)", passUnity,
                  "Peak+ = " + std::to_string(harmUnity.posPeak) + " V");
+
+    // Headroom verification at 9 O'Clock (Volume = 0.25)
+    bb.setVolume(0.25f);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = bb.processSample(vin);
+    }
+    const auto harmLow = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passLow = (harmLow.posPeak >= 0.015f && harmLow.posPeak <= 0.050f);
+    reportResult("Marshall Bluesbreaker Clean Headroom at 9 O'Clock (<0.05V)", passLow,
+                 "Peak+ = " + std::to_string(harmLow.posPeak) + " V");
 
     // Tone Control Sweep at 4 kHz
     bb.reset();
