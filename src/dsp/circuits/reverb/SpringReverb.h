@@ -137,10 +137,13 @@ public:
             vTankRaw = prevTankOut_ + frac * (currTankOut_ - prevTankOut_);
         }
 
-        // 4. 12AX7 Recovery Stage & 100k Reverb Mix Potentiometer
-        // Scaled to match physical AB763 recovery gain staging into V4B mixer grid
-        constexpr float kRecoveryGain = 2.45f;
-        const float vWet = vTankRaw * (mix_ * kRecoveryGain);
+        // 4. 12AX7 Recovery Stage & 100k-A Reverb Mix Potentiometer
+        // Authentic audio/logarithmic pot taper (mix^2) matching 100k-A in Fender AB763
+        // Calibrated gain staging: prevents overpowering the dry signal while providing
+        // a smooth, musical sweep across the entire 0.0 to 1.0 knob range.
+        const float potTaper = mix_ * mix_;
+        constexpr float kRecoveryGain = 0.38f;
+        const float vWet = vTankRaw * (potTaper * kRecoveryGain);
 
         // 5. Passive summation into V4B mixer grid
         return vDry + vWet;

@@ -41,17 +41,18 @@
 * **Fuzz Face Ungepuffert (Rout = 112k Ohm -> Rin = 1M):** Insertion Loss ~ -1.0 dB (Hdiv = 0.8996).
 * **Befund:** PASS.
 
-### C. Physikalische Spring-Reverb-Modellierung & Kalibrierung (Issue #26)
+### C. Physikalische Spring-Reverb-Modellierung & Kalibrierung (Issues #26 & #27)
 * **Rate-Decoupling:** Decoupled Spring Tank Convolver von 4x Oversampling (192 kHz) auf Basis-Samplerate (48 kHz) via 4:1 Boxcar-Downsampling & linearer Interpolation.
-* **Tail-Dauer:** Impulsantwortdauer von 170 ms (Slap-Back-Artefakt) auf > 1.36 Sekunden physikalisch authentischen Ausklang angehoben.
-* **Diffusionsfeld:** 48 statische Sinus-Moden (Flanger/Chorus-Kammfilter) eliminiert und durch physikalisches Wellenstreuungsfeld (LCG Pseudo-Random, 2.8 kHz Bandpass, 4.2 kHz Tiefpass, frequenzabhängiger T60 ~2.8s) ersetzt.
+* **Audio-Taper & Gain-Staging (Issue #27):** 100k-A Audio-Taper ($mix^2$) und Gain-Staging ($kRecoveryGain = 0.38$) kalibriert. Reglerweg von 0.0 bis 1.0 musikalisch nutzbar; kein Übertönen des Direktsignals mehr.
+* **Natürlicher Hallausklang (Issue #27):** IR auf 81.920 Samples (~1.71s) verlängert. Bounces und Diffusionsfeld klingen dank Frequenzdämpfung ($\tau_{\text{mid}} = 0.23s$, $\tau_{\text{high}} = 0.14s$) auf $<-60\text{ dB}$ ab. 6.144 Samples Hann-Fade-Out am Buffer-Ende eliminiert jeglichen hörbaren Cutoff/Klick.
+* **Diffusionsfeld:** 48 statische Sinus-Moden (Flanger/Chorus-Kammfilter) eliminiert und durch physikalisches Wellenstreuungsfeld ersetzt.
 * **Transienten:** Initialer 29 ms Dispersions-Chirp ("Drip/Boing") für authentischen Anschlag erhalten.
 
 ### D. Deployment & Binaries
-* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 22:40:20)
-* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 22:40:20)
-* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 22:40:20)
-* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 22:40:20)
+* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 22:54:14)
+* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 22:54:14)
+* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 22:54:14)
+* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 22:54:14)
 
 ---
 
@@ -62,7 +63,7 @@
   - pedals_tests: 18/18 PASS
   - preamps_tests: 9/9 PASS
   - poweramps_tests: 8/8 PASS
-  - reverb_tests: 12/12 PASS
+  - reverb_tests: 12/12 PASS (CPU Load = 4.23% @ 48 kHz)
   - rigs_tests: 23/23 PASS
   - ui_presets_tests: 18/18 PASS
-  - cpu_throughput_tests: 3/3 PASS (Blackface '65 @ 4x OS: 19.04% CPU load)
+  - cpu_throughput_tests: 3/3 PASS (Blackface '65 @ 4x OS: 18.37% CPU load)

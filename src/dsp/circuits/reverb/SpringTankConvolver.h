@@ -31,7 +31,7 @@ namespace dsp::circuits::reverb {
  */
 class SpringTankConvolver {
 public:
-    static constexpr size_t kIrLength = 65536; // ~1.365s @ 48kHz, authentic physical spring reverb decay
+    static constexpr size_t kIrLength = 81920; // ~1.706s @ 48kHz, authentic physical spring reverb decay
 
     SpringTankConvolver() noexcept {
         irBuffer_.assign(kIrLength, 0.0f);
@@ -115,8 +115,8 @@ private:
                         break;
                     }
 
-                    // Reflection decay: 0.88 per bounce (~2.8s T60)
-                    const float bounceAtten = std::pow(0.88f, static_cast<float>(bounce));
+                    // Reflection decay: physical propagation loss (0.83/bounce) + continuous spring metal damping (~1.6s T60)
+                    const float bounceAtten = std::pow(0.83f, static_cast<float>(bounce)) * std::exp(-tArrival / 0.23f);
                     // Dispersive pulse broadening: sigma increases with sqrt(bounce)
                     const float sigma = 0.0025f * std::sqrt(static_cast<float>(bounce));
                     // Chirp dispersion rate beta
@@ -189,15 +189,15 @@ private:
                 lpY2 = lpY1; lpY1 = y0;
             }
 
-            // Envelope: starts at tau1, smoothly blossoms diffuse scattering, decays with T60 ~2.8s
+            // Envelope: starts at tau1, smoothly blossoms diffuse scattering, decays naturally with T60 ~1.6s
             constexpr float tauMin = 0.025f;
             for (size_t n = 0; n < kIrLength; ++n) {
                 const float t = static_cast<float>(n) * dt;
                 if (t >= tauMin) {
                     const float tRel = t - tauMin;
                     const float attack = 1.0f - std::exp(-tRel / 0.045f);
-                    const float decayMid = std::exp(-tRel / 0.45f) * attack;
-                    const float decayHigh = std::exp(-tRel / 0.28f) * attack;
+                    const float decayMid = std::exp(-tRel / 0.23f) * attack;
+                    const float decayHigh = std::exp(-tRel / 0.14f) * attack;
                     irBuffer_[n] += filteredNoise[n] * (0.12f * decayMid + 0.18f * decayHigh);
                 }
             }
@@ -217,7 +217,8 @@ private:
                         break;
                     }
 
-                    const float bounceAtten = std::pow(0.89f, static_cast<float>(bounce));
+                    // Reflection decay: physical propagation loss (0.84/bounce) + continuous spring metal damping (~1.7s T60)
+                    const float bounceAtten = std::pow(0.84f, static_cast<float>(bounce)) * std::exp(-tArrival / 0.25f);
                     const float sigma = 0.0022f * std::sqrt(static_cast<float>(bounce));
                     const float beta = 160000.0f / std::sqrt(static_cast<float>(bounce));
 
@@ -290,15 +291,15 @@ private:
                 if (t >= tauMin) {
                     const float tRel = t - tauMin;
                     const float attack = 1.0f - std::exp(-tRel / 0.035f);
-                    const float decayMid = std::exp(-tRel / 0.52f) * attack;
-                    const float decayHigh = std::exp(-tRel / 0.32f) * attack;
+                    const float decayMid = std::exp(-tRel / 0.25f) * attack;
+                    const float decayHigh = std::exp(-tRel / 0.15f) * attack;
                     irBuffer_[n] += filteredNoise[n] * (0.14f * decayMid + 0.20f * decayHigh);
                 }
             }
         }
 
-        // Apply smooth Hann fade-out at the tail of the IR to guarantee zero clicks
-        constexpr size_t kFadeOutSamples = 2048;
+        // Apply smooth Hann fade-out at the tail of the IR to guarantee zero clicks and seamless silence
+        constexpr size_t kFadeOutSamples = 6144;
         const size_t fadeStart = kIrLength - kFadeOutSamples;
         for (size_t n = fadeStart; n < kIrLength; ++n) {
             const float progress = static_cast<float>(n - fadeStart) / static_cast<float>(kFadeOutSamples);
