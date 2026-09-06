@@ -331,6 +331,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     processor_.getAPVTS().addParameterListener("pedal_type", this);
     processor_.getAPVTS().addParameterListener("preamp_type", this);
     processor_.getAPVTS().addParameterListener("poweramp_type", this);
+    processor_.getAPVTS().addParameterListener("rig_preset", this);
 
     if (auto* bypassParam = processor_.getAPVTS().getRawParameterValue("pedal_bypass")) {
         updatePedalKnobDimming(bypassParam->load() > 0.5f);
@@ -363,6 +364,7 @@ WDFGuitarRigAudioProcessorEditor::~WDFGuitarRigAudioProcessorEditor() {
     processor_.getAPVTS().removeParameterListener("pedal_type", this);
     processor_.getAPVTS().removeParameterListener("preamp_type", this);
     processor_.getAPVTS().removeParameterListener("poweramp_type", this);
+    processor_.getAPVTS().removeParameterListener("rig_preset", this);
     setLookAndFeel(nullptr);
 }
 
@@ -376,7 +378,7 @@ void WDFGuitarRigAudioProcessorEditor::parameterChanged(const juce::String& para
                 safeThis->pedalBypassButton_.repaint();
             }
         });
-    } else if (parameterID == "pedal_type" || parameterID == "preamp_type" || parameterID == "poweramp_type") {
+    } else if (parameterID == "pedal_type" || parameterID == "preamp_type" || parameterID == "poweramp_type" || parameterID == "rig_preset") {
         juce::Component::SafePointer<WDFGuitarRigAudioProcessorEditor> safeThis(this);
         juce::MessageManager::callAsync([safeThis] {
             if (safeThis != nullptr) {
@@ -486,7 +488,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
     g.setColour(juce::Colour(0xff8a8f99));
     g.drawText("v0.5.9 (Physical Spring Reverb) | Pure-Vector WDF", static_cast<int>(w - 390.0f * scale), 0, static_cast<int>(370.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
-    // Section Card Renderer Helper with Contextual Materials & Styling (Issue 22)
+    // Section Card Renderer Helper with Contextual Materials & Styling (Issue 22 & 28)
     auto drawSectionCard = [&](float x, float y, float cw, float ch,
                                const juce::String& title,
                                juce::Colour accent,
@@ -494,17 +496,18 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                                juce::Colour bgBottom,
                                juce::Colour pillTop,
                                juce::Colour pillBottom,
-                               juce::Colour borderColour) {
+                               juce::Colour borderColour,
+                               const juce::String& subtitle = "") {
         // Outer Card Shadow / Background Gradient
         g.setGradientFill(juce::ColourGradient(bgTop, x, y, bgBottom, x, y + ch, false));
         g.fillRoundedRectangle(x, y, cw, ch, 6.0f * scale);
 
         // Machined / Chassis Border
         g.setColour(borderColour);
-        g.drawRoundedRectangle(x, y, cw, ch, 6.0f * scale, 1.2f * scale);
+        g.drawRoundedRectangle(x, y, cw, ch, 6.0f * scale, 1.3f * scale);
 
         // Header Tab Pill
-        const float tabH = 22.0f * scale;
+        const float tabH = 24.0f * scale;
         g.setGradientFill(juce::ColourGradient(pillTop, x, y, pillBottom, x, y + tabH, false));
         g.fillRoundedRectangle(x + 1.0f, y + 1.0f, cw - 2.0f, tabH, 5.0f * scale);
 
@@ -512,9 +515,17 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(accent);
         g.fillRoundedRectangle(x + 10.0f * scale, y + 6.0f * scale, 4.0f * scale, tabH - 12.0f * scale, 2.0f * scale);
 
-        g.setFont(juce::Font(std::clamp(10.5f * scale, 8.5f, 14.0f), juce::Font::bold));
-        g.setColour(juce::Colour(0xffc5cad4));
-        g.drawText(title, static_cast<int>(x + 20.0f * scale), static_cast<int>(y), static_cast<int>(cw - 30.0f * scale), static_cast<int>(tabH), juce::Justification::centredLeft);
+        // Title
+        g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
+        g.setColour(juce::Colour(0xffe2e6ed));
+        g.drawText(title, static_cast<int>(x + 20.0f * scale), static_cast<int>(y), static_cast<int>(cw * 0.52f), static_cast<int>(tabH), juce::Justification::centredLeft);
+
+        // Subtitle / Authentic Chassis Badge on right side
+        if (subtitle.isNotEmpty()) {
+            g.setFont(juce::Font(std::clamp(9.5f * scale, 7.5f, 12.5f), juce::Font::bold));
+            g.setColour(accent.withAlpha(0.90f));
+            g.drawText(subtitle, static_cast<int>(x + cw * 0.40f), static_cast<int>(y), static_cast<int>(cw * 0.60f - 16.0f * scale), static_cast<int>(tabH), juce::Justification::centredRight);
+        }
 
         // Vintage Corner Screw Rivets
         auto drawRivet = [&](float rx, float ry) {
@@ -541,47 +552,36 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                     juce::Colour(0xff1f2229), juce::Colour(0xff16171b),
                     juce::Colour(0xff2c303a));
 
-    // 2. Lower 4 Signal Chain Sections (Pedal -> Preamp -> Spring Reverb -> Poweramp)
+    // 2. Lower 2 Sections: Stompbox Pedal (left) + Unified Amplifier Chassis (right) (Issue 28)
     const float lowerCardY = 140.0f * scale;
     const float lowerCardH = h - lowerCardY - 14.0f * scale;
 
-    const float card1W = (topCardW - 36.0f * scale) * 0.24f;
-    const float card2W = (topCardW - 36.0f * scale) * 0.31f;
-    const float card3W = (topCardW - 36.0f * scale) * 0.21f;
-    const float card4W = (topCardW - 36.0f * scale) * 0.24f;
+    const float cardPedalW = std::clamp((topCardW - 14.0f * scale) * 0.25f, 210.0f * scale, 310.0f * scale);
+    const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
 
-    const float card1X = topCardX;
-    const float card2X = card1X + card1W + 12.0f * scale;
-    const float card3X = card2X + card2W + 12.0f * scale;
-    const float card4X = card3X + card3W + 12.0f * scale;
+    const float cardPedalX = topCardX;
+    const float cardAmpX = cardPedalX + cardPedalW + 14.0f * scale;
 
-    drawSectionCard(card1X, lowerCardY, card1W, lowerCardH,
+    drawSectionCard(cardPedalX, lowerCardY, cardPedalW, lowerCardH,
                     getPedalSectionTitle(),
                     getPedalSectionAccent(),
                     getPedalBgTop(), getPedalBgBottom(),
                     getPedalPillTop(), getPedalPillBottom(),
-                    getPedalBorderColour());
+                    getPedalBorderColour(),
+                    getPedalSectionSubtitle());
 
-    drawSectionCard(card2X, lowerCardY, card2W, lowerCardH,
-                    getPreampSectionTitle(),
-                    getPreampSectionAccent(),
-                    getPreampBgTop(), getPreampBgBottom(),
-                    getPreampPillTop(), getPreampPillBottom(),
-                    getPreampBorderColour());
+    drawSectionCard(cardAmpX, lowerCardY, cardAmpW, lowerCardH,
+                    getAmpSectionTitle(),
+                    getAmpChassisAccent(),
+                    getAmpBgTop(), getAmpBgBottom(),
+                    getAmpPillTop(), getAmpPillBottom(),
+                    getAmpBorderColour(),
+                    getAmpSectionSubtitle());
 
-    drawSectionCard(card3X, lowerCardY, card3W, lowerCardH,
-                    "3. SPRING REVERB",
-                    juce::Colour(0xff38bdf8),
-                    juce::Colour(0xff121720), juce::Colour(0xff0d1017),
-                    juce::Colour(0xff1b232e), juce::Colour(0xff121720),
-                    juce::Colour(0xff2d3b4e));
-
-    drawSectionCard(card4X, lowerCardY, card4W, lowerCardH,
-                    getPowerampSectionTitle(),
-                    getPowerampSectionAccent(),
-                    getPowerampBgTop(), getPowerampBgBottom(),
-                    getPowerampPillTop(), getPowerampPillBottom(),
-                    getPowerampBorderColour());
+    // Authentic faceplate trim line below header tab pill for amplifier chassis
+    const float tabH = 24.0f * scale;
+    g.setColour(getAmpChassisAccent().withAlpha(0.35f));
+    g.drawLine(cardAmpX + 6.0f * scale, lowerCardY + tabH, cardAmpX + cardAmpW - 6.0f * scale, lowerCardY + tabH, 1.2f * scale);
 }
 
 void WDFGuitarRigAudioProcessorEditor::resized()
@@ -620,30 +620,17 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     cabBypassButton_.setBounds(static_cast<int>(topCardX + topCardW - 275.0f * scale), static_cast<int>(elemY), static_cast<int>(115.0f * scale), static_cast<int>(elemH));
     oversamplingButton_.setBounds(static_cast<int>(topCardX + topCardW - 155.0f * scale), static_cast<int>(elemY), static_cast<int>(150.0f * scale), static_cast<int>(elemH));
 
-    // 2. Lower 4 Signal Chain Sections
+    // 2. Lower 2 Sections: Stompbox Pedal (left) + Unified Amplifier Chassis (right) (Issue 28)
     const float lowerCardY = 140.0f * scale;
     const float lowerCardH = h - lowerCardY - 14.0f * scale;
 
-    const float card1W = (topCardW - 36.0f * scale) * 0.24f;
-    const float card2W = (topCardW - 36.0f * scale) * 0.31f;
-    const float card3W = (topCardW - 36.0f * scale) * 0.21f;
-    const float card4W = (topCardW - 36.0f * scale) * 0.24f;
-
-    const float card1X = topCardX;
-    const float card2X = card1X + card1W + 12.0f * scale;
-    const float card3X = card2X + card2W + 12.0f * scale;
-    const float card4X = card3X + card3W + 12.0f * scale;
+    const float cardPedalW = std::clamp((topCardW - 14.0f * scale) * 0.25f, 210.0f * scale, 310.0f * scale);
+    const float cardPedalX = topCardX;
 
     const float knobAreaY = lowerCardY + 28.0f * scale;
     const float knobAreaH = lowerCardH - 35.0f * scale;
     const float knobLabelH = 18.0f * scale;
     const float knobSliderH = knobAreaH - knobLabelH - 6.0f * scale;
-
-    // Helper to position Knob and its Label
-    auto layoutKnob = [&](KnobControl& knob, float kx, float kw) {
-        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY), static_cast<int>(kw), static_cast<int>(knobLabelH));
-        knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY + knobLabelH), static_cast<int>(kw), static_cast<int>(knobSliderH));
-    };
 
     // Section 1: Stompbox Pedal (Drive, Tone, Level Knobs + Heavy-Duty Footswitch & Jewel LED)
     const float pedalSwitchH = std::min(80.0f * scale, knobAreaH * 0.38f);
@@ -661,56 +648,125 @@ void WDFGuitarRigAudioProcessorEditor::resized()
 
     if (isTwoKnob) {
         // Centered 2-knob layout: Drive (Left) and Level (Right)
-        const float k2KnobW = (card1W - 28.0f * scale) / 2.0f;
-        layoutPedalKnob(pedalDriveKnob_, card1X + 10.0f * scale, k2KnobW);
-        layoutPedalKnob(pedalLevelKnob_, card1X + 18.0f * scale + k2KnobW, k2KnobW);
+        const float k2KnobW = (cardPedalW - 28.0f * scale) / 2.0f;
+        layoutPedalKnob(pedalDriveKnob_, cardPedalX + 10.0f * scale, k2KnobW);
+        layoutPedalKnob(pedalLevelKnob_, cardPedalX + 18.0f * scale + k2KnobW, k2KnobW);
         pedalToneKnob_.slider.setBounds(0, 0, 0, 0);
         pedalToneKnob_.label.setBounds(0, 0, 0, 0);
     } else {
         // 3-knob layout: Drive, Tone, Level
-        const float k1W = (card1W - 20.0f * scale) / 3.0f;
-        layoutPedalKnob(pedalDriveKnob_, card1X + 10.0f * scale, k1W);
-        layoutPedalKnob(pedalToneKnob_, card1X + 10.0f * scale + k1W, k1W);
-        layoutPedalKnob(pedalLevelKnob_, card1X + 10.0f * scale + k1W * 2.0f, k1W);
+        const float k1W = (cardPedalW - 20.0f * scale) / 3.0f;
+        layoutPedalKnob(pedalDriveKnob_, cardPedalX + 10.0f * scale, k1W);
+        layoutPedalKnob(pedalToneKnob_, cardPedalX + 10.0f * scale + k1W, k1W);
+        layoutPedalKnob(pedalLevelKnob_, cardPedalX + 10.0f * scale + k1W * 2.0f, k1W);
     }
 
     const float pedalSwitchY = knobAreaY + pedalKnobAreaH + 6.0f * scale;
-    pedalBypassButton_.setBounds(static_cast<int>(card1X + 12.0f * scale),
+    pedalBypassButton_.setBounds(static_cast<int>(cardPedalX + 12.0f * scale),
                                 static_cast<int>(pedalSwitchY),
-                                static_cast<int>(card1W - 24.0f * scale),
+                                static_cast<int>(cardPedalW - 24.0f * scale),
                                 static_cast<int>(pedalSwitchH));
 
-    // Section 2: Preamp & Tone Stack (Gain, Bass, Middle, Treble)
-    const float k2W = (card2W - 20.0f * scale) / 4.0f;
-    layoutKnob(gainKnob_, card2X + 10.0f * scale, k2W);
-    layoutKnob(bassKnob_, card2X + 10.0f * scale + k2W, k2W);
-    layoutKnob(middleKnob_, card2X + 10.0f * scale + k2W * 2.0f, k2W);
-    layoutKnob(trebleKnob_, card2X + 10.0f * scale + k2W * 3.0f, k2W);
+    // Section 2: Unified Amplifier Chassis (Dynamic contextual controls per amp model)
+    const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
+    const float cardAmpX = cardPedalX + cardPedalW + 14.0f * scale;
 
-    // Section 3: Spring Reverb (Tank Selector + Dwell & Mix Knobs)
-    const float tankBoxW = card3W - 20.0f * scale;
-    const float tankBoxH = 24.0f * scale;
-    const float tankLabelH = 14.0f * scale;
-    const float tankBoxY = knobAreaY + 14.0f * scale;
-    reverbTypeBox_.label.setBounds(static_cast<int>(card3X + 10.0f * scale), static_cast<int>(knobAreaY), static_cast<int>(tankBoxW), static_cast<int>(tankLabelH));
-    reverbTypeBox_.comboBox.setBounds(static_cast<int>(card3X + 10.0f * scale), static_cast<int>(tankBoxY), static_cast<int>(tankBoxW), static_cast<int>(tankBoxH));
+    const auto preamp = getCurrentPreampType();
+    const auto rigPreset = getCurrentRigPreset();
 
-    const float revKnobAreaY = tankBoxY + tankBoxH + 8.0f * scale;
-    const float revKnobAreaH = lowerCardY + lowerCardH - revKnobAreaY - 8.0f * scale;
-    const float revSliderH = revKnobAreaH - knobLabelH - 4.0f * scale;
-    const float revKnobW = (card3W - 20.0f * scale) / 2.0f;
+    // Determine if this amp model has an onboard spring reverb
+    const bool hasReverb = (preamp == dsp::circuits::PreampType::BlackfaceAB763) ||
+                           (rigPreset == dsp::circuits::RigPreset::Blackface65);
 
-    reverbDwellKnob_.label.setBounds(static_cast<int>(card3X + 8.0f * scale), static_cast<int>(revKnobAreaY), static_cast<int>(revKnobW), static_cast<int>(knobLabelH));
-    reverbDwellKnob_.slider.setBounds(static_cast<int>(card3X + 8.0f * scale), static_cast<int>(revKnobAreaY + knobLabelH), static_cast<int>(revKnobW), static_cast<int>(revSliderH));
+    // Helper to completely disable and hide a knob
+    auto hideKnob = [](KnobControl& knob) {
+        knob.slider.setVisible(false);
+        knob.slider.setEnabled(false);
+        knob.label.setVisible(false);
+        knob.slider.setBounds(0, 0, 0, 0);
+        knob.label.setBounds(0, 0, 0, 0);
+    };
 
-    reverbMixKnob_.label.setBounds(static_cast<int>(card3X + 12.0f * scale + revKnobW), static_cast<int>(revKnobAreaY), static_cast<int>(revKnobW), static_cast<int>(knobLabelH));
-    reverbMixKnob_.slider.setBounds(static_cast<int>(card3X + 12.0f * scale + revKnobW), static_cast<int>(revKnobAreaY + knobLabelH), static_cast<int>(revKnobW), static_cast<int>(revSliderH));
+    // Helper to activate and position a knob
+    auto showAndLayoutKnob = [&](KnobControl& knob, float kx, float kw) {
+        knob.slider.setVisible(true);
+        knob.slider.setEnabled(true);
+        knob.label.setVisible(true);
+        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY), static_cast<int>(kw), static_cast<int>(knobLabelH));
+        knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY + knobLabelH), static_cast<int>(kw), static_cast<int>(knobSliderH));
+    };
 
-    // Section 4: Poweramp & Master (Presence, Sag, Master)
-    const float k4W = (card4W - 20.0f * scale) / 3.0f;
-    layoutKnob(presenceKnob_, card4X + 10.0f * scale, k4W);
-    layoutKnob(sagKnob_, card4X + 10.0f * scale + k4W, k4W);
-    layoutKnob(masterKnob_, card4X + 10.0f * scale + k4W * 2.0f, k4W);
+    // Always hide Sag from the main vintage faceplate (kept in DSP)
+    hideKnob(sagKnob_);
+
+    if (hasReverb) {
+        // --- 7-Slot Layout: Blackface '65 Deluxe Reverb ---
+        // Slots: [GAIN (Volume)] [TREBLE] [BASS] [REVERB TANK BOX] [DWELL] [REVERB (Mix)] [MASTER]
+        hideKnob(middleKnob_);
+        hideKnob(presenceKnob_);
+
+        const float colSpacing = 8.0f * scale;
+        const float totalColWidth = cardAmpW - 24.0f * scale;
+        const float colW = (totalColWidth - 6.0f * colSpacing) / 7.0f;
+        const float startX = cardAmpX + 12.0f * scale;
+
+        showAndLayoutKnob(gainKnob_, startX, colW);
+        showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing), colW);
+        showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing) * 2.0f, colW);
+
+        // Reverb Tank Box (Slot 4)
+        const float rBoxX = startX + (colW + colSpacing) * 3.0f;
+        reverbTypeBox_.comboBox.setVisible(true);
+        reverbTypeBox_.comboBox.setEnabled(true);
+        reverbTypeBox_.label.setVisible(true);
+        reverbTypeBox_.label.setText("TANK", juce::dontSendNotification);
+        reverbTypeBox_.label.setBounds(static_cast<int>(rBoxX), static_cast<int>(knobAreaY), static_cast<int>(colW), static_cast<int>(knobLabelH));
+        reverbTypeBox_.comboBox.setBounds(static_cast<int>(rBoxX), static_cast<int>(knobAreaY + knobLabelH + 4.0f * scale), static_cast<int>(colW), static_cast<int>(26.0f * scale));
+
+        showAndLayoutKnob(reverbDwellKnob_, startX + (colW + colSpacing) * 4.0f, colW);
+        showAndLayoutKnob(reverbMixKnob_, startX + (colW + colSpacing) * 5.0f, colW);
+        showAndLayoutKnob(masterKnob_, startX + (colW + colSpacing) * 6.0f, colW);
+    } else {
+        // Amps without onboard spring reverb: hide reverb controls
+        reverbTypeBox_.comboBox.setVisible(false);
+        reverbTypeBox_.comboBox.setEnabled(false);
+        reverbTypeBox_.label.setVisible(false);
+        reverbTypeBox_.comboBox.setBounds(0, 0, 0, 0);
+        reverbTypeBox_.label.setBounds(0, 0, 0, 0);
+        hideKnob(reverbDwellKnob_);
+        hideKnob(reverbMixKnob_);
+
+        if (preamp == dsp::circuits::PreampType::AC30TopBoost) {
+            // --- 5-Slot Layout: AC30 Top Boost ---
+            // Slots: [TOP BOOST (Gain)] [BASS] [TREBLE] [CUT (Tone Cut)] [MASTER]
+            hideKnob(presenceKnob_);
+
+            const float colSpacing = 12.0f * scale;
+            const float totalColWidth = cardAmpW - 32.0f * scale;
+            const float colW = (totalColWidth - 4.0f * colSpacing) / 5.0f;
+            const float startX = cardAmpX + 16.0f * scale;
+
+            showAndLayoutKnob(gainKnob_, startX, colW);
+            showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing), colW);
+            showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing) * 2.0f, colW);
+            showAndLayoutKnob(middleKnob_, startX + (colW + colSpacing) * 3.0f, colW);
+            showAndLayoutKnob(masterKnob_, startX + (colW + colSpacing) * 4.0f, colW);
+        } else {
+            // --- 6-Slot Layout: Tweed '59, JTM45 '62, JCM800 '81, Modular Custom ---
+            // Slots: [GAIN / PRE-AMP] [BASS] [MIDDLE] [TREBLE] [PRESENCE] [MASTER]
+            const float colSpacing = 10.0f * scale;
+            const float totalColWidth = cardAmpW - 28.0f * scale;
+            const float colW = (totalColWidth - 5.0f * colSpacing) / 6.0f;
+            const float startX = cardAmpX + 14.0f * scale;
+
+            showAndLayoutKnob(gainKnob_, startX, colW);
+            showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing), colW);
+            showAndLayoutKnob(middleKnob_, startX + (colW + colSpacing) * 2.0f, colW);
+            showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing) * 3.0f, colW);
+            showAndLayoutKnob(presenceKnob_, startX + (colW + colSpacing) * 4.0f, colW);
+            showAndLayoutKnob(masterKnob_, startX + (colW + colSpacing) * 5.0f, colW);
+        }
+    }
 }
 
 // =============================================================================
@@ -1078,3 +1134,164 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPowerampBorderColour() const n
         default: return juce::Colour(0xff4e3e1c);
     }
 }
+
+// =============================================================================
+// Unified Amplifier Chassis & Authentic Skins (Issue 28)
+// =============================================================================
+
+dsp::circuits::RigPreset WDFGuitarRigAudioProcessorEditor::getCurrentRigPreset() const noexcept {
+    const int idx = rigPresetBox_.comboBox.getSelectedItemIndex();
+    if (idx >= 0 && idx <= 5) {
+        return static_cast<dsp::circuits::RigPreset>(idx);
+    }
+    return dsp::circuits::RigPreset::Bluesbreaker62;
+}
+
+juce::String WDFGuitarRigAudioProcessorEditor::getPedalSectionSubtitle() const {
+    switch (getCurrentPedalType()) {
+        case dsp::circuits::PedalType::Bluesbreaker: return "VINTAGE OVERDRIVE";
+        case dsp::circuits::PedalType::TS9: return "TUBE OVERDRIVE";
+        case dsp::circuits::PedalType::SD1: return "ASYMMETRIC DRIVE";
+        case dsp::circuits::PedalType::FuzzFace: return "GERMANIUM FUZZ";
+        case dsp::circuits::PedalType::TrebleBooster: return "GERMANIUM BOOST";
+        case dsp::circuits::PedalType::None:
+        default: return "BYPASSED";
+    }
+}
+
+juce::String WDFGuitarRigAudioProcessorEditor::getAmpSectionTitle() const {
+    const auto rigPreset = getCurrentRigPreset();
+    if (rigPreset != dsp::circuits::RigPreset::Custom) {
+        switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65: return "2. AMPLIFIER: '65 BLACKFACE DELUXE REVERB";
+            case dsp::circuits::RigPreset::Tweed59: return "2. AMPLIFIER: '59 TWEED BASSMAN";
+            case dsp::circuits::RigPreset::Bluesbreaker62: return "2. AMPLIFIER: '62 BLUESBREAKER";
+            case dsp::circuits::RigPreset::AC30Chime: return "2. AMPLIFIER: '63 AC30 TOP BOOST";
+            case dsp::circuits::RigPreset::JCM800HighGain: return "2. AMPLIFIER: '81 JCM800 HIGH GAIN";
+            default: break;
+        }
+    }
+
+    switch (getCurrentPreampType()) {
+        case dsp::circuits::PreampType::BlackfaceAB763: return "2. AMPLIFIER: '65 BLACKFACE";
+        case dsp::circuits::PreampType::Tweed5F6A: return "2. AMPLIFIER: '59 TWEED BASSMAN";
+        case dsp::circuits::PreampType::JTM45: return "2. AMPLIFIER: '62 JTM45 PLEXI";
+        case dsp::circuits::PreampType::AC30TopBoost: return "2. AMPLIFIER: '63 TOP BOOST";
+        case dsp::circuits::PreampType::JCM800_2203:
+        default: return "2. AMPLIFIER: '81 HIGH-GAIN 2203";
+    }
+}
+
+juce::String WDFGuitarRigAudioProcessorEditor::getAmpSectionSubtitle() const {
+    const auto rigPreset = getCurrentRigPreset();
+    if (rigPreset != dsp::circuits::RigPreset::Custom) {
+        switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65: return "AB763 22W 6V6 + SPRING REVERB";
+            case dsp::circuits::RigPreset::Tweed59: return "5F6-A 45W 6L6 TWEED";
+            case dsp::circuits::RigPreset::Bluesbreaker62: return "SERIES II 30W KT66 PLEXI";
+            case dsp::circuits::RigPreset::AC30Chime: return "30W CLASS-A EL84 CHIME";
+            case dsp::circuits::RigPreset::JCM800HighGain: return "2203 50W EL34 HIGH GAIN";
+            default: break;
+        }
+    }
+
+    switch (getCurrentPreampType()) {
+        case dsp::circuits::PreampType::BlackfaceAB763: return "CUSTOM MODULAR AB763";
+        case dsp::circuits::PreampType::Tweed5F6A: return "CUSTOM MODULAR 5F6-A";
+        case dsp::circuits::PreampType::JTM45: return "CUSTOM MODULAR JTM45";
+        case dsp::circuits::PreampType::AC30TopBoost: return "CUSTOM MODULAR AC30";
+        case dsp::circuits::PreampType::JCM800_2203:
+        default: return "CUSTOM MODULAR 2203";
+    }
+}
+
+juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpChassisAccent() const {
+    const auto rigPreset = getCurrentRigPreset();
+    if (rigPreset != dsp::circuits::RigPreset::Custom) {
+        switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffdbe2ec); // Polished Chrome/Silver
+            case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xffc99b53);     // Vintage Lacquered Tweed Amber
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffd4af37); // Marshall Champagne Gold Plexi
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff9a262a);      // Vox Deep Oxblood Maroon
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffe0ba55); // Marshall Anodized Gold Aluminum
+            default: break;
+        }
+    }
+    return getPreampSectionAccent();
+}
+
+juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpBgTop() const noexcept {
+    const auto rigPreset = getCurrentRigPreset();
+    if (rigPreset != dsp::circuits::RigPreset::Custom) {
+        switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff121418); // Deep black faceplate
+            case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xff1d1712);     // Warm tweed shadow
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xff191712); // Plexi gold chassis
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff191012);      // Oxblood maroon chassis
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xff191712); // JCM gold chassis
+            default: break;
+        }
+    }
+    return getPreampBgTop();
+}
+
+juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpBgBottom() const noexcept {
+    const auto rigPreset = getCurrentRigPreset();
+    if (rigPreset != dsp::circuits::RigPreset::Custom) {
+        switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff0b0d10);
+            case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xff120e0a);
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xff100e0a);
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff110a0c);
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xff100e0a);
+            default: break;
+        }
+    }
+    return getPreampBgBottom();
+}
+
+juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpPillTop() const noexcept {
+    const auto rigPreset = getCurrentRigPreset();
+    if (rigPreset != dsp::circuits::RigPreset::Custom) {
+        switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff222730);
+            case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xff3a2b18);
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xff332811);
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff381315);
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xff382e14);
+            default: break;
+        }
+    }
+    return getPreampPillTop();
+}
+
+juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpPillBottom() const noexcept {
+    const auto rigPreset = getCurrentRigPreset();
+    if (rigPreset != dsp::circuits::RigPreset::Custom) {
+        switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff161a22);
+            case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xff24190e);
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xff1e1708);
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff220a0b);
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xff201a08);
+            default: break;
+        }
+    }
+    return getPreampPillBottom();
+}
+
+juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpBorderColour() const noexcept {
+    const auto rigPreset = getCurrentRigPreset();
+    if (rigPreset != dsp::circuits::RigPreset::Custom) {
+        switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff3f4a5c); // Polished silver border
+            case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xff554127);     // Vintage amber border
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xff4d3c19); // Gold plexi border
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff4e1c1e);      // Deep maroon border
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xff50401d); // Brushed gold border
+            default: break;
+        }
+    }
+    return getPreampBorderColour();
+}
+

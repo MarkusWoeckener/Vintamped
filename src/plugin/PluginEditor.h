@@ -84,22 +84,34 @@ public:
     [[nodiscard]] juce::String getTrebleKnobLabel() const;
 
     [[nodiscard]] juce::String getPedalSectionTitle() const;
+    [[nodiscard]] juce::String getPedalSectionSubtitle() const;
     [[nodiscard]] juce::String getPreampSectionTitle() const;
     [[nodiscard]] juce::String getPowerampSectionTitle() const;
+
+    [[nodiscard]] juce::String getAmpSectionTitle() const;
+    [[nodiscard]] juce::String getAmpSectionSubtitle() const;
 
     [[nodiscard]] juce::Colour getPedalSectionAccent() const;
     [[nodiscard]] juce::Colour getPreampSectionAccent() const;
     [[nodiscard]] juce::Colour getPowerampSectionAccent() const;
+    [[nodiscard]] juce::Colour getAmpChassisAccent() const;
 
     [[nodiscard]] dsp::circuits::PedalType getCurrentPedalType() const noexcept;
     [[nodiscard]] dsp::circuits::PreampType getCurrentPreampType() const noexcept;
     [[nodiscard]] dsp::circuits::PowerampType getCurrentPowerampType() const noexcept;
+    [[nodiscard]] dsp::circuits::RigPreset getCurrentRigPreset() const noexcept;
 
     [[nodiscard]] juce::Colour getPedalBgTop() const noexcept;
     [[nodiscard]] juce::Colour getPedalBgBottom() const noexcept;
     [[nodiscard]] juce::Colour getPedalPillTop() const noexcept;
     [[nodiscard]] juce::Colour getPedalPillBottom() const noexcept;
     [[nodiscard]] juce::Colour getPedalBorderColour() const noexcept;
+
+    [[nodiscard]] juce::Colour getAmpBgTop() const noexcept;
+    [[nodiscard]] juce::Colour getAmpBgBottom() const noexcept;
+    [[nodiscard]] juce::Colour getAmpPillTop() const noexcept;
+    [[nodiscard]] juce::Colour getAmpPillBottom() const noexcept;
+    [[nodiscard]] juce::Colour getAmpBorderColour() const noexcept;
 
     [[nodiscard]] juce::Colour getPreampBgTop() const noexcept;
     [[nodiscard]] juce::Colour getPreampBgBottom() const noexcept;

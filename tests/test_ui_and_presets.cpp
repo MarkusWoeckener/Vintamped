@@ -318,6 +318,30 @@ void testContextualLabelsAndStyling() {
     setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
     const auto ac30Accent = editor->getPreampSectionAccent();
     reportResult("AC30 Oxblood Maroon Accent Color", ac30Accent == juce::Colour(0xff8a2327));
+
+    // 4. Test Unified Amplifier Chassis Titles & Authentic Badges (Issue 28)
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Blackface65));
+    reportResult("Blackface '65 Unified Amp Title & Subtitle",
+                 editor->getAmpSectionTitle() == "2. AMPLIFIER: '65 BLACKFACE DELUXE REVERB" &&
+                 editor->getAmpSectionSubtitle().contains("SPRING REVERB"),
+                 editor->getAmpSectionTitle().toStdString() + " | " + editor->getAmpSectionSubtitle().toStdString());
+
+    reportResult("Blackface '65 Polished Silver Chassis Accent",
+                 editor->getAmpChassisAccent() == juce::Colour(0xffdbe2ec));
+
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::AC30Chime));
+    reportResult("AC30 '63 Unified Amp Title & Subtitle",
+                 editor->getAmpSectionTitle() == "2. AMPLIFIER: '63 AC30 TOP BOOST" &&
+                 editor->getAmpSectionSubtitle().contains("CHIME"),
+                 editor->getAmpSectionTitle().toStdString() + " | " + editor->getAmpSectionSubtitle().toStdString());
+
+    reportResult("AC30 Deep Oxblood Maroon Chassis Accent",
+                 editor->getAmpChassisAccent() == juce::Colour(0xff9a262a));
+
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Bluesbreaker62));
+    reportResult("Bluesbreaker '62 Unified Amp Title & Gold Accent",
+                 editor->getAmpSectionTitle() == "2. AMPLIFIER: '62 BLUESBREAKER" &&
+                 editor->getAmpChassisAccent() == juce::Colour(0xffd4af37));
 }
 
 } // namespace

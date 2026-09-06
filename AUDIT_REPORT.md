@@ -48,22 +48,35 @@
 * **Diffusionsfeld:** 48 statische Sinus-Moden (Flanger/Chorus-Kammfilter) eliminiert und durch physikalisches Wellenstreuungsfeld ersetzt.
 * **Transienten:** Initialer 29 ms Dispersions-Chirp ("Drip/Boing") für authentischen Anschlag erhalten.
 
-### D. Deployment & Binaries
-* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 22:54:14)
-* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 22:54:14)
-* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 22:54:14)
-* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 22:54:14)
+### D. Unified Amplifier Chassis & Contextual Amp Skins (Issue #28)
+* **Unified Chassis Card:** Die ehemals 3 separaten Kärtchen (Preamp, Reverb, Poweramp) sind nun in einer einheitlichen, 75% breiten Verstärker-Chassis-Karte zusammengefasst.
+* **Kontextuelle Potentiometer- & Modul-Steuerung:**
+  - **'65 Blackface Deluxe Reverb:** 7 Slots ([GAIN/VOLUME] [TREBLE] [BASS] [REVERB TANK] [DWELL] [REVERB/MIX] [MASTER]). Middle & Presence physikalisch korrekt ausgeblendet.
+  - **'63 AC30 Top Boost:** 5 Slots ([TOP BOOST] [BASS] [TREBLE] [CUT] [MASTER]). Presence und Reverb ausgeblendet.
+  - **'59 Tweed Bassman / '62 Bluesbreaker / '81 JCM800:** 6 Slots ([GAIN/PRE-AMP] [BASS] [MIDDLE] [TREBLE] [PRESENCE] [MASTER]). Reverb ausgeblendet.
+* **Authentische Amp-Skins & Badges:**
+  - Blackface: Tiefschwarzes Chassis mit poliertem Chrom-Akzent & "AB763 22W 6V6 + SPRING REVERB"-Badge.
+  - Tweed: Vintage Bernsteingelb-Gradient mit Tweed-Border & "5F6-A 45W 6L6 TWEED"-Badge.
+  - Bluesbreaker: Champagner-Gold Plexi-Faceplate mit Gold-Akzent & "SERIES II 30W KT66 PLEXI"-Badge.
+  - AC30: Tiefes Vox Oxblood Maroon Chassis mit "30W CLASS-A EL84 CHIME"-Badge.
+  - JCM800: Gebürstetes Gold-Aluminium Faceplate mit "2203 50W EL34 HIGH GAIN"-Badge.
+
+### E. Deployment & Binaries
+* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 23:52:39)
+* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 23:52:39)
+* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 23:52:39)
+* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 23:52:39)
 
 ---
 
 ## 3. Review-Urteil & Metrik
 * **Bloat-Befunde:** 0 Bloat-Befunde.
 * **Architektur-Konformität:** 100% WDF & C++20 Standard-Bordmittel.
-* **Test-Score:** 6/6 Test-Suiten PASSED (100%):
+* **Test-Score:** 7/7 Test-Suiten PASSED (100%):
   - pedals_tests: 18/18 PASS
   - preamps_tests: 9/9 PASS
   - poweramps_tests: 8/8 PASS
-  - reverb_tests: 12/12 PASS (CPU Load = 4.23% @ 48 kHz)
+  - reverb_tests: 12/12 PASS (CPU Load = 4.28% @ 48 kHz)
   - rigs_tests: 23/23 PASS
-  - ui_presets_tests: 18/18 PASS
-  - cpu_throughput_tests: 3/3 PASS (Blackface '65 @ 4x OS: 18.37% CPU load)
+  - ui_presets_tests: 23/23 PASS (inkl. Issue #28 Unified Amp Chassis & Skin Verification)
+  - cpu_throughput_tests: 3/3 PASS (Worst-Case 12.67% CPU load)
