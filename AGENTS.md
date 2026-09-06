@@ -19,3 +19,10 @@ Nach dem Bauen von `WDFGuitarRig_All` müssen die VST3- und Standalone-Dateien a
 4. `D:\Audio\VST-Plugins\WDF.exe` (Standalone-Executable)
 
 *Wichtig bei PowerShell:* `Copy-Item -Path '.../WDF.vst3' -Destination 'D:\Audio\VST-Plugins' -Recurse -Force` verwenden (Ziel ist das übergeordnete Verzeichnis, niemals der Ordnername selbst, da Windows sonst Unterordner `WDF.vst3\WDF.vst3` erzeugt).
+
+## Shell Execution Directive (Agent CLI Standard)
+- Da PowerShell fehleranfällig für Escaping, Pfad-Trennung und Linux-gewohnte Syntax ist:
+  - **Git Bash bevorzugen:** Wann immer komplexe Shell-Befehle, Dateimanipulationen oder Git-Skripte nötig sind, führe sie explizit über Git Bash aus:
+    `& "D:\GameDev\Git\bin\bash.exe" -c "dein_bash_befehl"`
+  - **CMake Builtins für Dateiop:** Für Datei-Kopien oder Ordner-Erstellung `cmake -E copy_directory`, `cmake -E make_directory` etc. nutzen.
+  - **Keine komplexen PowerShell-Pipelines:** Verhindert Escaping-Bugs und Parsing-Probleme.
