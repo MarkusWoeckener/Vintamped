@@ -1,6 +1,7 @@
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/circuits/RigManager.h"
 #include "plugin/PluginProcessor.h"
+#include "plugin/PluginEditor.h"
 
 #include <iostream>
 #include <iomanip>
@@ -226,6 +227,99 @@ void testPedalBypassParameterAndState() {
                  "Restored bypass state = " + std::to_string(restoredBypass ? restoredBypass->load() : -1.0f));
 }
 
+// =============================================================================
+// Test 5: Dynamic Contextual Potentiometer Labels & Authentic Chassis Styling (Issue 22)
+// =============================================================================
+void testContextualLabelsAndStyling() {
+    std::cout << "\n--- Test 5: Contextual Labels & Authentic Chassis Styling ---\n";
+
+    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto editor = std::make_unique<WDFGuitarRigAudioProcessorEditor>(*processor);
+    auto& apvts = processor->getAPVTS();
+
+    auto setChoice = [&apvts, &editor](const char* id, float val) {
+        if (auto* param = apvts.getParameter(id)) {
+            param->setValueNotifyingHost(param->convertTo0to1(val));
+        }
+        editor->updateContextualUI();
+    };
+
+    // 1. Test Pedal Contextual Labels
+    // TS9: DRIVE / TONE / LEVEL
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::TS9));
+    reportResult("TS9 Contextual Labels",
+                 editor->getDriveKnobLabel() == "DRIVE" &&
+                 editor->getToneKnobLabel() == "TONE" &&
+                 editor->getLevelKnobLabel() == "LEVEL",
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // SD-1: DRIVE / TONE / LEVEL
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::SD1));
+    reportResult("SD-1 Contextual Labels",
+                 editor->getDriveKnobLabel() == "DRIVE" &&
+                 editor->getToneKnobLabel() == "TONE" &&
+                 editor->getLevelKnobLabel() == "LEVEL");
+
+    // Bluesbreaker: GAIN / TONE / VOLUME
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::Bluesbreaker));
+    reportResult("Bluesbreaker Contextual Labels",
+                 editor->getDriveKnobLabel() == "GAIN" &&
+                 editor->getToneKnobLabel() == "TONE" &&
+                 editor->getLevelKnobLabel() == "VOLUME",
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // Fuzz Face: FUZZ / - / VOLUME
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::FuzzFace));
+    reportResult("Fuzz Face Contextual Labels",
+                 editor->getDriveKnobLabel() == "FUZZ" &&
+                 editor->getToneKnobLabel() == "-" &&
+                 editor->getLevelKnobLabel() == "VOLUME",
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // Treble Booster: BOOST / - / LEVEL
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::TrebleBooster));
+    reportResult("Treble Booster Contextual Labels",
+                 editor->getDriveKnobLabel() == "BOOST" &&
+                 editor->getToneKnobLabel() == "-" &&
+                 editor->getLevelKnobLabel() == "LEVEL",
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // 2. Test Preamp Contextual Labels
+    // AC30 Top Boost: TOP BOOST / BASS / CUT / TREBLE
+    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
+    reportResult("AC30 Cut & Top Boost Contextual Labels",
+                 editor->getGainKnobLabel() == "TOP BOOST" &&
+                 editor->getMiddleKnobLabel() == "CUT",
+                 "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
+
+    // Blackface: VOLUME / BASS / MIDDLE / TREBLE
+    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::BlackfaceAB763));
+    reportResult("Blackface Volume & Tone Contextual Labels",
+                 editor->getGainKnobLabel() == "VOLUME" &&
+                 editor->getMiddleKnobLabel() == "MIDDLE",
+                 "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
+
+    // JCM800: PRE-AMP / BASS / MIDDLE / TREBLE
+    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::JCM800_2203));
+    reportResult("JCM800 Pre-Amp Contextual Labels",
+                 editor->getGainKnobLabel() == "PRE-AMP" &&
+                 editor->getMiddleKnobLabel() == "MIDDLE",
+                 "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
+
+    // 3. Test Authentic Colors & Section Accents
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::TS9));
+    const auto ts9Accent = editor->getPedalSectionAccent();
+    reportResult("TS9 Seafoam Accent Color", ts9Accent == juce::Colour(0xff4a7c59));
+
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::SD1));
+    const auto sd1Accent = editor->getPedalSectionAccent();
+    reportResult("SD-1 Warm Yellow Accent Color", sd1Accent == juce::Colour(0xffe5a912));
+
+    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
+    const auto ac30Accent = editor->getPreampSectionAccent();
+    reportResult("AC30 Oxblood Maroon Accent Color", ac30Accent == juce::Colour(0xff8a2327));
+}
+
 } // namespace
 
 int main() {
@@ -255,6 +349,10 @@ int main() {
         std::cout << "Running testPedalBypassParameterAndState()..." << std::endl;
         testPedalBypassParameterAndState();
         std::cout << "testPedalBypassParameterAndState() done." << std::endl;
+
+        std::cout << "Running testContextualLabelsAndStyling()..." << std::endl;
+        testContextualLabelsAndStyling();
+        std::cout << "testContextualLabelsAndStyling() done." << std::endl;
     } catch (const std::exception& e) {
         std::cerr << "Exception in tests: " << e.what() << std::endl;
         return 1;

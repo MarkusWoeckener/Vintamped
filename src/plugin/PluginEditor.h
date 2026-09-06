@@ -38,6 +38,19 @@ public:
                           bool shouldDrawButtonAsDown) override;
 };
 
+enum class KnobStyle {
+    ClassicGold,
+    FenderSilver,
+    TweedBakelite,
+    VoxPointer,
+    PedalTS9,
+    PedalSD1,
+    PedalBluesbreaker,
+    PedalFuzzFace,
+    PedalTrebleBooster,
+    Standard
+};
+
 /**
  * @brief Heavy-duty 3PDT stompbox footswitch with jewel status LED (pure vector).
  */
@@ -58,6 +71,47 @@ public:
 
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     void updatePedalKnobDimming(bool isBypassed);
+    void updateContextualUI();
+
+    // Contextual Potentiometer & Section Label Getters (Issue 22)
+    [[nodiscard]] juce::String getDriveKnobLabel() const;
+    [[nodiscard]] juce::String getToneKnobLabel() const;
+    [[nodiscard]] juce::String getLevelKnobLabel() const;
+
+    [[nodiscard]] juce::String getGainKnobLabel() const;
+    [[nodiscard]] juce::String getBassKnobLabel() const;
+    [[nodiscard]] juce::String getMiddleKnobLabel() const;
+    [[nodiscard]] juce::String getTrebleKnobLabel() const;
+
+    [[nodiscard]] juce::String getPedalSectionTitle() const;
+    [[nodiscard]] juce::String getPreampSectionTitle() const;
+    [[nodiscard]] juce::String getPowerampSectionTitle() const;
+
+    [[nodiscard]] juce::Colour getPedalSectionAccent() const;
+    [[nodiscard]] juce::Colour getPreampSectionAccent() const;
+    [[nodiscard]] juce::Colour getPowerampSectionAccent() const;
+
+    [[nodiscard]] dsp::circuits::PedalType getCurrentPedalType() const noexcept;
+    [[nodiscard]] dsp::circuits::PreampType getCurrentPreampType() const noexcept;
+    [[nodiscard]] dsp::circuits::PowerampType getCurrentPowerampType() const noexcept;
+
+    [[nodiscard]] juce::Colour getPedalBgTop() const noexcept;
+    [[nodiscard]] juce::Colour getPedalBgBottom() const noexcept;
+    [[nodiscard]] juce::Colour getPedalPillTop() const noexcept;
+    [[nodiscard]] juce::Colour getPedalPillBottom() const noexcept;
+    [[nodiscard]] juce::Colour getPedalBorderColour() const noexcept;
+
+    [[nodiscard]] juce::Colour getPreampBgTop() const noexcept;
+    [[nodiscard]] juce::Colour getPreampBgBottom() const noexcept;
+    [[nodiscard]] juce::Colour getPreampPillTop() const noexcept;
+    [[nodiscard]] juce::Colour getPreampPillBottom() const noexcept;
+    [[nodiscard]] juce::Colour getPreampBorderColour() const noexcept;
+
+    [[nodiscard]] juce::Colour getPowerampBgTop() const noexcept;
+    [[nodiscard]] juce::Colour getPowerampBgBottom() const noexcept;
+    [[nodiscard]] juce::Colour getPowerampPillTop() const noexcept;
+    [[nodiscard]] juce::Colour getPowerampPillBottom() const noexcept;
+    [[nodiscard]] juce::Colour getPowerampBorderColour() const noexcept;
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
