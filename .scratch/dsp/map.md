@@ -33,9 +33,10 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
 - [Issue 19: Grilling: Ibanez TS-9 Minimum-Drive "Clean Mod" Option](issues/19-grilling-ts9-clean-mod-option.md) (Status: ready-for-human, Type: grilling, Priority: low)
 - [Issue 20: Stompbox Pedal Bypass / On-Off Footswitch with Status LED](issues/20-pedal-bypass-footswitch.md) (Status: ready-for-agent, Type: task, Priority: normal)
 - [Issue 22: GUI Overhaul: Dynamic Chassis Styling, Authentic Colors, Materials & Contextual Potentiometer Labels](issues/22-gui-contextual-chassis-styling-and-labels.md) (Status: ready-for-agent, Type: task, Priority: normal)
+- [Issue 23: Implement Physical Spring Reverb (WDF 12AT7 Driver + Accutronics Tank Convolver)](issues/23-implement-physical-spring-reverb.md) (Status: ready-for-agent, Type: task, Priority: normal)
 
 ## Not yet specified
-<!-- All active requests charted in frontier tickets 18–22 -->
+<!-- All active requests charted in frontier tickets 18–23 -->
 
 ## Out of Scope
 - Black-box neural network modeling (pure white-box WDF only).
