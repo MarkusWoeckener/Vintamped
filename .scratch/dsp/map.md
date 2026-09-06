@@ -1,4 +1,4 @@
-﻿# Map: DSP Physical Circuit Calibration, Dynamic Drive Staging & Impedance Coupling
+# Map: DSP Physical Circuit Calibration, Dynamic Drive Staging & Impedance Coupling
 
 ## Destination
 A 100% physically authentic analog and tube simulation engine adhering strictly to primary factory schematics, eliminating all heuristics, with calibrated component interaction across all five pedals, preamps, poweramps, and speakers.
@@ -25,9 +25,14 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
 - [Issue 14: Physical Poweramp Master & Circuit Audit](issues/14-physical-poweramp-master-and-circuit-audit.md): Implemented physical post-PI master volume pot and audited all schematics.
 - [Issue 15: Fix Bluesbreaker Dual-Stage Drive Wiring](issues/15-fix-bluesbreaker-dual-stage-drive-wiring.md): Modeled exact dual-stage drive pot wiring (wiper to IC1A out, 0-100k Rfb1, 100k-0 Rseries2).
 - [Issue 16: Pedal-to-Amp Input Impedance Coupling](issues/16-pedal-to-amp-input-impedance-coupling.md): Modeled real-time bilinear coupling filter between pedal Rout and amp Rin/Cin.
+- [Issue 17: Workflow Documentation, ADR 0004 & .scratch Governance](issues/17-workflow-docs-and-adr-consolidation.md): Restored spec.md, map.md, ADR 0004, and standardized issue triage.
+
+## Frontier / Open Child Tickets
+- [Issue 18: Research: Passive Guitar Pickup & Volume Pot Interaction with Low-Z Vintage Pedals](issues/18-research-pickup-and-volume-loading.md) (Status: needs-info, Type: research, Priority: low)
+- [Issue 19: Grilling: Ibanez TS-9 Minimum-Drive "Clean Mod" Option](issues/19-grilling-ts9-clean-mod-option.md) (Status: ready-for-human, Type: grilling, Priority: low)
 
 ## Not yet specified
-- Dynamic input impedance interaction for pedals directly driven by passive guitar pickups (e.g. Fuzz Face variable input loading based on guitar volume knob).
+<!-- Fog of war cleared; all currently identified investigations are charted in tickets 18 and 19 -->
 
 ## Out of Scope
 - Black-box neural network modeling (pure white-box WDF only).
