@@ -478,7 +478,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("v0.5.8 (Pedal-to-Amp Coupling) | Pure-Vector WDF", static_cast<int>(w - 390.0f * scale), 0, static_cast<int>(370.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
+    g.drawText("v0.5.9 (Physical Spring Reverb) | Pure-Vector WDF", static_cast<int>(w - 390.0f * scale), 0, static_cast<int>(370.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
     // Section Card Renderer Helper with Contextual Materials & Styling (Issue 22)
     auto drawSectionCard = [&](float x, float y, float cw, float ch,
