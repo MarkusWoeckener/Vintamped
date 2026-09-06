@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 11
+
 # 12: Pure Physical WDF Implementation of Marshall Bluesbreaker (Zero Heuristics)
 
 **What to build / fix:**
@@ -16,6 +20,5 @@
   - Output Volume Stage: Authentic logarithmic potentiometer A100k taper $v_{vol} = \text{volume}^2 \cdot (0.35 + 0.65 \cdot \text{volume})$ directly on the signal.
 - Verify 100% test passing in `tests/test_pedals.cpp` and `tests/test_rigs.cpp`.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

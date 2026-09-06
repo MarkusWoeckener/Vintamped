@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 01
+
 # 02: Default Clean Voicing ('65 Blackface Deluxe) & Distinct Rig Voicings
 
 **What to build / fix:**
@@ -10,6 +14,5 @@
   5. '81 JCM800 Lead: High-gain punch & cold-clipper bite (Gain = 0.75, EL34 + 4x12 Vintage 30).
 - Update UI version string to `v0.4.5 (Clean Default) | Pure-Vector WDF`.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

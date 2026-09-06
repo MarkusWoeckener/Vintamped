@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 09
+
 # 10: Calibrate Bluesbreaker Volume Potentiometer Taper and Unity Gain
 
 **What to build / fix:**
@@ -10,6 +14,5 @@
   - Maximum output boost matches authentic passive 100k log divider with diode ceiling (~1.15V to 1.35V peak).
 - Update unit tests in `tests/test_pedals.cpp`.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

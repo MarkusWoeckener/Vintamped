@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 04
+
 # 05: Triode 2D-LUT Range Expansion & Realistic Guitar Input Headroom
 
 **What to build / fix:**
@@ -6,6 +10,5 @@
 - Smooth power tube cutoff transitions across all 5 power amps (KT66, 6L6, 6V6, EL34, EL84) to eliminate sharp piecewise derivative jumps.
 - Update UI version string to `v0.4.8 (Analog Tube Dynamics) | Pure-Vector WDF`.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.
