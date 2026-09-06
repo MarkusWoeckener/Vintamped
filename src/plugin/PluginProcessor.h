@@ -67,6 +67,9 @@ private:
     std::atomic<float>* cabBypassParam_ = nullptr;
     std::atomic<float>* cabTypeParam_ = nullptr;
     std::atomic<float>* oversamplingParam_ = nullptr;
+    std::atomic<float>* reverbMixParam_ = nullptr;
+    std::atomic<float>* reverbDwellParam_ = nullptr;
+    std::atomic<float>* reverbTypeParam_ = nullptr;
 
     int lastRigPreset_ = -1;
     bool lastOversamplingEnabled_ = false;

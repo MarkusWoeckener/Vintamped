@@ -29,6 +29,9 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     cabBypassParam_ = apvts_.getRawParameterValue("cab_bypass");
     cabTypeParam_ = apvts_.getRawParameterValue("cab_type");
     oversamplingParam_ = apvts_.getRawParameterValue("oversampling_enabled");
+    reverbMixParam_ = apvts_.getRawParameterValue("reverb_mix");
+    reverbDwellParam_ = apvts_.getRawParameterValue("reverb_dwell");
+    reverbTypeParam_ = apvts_.getRawParameterValue("reverb_type");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::createParameterLayout() {
@@ -175,6 +178,30 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         true
     ));
 
+    // 18. Reverb Mix (0.0 .. 1.0, def: 0.0)
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "reverb_mix", 1 },
+        "Reverb Mix",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.0f
+    ));
+
+    // 19. Reverb Dwell (0.0 .. 1.0, def: 0.50)
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "reverb_dwell", 1 },
+        "Reverb Dwell",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.50f
+    ));
+
+    // 20. Reverb Type
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "reverb_type", 1 },
+        "Reverb Type",
+        juce::StringArray{ "Accutronics 4AB3C1B (2-Spring)", "Accutronics 9AB3C1B (3-Spring)" },
+        0
+    ));
+
     return { params.begin(), params.end() };
 }
 
@@ -222,7 +249,8 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       float pedalDrive, float pedalTone, float pedalLevel,
                       float gain, float bass, float middle, float treble,
                       float presence, float sagAmount, float master,
-                      bool cabBypass, dsp::circuits::CabType cabType) noexcept {
+                      bool cabBypass, dsp::circuits::CabType cabType,
+                      float reverbMix, float reverbDwell, dsp::circuits::ReverbType reverbType) noexcept {
     rig.setOversamplingEnabled(oversamplingEnabled);
     rig.setPedalType(pedalType);
     rig.setPedalBypass(pedalBypass);
@@ -238,6 +266,9 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setTargetMaster(master);
     rig.setCabBypass(cabBypass);
     rig.setCabType(cabType);
+    rig.setTargetReverbMix(reverbMix);
+    rig.setTargetReverbDwell(reverbDwell);
+    rig.setReverbType(reverbType);
 }
 } // namespace
 
@@ -277,6 +308,10 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float master = masterParam_->load(std::memory_order_relaxed);
     const bool cabBypass = (cabBypassParam_->load(std::memory_order_relaxed) > 0.5f);
     const bool oversamplingEnabled = (oversamplingParam_->load(std::memory_order_relaxed) > 0.5f);
+    const float reverbMix = reverbMixParam_->load(std::memory_order_relaxed);
+    const float reverbDwell = reverbDwellParam_->load(std::memory_order_relaxed);
+    const int reverbTypeIdx = static_cast<int>(std::round(reverbTypeParam_->load(std::memory_order_relaxed)));
+    const auto reverbType = static_cast<dsp::circuits::ReverbType>(std::clamp(reverbTypeIdx, 0, 1));
 
     // Dynamic Host Latency Compensation Update on Oversampling Toggle
     if (oversamplingEnabled != lastOversamplingEnabled_) {
@@ -313,7 +348,8 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
                      pedalDrive, pedalTone, pedalLevel,
                      gain, bass, middle, treble, presence, sagAmount,
-                     master, cabBypass, cabType);
+                     master, cabBypass, cabType,
+                     reverbMix, reverbDwell, reverbType);
 
     if (totalNumInputChannels == 1 && totalNumOutputChannels >= 2) {
         // High-Performance Mono-in -> Stereo-out Spatial Routing
@@ -329,7 +365,8 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
                 applyParamsToRig(rig, oversamplingEnabled, pedalType, pedalBypass,
                                  pedalDrive, pedalTone, pedalLevel,
                                  gain, bass, middle, treble, presence, sagAmount,
-                                 master, cabBypass, cabType);
+                                 master, cabBypass, cabType,
+                                 reverbMix, reverbDwell, reverbType);
             }
             float* channelData = buffer.getWritePointer(ch);
             rig.processBlock(channelData, static_cast<size_t>(numSamples));
@@ -363,6 +400,9 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
     setParam("preamp_type", static_cast<float>(cfg.preamp));
     setParam("poweramp_type", static_cast<float>(cfg.poweramp));
     setParam("cab_type", static_cast<float>(cfg.cab));
+    setParam("reverb_mix", cfg.reverbMix);
+    setParam("reverb_dwell", cfg.reverbDwell);
+    setParam("reverb_type", static_cast<float>(cfg.reverbType));
 }
 
 juce::AudioProcessorEditor* WDFGuitarRigAudioProcessor::createEditor() {

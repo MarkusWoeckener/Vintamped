@@ -24,6 +24,7 @@
 #include "dsp/convolver/EmbeddedCabinetIRs.h"
 #include "dsp/convolver/WavLoader.h"
 #include "dsp/wdf/Oversampler4x.h"
+#include "dsp/circuits/reverb/SpringReverb.h"
 #include "dsp/utils/SmoothedValue.h"
 #include "dsp/circuits/RigEnums.h"
 
@@ -167,6 +168,9 @@ public:
         powerampEL34_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
 
+        // 3.5. Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
+        springReverb_.prepare(ampRate, maxBlockSize_);
+
         // 4. Speaker, Breakup, Cabinet Convolver (Stereo L & R)
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
@@ -188,6 +192,8 @@ public:
         smoothedPresence_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedSagAmount_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedPowerampMaster_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedReverbMix_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedReverbDwell_.reset(sampleRate_, kDefaultRampTimeSec);
 
         isCabPrepared_ = false;
         dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 25.0 / ampRate);
@@ -224,6 +230,8 @@ public:
         poweramp6V6_.reset();
         powerampEL34_.reset();
         powerampEL84_.reset();
+
+        springReverb_.reset();
 
         speaker_.reset();
         coneBreakup_.reset();
@@ -263,6 +271,9 @@ public:
         setPresence(cfg.presence);
         setSagAmount(cfg.sag);
         setMaster(cfg.powerampMaster);
+        setReverbMix(cfg.reverbMix);
+        setReverbDwell(cfg.reverbDwell);
+        setReverbType(cfg.reverbType);
         applyAllCurrentParams();
         updateInputCoupling();
     }
@@ -310,6 +321,33 @@ public:
         powerampType_ = poweramp;
         currentPreset_ = RigPreset::Custom;
         applyAllCurrentParams();
+    }
+
+    // --- Spring Reverb Parameter Controls (Issue 23) ---
+    inline void setReverbMix(float mix) noexcept {
+        smoothedReverbMix_.setCurrentAndTargetValue(mix);
+        springReverb_.setMix(mix);
+    }
+
+    inline void setReverbDwell(float dwell) noexcept {
+        smoothedReverbDwell_.setCurrentAndTargetValue(dwell);
+        springReverb_.setDwell(dwell);
+    }
+
+    inline void setReverbType(ReverbType type) noexcept {
+        springReverb_.setTankType(type);
+    }
+
+    [[nodiscard]] inline float getReverbMix() const noexcept { return springReverb_.getMix(); }
+    [[nodiscard]] inline float getReverbDwell() const noexcept { return springReverb_.getDwell(); }
+    [[nodiscard]] inline ReverbType getReverbType() const noexcept { return springReverb_.getTankType(); }
+
+    inline void setTargetReverbMix(float mix) noexcept {
+        smoothedReverbMix_.setTargetValue(mix);
+    }
+
+    inline void setTargetReverbDwell(float dwell) noexcept {
+        smoothedReverbDwell_.setTargetValue(dwell);
     }
 
     void setCabType(CabType cab) noexcept {
@@ -1048,6 +1086,9 @@ private:
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL84 powerampEL84_;
 
+    // Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
+    dsp::circuits::reverb::SpringReverb springReverb_;
+
     // Speaker, Breakup, Dual Convolvers (Stereo L & R)
     speaker::KlippelModel speaker_;
     speaker::ConeBreakup coneBreakup_;
@@ -1118,6 +1159,8 @@ private:
     dsp::utils::SmoothedValue<float> smoothedPresence_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedSagAmount_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedPowerampMaster_{0.80f};
+    dsp::utils::SmoothedValue<float> smoothedReverbMix_{0.0f};
+    dsp::utils::SmoothedValue<float> smoothedReverbDwell_{0.50f};
 
     // Internal circuit parameter applicators
     inline void applyPedalDrive(float val) noexcept {
@@ -1206,6 +1249,8 @@ private:
         applyPresence(smoothedPresence_.getCurrentValue());
         applySagAmount(smoothedSagAmount_.getCurrentValue());
         applyMaster(smoothedPowerampMaster_.getCurrentValue());
+        setReverbMix(smoothedReverbMix_.getCurrentValue());
+        setReverbDwell(smoothedReverbDwell_.getCurrentValue());
     }
 };
 
