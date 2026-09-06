@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 07
+
 # 08: Calibrate Authentic Pedal Output Voltages (Realistic 9V Stompbox Ceilings)
 
 **What to build / fix:**
@@ -10,6 +14,5 @@
 - Calibrate nominal unity gain around 11:30 to 12:00 (Level 0.45 .. 0.50).
 - Update unit tests in test_pedals.cpp to assert these realistic physical bounds.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

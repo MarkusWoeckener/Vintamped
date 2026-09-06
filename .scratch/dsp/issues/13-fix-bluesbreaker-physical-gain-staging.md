@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 12
+
 ﻿# 13: Fix Authentic Marshall Bluesbreaker Physical Gain Staging and Volume Taper
 
 **What to build / fix:**
@@ -17,6 +21,5 @@
 - Update unit tests in `tests/test_pedals.cpp`.
 - Bump plugin version to `v0.5.5` in `PluginEditor.cpp`.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

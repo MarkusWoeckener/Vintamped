@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 03
+
 # 04: Cabinet IR Acoustic Debloat & Presence Calibration
 
 **What to build / fix:**
@@ -7,6 +11,5 @@
 - Ensure all amps (especially AC30 and Blackface) have crisp, articulate, balanced frequency profiles matching real studio miked cabinets.
 - Update UI version string to `v0.4.7 (Acoustic IR Calibrated) | Pure-Vector WDF`.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

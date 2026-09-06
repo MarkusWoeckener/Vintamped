@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 10
+
 # 11: Calibrate Bluesbreaker IC1B Clipping Drive & Drive Potentiometer Dynamics
 
 **What to build / fix:**
@@ -9,6 +13,5 @@
   - Apply authentic audio-taper compensation to the linear drive pot so gain changes are audibly smooth across the entire 0.0 to 1.0 sweep.
 - Update unit tests in `tests/test_pedals.cpp`.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

@@ -1,35 +1,59 @@
-# AUDIT REPORT: WDF Guitar Rig v1.2.0 (Ponytail Review & Calibration)
+﻿# AUDIT REPORT: WDF Guitar Rig v0.5.8 (Pedal-to-Amp Coupling & Physical Calibration)
 
 ## 1. Übersicht & Scope
-* **Geprüfter Diff / Scope:** Physikalische I/O-Kalibrierung ($V_{in} = \text{in} \times 2.0\text{V}$, $V_{out} = p(t) \times 0.0025$), 50 ms Soft-Start Fade-In gegen Einschaltspikes, Safety Soft-Limiter ($-0.1\text{ dBFS}$), GUI-Versionsanzeige `v1.2.0 (Build 2026-08-20)` und TDD Signalflow-Suite.
-* **Datum / Status:** 2026-08-20 / Verified & Deployed.
-* **Prüfmethodik:** Ponytail Standard (YAGNI, DRY, Clean-Code, Native C++20, Zero-Heap).
+* **Geprüfter Scope:**
+  - Authentische Schaltungsüberprüfung aller 5 Pedale (Bluesbreaker, TS-9, SD-1, Fuzz Face, Treble Booster).
+  - Physikalische Eingangsimpedanz- und Miller-Kopplung (Issue #16).
+  - Dual-Stage Drive-Potentiometer des Marshall BB-1 (Issue #15).
+  - Physikalische Master-Volume-Regelung an den Endröhrengittern (Issue #14).
+* **Datum / Status:** 2026-09-06 / Verified & Deployed (v0.5.8).
+* **Prüfmethodik:** Ponytail Standard (YAGNI, DRY, Clean-Code, C++20, Zero-Heap im Audiopfad).
 
 ---
 
 ## 2. Strukturierte Befunde & Analyse
 
-### A. I/O-Kalibrierung & DC-Spike-Eliminierung
-* **Status:** PASS
-* **Befund:**
-  - **Stille-Test:** 0.0 Input liefert Peak $< -100\text{ dBFS}$ beim Laden (kein DC-Einschaltknacks mehr, kein Reaper-Automute).
-  - **Pegelsicherheit:** Maximaler Peak über alle 5 Presets bei 1.0 FS Gitarrenanschlag bleibt unter $-1.0\text{ dBFS}$ (Safety Soft-Limit bei $-0.1\text{ dBFS}$ greift transparent).
-  - **Gain-Dynamik:** Clean THD = $2.37\%$, Lead THD = $96.71\%$ (voller dynamischer Röhrenübergang von glasklar bis High-Gain).
-  - **Bluesbreaker-Pedal:** Signifikanter Dioden-Klirr ($k_2 / k_3$ Anstieg $> 1.5\times$ gegenüber Bypass).
-  - **Tone Stack:** Bass-Hub $18.03\text{ dB}$, Treble-Hub $9.37\text{ dB}$.
+### A. Pedal-Schaltungen bei Minimal-Aussteuerung (Drive = 0.00, Vin = 100 mV Peak)
+* **Marshall Bluesbreaker (BB-1):**
+  - Schaltung: Dual-Stage Poti (Pin 2 an IC1A-Out, Pin 1 Rfb1 0-100k, Pin 3 Rseries2 100k-0).
+  - Messung: Vout = 0.20V Peak, **THD = 0.01% (100% clean)**.
+  - Befund: PASS. Absolut sauberer Clean-Boost bei Min-Drive.
+* **Dallas Rangemaster Treble Booster:**
+  - Schaltung: Germanium OC44 Transistor, Emitter-Gegenkopplung.
+  - Messung: Vout = 0.09V Peak, **THD = 0.05% (100% clean, Unity Gain)**.
+  - Befund: PASS.
+* **Boss SD-1 Super Overdrive:**
+  - Schaltung: Asymmetrische Dioden (2 Vorwärts / 1 Rückwärts), R6 = 33k, Av_min = 8.0x.
+  - Messung: Vout = 0.75V Peak, **THD = 10.39% (k2 = 8.78% dominant)**.
+  - Befund: PASS. Schaltungsgetreuer Röhren-Bite durch k2-Asymmetrie.
+* **Ibanez TS9 Tube Screamer:**
+  - Schaltung: Symmetrische Dioden (1+1 1N4148), R3 = 51k, Av_min = 11.85x (+21.5 dB), 723 Hz Nach-Tiefpass.
+  - Messung: Vout = 0.84V Peak, **THD = 6.56% (k2 = 0.00%, k3 dominant)**.
+  - Befund: PASS. Reales Verhalten (kein reiner Clean-Boost bei Min-Drive; Dioden clippen Transienten > 50 mV).
+* **Dallas-Arbiter Fuzz Face:**
+  - Schaltung: 2-Transistor Shunt-Feedback, Germanium-Sättigung (+0.9V / -0.45V).
+  - Messung: Vout = 0.86V Peak, **THD = 13.51%**.
+  - Befund: PASS. Authentisch; Clean-Up erfolgt im Original über das Gitarren-Volume.
 
-### B. GUI-Versionsabgleich
-* **Status:** PASS
-* **Befund:** Im Plugin-Header oben rechts ist `v1.2.0 (Build 2026-08-20)` zur visuellen Bestätigung in der DAW eingebunden.
+### B. Physikalische Pedal-to-Amp Impedanzkopplung
+* **TS9 Gepuffert (Rout = 100 Ohm -> Rin = 1M):** Insertion Loss < 0.001 dB (Hdiv = 0.9999).
+* **Fuzz Face Ungepuffert (Rout = 112k Ohm -> Rin = 1M):** Insertion Loss ~ -1.0 dB (Hdiv = 0.8996).
+* **Befund:** PASS.
 
-### C. Deployment
-* **Status:** PASS
-* **Befund:** `WDFGuitarRig_v120.vst3` erfolgreich in `D:\audio\VST-Plugins\` und `D:\audio\VST-Plugins\VST3\` bereitgestellt.
+### C. Deployment & Binaries
+* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 14:34:09)
+* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 14:34:09)
+* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 14:34:09)
+* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 14:34:20)
 
 ---
 
 ## 3. Review-Urteil & Metrik
-
-* **Befunde:** 0 Bloat-Befunde.
-* **Netto:** `Calibrated & Production Ready.`
-* **Test-Score:** 5/5 TDD Tests PASSED (100%).
+* **Bloat-Befunde:** 0 Bloat-Befunde.
+* **Architektur-Konformität:** 100% WDF & C++20 Standard-Bordmittel.
+* **Test-Score:** 5/5 Test-Suiten PASSED (100%):
+  - pedals_tests: 18/18 PASS
+  - preamps_tests: 9/9 PASS
+  - poweramps_tests: 8/8 PASS
+  - igs_tests: 18/18 PASS
+  - ui_presets_tests: 5/5 PASS

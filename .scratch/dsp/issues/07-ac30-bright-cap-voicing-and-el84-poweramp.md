@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 06
+
 # 07: Vox AC30 Bright-Cap, Authentic Voicing & EL84 Poweramp Dynamics
 
 **What to build / fix:**
@@ -7,6 +11,5 @@
 - Map plugin Presence control to EL84 Cut filter in RigManager.h (Presence 1.0 = wide open chime, 0.0 = dark roll-off).
 - Calibrate EL84 LTP Phase Inverter gain (Av = 12.5, matching authentic 47k/47k Vox plate loads) to tame excessive default distortion and restore touch-sensitive edge-of-breakup dynamics.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

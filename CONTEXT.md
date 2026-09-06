@@ -10,15 +10,19 @@
 
 ### Signal Chain & Oversampling
 * **Amp Chain:** Signalkette bestehend aus Input-Filter, Preamp-Stufen, Tonestack, Poweramp und Sag-Netzwerk.
+* **Pedal-to-Amp Impedance Coupling:** Dynamische Anpassung des Spannungsteilers $H_{div} = \frac{R_{leak}}{R_{out} + R_{leak}}$ und Tiefpass-Grenzfrequenz $\tau = (R_{stopper} + R_{out} \parallel R_{leak}) \cdot C_{in}$ zwischen der Ausgangsimpedanz des Pedals und dem Röhrengitter des Verstärkers.
+* **Dual-Stage Potentiometer Topology:** Schaltungstopologie (z. B. Marshall BB-1), bei der ein einzelnes Potentiometer gleichzeitig die Gegenkopplung der Vorstufe (Pin 1) und den Eingangsvorwiderstand der Folgestufe (Pin 3) über den Schleifer (Pin 2) gegenläufig regelt.
+* **Physical Master Volume:** Potentiometer hinter dem Phase-Inverter unmittelbar vor den Gittern der Endröhren zur physikalischen Aussteuerung von Röhrensättigung und Netzteil-Sag.
+* **Modular Hybrid Routing:** Unabhängige Auswahl beliebiger Stufen (`pedal_type`, `preamp_type`, `poweramp_type`, `cab_type`) neben den 5 historischen Werks-Presets.
 * **Global Block Oversampling:** 4x Oversampling der gesamten nichtlinearen Amp-Kette mittels IIR-Halfband Minimum-Phase Filtern für minimale Latenz (< 0.2 ms) bei optimalem Spielgefühl.
 * **Sub-sampled Parameter Smoothing:** Glättung von Potentiometer-Werten (`juce::SmoothedValue`), wobei WDF-Portwiderstände und Streumatrizen alle 16 Samples (~0.33 ms @ 48 kHz) aktualisiert werden, um Knacken ohne hohe CPU-Last zu vermeiden.
 * **Channel Routing:** Mono-in (Gitarrensignal) → Mono WDF-Amp-DSP → Stereo-out (Stereo Cab/IR Convolver mit Raumabbildung).
 
 ### Plugin Architecture & UI
-* **Single-View Rack UI:** Kompakte Einzelfenster-Oberfläche mit Rig-Wahlschalter, Amp-Reglern (Gain, Tone Stack, Master) und Cab/IR-Sektion.
+* **Single-View Rack UI:** Dreiteilige Frontpanel-Bedienung: 1. Stompbox Pedal, 2. Tube Preamp & Tone Stack, 3. Poweramp & Master, kombiniert mit Circuit Topology Dropdowns.
 * **Pure Vector Graphics:** Vollständig vektorbasierte GUI (JUCE `Graphics`), DPI-unabhängig und ohne externe Bitmap-Assets.
 * **Smart Default Presets:** Beim Rig-Wechsel werden Regler und Cab-IRs automatisch auf authentische Sweet-Spot-Defaults initialisiert.
-* **Flat APVTS Parameter Scheme:** Eindeutige, flache Parameter-IDs (`rig_type`, `amp_gain`, `amp_bass`, `amp_mid`, `amp_treble`, `amp_presence`, `amp_master`, `cab_bypass`, `cab_ir_select`, `oversampling_enabled`) für DAW-Kompatibilität.
+* **Flat APVTS Parameter Scheme:** Eindeutige, flache Parameter-IDs (`rig_preset`, `pedal_type`, `preamp_type`, `poweramp_type`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`, `gain`, `bass`, `middle`, `treble`, `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`) für DAW-Kompatibilität.
 
 ### Speaker & Akustik
 * **Klippel Non-linear Speaker:** Physikalische Simulation von Auslenkung $x$, Membran-Nichtlinearität $K_{ms}(x)$ und Gegeninduktion (Back-EMF) zurück in den Amp.

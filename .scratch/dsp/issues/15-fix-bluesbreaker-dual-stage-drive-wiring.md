@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 14
+
 ﻿# Issue 15: Fix Marshall Bluesbreaker Dual-Stage Drive Potentiometer & Stage 2 Gain
 
 ## Problem
@@ -27,3 +31,6 @@ In the authentic vintage BB-1 circuit (1991/1992):
 3. Update `pedals_tests` to verify clean pass-through at `Drive = 0.00` and authentic clipping at higher drive.
 4. Verify all test suites pass.
 5. Deploy binaries and bump version to v0.5.7.
+
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

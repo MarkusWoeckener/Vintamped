@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 08
+
 # 09: Calibrate Authentic Pedal Gain Potentiometers and Circuit Topologies
 
 **What to build / fix:**
@@ -9,6 +13,5 @@
   - Rangemaster Treble Booster: Verify 10k linear boost potentiometer range.
 - Update unit tests in `tests/test_pedals.cpp`.
 
-**Blocked by:** none
-
-**Status:** done
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.

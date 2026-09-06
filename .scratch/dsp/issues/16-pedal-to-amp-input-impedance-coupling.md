@@ -1,3 +1,7 @@
+Status: resolved
+Type: task
+Blocked by: 15
+
 ﻿# Issue 16: Physical Pedal-to-Amp Input Impedance & Grid Coupling
 
 ## Problem
@@ -26,3 +30,6 @@ Currently, the output voltage of a stompbox pedal is passed directly as an ideal
 3. Add verification unit test in `test_rigs.cpp`.
 4. Run all test suites.
 5. Deploy VST3 and Standalone, bump version to v0.5.8.
+
+## Resolution
+Resolved and verified via unit tests, release builds, and primary circuit schematics.
