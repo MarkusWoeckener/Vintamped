@@ -325,10 +325,12 @@ public:
 
     // --- Spring Reverb Parameter Controls (Issue 23) ---
     inline void setReverbMix(float mix) noexcept {
+        smoothedReverbMix_.setCurrentAndTargetValue(mix);
         springReverb_.setMix(mix);
     }
 
     inline void setReverbDwell(float dwell) noexcept {
+        smoothedReverbDwell_.setCurrentAndTargetValue(dwell);
         springReverb_.setDwell(dwell);
     }
 

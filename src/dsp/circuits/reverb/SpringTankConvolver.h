@@ -96,8 +96,7 @@ private:
         const float dt = 1.0f / static_cast<float>(sampleRate_);
         const float totalTime = static_cast<float>(kIrLength) * dt;
 
-        // Coil transducer parameters: low-cut ~120 Hz, resonant peak ~2.8 kHz
-        constexpr float fCoilLow = 120.0f;
+        // Coil transducer parameters: resonant peak ~2.8 kHz
         constexpr float fCoilPeak = 2800.0f;
 
         if (tankType_ == ReverbType::Accutronics_4AB3C1B) {
@@ -107,7 +106,6 @@ private:
 
             for (size_t s = 0; s < delays.size(); ++s) {
                 const float tau = delays[s];
-                const float roundTrip = 2.0f * tau;
                 const float gain = springGains[s];
 
                 // Accumulate reflections up to IR buffer limit
