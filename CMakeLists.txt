@@ -152,6 +152,16 @@ target_include_directories(embedded_irs_tests PRIVATE
 )
 target_compile_features(embedded_irs_tests PRIVATE cxx_std_20)
 
+# 14. Physical Spring Reverb Test Suite (Issue 23)
+add_executable(reverb_tests
+    tests/test_reverb.cpp
+)
+target_include_directories(reverb_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(reverb_tests PRIVATE cxx_std_20)
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================
