@@ -1,4 +1,4 @@
-# AUDIT REPORT: WDF Guitar Rig v0.5.8 (Pedal-to-Amp Coupling & Physical Calibration)
+# AUDIT REPORT: WDF Guitar Rig v0.5.9 (Physical Spring Reverb & Driver Modeling)
 
 ## 1. Übersicht & Scope
 * **Geprüfter Scope:**
@@ -6,7 +6,8 @@
   - Physikalische Eingangsimpedanz- und Miller-Kopplung (Issue #16).
   - Dual-Stage Drive-Potentiometer des Marshall BB-1 (Issue #15).
   - Physikalische Master-Volume-Regelung an den Endröhrengittern (Issue #14).
-* **Datum / Status:** 2026-09-06 / Verified & Deployed (v0.5.8).
+  - Physikalische Spring-Reverb-Modellierung (12AT7 Driver + Accutronics Tank Convolver, Issue #23).
+* **Datum / Status:** 2026-09-06 / Verified & Deployed (v0.5.9).
 * **Prüfmethodik:** Ponytail Standard (YAGNI, DRY, Clean-Code, C++20, Zero-Heap im Audiopfad).
 
 ---
@@ -41,10 +42,10 @@
 * **Befund:** PASS.
 
 ### C. Deployment & Binaries
-* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 21:48:53)
-* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 21:48:53)
-* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 21:48:53)
-* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 21:48:46)
+* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 21:53:28)
+* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 21:53:28)
+* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 21:53:28)
+* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 21:53:17)
 
 ---
 
