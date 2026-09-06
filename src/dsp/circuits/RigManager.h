@@ -289,6 +289,16 @@ public:
         updateInputCoupling();
     }
 
+    inline void setPedalBypass(bool bypass) noexcept {
+        if (pedalBypass_ != bypass) {
+            pedalBypass_ = bypass;
+            updateInputCoupling();
+        }
+    }
+
+    [[nodiscard]] inline bool isPedalBypassed() const noexcept { return pedalBypass_; }
+    [[nodiscard]] inline bool getPedalBypass() const noexcept { return pedalBypass_; }
+
     inline void setPreampType(PreampType preamp) noexcept {
         preampType_ = preamp;
         currentPreset_ = RigPreset::Custom;
@@ -512,6 +522,9 @@ public:
     }
 
     [[nodiscard]] inline float getCurrentPedalOutputImpedance() const noexcept {
+        if (pedalBypass_) {
+            return 6500.0f; // Direct passive guitar pickup DC resistance + cable
+        }
         switch (pedalType_) {
             case PedalType::None:
                 return 6500.0f; // Direct passive guitar pickup DC resistance + cable
@@ -538,25 +551,27 @@ public:
         // 1. Pedal Stage (Vin = in * 0.50V nominal passive guitar pickup level)
         const float vIn = in * 0.50f;
         float vPedal = vIn;
-        switch (pedalType_) {
-            case PedalType::None:
-                vPedal = vIn;
-                break;
-            case PedalType::Bluesbreaker:
-                vPedal = pedalBluesbreaker_.processSample(vIn);
-                break;
-            case PedalType::TS9:
-                vPedal = pedalTS9_.processSample(vIn);
-                break;
-            case PedalType::SD1:
-                vPedal = pedalSD1_.processSample(vIn);
-                break;
-            case PedalType::FuzzFace:
-                vPedal = pedalFuzzFace_.processSample(vIn);
-                break;
-            case PedalType::TrebleBooster:
-                vPedal = pedalTrebleBooster_.processSample(vIn);
-                break;
+        if (!pedalBypass_) {
+            switch (pedalType_) {
+                case PedalType::None:
+                    vPedal = vIn;
+                    break;
+                case PedalType::Bluesbreaker:
+                    vPedal = pedalBluesbreaker_.processSample(vIn);
+                    break;
+                case PedalType::TS9:
+                    vPedal = pedalTS9_.processSample(vIn);
+                    break;
+                case PedalType::SD1:
+                    vPedal = pedalSD1_.processSample(vIn);
+                    break;
+                case PedalType::FuzzFace:
+                    vPedal = pedalFuzzFace_.processSample(vIn);
+                    break;
+                case PedalType::TrebleBooster:
+                    vPedal = pedalTrebleBooster_.processSample(vIn);
+                    break;
+            }
         }
 
         // 1.5. Physical Pedal-to-Amp Input Coupling Filter
@@ -1043,6 +1058,7 @@ private:
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;
+    bool pedalBypass_ = false;
 
     // Physical Pedal-to-Amp Input Coupling Filter State & Specs
     double ampRate_ = 192000.0;
@@ -1148,6 +1164,7 @@ private:
         preampBassman_.setMiddle(val);
         preampBlackface_.setMiddle(val);
         preampJCM800_.setMiddle(val);
+        preampAC30_.setCut(val);
     }
 
     inline void applyTreble(float val) noexcept {

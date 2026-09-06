@@ -38,13 +38,26 @@ public:
                           bool shouldDrawButtonAsDown) override;
 };
 
-class WDFGuitarRigAudioProcessorEditor : public juce::AudioProcessorEditor {
+/**
+ * @brief Heavy-duty 3PDT stompbox footswitch with jewel status LED (pure vector).
+ */
+class StompboxFootswitchButton : public juce::ToggleButton {
+public:
+    StompboxFootswitchButton();
+    void paintButton(juce::Graphics& g, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
+};
+
+class WDFGuitarRigAudioProcessorEditor : public juce::AudioProcessorEditor,
+                                         public juce::AudioProcessorValueTreeState::Listener {
 public:
     explicit WDFGuitarRigAudioProcessorEditor(WDFGuitarRigAudioProcessor&);
     ~WDFGuitarRigAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
+
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
+    void updatePedalKnobDimming(bool isBypassed);
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -99,5 +112,10 @@ private:
     juce::ToggleButton oversamplingButton_;
     std::unique_ptr<ButtonAttachment> oversamplingAttachment_;
 
+    // Stompbox Pedal Footswitch & Jewel LED Bypass Button
+    StompboxFootswitchButton pedalBypassButton_;
+    std::unique_ptr<ButtonAttachment> pedalBypassAttachment_;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WDFGuitarRigAudioProcessorEditor)
 };
+
