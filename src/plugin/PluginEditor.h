@@ -154,6 +154,11 @@ private:
     KnobControl middleKnob_;
     KnobControl trebleKnob_;
 
+    // Spring Reverb Controls
+    KnobControl reverbDwellKnob_;
+    KnobControl reverbMixKnob_;
+    ComboBoxControl reverbTypeBox_;
+
     // Poweramp & Master Controls
     KnobControl presenceKnob_;
     KnobControl sagKnob_;

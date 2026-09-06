@@ -301,6 +301,12 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupKnob(sagKnob_, "sag_amount", "SAG");
     setupKnob(masterKnob_, "master", "MASTER");
 
+    // Setup Spring Reverb Controls
+    setupKnob(reverbDwellKnob_, "reverb_dwell", "DWELL");
+    setupKnob(reverbMixKnob_, "reverb_mix", "REVERB");
+    setupComboBox(reverbTypeBox_, "reverb_type", "TANK MODEL",
+                  { "4AB3C1B 2-Spring", "9AB3C1B 3-Spring" });
+
     // Setup Cab Bypass Toggle Button
     cabBypassButton_.setButtonText("CAB BYPASS");
     cabBypassButton_.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6e8eb));
@@ -535,17 +541,19 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                     juce::Colour(0xff1f2229), juce::Colour(0xff16171b),
                     juce::Colour(0xff2c303a));
 
-    // 2. Lower 3 Signal Chain Sections (Height optimized to eliminate empty bottom space)
+    // 2. Lower 4 Signal Chain Sections (Pedal -> Preamp -> Spring Reverb -> Poweramp)
     const float lowerCardY = 140.0f * scale;
     const float lowerCardH = h - lowerCardY - 14.0f * scale;
 
-    const float card1W = (topCardW - 24.0f * scale) * 0.30f;
-    const float card2W = (topCardW - 24.0f * scale) * 0.38f;
-    const float card3W = (topCardW - 24.0f * scale) * 0.32f;
+    const float card1W = (topCardW - 36.0f * scale) * 0.24f;
+    const float card2W = (topCardW - 36.0f * scale) * 0.31f;
+    const float card3W = (topCardW - 36.0f * scale) * 0.21f;
+    const float card4W = (topCardW - 36.0f * scale) * 0.24f;
 
     const float card1X = topCardX;
     const float card2X = card1X + card1W + 12.0f * scale;
     const float card3X = card2X + card2W + 12.0f * scale;
+    const float card4X = card3X + card3W + 12.0f * scale;
 
     drawSectionCard(card1X, lowerCardY, card1W, lowerCardH,
                     getPedalSectionTitle(),
@@ -562,6 +570,13 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                     getPreampBorderColour());
 
     drawSectionCard(card3X, lowerCardY, card3W, lowerCardH,
+                    "3. SPRING REVERB",
+                    juce::Colour(0xff38bdf8),
+                    juce::Colour(0xff121720), juce::Colour(0xff0d1017),
+                    juce::Colour(0xff1b232e), juce::Colour(0xff121720),
+                    juce::Colour(0xff2d3b4e));
+
+    drawSectionCard(card4X, lowerCardY, card4W, lowerCardH,
                     getPowerampSectionTitle(),
                     getPowerampSectionAccent(),
                     getPowerampBgTop(), getPowerampBgBottom(),
@@ -605,17 +620,19 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     cabBypassButton_.setBounds(static_cast<int>(topCardX + topCardW - 275.0f * scale), static_cast<int>(elemY), static_cast<int>(115.0f * scale), static_cast<int>(elemH));
     oversamplingButton_.setBounds(static_cast<int>(topCardX + topCardW - 155.0f * scale), static_cast<int>(elemY), static_cast<int>(150.0f * scale), static_cast<int>(elemH));
 
-    // 2. Lower 3 Signal Chain Sections
+    // 2. Lower 4 Signal Chain Sections
     const float lowerCardY = 140.0f * scale;
     const float lowerCardH = h - lowerCardY - 14.0f * scale;
 
-    const float card1W = (topCardW - 24.0f * scale) * 0.30f;
-    const float card2W = (topCardW - 24.0f * scale) * 0.38f;
-    const float card3W = (topCardW - 24.0f * scale) * 0.32f;
+    const float card1W = (topCardW - 36.0f * scale) * 0.24f;
+    const float card2W = (topCardW - 36.0f * scale) * 0.31f;
+    const float card3W = (topCardW - 36.0f * scale) * 0.21f;
+    const float card4W = (topCardW - 36.0f * scale) * 0.24f;
 
     const float card1X = topCardX;
     const float card2X = card1X + card1W + 12.0f * scale;
     const float card3X = card2X + card2W + 12.0f * scale;
+    const float card4X = card3X + card3W + 12.0f * scale;
 
     const float knobAreaY = lowerCardY + 28.0f * scale;
     const float knobAreaH = lowerCardH - 35.0f * scale;
@@ -670,11 +687,30 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     layoutKnob(middleKnob_, card2X + 10.0f * scale + k2W * 2.0f, k2W);
     layoutKnob(trebleKnob_, card2X + 10.0f * scale + k2W * 3.0f, k2W);
 
-    // Section 3: Poweramp & Master (Presence, Sag, Master)
-    const float k3W = (card3W - 20.0f * scale) / 3.0f;
-    layoutKnob(presenceKnob_, card3X + 10.0f * scale, k3W);
-    layoutKnob(sagKnob_, card3X + 10.0f * scale + k3W, k3W);
-    layoutKnob(masterKnob_, card3X + 10.0f * scale + k3W * 2.0f, k3W);
+    // Section 3: Spring Reverb (Tank Selector + Dwell & Mix Knobs)
+    const float tankBoxW = card3W - 20.0f * scale;
+    const float tankBoxH = 24.0f * scale;
+    const float tankLabelH = 14.0f * scale;
+    const float tankBoxY = knobAreaY + 14.0f * scale;
+    reverbTypeBox_.label.setBounds(static_cast<int>(card3X + 10.0f * scale), static_cast<int>(knobAreaY), static_cast<int>(tankBoxW), static_cast<int>(tankLabelH));
+    reverbTypeBox_.comboBox.setBounds(static_cast<int>(card3X + 10.0f * scale), static_cast<int>(tankBoxY), static_cast<int>(tankBoxW), static_cast<int>(tankBoxH));
+
+    const float revKnobAreaY = tankBoxY + tankBoxH + 8.0f * scale;
+    const float revKnobAreaH = lowerCardY + lowerCardH - revKnobAreaY - 8.0f * scale;
+    const float revSliderH = revKnobAreaH - knobLabelH - 4.0f * scale;
+    const float revKnobW = (card3W - 20.0f * scale) / 2.0f;
+
+    reverbDwellKnob_.label.setBounds(static_cast<int>(card3X + 8.0f * scale), static_cast<int>(revKnobAreaY), static_cast<int>(revKnobW), static_cast<int>(knobLabelH));
+    reverbDwellKnob_.slider.setBounds(static_cast<int>(card3X + 8.0f * scale), static_cast<int>(revKnobAreaY + knobLabelH), static_cast<int>(revKnobW), static_cast<int>(revSliderH));
+
+    reverbMixKnob_.label.setBounds(static_cast<int>(card3X + 12.0f * scale + revKnobW), static_cast<int>(revKnobAreaY), static_cast<int>(revKnobW), static_cast<int>(knobLabelH));
+    reverbMixKnob_.slider.setBounds(static_cast<int>(card3X + 12.0f * scale + revKnobW), static_cast<int>(revKnobAreaY + knobLabelH), static_cast<int>(revKnobW), static_cast<int>(revSliderH));
+
+    // Section 4: Poweramp & Master (Presence, Sag, Master)
+    const float k4W = (card4W - 20.0f * scale) / 3.0f;
+    layoutKnob(presenceKnob_, card4X + 10.0f * scale, k4W);
+    layoutKnob(sagKnob_, card4X + 10.0f * scale + k4W, k4W);
+    layoutKnob(masterKnob_, card4X + 10.0f * scale + k4W * 2.0f, k4W);
 }
 
 // =============================================================================
@@ -830,12 +866,12 @@ juce::String WDFGuitarRigAudioProcessorEditor::getPreampSectionTitle() const {
 
 juce::String WDFGuitarRigAudioProcessorEditor::getPowerampSectionTitle() const {
     switch (getCurrentPowerampType()) {
-        case dsp::circuits::PowerampType::_6V6_22W: return "3. POWERAMP: 6V6 (22W P-P)";
-        case dsp::circuits::PowerampType::_6L6_45W: return "3. POWERAMP: 6L6 (45W P-P)";
-        case dsp::circuits::PowerampType::KT66_30W: return "3. POWERAMP: KT66 (30W P-P)";
-        case dsp::circuits::PowerampType::EL84_30W_ClassA: return "3. POWERAMP: EL84 (CLASS-A)";
+        case dsp::circuits::PowerampType::_6V6_22W: return "4. POWERAMP: 6V6 (22W P-P)";
+        case dsp::circuits::PowerampType::_6L6_45W: return "4. POWERAMP: 6L6 (45W P-P)";
+        case dsp::circuits::PowerampType::KT66_30W: return "4. POWERAMP: KT66 (30W P-P)";
+        case dsp::circuits::PowerampType::EL84_30W_ClassA: return "4. POWERAMP: EL84 (CLASS-A)";
         case dsp::circuits::PowerampType::EL34_50W:
-        default: return "3. POWERAMP: EL34 (50W P-P)";
+        default: return "4. POWERAMP: EL34 (50W P-P)";
     }
 }
 

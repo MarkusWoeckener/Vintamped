@@ -42,10 +42,10 @@
 * **Befund:** PASS.
 
 ### C. Deployment & Binaries
-* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 21:53:28)
-* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 21:53:28)
-* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 21:53:28)
-* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 21:53:17)
+* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 22:11:38)
+* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 22:11:38)
+* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 22:11:38)
+* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 22:11:38)
 
 ---
 

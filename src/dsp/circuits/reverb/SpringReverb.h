@@ -75,32 +75,39 @@ public:
     /**
      * @brief Process a single sample through the spring reverb (0 samples latency).
      * @param vIn Preamp output voltage in Volts.
+     * @param isBlackface When true, applies Fender AB763 3.3M || 10pF dry filter even when mix is 0.
      * @return Summed Dry/Wet output voltage in Volts feeding the poweramp.
      */
-    [[nodiscard]] inline float processSample(float vIn) noexcept {
+    [[nodiscard]] inline float processSample(float vIn, bool isBlackface = true) noexcept {
+        // Zero-CPU Bypass check: If mix is completely 0, bypass unless Blackface AB763 dry peaking is needed
+        if (mix_ <= 1.0e-5f) [[unlikely]] {
+            if (!isBlackface) {
+                return vIn;
+            }
+            const double x = static_cast<double>(vIn);
+            const double yDry = dry_b0_ * x + dry_s1_;
+            dry_s1_ = dry_b1_ * x - dry_a1_ * yDry;
+            return static_cast<float>(yDry);
+        }
+
         // 1. Process Dry Signal through authentic Fender AB763 3.3M || 10pF peaking network
         const double x = static_cast<double>(vIn);
         const double yDry = dry_b0_ * x + dry_s1_;
         dry_s1_ = dry_b1_ * x - dry_a1_ * yDry;
         const float vDry = static_cast<float>(yDry);
 
-        // 2. Zero-CPU Bypass check: If mix is completely 0, bypass driver and tank convolution
-        if (mix_ <= 1.0e-5f) [[unlikely]] {
-            return vDry;
-        }
-
-        // 3. Driver Stage: 12AT7 WDF Driver + 125A20B Transformer Saturation & HF Cut
+        // 2. Driver Stage: 12AT7 WDF Driver + 125A20B Transformer Saturation & HF Cut
         const float vDrive = driver_.processSample(vIn);
 
-        // 4. Spring Tank Convolver: Accutronics multi-reflection dispersive convolution (0 latency)
+        // 3. Spring Tank Convolver: Accutronics multi-reflection dispersive convolution (0 latency)
         const float vTankRaw = tank_.processSample(vDrive);
 
-        // 5. 12AX7 Recovery Stage & 100k Reverb Mix Potentiometer
+        // 4. 12AX7 Recovery Stage & 100k Reverb Mix Potentiometer
         // Scaled to match physical AB763 recovery gain staging into V4B mixer grid
         constexpr float kRecoveryGain = 2.45f;
         const float vWet = vTankRaw * (mix_ * kRecoveryGain);
 
-        // 6. Passive summation into V4B mixer grid
+        // 5. Passive summation into V4B mixer grid
         return vDry + vWet;
     }
 
