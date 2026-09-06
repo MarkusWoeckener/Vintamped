@@ -32,8 +32,23 @@ public:
 
     void prepare(double sampleRate, size_t maxBlockSize = 64) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
+
+        // Decouple tank convolver from oversampling to base rate (~48 kHz).
+        // Mechanical spring tank bandwidth is < 6 kHz, so base rate provides
+        // authentic full-length impulse response (> 1.36s) with low CPU footprint.
+        if (sampleRate_ >= 176400.0) {
+            decimationFactor_ = 4;
+            tankSampleRate_ = sampleRate_ * 0.25;
+        } else if (sampleRate_ >= 88200.0) {
+            decimationFactor_ = 2;
+            tankSampleRate_ = sampleRate_ * 0.5;
+        } else {
+            decimationFactor_ = 1;
+            tankSampleRate_ = sampleRate_;
+        }
+
         driver_.prepare(sampleRate_);
-        tank_.prepare(sampleRate_, maxBlockSize);
+        tank_.prepare(tankSampleRate_, maxBlockSize);
         updateDryFilter();
         reset();
     }
@@ -42,6 +57,10 @@ public:
         driver_.reset();
         tank_.reset();
         dry_s1_ = 0.0;
+        downsampleAccum_ = 0.0f;
+        downsampleCount_ = 0;
+        prevTankOut_ = 0.0f;
+        currTankOut_ = 0.0f;
     }
 
     // --- Parameter Controls ---
@@ -100,7 +119,23 @@ public:
         const float vDrive = driver_.processSample(vIn);
 
         // 3. Spring Tank Convolver: Accutronics multi-reflection dispersive convolution (0 latency)
-        const float vTankRaw = tank_.processSample(vDrive);
+        // Decoupled to base sample rate (~48 kHz) to maintain full physical decay time without 4x memory/time penalty
+        float vTankRaw = 0.0f;
+        if (decimationFactor_ == 1) {
+            vTankRaw = tank_.processSample(vDrive);
+        } else {
+            downsampleAccum_ += vDrive;
+            ++downsampleCount_;
+            if (downsampleCount_ >= decimationFactor_) {
+                downsampleCount_ = 0;
+                const float drive1x = downsampleAccum_ / static_cast<float>(decimationFactor_);
+                downsampleAccum_ = 0.0f;
+                prevTankOut_ = currTankOut_;
+                currTankOut_ = tank_.processSample(drive1x);
+            }
+            const float frac = static_cast<float>(downsampleCount_) / static_cast<float>(decimationFactor_);
+            vTankRaw = prevTankOut_ + frac * (currTankOut_ - prevTankOut_);
+        }
 
         // 4. 12AX7 Recovery Stage & 100k Reverb Mix Potentiometer
         // Scaled to match physical AB763 recovery gain staging into V4B mixer grid
@@ -150,6 +185,13 @@ private:
     }
 
     double sampleRate_ = 48000.0;
+    double tankSampleRate_ = 48000.0;
+    size_t decimationFactor_ = 1;
+    size_t downsampleCount_ = 0;
+    float downsampleAccum_ = 0.0f;
+    float prevTankOut_ = 0.0f;
+    float currTankOut_ = 0.0f;
+
     float mix_ = 0.0f;
     float dwell_ = 0.50f;
 

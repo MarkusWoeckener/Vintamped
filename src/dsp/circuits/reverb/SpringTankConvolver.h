@@ -31,7 +31,7 @@ namespace dsp::circuits::reverb {
  */
 class SpringTankConvolver {
 public:
-    static constexpr size_t kIrLength = 32768; // ~0.68s @ 48kHz, fits completely into L2 CPU cache
+    static constexpr size_t kIrLength = 65536; // ~1.365s @ 48kHz, authentic physical spring reverb decay
 
     SpringTankConvolver() noexcept {
         irBuffer_.assign(kIrLength, 0.0f);
@@ -85,10 +85,10 @@ private:
     /**
      * @brief Synthesize calibrated physical impulse response of the spring tank.
      * Accurately reproduces:
-     *  1. Quadratic group-delay dispersion (high frequency chirp on pick attacks).
-     *  2. Mechanical reflection delays and reflection attenuation.
-     *  3. Transducer coil high-pass and high-frequency damping.
-     *  4. Dense helical torsional modes.
+     *  1. Quadratic group-delay dispersion ("drip / boing" chirp on pick attack).
+     *  2. Dense physical wave scattering and multi-path coil reflection diffusion.
+     *  3. Transducer coil bandpass and high-frequency damping (eliminates flanger/comb filter).
+     *  4. Smooth exponential natural decay (~2.8s T60).
      */
     void updateImpulseResponse() noexcept {
         std::fill(irBuffer_.begin(), irBuffer_.end(), 0.0f);
@@ -100,7 +100,7 @@ private:
         constexpr float fCoilPeak = 2800.0f;
 
         if (tankType_ == ReverbType::Accutronics_4AB3C1B) {
-            // Accutronics 4AB3C1B: 2 Springs
+            // Accutronics 4AB3C1B: Vintage 2-Spring Tank
             constexpr std::array<float, 2> delays = { 0.0292f, 0.0371f }; // 29.2 ms and 37.1 ms
             constexpr std::array<float, 2> springGains = { 1.0f, -0.85f }; // Out-of-phase pickup
 
@@ -108,7 +108,6 @@ private:
                 const float tau = delays[s];
                 const float gain = springGains[s];
 
-                // Accumulate reflections up to IR buffer limit
                 int bounce = 1;
                 while (true) {
                     const float tArrival = (static_cast<float>(bounce * 2 - 1)) * tau;
@@ -116,7 +115,7 @@ private:
                         break;
                     }
 
-                    // Reflection decay: 0.88 per bounce (~3.5s T60)
+                    // Reflection decay: 0.88 per bounce (~2.8s T60)
                     const float bounceAtten = std::pow(0.88f, static_cast<float>(bounce));
                     // Dispersive pulse broadening: sigma increases with sqrt(bounce)
                     const float sigma = 0.0025f * std::sqrt(static_cast<float>(bounce));
@@ -131,7 +130,7 @@ private:
                         const float dtArrival = t - tArrival;
                         const float env = std::exp(-(dtArrival * dtArrival) / (2.0f * sigma * sigma));
                         
-                        // Chirp carrier: instantaneous frequency sweeps across window
+                        // Chirp carrier: instantaneous frequency sweeps across window (Fender drip)
                         const float phase = 2.0f * std::numbers::pi_v<float> * (fCoilPeak * dtArrival + 0.5f * beta * dtArrival * dtArrival);
                         const float chirp = std::sin(phase);
 
@@ -141,8 +140,69 @@ private:
                     ++bounce;
                 }
             }
+
+            // Generate dense physical wave scattering diffusion (eliminates static flanger sines)
+            std::vector<float> noise(kIrLength, 0.0f);
+            uint32_t lcgState = 133742u;
+            for (size_t i = 0; i < kIrLength; ++i) {
+                lcgState = lcgState * 1664525u + 1013904223u;
+                noise[i] = (static_cast<float>(lcgState) / 2147483648.0f) - 1.0f;
+            }
+
+            // Biquad Bandpass Filter (fc = 2800 Hz, Q = 1.8) for coil response
+            const float w0 = 2.0f * std::numbers::pi_v<float> * 2800.0f / static_cast<float>(sampleRate_);
+            const float alphaBp = std::sin(w0) / (2.0f * 1.8f);
+            const float b0Bp = alphaBp;
+            const float b1Bp = 0.0f;
+            const float b2Bp = -alphaBp;
+            const float a0Bp = 1.0f + alphaBp;
+            const float a1Bp = -2.0f * std::cos(w0);
+            const float a2Bp = 1.0f - alphaBp;
+
+            std::vector<float> bpNoise(kIrLength, 0.0f);
+            float bpX1 = 0.0f, bpX2 = 0.0f, bpY1 = 0.0f, bpY2 = 0.0f;
+            for (size_t i = 0; i < kIrLength; ++i) {
+                const float x0 = noise[i];
+                const float y0 = (b0Bp * x0 + b1Bp * bpX1 + b2Bp * bpX2 - a1Bp * bpY1 - a2Bp * bpY2) / a0Bp;
+                bpNoise[i] = y0;
+                bpX2 = bpX1; bpX1 = x0;
+                bpY2 = bpY1; bpY1 = y0;
+            }
+
+            // Biquad Lowpass Filter (fc = 4200 Hz, Q = 0.707) for coil HF damping
+            const float wLp = 2.0f * std::numbers::pi_v<float> * 4200.0f / static_cast<float>(sampleRate_);
+            const float alphaLp = std::sin(wLp) / (2.0f * 0.707f);
+            const float b0Lp = (1.0f - std::cos(wLp)) * 0.5f;
+            const float b1Lp = 1.0f - std::cos(wLp);
+            const float b2Lp = (1.0f - std::cos(wLp)) * 0.5f;
+            const float a0Lp = 1.0f + alphaLp;
+            const float a1Lp = -2.0f * std::cos(wLp);
+            const float a2Lp = 1.0f - alphaLp;
+
+            std::vector<float> filteredNoise(kIrLength, 0.0f);
+            float lpX1 = 0.0f, lpX2 = 0.0f, lpY1 = 0.0f, lpY2 = 0.0f;
+            for (size_t i = 0; i < kIrLength; ++i) {
+                const float x0 = bpNoise[i];
+                const float y0 = (b0Lp * x0 + b1Lp * lpX1 + b2Lp * lpX2 - a1Lp * lpY1 - a2Lp * lpY2) / a0Lp;
+                filteredNoise[i] = y0;
+                lpX2 = lpX1; lpX1 = x0;
+                lpY2 = lpY1; lpY1 = y0;
+            }
+
+            // Envelope: starts at tau1, smoothly blossoms diffuse scattering, decays with T60 ~2.8s
+            constexpr float tauMin = 0.025f;
+            for (size_t n = 0; n < kIrLength; ++n) {
+                const float t = static_cast<float>(n) * dt;
+                if (t >= tauMin) {
+                    const float tRel = t - tauMin;
+                    const float attack = 1.0f - std::exp(-tRel / 0.045f);
+                    const float decayMid = std::exp(-tRel / 0.45f) * attack;
+                    const float decayHigh = std::exp(-tRel / 0.28f) * attack;
+                    irBuffer_[n] += filteredNoise[n] * (0.12f * decayMid + 0.18f * decayHigh);
+                }
+            }
         } else {
-            // Accutronics 9AB3C1B: 3 Springs (Lush modal density)
+            // Accutronics 9AB3C1B: Lush 3-Spring Tank
             constexpr std::array<float, 3> delays = { 0.0268f, 0.0337f, 0.0412f };
             constexpr std::array<float, 3> springGains = { 1.0f, -0.75f, 0.65f };
 
@@ -177,27 +237,68 @@ private:
                     ++bounce;
                 }
             }
-        }
 
-        // Add dense helical torsional resonance modes
-        constexpr size_t kNumModes = 48;
-        for (size_t m = 0; m < kNumModes; ++m) {
-            // Non-harmonic metallic resonance frequencies
-            const float fMode = 250.0f + 75.0f * static_cast<float>(m) + 12.0f * static_cast<float>((m * m) % 17);
-            const float modeTau = 0.85f + 0.60f * (1.0f - static_cast<float>(m) / static_cast<float>(kNumModes));
-            const float modeGain = 0.045f * (1.0f - 0.5f * static_cast<float>(m) / static_cast<float>(kNumModes));
-            const float phi0 = static_cast<float>((m * 137) % 360) * (std::numbers::pi_v<float> / 180.0f);
+            // Dense 3-spring diffuse scattering
+            std::vector<float> noise(kIrLength, 0.0f);
+            uint32_t lcgState = 987654u;
+            for (size_t i = 0; i < kIrLength; ++i) {
+                lcgState = lcgState * 1664525u + 1013904223u;
+                noise[i] = (static_cast<float>(lcgState) / 2147483648.0f) - 1.0f;
+            }
 
+            const float w0 = 2.0f * std::numbers::pi_v<float> * 2600.0f / static_cast<float>(sampleRate_);
+            const float alphaBp = std::sin(w0) / (2.0f * 1.4f);
+            const float b0Bp = alphaBp;
+            const float b1Bp = 0.0f;
+            const float b2Bp = -alphaBp;
+            const float a0Bp = 1.0f + alphaBp;
+            const float a1Bp = -2.0f * std::cos(w0);
+            const float a2Bp = 1.0f - alphaBp;
+
+            std::vector<float> bpNoise(kIrLength, 0.0f);
+            float bpX1 = 0.0f, bpX2 = 0.0f, bpY1 = 0.0f, bpY2 = 0.0f;
+            for (size_t i = 0; i < kIrLength; ++i) {
+                const float x0 = noise[i];
+                const float y0 = (b0Bp * x0 + b1Bp * bpX1 + b2Bp * bpX2 - a1Bp * bpY1 - a2Bp * bpY2) / a0Bp;
+                bpNoise[i] = y0;
+                bpX2 = bpX1; bpX1 = x0;
+                bpY2 = bpY1; bpY1 = y0;
+            }
+
+            const float wLp = 2.0f * std::numbers::pi_v<float> * 4500.0f / static_cast<float>(sampleRate_);
+            const float alphaLp = std::sin(wLp) / (2.0f * 0.707f);
+            const float b0Lp = (1.0f - std::cos(wLp)) * 0.5f;
+            const float b1Lp = 1.0f - std::cos(wLp);
+            const float b2Lp = (1.0f - std::cos(wLp)) * 0.5f;
+            const float a0Lp = 1.0f + alphaLp;
+            const float a1Lp = -2.0f * std::cos(wLp);
+            const float a2Lp = 1.0f - alphaLp;
+
+            std::vector<float> filteredNoise(kIrLength, 0.0f);
+            float lpX1 = 0.0f, lpX2 = 0.0f, lpY1 = 0.0f, lpY2 = 0.0f;
+            for (size_t i = 0; i < kIrLength; ++i) {
+                const float x0 = bpNoise[i];
+                const float y0 = (b0Lp * x0 + b1Lp * lpX1 + b2Lp * lpX2 - a1Lp * lpY1 - a2Lp * lpY2) / a0Lp;
+                filteredNoise[i] = y0;
+                lpX2 = lpX1; lpX1 = x0;
+                lpY2 = lpY1; lpY1 = y0;
+            }
+
+            constexpr float tauMin = 0.022f;
             for (size_t n = 0; n < kIrLength; ++n) {
                 const float t = static_cast<float>(n) * dt;
-                const float decay = std::exp(-t / modeTau);
-                const float osc = std::cos(2.0f * std::numbers::pi_v<float> * fMode * t + phi0);
-                irBuffer_[n] += modeGain * decay * osc;
+                if (t >= tauMin) {
+                    const float tRel = t - tauMin;
+                    const float attack = 1.0f - std::exp(-tRel / 0.035f);
+                    const float decayMid = std::exp(-tRel / 0.52f) * attack;
+                    const float decayHigh = std::exp(-tRel / 0.32f) * attack;
+                    irBuffer_[n] += filteredNoise[n] * (0.14f * decayMid + 0.20f * decayHigh);
+                }
             }
         }
 
         // Apply smooth Hann fade-out at the tail of the IR to guarantee zero clicks
-        constexpr size_t kFadeOutSamples = 1024;
+        constexpr size_t kFadeOutSamples = 2048;
         const size_t fadeStart = kIrLength - kFadeOutSamples;
         for (size_t n = fadeStart; n < kIrLength; ++n) {
             const float progress = static_cast<float>(n - fadeStart) / static_cast<float>(kFadeOutSamples);

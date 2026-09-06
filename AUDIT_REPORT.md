@@ -41,20 +41,28 @@
 * **Fuzz Face Ungepuffert (Rout = 112k Ohm -> Rin = 1M):** Insertion Loss ~ -1.0 dB (Hdiv = 0.8996).
 * **Befund:** PASS.
 
-### C. Deployment & Binaries
-* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 22:11:38)
-* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 22:11:38)
-* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 22:11:38)
-* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 22:11:38)
+### C. Physikalische Spring-Reverb-Modellierung & Kalibrierung (Issue #26)
+* **Rate-Decoupling:** Decoupled Spring Tank Convolver von 4x Oversampling (192 kHz) auf Basis-Samplerate (48 kHz) via 4:1 Boxcar-Downsampling & linearer Interpolation.
+* **Tail-Dauer:** Impulsantwortdauer von 170 ms (Slap-Back-Artefakt) auf > 1.36 Sekunden physikalisch authentischen Ausklang angehoben.
+* **Diffusionsfeld:** 48 statische Sinus-Moden (Flanger/Chorus-Kammfilter) eliminiert und durch physikalisches Wellenstreuungsfeld (LCG Pseudo-Random, 2.8 kHz Bandpass, 4.2 kHz Tiefpass, frequenzabhängiger T60 ~2.8s) ersetzt.
+* **Transienten:** Initialer 29 ms Dispersions-Chirp ("Drip/Boing") für authentischen Anschlag erhalten.
+
+### D. Deployment & Binaries
+* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 22:40:20)
+* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 22:40:20)
+* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 22:40:20)
+* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 22:40:20)
 
 ---
 
 ## 3. Review-Urteil & Metrik
 * **Bloat-Befunde:** 0 Bloat-Befunde.
 * **Architektur-Konformität:** 100% WDF & C++20 Standard-Bordmittel.
-* **Test-Score:** 5/5 Test-Suiten PASSED (100%):
+* **Test-Score:** 6/6 Test-Suiten PASSED (100%):
   - pedals_tests: 18/18 PASS
   - preamps_tests: 9/9 PASS
   - poweramps_tests: 8/8 PASS
-  - igs_tests: 18/18 PASS
-  - ui_presets_tests: 5/5 PASS
+  - reverb_tests: 12/12 PASS
+  - rigs_tests: 23/23 PASS
+  - ui_presets_tests: 18/18 PASS
+  - cpu_throughput_tests: 3/3 PASS (Blackface '65 @ 4x OS: 19.04% CPU load)
