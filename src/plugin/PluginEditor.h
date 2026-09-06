@@ -161,7 +161,6 @@ private:
 
     // Poweramp & Master Controls
     KnobControl presenceKnob_;
-    KnobControl sagKnob_;
     KnobControl masterKnob_;
 
     // Switches: Cabinet Convolver Bypass & 4x Oversampling Toggle

@@ -24,7 +24,6 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     middleParam_ = apvts_.getRawParameterValue("middle");
     trebleParam_ = apvts_.getRawParameterValue("treble");
     presenceParam_ = apvts_.getRawParameterValue("presence");
-    sagAmountParam_ = apvts_.getRawParameterValue("sag_amount");
     masterParam_ = apvts_.getRawParameterValue("master");
     cabBypassParam_ = apvts_.getRawParameterValue("cab_bypass");
     cabTypeParam_ = apvts_.getRawParameterValue("cab_type");
@@ -148,15 +147,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 14. Sag Amount (0.0 .. 1.0, def: 0.5)
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{ "sag_amount", 1 },
-        "Sag",
-        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-        0.5f
-    ));
-
-    // 15. Master (0.0 .. 1.0, def: 0.8)
+    // 14. Master (0.0 .. 1.0, def: 0.8)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "master", 1 },
         "Master",
@@ -248,7 +239,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       bool pedalBypass,
                       float pedalDrive, float pedalTone, float pedalLevel,
                       float gain, float bass, float middle, float treble,
-                      float presence, float sagAmount, float master,
+                      float presence, float master,
                       bool cabBypass, dsp::circuits::CabType cabType,
                       float reverbMix, float reverbDwell, dsp::circuits::ReverbType reverbType) noexcept {
     rig.setOversamplingEnabled(oversamplingEnabled);
@@ -262,7 +253,6 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setTargetMiddle(middle);
     rig.setTargetTreble(treble);
     rig.setTargetPresence(presence);
-    rig.setTargetSagAmount(sagAmount);
     rig.setTargetMaster(master);
     rig.setCabBypass(cabBypass);
     rig.setCabType(cabType);
@@ -304,7 +294,6 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float middle = middleParam_->load(std::memory_order_relaxed);
     const float treble = trebleParam_->load(std::memory_order_relaxed);
     const float presence = presenceParam_->load(std::memory_order_relaxed);
-    const float sagAmount = sagAmountParam_->load(std::memory_order_relaxed);
     const float master = masterParam_->load(std::memory_order_relaxed);
     const bool cabBypass = (cabBypassParam_->load(std::memory_order_relaxed) > 0.5f);
     const bool oversamplingEnabled = (oversamplingParam_->load(std::memory_order_relaxed) > 0.5f);
@@ -347,7 +336,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
                      pedalDrive, pedalTone, pedalLevel,
-                     gain, bass, middle, treble, presence, sagAmount,
+                     gain, bass, middle, treble, presence,
                      master, cabBypass, cabType,
                      reverbMix, reverbDwell, reverbType);
 
@@ -364,7 +353,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
             if (ch > 0) {
                 applyParamsToRig(rig, oversamplingEnabled, pedalType, pedalBypass,
                                  pedalDrive, pedalTone, pedalLevel,
-                                 gain, bass, middle, treble, presence, sagAmount,
+                                 gain, bass, middle, treble, presence,
                                  master, cabBypass, cabType,
                                  reverbMix, reverbDwell, reverbType);
             }
@@ -394,7 +383,6 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
     setParam("middle", cfg.middle);
     setParam("treble", cfg.treble);
     setParam("presence", cfg.presence);
-    setParam("sag_amount", cfg.sag);
     setParam("master", cfg.powerampMaster);
     setParam("pedal_type", static_cast<float>(cfg.pedal));
     setParam("preamp_type", static_cast<float>(cfg.preamp));

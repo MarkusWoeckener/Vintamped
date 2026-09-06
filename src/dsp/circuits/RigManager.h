@@ -190,7 +190,6 @@ public:
         smoothedMiddle_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedTreble_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedPresence_.reset(sampleRate_, kDefaultRampTimeSec);
-        smoothedSagAmount_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedPowerampMaster_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedReverbMix_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedReverbDwell_.reset(sampleRate_, kDefaultRampTimeSec);
@@ -269,7 +268,6 @@ public:
         setMiddle(cfg.middle);
         setTreble(cfg.treble);
         setPresence(cfg.presence);
-        setSagAmount(cfg.sag);
         setMaster(cfg.powerampMaster);
         setReverbMix(cfg.reverbMix);
         setReverbDwell(cfg.reverbDwell);
@@ -491,13 +489,6 @@ public:
     inline void setTargetPresence(float val) noexcept { smoothedPresence_.setTargetValue(val); }
     [[nodiscard]] inline float getSmoothedPresence() const noexcept { return smoothedPresence_.getCurrentValue(); }
 
-    inline void setSagAmount(float val) noexcept {
-        smoothedSagAmount_.setCurrentAndTargetValue(val);
-        applySagAmount(val);
-    }
-    inline void setTargetSagAmount(float val) noexcept { smoothedSagAmount_.setTargetValue(val); }
-    [[nodiscard]] inline float getSmoothedSagAmount() const noexcept { return smoothedSagAmount_.getCurrentValue(); }
-
     inline void setMaster(float val) noexcept {
         val = std::clamp(val, 0.0f, 1.0f);
         smoothedPowerampMaster_.setCurrentAndTargetValue(val);
@@ -703,7 +694,6 @@ public:
                smoothedMiddle_.isSmoothing()     ||
                smoothedTreble_.isSmoothing()     ||
                smoothedPresence_.isSmoothing()   ||
-               smoothedSagAmount_.isSmoothing()  ||
                smoothedPowerampMaster_.isSmoothing() ||
                smoothedReverbMix_.isSmoothing()  ||
                smoothedReverbDwell_.isSmoothing();
@@ -741,10 +731,6 @@ public:
         if (smoothedPresence_.isSmoothing()) {
             smoothedPresence_.skip(numSamples);
             applyPresence(smoothedPresence_.getCurrentValue());
-        }
-        if (smoothedSagAmount_.isSmoothing()) {
-            smoothedSagAmount_.skip(numSamples);
-            applySagAmount(smoothedSagAmount_.getCurrentValue());
         }
         if (smoothedPowerampMaster_.isSmoothing()) {
             smoothedPowerampMaster_.skip(numSamples);
@@ -1171,7 +1157,6 @@ private:
     dsp::utils::SmoothedValue<float> smoothedMiddle_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedTreble_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedPresence_{0.5f};
-    dsp::utils::SmoothedValue<float> smoothedSagAmount_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedPowerampMaster_{0.80f};
     dsp::utils::SmoothedValue<float> smoothedReverbMix_{0.0f};
     dsp::utils::SmoothedValue<float> smoothedReverbDwell_{0.50f};
@@ -1240,10 +1225,6 @@ private:
         powerampEL84_.setCut(1.0f - val);
     }
 
-    inline void applySagAmount(float val) noexcept {
-        powerampKT66_.setSagAmount(val);
-    }
-
     inline void applyMaster(float val) noexcept {
         powerampKT66_.setMaster(val);
         poweramp6L6_.setMaster(val);
@@ -1261,7 +1242,6 @@ private:
         applyMiddle(smoothedMiddle_.getCurrentValue());
         applyTreble(smoothedTreble_.getCurrentValue());
         applyPresence(smoothedPresence_.getCurrentValue());
-        applySagAmount(smoothedSagAmount_.getCurrentValue());
         applyMaster(smoothedPowerampMaster_.getCurrentValue());
         setReverbMix(smoothedReverbMix_.getCurrentValue());
         setReverbDwell(smoothedReverbDwell_.getCurrentValue());

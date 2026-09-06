@@ -298,7 +298,6 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupKnob(trebleKnob_, "treble", "TREBLE");
 
     setupKnob(presenceKnob_, "presence", "PRESENCE");
-    setupKnob(sagKnob_, "sag_amount", "SAG");
     setupKnob(masterKnob_, "master", "MASTER");
 
     // Setup Spring Reverb Controls
@@ -706,11 +705,10 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     reverbMixKnob_.label.setBounds(static_cast<int>(card3X + 12.0f * scale + revKnobW), static_cast<int>(revKnobAreaY), static_cast<int>(revKnobW), static_cast<int>(knobLabelH));
     reverbMixKnob_.slider.setBounds(static_cast<int>(card3X + 12.0f * scale + revKnobW), static_cast<int>(revKnobAreaY + knobLabelH), static_cast<int>(revKnobW), static_cast<int>(revSliderH));
 
-    // Section 4: Poweramp & Master (Presence, Sag, Master)
-    const float k4W = (card4W - 20.0f * scale) / 3.0f;
+    // Section 4: Poweramp & Master (Presence, Master)
+    const float k4W = (card4W - 20.0f * scale) / 2.0f;
     layoutKnob(presenceKnob_, card4X + 10.0f * scale, k4W);
-    layoutKnob(sagKnob_, card4X + 10.0f * scale + k4W, k4W);
-    layoutKnob(masterKnob_, card4X + 10.0f * scale + k4W * 2.0f, k4W);
+    layoutKnob(masterKnob_, card4X + 10.0f * scale + k4W, k4W);
 }
 
 // =============================================================================

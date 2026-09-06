@@ -48,22 +48,37 @@
 * **Diffusionsfeld:** 48 statische Sinus-Moden (Flanger/Chorus-Kammfilter) eliminiert und durch physikalisches Wellenstreuungsfeld ersetzt.
 * **Transienten:** Initialer 29 ms Dispersions-Chirp ("Drip/Boing") für authentischen Anschlag erhalten.
 
-### D. Deployment & Binaries
-* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 22:54:14)
-* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 22:54:14)
-* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 22:54:14)
-* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 22:54:14)
+### D. Authentischer Endstufen-Sag & Entfernung des künstlichen Sag-Reglers (Issue #28)
+* **Physikalische Schaltungstreue:** Vintage-Röhrenverstärker besitzen kein Frontpanel-Sag-Poti. Dynamischer B+ Spannungseinbruch ist eine feste Eigenschaft von Transformator, Gleichrichterventil (GZ34/5AR4/5U4GB bzw. 1N4007 Siliziumbrücke) und Siebelkos.
+* **Maßnahmen:**
+  - Künstlicher `sag_amount` APVTS-Parameter und `SAG`-Knob restlos eliminiert.
+  - GUI Sektion 4 (Poweramp) sauber auf die zwei originalen Bedienelemente (`Presence` und `Master`) zentriert.
+  - Alle 5 Endstufenschaltungen operieren dauerhaft und fest auf ihren exakten Schaltungswerten (100% Bauteil-Sag):
+    * KT66 (JTM45): GZ34 Röhre (15% Sag, 15ms/100ms, 400V B+).
+    * 6L6 (5F6-A): 5AR4 Röhre (8% Sag, 8ms/80ms, 470V B+).
+    * 6V6 (AB763): 5U4GB Röhre (10% Sag, 10ms/90ms, 410V B+).
+    * EL34 (2203): Silizium-Diodenbrücke (4% Sag, 5ms/50ms, 460V B+).
+    * EL84 (AC30): GZ34 Röhre + Kathoden-Bias (15% Sag, 15ms/100ms, 320V B+).
+* **Netto-Diff:** Deletion over addition (-48 Zeilen Dead Code & Glättungs-Overhead entfernt).
+
+### E. Deployment & Binaries
+* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 23:16:45)
+* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 23:16:45)
+* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 23:16:45)
+* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 23:16:43)
 
 ---
 
 ## 3. Review-Urteil & Metrik
 * **Bloat-Befunde:** 0 Bloat-Befunde.
-* **Architektur-Konformität:** 100% WDF & C++20 Standard-Bordmittel.
-* **Test-Score:** 6/6 Test-Suiten PASSED (100%):
+* **Architektur-Konformität:** 100% WDF, analoge Schaltungstreue & C++20 Standard-Bordmittel.
+* **Test-Score:** 7/7 Test-Suiten PASSED (100%):
   - pedals_tests: 18/18 PASS
   - preamps_tests: 9/9 PASS
   - poweramps_tests: 8/8 PASS
   - reverb_tests: 12/12 PASS (CPU Load = 4.23% @ 48 kHz)
   - rigs_tests: 23/23 PASS
   - ui_presets_tests: 18/18 PASS
-  - cpu_throughput_tests: 3/3 PASS (Blackface '65 @ 4x OS: 18.37% CPU load)
+  - cpu_throughput_tests: 3/3 PASS (Blackface '65 @ 4x OS: 18.54% CPU load)
+  - denormal_rt_tests: 2/2 PASS
+  - buffer_stress_tests: 3/3 PASS

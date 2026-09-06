@@ -157,7 +157,7 @@ void testAPVTSStateSaveRestore() {
         setFloat("bass", 0.22f);
         setFloat("treble", 0.77f);
         setFloat("presence", 0.91f);
-        setFloat("sag_amount", 0.66f);
+        setFloat("master", 0.66f);
         setFloat("oversampling_enabled", 1.0f);
 
         // Save state to memory block
@@ -174,18 +174,18 @@ void testAPVTSStateSaveRestore() {
     const float b2 = apvts2.getRawParameterValue("bass")->load();
     const float t2 = apvts2.getRawParameterValue("treble")->load();
     const float p2 = apvts2.getRawParameterValue("presence")->load();
-    const float s2 = apvts2.getRawParameterValue("sag_amount")->load();
+    const float m2 = apvts2.getRawParameterValue("master")->load();
     const float os2 = apvts2.getRawParameterValue("oversampling_enabled")->load();
 
     const bool stateMatches = (std::abs(g2 - 0.88f) < 0.02f) &&
                               (std::abs(b2 - 0.22f) < 0.02f) &&
                               (std::abs(t2 - 0.77f) < 0.02f) &&
                               (std::abs(p2 - 0.91f) < 0.02f) &&
-                              (std::abs(s2 - 0.66f) < 0.02f) &&
+                              (std::abs(m2 - 0.66f) < 0.02f) &&
                               (os2 > 0.5f);
 
     reportResult("APVTS XML Full Session Serialization", stateMatches,
-                 "Restored exact gain, bass, treble, presence, sag, and oversampling state");
+                 "Restored exact gain, bass, treble, presence, master, and oversampling state");
 }
 
 // =============================================================================

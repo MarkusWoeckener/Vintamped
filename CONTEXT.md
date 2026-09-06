@@ -22,7 +22,7 @@
 * **Single-View Rack UI:** Dreiteilige Frontpanel-Bedienung: 1. Stompbox Pedal, 2. Tube Preamp & Tone Stack, 3. Poweramp & Master, kombiniert mit Circuit Topology Dropdowns.
 * **Pure Vector Graphics:** Vollständig vektorbasierte GUI (JUCE `Graphics`), DPI-unabhängig und ohne externe Bitmap-Assets.
 * **Smart Default Presets:** Beim Rig-Wechsel werden Regler und Cab-IRs automatisch auf authentische Sweet-Spot-Defaults initialisiert.
-* **Flat APVTS Parameter Scheme:** Eindeutige, flache Parameter-IDs (`rig_preset`, `pedal_type`, `preamp_type`, `poweramp_type`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`, `gain`, `bass`, `middle`, `treble`, `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`) für DAW-Kompatibilität.
+* **Flat APVTS Parameter Scheme:** Eindeutige, flache Parameter-IDs (`rig_preset`, `pedal_type`, `preamp_type`, `poweramp_type`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`, `gain`, `bass`, `middle`, `treble`, `presence`, `master`, `cab_bypass`, `oversampling_enabled`, `reverb_mix`, `reverb_dwell`, `reverb_type`) für DAW-Kompatibilität.
 
 ### Speaker & Akustik
 * **Klippel Non-linear Speaker:** Physikalische Simulation von Auslenkung $x$, Membran-Nichtlinearität $K_{ms}(x)$ und Gegeninduktion (Back-EMF) zurück in den Amp.

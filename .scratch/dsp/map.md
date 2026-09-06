@@ -27,6 +27,7 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
 - [Issue 16: Pedal-to-Amp Input Impedance Coupling](issues/16-pedal-to-amp-input-impedance-coupling.md): Modeled real-time bilinear coupling filter between pedal Rout and amp Rin/Cin.
 - [Issue 17: Workflow Documentation, ADR 0004 & .scratch Governance](issues/17-workflow-docs-and-adr-consolidation.md): Restored spec.md, map.md, ADR 0004, and standardized issue triage.
 - [Issue 21: Research: Physical Spring Reverb Modeling for Tube Amplifiers](issues/21-research-spring-reverb-physical-model.md): Evaluated physical waveguide vs. partitioned convolution, verified AB763 12AT7 drive circuit, drafted ADR 0005.
+- [Issue 28: Realistic Poweramp Sag & Removal of Artificial Sag GUI Knob](issues/28-realistic-poweramp-sag-remove-knob.md): Eliminated unphysical SAG GUI knob and APVTS parameter; locked all 5 poweramps to 100% component-accurate physical power supply sag circuits.
 
 ## Frontier / Open Child Tickets
 - [Issue 18: Research: Passive Guitar Pickup & Volume Pot Interaction with Low-Z Vintage Pedals](issues/18-research-pickup-and-volume-loading.md) (Status: needs-info, Type: research, Priority: low)
