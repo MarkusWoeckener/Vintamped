@@ -342,6 +342,37 @@ void testContextualLabelsAndStyling() {
     reportResult("Bluesbreaker '62 Unified Amp Title & Gold Accent",
                  editor->getAmpSectionTitle() == "2. AMPLIFIER: '62 BLUESBREAKER" &&
                  editor->getAmpChassisAccent() == juce::Colour(0xffd4af37));
+
+    // 5. Test Issue 29: Authentic Faceplate & Knob Skin Colors
+    // Tweed 5F6-A: Mirrored chrome faceplate top/bottom, dark bakelite knob cap & black typography
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Tweed59));
+    reportResult("Tweed '59 Chrome Faceplate & Bakelite Knobs",
+                 editor->getAmpBgTop() == juce::Colour(0xffdcdfe5) &&
+                 editor->getAmpLabelColour() == juce::Colour(0xff121316) &&
+                 editor->getAmpKnobCap() == juce::Colour(0xff151619) &&
+                 editor->getAmpValueBoxBg() == juce::Colour(0xfff0f2f6));
+
+    // Blackface AB763: Deep matte black faceplate, silver fluted skirt bezel & silver spun center cap
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Blackface65));
+    reportResult("Blackface '65 Jet-Black Faceplate & Silver Skirt Knobs",
+                 editor->getAmpBgTop() == juce::Colour(0xff14161a) &&
+                 editor->getAmpLabelColour() == juce::Colour(0xfff0f4fa) &&
+                 editor->getAmpKnobBezel() == juce::Colour(0xff606875) &&
+                 editor->getAmpKnobCap() == juce::Colour(0xffd5dce6));
+
+    // AC30: Rich Vox burgundy/oxblood faceplate, vintage cream typography & dark pointer
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::AC30Chime));
+    reportResult("AC30 '63 Oxblood Faceplate & Cream Typography",
+                 editor->getAmpBgTop() == juce::Colour(0xff481318) &&
+                 editor->getAmpLabelColour() == juce::Colour(0xfff5e6b8) &&
+                 editor->getAmpBorderColour() == juce::Colour(0xffcfb53b));
+
+    // JCM800: Brushed brass/gold anodized faceplate, black block font & gold fluted cap
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::JCM800HighGain));
+    reportResult("JCM800 '81 Anodized Gold Faceplate & Gold Knobs",
+                 editor->getAmpBgTop() == juce::Colour(0xffb89642) &&
+                 editor->getAmpLabelColour() == juce::Colour(0xff161308) &&
+                 editor->getAmpKnobCap() == juce::Colour(0xffd4af37));
 }
 
 } // namespace

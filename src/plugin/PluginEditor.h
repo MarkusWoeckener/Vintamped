@@ -112,6 +112,14 @@ public:
     [[nodiscard]] juce::Colour getAmpPillTop() const noexcept;
     [[nodiscard]] juce::Colour getAmpPillBottom() const noexcept;
     [[nodiscard]] juce::Colour getAmpBorderColour() const noexcept;
+    [[nodiscard]] juce::Colour getAmpLabelColour() const noexcept;
+    [[nodiscard]] juce::Colour getAmpValueBoxBg() const noexcept;
+    [[nodiscard]] juce::Colour getAmpValueBoxText() const noexcept;
+    [[nodiscard]] juce::Colour getAmpValueBoxOutline() const noexcept;
+    [[nodiscard]] juce::Colour getAmpKnobBezel() const noexcept;
+    [[nodiscard]] juce::Colour getAmpKnobCap() const noexcept;
+    [[nodiscard]] juce::Colour getAmpKnobPointer() const noexcept;
+    [[nodiscard]] juce::Colour getAmpKnobArc() const noexcept;
 
     [[nodiscard]] juce::Colour getPreampBgTop() const noexcept;
     [[nodiscard]] juce::Colour getPreampBgBottom() const noexcept;

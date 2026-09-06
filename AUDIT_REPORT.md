@@ -61,22 +61,34 @@
   - AC30: Tiefes Vox Oxblood Maroon Chassis mit "30W CLASS-A EL84 CHIME"-Badge.
   - JCM800: Gebürstetes Gold-Aluminium Faceplate mit "2203 50W EL34 HIGH GAIN"-Badge.
 
-### E. Deployment & Binaries
-* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 23:52:39)
-* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 23:52:39)
-* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 23:52:39)
-* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 23:52:39)
+### E. Authentic Faceplate & Knob Skinning (Issue #29)
+* **Dynamische LookAndFeel-Farbanbindung:**
+  - `drawRotarySlider()` liest Bezel (`rotarySliderOutlineColourId`), Cap (`thumbColourId`), Arc (`rotarySliderFillColourId`) und Pointer (`trackColourId`) direkt aus den JUCE-Farbeigenschaften des jeweiligen Sliders aus.
+* **Historische Amp-Faceplates & Farbpaletten:**
+  - **'59 Tweed Bassman:** Hochglanzpoliertes Spiegelchrom-Panel mit metallischem Highlight-Gradienten, goldene Tweed-Lackierungsumrandung, tiefschwarze Typografie (`0xff121316`), weiße Readout-Box mit schwarzem Text, schwarze Bakelit-Drehknöpfe mit weißer Zeigerlinie.
+  - **'65 Blackface Deluxe Reverb:** Tiefschwarzes Matt-Chassis (`0xff14161a`), leuchtend weiße Typografie (`0xfff0f4fa`), silber-blauer Chassisleisten-Abschluss, silberne geriffelte Skirt-Bezel (`0xff606875`) mit gesponnener Aluminium-Center-Cap (`0xffd5dce6`).
+  - **'62 Bluesbreaker:** Marshall Champagner-Gold Plexiglas-Faceplate (`0xffc5a04e` bis `0xff8c6e28`), schwarze Serif-Beschriftung, goldgesponnene Kappen.
+  - **'63 AC30 Top Boost:** Tiefes Vox Oxblood/Burgunder/Maroon-Bedienfeld (`0xff481318` bis `0xff2a080c`), historische Doppel-Gold-Paspelierung (Gold Piping oben und unten), Vintage Creme/Gold-Beschriftung (`0xfff5e6b8`), dunkle geriffelte Regler mit cremefarbenem Zeiger.
+  - **'81 JCM800 2203:** Gebürstetes, eloxiertes Gold-/Messing-Aluminiumpanel (`0xffb89642` bis `0xff7a6020`), kontraststarke schwarze Blockbeschriftung (`0xff161308`), geriffelte Messing-Reglerkränze und goldene Kappen.
+* **Modulare Custom Rigs:** High-Tech Schiefer-/Titan-Finish mit bernsteingoldenen Akzenten.
+
+### F. Deployment & Binaries
+* D:\Audio\VST-Plugins\WDF.vst3 (07.09.2026, 00:48:39)
+* D:\Audio\VST-Plugins\VST3\WDF.vst3 (07.09.2026, 00:48:39)
+* C:\Program Files\Common Files\VST3\WDF.vst3 (07.09.2026, 00:48:39)
+* D:\Audio\VST-Plugins\WDF.exe (07.09.2026, 00:48:39)
 
 ---
 
 ## 3. Review-Urteil & Metrik
 * **Bloat-Befunde:** 0 Bloat-Befunde.
-* **Architektur-Konformität:** 100% WDF & C++20 Standard-Bordmittel.
+* **Architektur-Konformität:** 100% WDF & C++20 Standard-Bordmittel, reine Vektorgrafik (keine unperformanten Bitmap-Assets).
 * **Test-Score:** 7/7 Test-Suiten PASSED (100%):
   - pedals_tests: 18/18 PASS
   - preamps_tests: 9/9 PASS
   - poweramps_tests: 8/8 PASS
-  - reverb_tests: 12/12 PASS (CPU Load = 4.28% @ 48 kHz)
+  - reverb_tests: 12/12 PASS (CPU Load = 4.19% @ 48 kHz)
   - rigs_tests: 23/23 PASS
-  - ui_presets_tests: 23/23 PASS (inkl. Issue #28 Unified Amp Chassis & Skin Verification)
+  - ui_presets_tests: 27/27 PASS (inkl. Issues #28 & #29 Faceplate & Knob Skinning Verification)
   - cpu_throughput_tests: 3/3 PASS (Worst-Case 12.67% CPU load)
+
