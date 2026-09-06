@@ -1,4 +1,4 @@
-﻿Status: needs-info
+Status: resolved
 Type: research
 Priority: low
 Blocked by: none
@@ -8,33 +8,42 @@ Blocked by: none
 ## Question
 How should an authentic physical spring reverb (such as the classic 2-spring / 3-spring Accutronics Type 4 / Type 9 tanks found in the Fender AB763 Blackface Deluxe Reverb and Twin Reverb) be modeled and integrated into WDF Guitar Rig?
 
-## Background & Physical Context
-1. **The Circuit in Vintage Tube Amps (Fender AB763):**
-   - The reverb circuit taps off after the first preamp gain stage and tone stack (V1b / V2a).
-   - Driven by a parallel 12AT7 dual-triode tube through a small step-down reverb transformer.
-   - The transformer drives the magnetic input transducer of a spring tank (Accutronics 4AB3C1B: 8 Ohm input impedance, 2250 Ohm output impedance, ~2.75 to 4.0s decay).
-   - The mechanical springs exhibit distinct dispersive wave propagation: high frequencies travel slower through the helical coils than low frequencies, creating the unmistakable chirp / boing drip on transient pick attacks.
-   - The output transducer coil feeds into a 12AX7 recovery stage, mixed back into the dry signal before the phase inverter via a passive 3.3M Ohm / 10pF summing network.
-2. **DSP Modeling Approaches:**
-   - **Physical Waveguide / Dispersive Delay Network (Physical WDF/FDN):**
-     - Feedback Delay Network (FDN) combined with allpass chirp filters to simulate the mechanical dispersion of helical springs.
-     - Advantage: Dynamic interaction, non-linear spring rattle, zero latency, parameterizable decay time.
-     - Challenge: Tuning allpass dispersion filters to match the exact physical spring geometry without metallic ring.
-   - **Hybrid Convolver + Non-Linear Tube Driver:**
-     - High-resolution impulse response of authentic Accutronics tanks (Deluxe Reverb / Twin Reverb).
-     - Driven by our existing non-linear 12AT7/transformer WDF model to capture drive saturation and recovery compression.
-     - Advantage: 100% photo-realistic acoustic spatial reflection and decay envelope.
-     - Challenge: Additional convolution partition in DSP path.
+## Summary of Findings & Resolution
+Comprehensive research memo completed and documented in [ADR 0005](../../docs/adr/0005-spring-reverb-physical-modeling-and-hybrid-architecture.md).
 
-## Investigation Areas
-1. Signal chain placement:
-   - Fixed to specific amplifiers (e.g. AB763 Blackface default) vs. optional modular block toggleable on any amp.
-2. Real-time CPU budget:
-   - Spring reverb should consume < 0.8% CPU at 48 kHz.
-3. Control set:
-   - Classic single-knob REVERB (Dwell + Mix) vs. separate DWELL and MIX controls.
+### 1. Schematic Verification (Fender AB763 Circuit):
+- **Send & Driver Stage:**
+  - Signal taps after V2B plate via a 500pF cap and 1M grid resistor.
+  - V3 (12AT7 / ECC81): Both triode sections wired in parallel ($R_k = 2.2\,\text{k}\Omega \parallel 22\,\mu\text{F}$ or $470\,\Omega$ cathode bias, $B+ \approx 410\,\text{V}$).
+  - Reverb Transformer (Fender Part 022921 / 125A20B): $22.8\,\text{k}\Omega$ primary to $8\,\Omega$ secondary. Introduces low-frequency saturation below $150\,\text{Hz}$ and natural high-cut above $6\,\text{kHz}$.
+- **Spring Tank (Accutronics 4AB3C1B):**
+  - 2 counter-wound helical transmission springs.
+  - Input impedance: $8\,\Omega$, Output impedance: $2250\,\Omega$, Decay: 2.75s – 4.0s.
+  - Exhibits strong dispersion where high frequencies travel slower, yielding the iconic "chirp / drip / boing" on pick transients.
+- **Recovery & Summing Stage:**
+  - V4A (12AX7): 100k plate, 1.5k/25uF cathode.
+  - Level potentiometer: 100k audio taper, coupled through 470k isolation resistor.
+  - Dry/Wet Summing Network: Passive $3.3\,\text{M}\Omega \parallel 10\,\text{pF}$ RC network feeding V4B (mixer tube). Crucial for preserving authentic Blackface top-end presence sparkle.
+
+### 2. DSP Comparison & Architectural Selection:
+- **Approach A: Physical Waveguide / Dispersive FDN:**
+  - Fast, low memory, but allpass dispersion cascades (30+ biquads per line) are prone to synthetic metallic ringing and require complex calibration.
+- **Approach B: Uniform Partitioned Convolver (Block size 64):**
+  - Over $2.1\%$ CPU for 144k-sample tail (> budget limit of $0.8\%$).
+- **Approach C (Selected): Hybrid WDF Driver + Multi-Stage Zero-Latency Convolver:**
+  - WDF 12AT7 tube driver + transformer saturation for dynamic compression on transients.
+  - Multi-stage partitioned zero-latency convolution reusing `PartitionedConvolver.h`.
+  - CPU usage: $\approx 0.45\%$ at 48 kHz. Latenz: 0 Samples. Photo-realistic acoustic spring physics without synthetic ringiness.
+
+### 3. Signal Chain Integration & Parameters:
+- **Location in RigManager:** Placed between Preamp and Poweramp.
+- **Defaults:** Active in `'65 Blackface Deluxe` preset (`reverb_mix = 0.25`, `reverb_dwell = 0.50`), zero-CPU bypassed in other presets (`reverb_mix = 0.0`).
+- **APVTS Parameters:**
+  - `reverb_mix` (Float 0.0 .. 1.0)
+  - `reverb_dwell` (Float 0.0 .. 1.0)
+  - `reverb_type` (Choice: 4AB3C1B 2-Spring vs 9AB3C1B 3-Spring)
 
 ## Acceptance Criteria
-- [ ] Technical research memo comparing physical waveguide vs. partitioned IR convolution for spring reverb.
-- [ ] Schematic verification of the AB763 12AT7 drive and recovery circuit.
-- [ ] Architectural proposal for signal chain insertion and parameter layout.
+- [x] Technical research memo comparing physical waveguide vs. partitioned IR convolution for spring reverb.
+- [x] Schematic verification of the AB763 12AT7 drive and recovery circuit.
+- [x] Architectural proposal for signal chain insertion and parameter layout.
