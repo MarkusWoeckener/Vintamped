@@ -30,9 +30,12 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
 ## Frontier / Open Child Tickets
 - [Issue 18: Research: Passive Guitar Pickup & Volume Pot Interaction with Low-Z Vintage Pedals](issues/18-research-pickup-and-volume-loading.md) (Status: needs-info, Type: research, Priority: low)
 - [Issue 19: Grilling: Ibanez TS-9 Minimum-Drive "Clean Mod" Option](issues/19-grilling-ts9-clean-mod-option.md) (Status: ready-for-human, Type: grilling, Priority: low)
+- [Issue 20: Stompbox Pedal Bypass / On-Off Footswitch with Status LED](issues/20-pedal-bypass-footswitch.md) (Status: ready-for-agent, Type: task, Priority: normal)
+- [Issue 21: Research: Physical Spring Reverb Modeling for Tube Amplifiers](issues/21-research-spring-reverb-physical-model.md) (Status: needs-info, Type: research, Priority: low)
+- [Issue 22: GUI Overhaul: Dynamic Chassis Styling, Authentic Colors, Materials & Contextual Potentiometer Labels](issues/22-gui-contextual-chassis-styling-and-labels.md) (Status: ready-for-agent, Type: task, Priority: normal)
 
 ## Not yet specified
-<!-- Fog of war cleared; all currently identified investigations are charted in tickets 18 and 19 -->
+<!-- All active requests charted in frontier tickets 18–22 -->
 
 ## Out of Scope
 - Black-box neural network modeling (pure white-box WDF only).
