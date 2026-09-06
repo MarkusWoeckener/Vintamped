@@ -294,4 +294,34 @@ if(BUILD_PLUGIN)
         juce::juce_recommended_config_flags
     )
     target_compile_features(denormal_rt_tests PRIVATE cxx_std_20)
+
+    # --------------------------------------------------------------------------
+    # Automated Post-Build Deployment to Standard Plugin Destinations (Issue #30)
+    # --------------------------------------------------------------------------
+    if(WIN32)
+        set(DEPLOY_SRC_VST3 "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/$<CONFIG>/VST3/WDF.vst3")
+        set(DEPLOY_SRC_EXE  "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/$<CONFIG>/Standalone/WDF.exe")
+
+        set(DEST_VST3_1 "D:/Audio/VST-Plugins/WDF.vst3")
+        set(DEST_VST3_2 "D:/Audio/VST-Plugins/VST3/WDF.vst3")
+        set(DEST_VST3_3 "C:/Program Files/Common Files/VST3/WDF.vst3")
+        set(DEST_EXE    "D:/Audio/VST-Plugins/WDF.exe")
+
+        add_custom_target(deploy_binaries
+            COMMENT "Synchronizing WDF.vst3 bundle and Standalone executable to system audio directories..."
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_1}"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_2}"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_3}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DEPLOY_SRC_EXE}" "${DEST_EXE}"
+            DEPENDS WDFGuitarRig_VST3 WDFGuitarRig_Standalone
+            VERBATIM
+        )
+
+        add_custom_command(TARGET WDFGuitarRig_All POST_BUILD
+            COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --config $<CONFIG> --target deploy_binaries
+            COMMENT "Auto-deploying WDF plugin artifacts to all 4 standard destinations..."
+            VERBATIM
+        )
+    endif()
 endif()
+
