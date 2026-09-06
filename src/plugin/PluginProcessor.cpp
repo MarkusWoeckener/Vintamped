@@ -145,13 +145,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0.5f
     ));
 
-    // 15. Master (-48 dB .. +12 dB, def: 0.0 dB)
+    // 15. Master (0.0 .. 1.0, def: 0.8)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "master", 1 },
         "Master",
-        juce::NormalisableRange<float>(-48.0f, 12.0f, 0.1f),
-        0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("dB")
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.8f
     ));
 
     // 16. Cab Bypass (Bool, def: false)
@@ -213,7 +212,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       dsp::circuits::PedalType pedalType,
                       float pedalDrive, float pedalTone, float pedalLevel,
                       float gain, float bass, float middle, float treble,
-                      float presence, float sagAmount, float masterGain,
+                      float presence, float sagAmount, float master,
                       bool cabBypass, dsp::circuits::CabType cabType) noexcept {
     rig.setOversamplingEnabled(oversamplingEnabled);
     rig.setPedalType(pedalType);
@@ -226,7 +225,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setTargetTreble(treble);
     rig.setTargetPresence(presence);
     rig.setTargetSagAmount(sagAmount);
-    rig.setTargetMasterGain(masterGain);
+    rig.setTargetMaster(master);
     rig.setCabBypass(cabBypass);
     rig.setCabType(cabType);
 }
@@ -264,8 +263,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float treble = trebleParam_->load(std::memory_order_relaxed);
     const float presence = presenceParam_->load(std::memory_order_relaxed);
     const float sagAmount = sagAmountParam_->load(std::memory_order_relaxed);
-    const float masterDb = masterParam_->load(std::memory_order_relaxed);
-    const float masterGain = juce::Decibels::decibelsToGain(masterDb);
+    const float master = masterParam_->load(std::memory_order_relaxed);
     const bool cabBypass = (cabBypassParam_->load(std::memory_order_relaxed) > 0.5f);
     const bool oversamplingEnabled = (oversamplingParam_->load(std::memory_order_relaxed) > 0.5f);
 
@@ -304,7 +302,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType,
                      pedalDrive, pedalTone, pedalLevel,
                      gain, bass, middle, treble, presence, sagAmount,
-                     masterGain, cabBypass, cabType);
+                     master, cabBypass, cabType);
 
     if (totalNumInputChannels == 1 && totalNumOutputChannels >= 2) {
         // High-Performance Mono-in -> Stereo-out Spatial Routing
@@ -320,7 +318,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
                 applyParamsToRig(rig, oversamplingEnabled, pedalType,
                                  pedalDrive, pedalTone, pedalLevel,
                                  gain, bass, middle, treble, presence, sagAmount,
-                                 masterGain, cabBypass, cabType);
+                                 master, cabBypass, cabType);
             }
             float* channelData = buffer.getWritePointer(ch);
             rig.processBlock(channelData, static_cast<size_t>(numSamples));
@@ -349,7 +347,7 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
     setParam("treble", cfg.treble);
     setParam("presence", cfg.presence);
     setParam("sag_amount", cfg.sag);
-    setParam("master", cfg.masterDb);
+    setParam("master", cfg.powerampMaster);
     setParam("pedal_type", static_cast<float>(cfg.pedal));
     setParam("preamp_type", static_cast<float>(cfg.preamp));
     setParam("poweramp_type", static_cast<float>(cfg.poweramp));

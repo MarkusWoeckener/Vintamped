@@ -119,10 +119,10 @@ private:
                 break;
 
             case ToneStackType::Fender:
-                rSlope_ = 100000.0f;
+                rSlope_ = 56000.0f;
                 cTreble_ = 250.0e-12f;
-                cBass_ = 22.0e-9f;
-                cMid_ = 22.0e-9f;
+                cBass_ = 20.0e-9f;
+                cMid_ = 20.0e-9f;
                 rTreble_ = 250000.0f;
                 rBass_ = 1000000.0f;
                 rMid_ = 25000.0f;

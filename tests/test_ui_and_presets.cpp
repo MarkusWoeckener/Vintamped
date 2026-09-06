@@ -38,10 +38,11 @@ void testSmartPresetDefaults() {
 
     auto* gainParam = processor->getAPVTS().getRawParameterValue("gain");
     auto* trebleParam = processor->getAPVTS().getRawParameterValue("treble");
+    auto* masterParam = processor->getAPVTS().getRawParameterValue("master");
     auto* pedalParam = processor->getAPVTS().getRawParameterValue("pedal_type");
     auto* cabParam = processor->getAPVTS().getRawParameterValue("cab_type");
 
-    if (gainParam == nullptr || trebleParam == nullptr || pedalParam == nullptr || cabParam == nullptr) {
+    if (gainParam == nullptr || trebleParam == nullptr || masterParam == nullptr || pedalParam == nullptr || cabParam == nullptr) {
         reportResult("Parameter Pointer Integrity", false, "One or more parameter pointers was null");
         return;
     }
@@ -53,29 +54,33 @@ void testSmartPresetDefaults() {
         return -1;
     };
 
-    const bool bbPassed = (std::abs(gainParam->load() - 0.70f) < 0.05f) &&
-                          (std::abs(trebleParam->load() - 0.60f) < 0.05f) &&
-                          (getChoiceIndex("cab_type") == static_cast<int>(dsp::circuits::CabType::Greenback4x12));
+    const auto cfgBB = dsp::circuits::getPresetConfig(dsp::circuits::RigPreset::Bluesbreaker62);
+    const bool bbPassed = (std::abs(gainParam->load() - cfgBB.gain) < 0.05f) &&
+                          (std::abs(masterParam->load() - cfgBB.powerampMaster) < 0.05f) &&
+                          (getChoiceIndex("cab_type") == static_cast<int>(cfgBB.cab));
 
     reportResult("Bluesbreaker '62 Smart Sweet-Spot Defaults", bbPassed,
-                 "Gain=0.70, Treble=0.60, Cab=Greenback4x12");
+                 "Gain=" + std::to_string(cfgBB.gain) + ", Master=" + std::to_string(cfgBB.powerampMaster));
 
     // 2. Check JCM800 High Gain Defaults
     processor->applySmartPresetDefaults(dsp::circuits::RigPreset::JCM800HighGain);
-    const bool jcmPassed = (std::abs(gainParam->load() - 0.80f) < 0.05f) &&
-                           (getChoiceIndex("cab_type") == static_cast<int>(dsp::circuits::CabType::Vintage30_4x12));
+    const auto cfgJCM = dsp::circuits::getPresetConfig(dsp::circuits::RigPreset::JCM800HighGain);
+    const bool jcmPassed = (std::abs(gainParam->load() - cfgJCM.gain) < 0.05f) &&
+                           (std::abs(masterParam->load() - cfgJCM.powerampMaster) < 0.05f) &&
+                           (getChoiceIndex("cab_type") == static_cast<int>(cfgJCM.cab));
 
     reportResult("JCM800 High Gain Smart Sweet-Spot Defaults", jcmPassed,
-                 "Gain=0.80, Cab=Vintage30_4x12");
+                 "Gain=" + std::to_string(cfgJCM.gain) + ", Master=" + std::to_string(cfgJCM.powerampMaster));
 
     // 3. Check Blackface '65 Defaults
     processor->applySmartPresetDefaults(dsp::circuits::RigPreset::Blackface65);
-    const bool bfPassed = (std::abs(gainParam->load() - 0.40f) < 0.05f) &&
-                          (std::abs(trebleParam->load() - 0.70f) < 0.05f) &&
-                          (getChoiceIndex("cab_type") == static_cast<int>(dsp::circuits::CabType::Deluxe1x12));
+    const auto cfgBF = dsp::circuits::getPresetConfig(dsp::circuits::RigPreset::Blackface65);
+    const bool bfPassed = (std::abs(gainParam->load() - cfgBF.gain) < 0.05f) &&
+                          (std::abs(masterParam->load() - cfgBF.powerampMaster) < 0.05f) &&
+                          (getChoiceIndex("cab_type") == static_cast<int>(cfgBF.cab));
 
     reportResult("Blackface '65 Smart Sweet-Spot Defaults", bfPassed,
-                 "Gain=0.40, Treble=0.70, Cab=Deluxe1x12");
+                 "Gain=" + std::to_string(cfgBF.gain) + ", Master=" + std::to_string(cfgBF.powerampMaster));
 }
 
 // =============================================================================

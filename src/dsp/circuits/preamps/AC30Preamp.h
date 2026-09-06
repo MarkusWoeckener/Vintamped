@@ -118,15 +118,14 @@ public:
 
 private:
     void updateGainFilter() noexcept {
-        const double w_raw = static_cast<double>(std::clamp(gain_ * gain_, 0.0001f, 1.0f));
-        const double w = (gain_ > 0.0f) ? (w_raw + 0.05 * (1.0 - w_raw)) : 0.0;
+        const double w = static_cast<double>(std::clamp(gain_ * gain_, 0.0f, 1.0f));
 
-        if (w_raw < 0.999 && gain_ > 0.0f) {
+        if (w > 0.0001 && w < 0.999) {
             constexpr double Rp = 1000000.0;    // 1 MOhm Gain Pot
             constexpr double Cb = 120.0e-12;    // 120 pF Bright Cap
 
-            const double tau_z = (1.0 - w_raw) * Rp * Cb;
-            const double tau_p = w * (1.0 - w_raw) * Rp * Cb;
+            const double tau_z = (1.0 - w) * Rp * Cb;
+            const double tau_p = w * (1.0 - w) * Rp * Cb;
 
             const double K = 2.0 * sampleRate_;
             const double a0 = 1.0 + K * tau_p;

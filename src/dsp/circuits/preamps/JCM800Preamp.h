@@ -132,22 +132,27 @@ public:
 
 private:
     void updateGainFilter() noexcept {
-        // Audio taper pot model with 470pF || 470k bright-peaker: Vgain = (w + 0.05 * (1-w)) * V1a
-        const double w_raw = static_cast<double>(std::clamp(preampGain_ * preampGain_, 0.0f, 1.0f));
-        const double w = (preampGain_ > 0.0f) ? (w_raw + 0.05 * (1.0 - w_raw)) : 0.0;
-        constexpr double Rp = 1000000.0;    // 1 MOhm Gain Pot
-        constexpr double Cb = 470.0e-12;    // 470 pF Bright Cap
+        const double w = static_cast<double>(std::clamp(preampGain_ * preampGain_, 0.0f, 1.0f));
 
-        const double tau_z = (1.0 - w_raw) * Rp * Cb;
-        const double tau_p = w * (1.0 - w_raw) * Rp * Cb;
+        if (w > 0.0001 && w < 0.999) {
+            constexpr double Rp = 1000000.0;    // 1 MOhm Gain Pot
+            constexpr double Cb = 470.0e-12;    // 470 pF Bright Cap
 
-        const double K = 2.0 * sampleRate_;
-        const double a0 = 1.0 + K * tau_p;
-        const double invA0 = 1.0 / a0;
+            const double tau_z = (1.0 - w) * Rp * Cb;
+            const double tau_p = w * (1.0 - w) * Rp * Cb;
 
-        gain_b0_ = static_cast<float>((w * (1.0 + K * tau_z)) * invA0);
-        gain_b1_ = static_cast<float>((w * (1.0 - K * tau_z)) * invA0);
-        gain_a1_ = static_cast<float>((1.0 - K * tau_p) * invA0);
+            const double K = 2.0 * sampleRate_;
+            const double a0 = 1.0 + K * tau_p;
+            const double invA0 = 1.0 / a0;
+
+            gain_b0_ = static_cast<float>((w * (1.0 + K * tau_z)) * invA0);
+            gain_b1_ = static_cast<float>((w * (1.0 - K * tau_z)) * invA0);
+            gain_a1_ = static_cast<float>((1.0 - K * tau_p) * invA0);
+        } else {
+            gain_b0_ = static_cast<float>(w);
+            gain_b1_ = 0.0f;
+            gain_a1_ = 0.0f;
+        }
     }
 
     double sampleRate_ = 48000.0;

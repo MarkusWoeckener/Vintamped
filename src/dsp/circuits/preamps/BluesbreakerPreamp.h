@@ -128,8 +128,7 @@ public:
 
 private:
     void updateChannelConfig() noexcept {
-        const double w_raw = static_cast<double>(std::clamp(gain_ * gain_, 0.0001f, 1.0f));
-        const double w = w_raw + 0.05 * (1.0 - w_raw);
+        const double w = static_cast<double>(std::clamp(gain_ * gain_, 0.0f, 1.0f));
 
         if (brightChannel_) {
             // Bright/Lead: Rk = 2.7k, Ck = 0.68uF (boosts treble, cuts sub-bass below 100Hz)
@@ -137,11 +136,11 @@ private:
             v1Stage_.setCathodeCapacitor(0.68e-6f);
 
             // Bright Cap 100pF across Gain Pot
-            if (w_raw < 0.999) {
+            if (w > 0.0001 && w < 0.999) {
                 constexpr double Rp = 1000000.0;
                 constexpr double Cb = 100.0e-12;
-                const double tau_z = (1.0 - w_raw) * Rp * Cb;
-                const double tau_p = w * (1.0 - w_raw) * Rp * Cb;
+                const double tau_z = (1.0 - w) * Rp * Cb;
+                const double tau_p = w * (1.0 - w) * Rp * Cb;
                 const double K = 2.0 * sampleRate_;
                 const double a0 = 1.0 + K * tau_p;
                 const double invA0 = 1.0 / a0;

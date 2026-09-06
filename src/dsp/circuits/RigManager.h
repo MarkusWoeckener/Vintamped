@@ -187,7 +187,7 @@ public:
         smoothedTreble_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedPresence_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedSagAmount_.reset(sampleRate_, kDefaultRampTimeSec);
-        smoothedMasterGain_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedPowerampMaster_.reset(sampleRate_, kDefaultRampTimeSec);
 
         isCabPrepared_ = false;
         dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 25.0 / ampRate);
@@ -443,20 +443,21 @@ public:
     [[nodiscard]] inline float getSmoothedSagAmount() const noexcept { return smoothedSagAmount_.getCurrentValue(); }
 
     inline void setMaster(float val) noexcept {
-        powerampKT66_.setMaster(val);
-        poweramp6L6_.setMaster(val);
-        poweramp6V6_.setMaster(val);
-        powerampEL34_.setMaster(val);
-        powerampEL84_.setMaster(val);
+        val = std::clamp(val, 0.0f, 1.0f);
+        smoothedPowerampMaster_.setCurrentAndTargetValue(val);
+        applyMaster(val);
     }
+    inline void setTargetMaster(float val) noexcept {
+        smoothedPowerampMaster_.setTargetValue(std::clamp(val, 0.0f, 1.0f));
+    }
+    [[nodiscard]] inline float getSmoothedMaster() const noexcept { return smoothedPowerampMaster_.getCurrentValue(); }
+    [[nodiscard]] inline float getMaster() const noexcept { return powerampKT66_.getMaster(); }
 
-    inline void setMasterGain(float val) noexcept {
-        smoothedMasterGain_.setCurrentAndTargetValue(val);
-        masterGain_ = val;
-    }
-    inline void setTargetMasterGain(float val) noexcept { smoothedMasterGain_.setTargetValue(val); }
-    [[nodiscard]] inline float getSmoothedMasterGain() const noexcept { return smoothedMasterGain_.getCurrentValue(); }
-    [[nodiscard]] inline float getMasterGain() const noexcept { return masterGain_; }
+    // Backward-compatibility aliases
+    inline void setMasterGain(float val) noexcept { setMaster(val); }
+    inline void setTargetMasterGain(float val) noexcept { setTargetMaster(val); }
+    [[nodiscard]] inline float getSmoothedMasterGain() const noexcept { return getSmoothedMaster(); }
+    [[nodiscard]] inline float getMasterGain() const noexcept { return getMaster(); }
 
     inline void setCabBypass(bool bypass) noexcept {
         cabBypass_ = bypass;
@@ -592,7 +593,7 @@ public:
                smoothedTreble_.isSmoothing()     ||
                smoothedPresence_.isSmoothing()   ||
                smoothedSagAmount_.isSmoothing()  ||
-               smoothedMasterGain_.isSmoothing();
+               smoothedPowerampMaster_.isSmoothing();
     }
 
     inline void advanceAndApplySmoothing(size_t numSamples) noexcept {
@@ -632,9 +633,9 @@ public:
             smoothedSagAmount_.skip(numSamples);
             applySagAmount(smoothedSagAmount_.getCurrentValue());
         }
-        if (smoothedMasterGain_.isSmoothing()) {
-            smoothedMasterGain_.skip(numSamples);
-            masterGain_ = smoothedMasterGain_.getCurrentValue();
+        if (smoothedPowerampMaster_.isSmoothing()) {
+            smoothedPowerampMaster_.skip(numSamples);
+            applyMaster(smoothedPowerampMaster_.getCurrentValue());
         }
     }
 
@@ -688,7 +689,7 @@ public:
             float rawOut = 0.0f;
             if (cabBypass_) {
                 // Cab bypass: scale down poweramp output directly to line level
-                rawOut = vPoweramp * 0.0015f * masterGain_ * gateGain * fadeGain_;
+                rawOut = vPoweramp * 0.0015f * gateGain * fadeGain_;
             } else {
                 // Full physical acoustic chain:
                 // 1. Voice coil dynamics & non-linear electro-mechanical Back-EMF into poweramp
@@ -705,7 +706,7 @@ public:
                 (void)cabConvolverR_.processSample(pBreakup); // keep Right convolver synchronized
 
                 constexpr float kOutputCalibration = 0.15f;
-                rawOut = pOut * kOutputCalibration * masterGain_ * fadeGain_;
+                rawOut = pOut * kOutputCalibration * fadeGain_;
             }
 
             // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting
@@ -761,7 +762,7 @@ public:
             float rawOutL = 0.0f;
             float rawOutR = 0.0f;
             if (cabBypass_) {
-                rawOutL = vPoweramp * 0.0015f * masterGain_ * gateGain * fadeGain_;
+                rawOutL = vPoweramp * 0.0015f * gateGain * fadeGain_;
                 rawOutR = rawOutL;
             } else {
                 // 1. Voice coil dynamics & electro-mechanical Back-EMF into poweramp
@@ -777,8 +778,8 @@ public:
                 const float pOutR = cabConvolverR_.processSample(pBreakup) * gateGain;
 
                 constexpr float kOutputCalibration = 0.15f;
-                rawOutL = pOutL * kOutputCalibration * masterGain_ * fadeGain_;
-                rawOutR = pOutR * kOutputCalibration * masterGain_ * fadeGain_;
+                rawOutL = pOutL * kOutputCalibration * fadeGain_;
+                rawOutR = pOutR * kOutputCalibration * fadeGain_;
             }
 
             // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting
@@ -988,7 +989,6 @@ private:
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;
-    float masterGain_ = 1.0f;
 
     // DC Blocker states (5 Hz cutoff)
     float dcBlockerPreX_ = 0.0f;
@@ -1020,7 +1020,7 @@ private:
     dsp::utils::SmoothedValue<float> smoothedTreble_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedPresence_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedSagAmount_{0.5f};
-    dsp::utils::SmoothedValue<float> smoothedMasterGain_{1.0f};
+    dsp::utils::SmoothedValue<float> smoothedPowerampMaster_{0.80f};
 
     // Internal circuit parameter applicators
     inline void applyPedalDrive(float val) noexcept {
@@ -1088,6 +1088,14 @@ private:
         powerampKT66_.setSagAmount(val);
     }
 
+    inline void applyMaster(float val) noexcept {
+        powerampKT66_.setMaster(val);
+        poweramp6L6_.setMaster(val);
+        poweramp6V6_.setMaster(val);
+        powerampEL34_.setMaster(val);
+        powerampEL84_.setMaster(val);
+    }
+
     inline void applyAllCurrentParams() noexcept {
         applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
         applyPedalTone(smoothedPedalTone_.getCurrentValue());
@@ -1098,7 +1106,7 @@ private:
         applyTreble(smoothedTreble_.getCurrentValue());
         applyPresence(smoothedPresence_.getCurrentValue());
         applySagAmount(smoothedSagAmount_.getCurrentValue());
-        masterGain_ = smoothedMasterGain_.getCurrentValue();
+        applyMaster(smoothedPowerampMaster_.getCurrentValue());
     }
 };
 
