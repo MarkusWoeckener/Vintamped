@@ -643,6 +643,10 @@ public:
         dcBlockerPreY_ = vPreDc;
         vPreamp = vPreDc;
 
+        // 2.5. Fender AB763 Physical Spring Reverb (12AT7 Driver + Accutronics Tank Convolver)
+        const bool isBf = (preampType_ == PreampType::BlackfaceAB763);
+        vPreamp = springReverb_.processSample(vPreamp, isBf);
+
         // 3. Poweramp Stage with bidirectional Speaker Back-EMF
         float vPoweramp = 0.0f;
         switch (powerampType_) {
@@ -700,7 +704,9 @@ public:
                smoothedTreble_.isSmoothing()     ||
                smoothedPresence_.isSmoothing()   ||
                smoothedSagAmount_.isSmoothing()  ||
-               smoothedPowerampMaster_.isSmoothing();
+               smoothedPowerampMaster_.isSmoothing() ||
+               smoothedReverbMix_.isSmoothing()  ||
+               smoothedReverbDwell_.isSmoothing();
     }
 
     inline void advanceAndApplySmoothing(size_t numSamples) noexcept {
@@ -743,6 +749,14 @@ public:
         if (smoothedPowerampMaster_.isSmoothing()) {
             smoothedPowerampMaster_.skip(numSamples);
             applyMaster(smoothedPowerampMaster_.getCurrentValue());
+        }
+        if (smoothedReverbMix_.isSmoothing()) {
+            smoothedReverbMix_.skip(numSamples);
+            springReverb_.setMix(smoothedReverbMix_.getCurrentValue());
+        }
+        if (smoothedReverbDwell_.isSmoothing()) {
+            smoothedReverbDwell_.skip(numSamples);
+            springReverb_.setDwell(smoothedReverbDwell_.getCurrentValue());
         }
     }
 
