@@ -11,15 +11,20 @@ namespace dsp::circuits::pedals {
 /**
  * @brief Marshall Bluesbreaker Overdrive (1991 / 1992).
  * 
- * Authentic physical two-stage topology:
+ * Authentic physical dual-stage topology (1991 / 1992):
+ *  - Dual-Stage Drive Potentiometer (100k Linear):
+ *      Wiper (Pin 2) connects to IC1A output.
+ *      Track between Pin 1 and Pin 2 acts as IC1A feedback resistor Rfb1 (0 .. 100k).
+ *      Track between Pin 2 and Pin 3 acts as Stage 2 input series resistor Rseries2 (100k .. 0).
  *  - Stage 1 (IC1A): Non-inverting pre-gain stage
- *      Feedback: R15 (100k Linear Drive pot) + R8 (10k)
  *      Ground network: R2 (33k) + C2 (10nF) in parallel with R3 (27k) + C3 (10nF)
  *      Gain ranges from Av = 1.0 (min drive) up to Av ≈ 8.0 (+18 dB at peak mids/highs)
  *  - Stage 2 (IC1B): Inverting soft-clipper stage
- *      Input resistor: R8_in (10k) + C6 (0.1uF)
- *      Feedback loop: R10 (220k) || R11 (6.8k) + Symmetrical 4-diode clipper (2+2 antiparallel 1N4148 diodes)
- *      Gain ceiling into clipping: Av2 ≈ 22x (220k / 10k), pushing diodes hard into authentic Marshall warm overdrive!
+ *      Input resistor: Rin2 = Rseries2 + R8 (10k) (110k at min drive down to 10k at max drive) + C5 (0.1uF)
+ *      Feedback loop: R9 (220k) || R10 (6.8k) + Symmetrical 4-diode clipper (2+2 antiparallel 1N4148 diodes)
+ *      Stage 2 Gain: Av2 = -220k / Rin2 (-2.0x at min drive up to -22.0x at max drive).
+ *      At min drive, normal guitar signals (0.2V peak) produce vThev = 0.4V << 1.2V (100% clean).
+ *      Gain accelerates smoothly in the last quarter to authentic Marshall overdrive!
  *  - Stage 3: Passive tone network (Tone pot 25k, C8 = 10nF, R12 = 6.8k, C9 = 10nF)
  *  - Stage 4: Output Level / Volume pot (100k log).
  * 
@@ -99,13 +104,13 @@ public:
         dc1_s1_ = dc1_b1_ * vStage1 - dc1_a1_ * vAc;
 
         // --- Stage 2: IC1B Inverting Soft-Clipper Stage ---
-        // Input resistor: R8 = 10k into inverting virtual ground
-        // Linear feedback path: R10 = 220k
-        // Non-linear diode feedback path: R11 (6.8k) + 4 diodes (2+2 1N4148 antiparallel)
-        // Thévenin port driving the clipping diodes:
-        // vThev = - (R10 / R8) * vAc = -22.0 * vAc
-        // RThev = R10 || R11 = (220k * 6.8k) / (220k + 6.8k) = 6596.1 Ohm
-        const float vThev = -22.0f * vAc;
+        // Authentic dual-stage Drive wiring: Drive pot wiper connects to IC1A output;
+        // pot track acts simultaneously as Stage 1 feedback resistor (Rfb1) and
+        // Stage 2 series input resistor (Rseries2).
+        // Total Stage 2 input impedance: Rin2 = (1 - drive) * 100k + 10k.
+        // Linear feedback path: R10 = 220k.
+        // Stage 2 open-circuit voltage gain: stage2Gain_ = -220k / Rin2 (-2.0x at min drive .. -22.0x at max drive).
+        const float vThev = stage2Gain_ * vAc;
         const float vClip = clipper_.solveVoltage(vThev);
 
         // --- Stage 3: Passive Tone Control ---
@@ -122,16 +127,22 @@ public:
 
 private:
     void updateParameters() noexcept {
-        // --- Stage 1: IC1A Feedback Resistance ---
-        // Pure physical potentiometer: R15 (100k linear, 0 to 100k)
-        const float rFeedback = drive_ * 100000.0f;
+        // --- Dual-Stage Drive Potentiometer (100k Linear) ---
+        // Wiper (Pin 2) connects to IC1A output (Pin 1).
+        // Pin 1 connects to IC1A inverting node (feedback resistance Rfb1).
+        // Pin 3 connects to Stage 2 input network (series resistance Rseries2).
+        const float rFeedback1 = drive_ * 100000.0f;
+        const float rSeries2 = (1.0f - drive_) * 100000.0f;
+        const float rIn2 = rSeries2 + 10000.0f; // in series with R8 = 10k
+
+        stage2Gain_ = -220000.0f / rIn2; // -2.0x at min drive up to -22.0x at max drive
         clipper_.setPortResistance(6596.13f); // R10 || R11 = 220k || 6.8k
 
         // Branch 1: R3 = 27k, C3 = 10nF -> H1(s) = (s * Rfb * C3) / (1 + s * R3 * C3)
         {
             const double C3 = 10.0e-9;
             const double R3 = 27000.0;
-            const double Rfb = static_cast<double>(rFeedback);
+            const double Rfb = static_cast<double>(rFeedback1);
             const double tau1 = R3 * C3;
             const double gain1 = Rfb * C3;
 
@@ -148,7 +159,7 @@ private:
         {
             const double C2 = 10.0e-9;
             const double R2 = 33000.0;
-            const double Rfb = static_cast<double>(rFeedback);
+            const double Rfb = static_cast<double>(rFeedback1);
             const double tau2 = R2 * C2;
             const double gain2 = Rfb * C2;
 
@@ -161,9 +172,9 @@ private:
             hp2_a1_ = static_cast<float>((1.0 - K * tau2) * invA0);
         }
 
-        // Interstage Highpass: C6 = 0.1uF, R8 = 10k -> tau = 0.001 s (fc = 159.15 Hz)
+        // Interstage Highpass: C5 = 0.1uF, rIn2 -> dynamic cutoff fc(drive)
         {
-            const double tauDc = 10000.0 * 0.1e-6;
+            const double tauDc = static_cast<double>(rIn2) * 0.1e-6;
             const double K = 2.0 * sampleRate_;
             const double a0 = 1.0 + K * tauDc;
             const double invA0 = 1.0 / a0;
@@ -207,6 +218,7 @@ private:
     float drive_ = 0.5f;
     float tone_ = 0.5f;
     float volume_ = 0.7f;
+    float stage2Gain_ = -2.0f;
 
     wdf::DiodeClipper clipper_{2, 2}; // 2 forward, 2 reverse (1.2V threshold)
 

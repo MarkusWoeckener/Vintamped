@@ -164,6 +164,21 @@ void testMarshallBluesbreaker() {
     reportResult("Marshall Bluesbreaker Clean Headroom at 9 O'Clock (<0.05V)", passLow,
                  "Peak+ = " + std::to_string(harmLow.posPeak) + " V");
 
+    // Minimum Drive Clean Boost Verification (Drive = 0.0, guitar 0.2V peak)
+    bb.reset();
+    bb.setDrive(0.0f);
+    bb.setVolume(0.75f);
+    bb.setTone(0.5f);
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = bb.processSample(vin);
+    }
+    const auto harmClean = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passClean = (harmClean.thd < 0.03); // < 3% THD at min drive (no clipping)
+    reportResult("Marshall Bluesbreaker Minimum Drive Clean Pass-Through (<3% THD)", passClean,
+                 "THD = " + std::to_string(harmClean.thd * 100.0) + " %, Peak+ = " + std::to_string(harmClean.posPeak) + " V");
+
     // Tone Control Sweep at 4 kHz
     bb.reset();
     bb.setDrive(0.5f);
