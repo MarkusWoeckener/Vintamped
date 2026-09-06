@@ -51,6 +51,7 @@ private:
     // Cached atomic parameter pointers for real-time safe audio thread access
     std::atomic<float>* rigPresetParam_ = nullptr;
     std::atomic<float>* pedalTypeParam_ = nullptr;
+    std::atomic<float>* pedalBypassParam_ = nullptr;
     std::atomic<float>* preampTypeParam_ = nullptr;
     std::atomic<float>* powerampTypeParam_ = nullptr;
     std::atomic<float>* pedalDriveParam_ = nullptr;

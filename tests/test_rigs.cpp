@@ -635,6 +635,101 @@ void testPedalToAmpInputImpedanceCoupling() {
     reportResult("Rig 9: Unbuffered Vintage Pedal 1M Amp Loading (~ -1.0 dB Loss)", ffLossPassed, msgFF.str());
 }
 
+// ============================================================================
+// Test 10: Stompbox Pedal Bypass & Impedance Coupling Switching
+// ============================================================================
+void testPedalBypassAndImpedanceSwitching() {
+    std::cout << "\n--- Test 10: Stompbox Pedal Bypass & Impedance Coupling Switching ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate);
+
+    // 1. Configure active overdrive pedal with high drive
+    rig.setCustomRig(dsp::circuits::PedalType::SD1,
+                     dsp::circuits::PreampType::BlackfaceAB763,
+                     dsp::circuits::PowerampType::_6V6_22W);
+    rig.setPedalDrive(0.85f);
+    rig.setPedalTone(0.70f);
+    rig.setPedalLevel(0.80f);
+    rig.setGain(0.20f); // Clean preamp setting to isolate pedal effect
+    rig.setMaster(0.50f);
+
+    const float activeRout = rig.getCurrentPedalOutputImpedance();
+    const bool activeImpedanceCheck = (std::abs(activeRout - 1000.0f) < 50.0f); // SD-1 ~ 1k output impedance
+    reportResult("Rig 10: Active Pedal Output Impedance", activeImpedanceCheck,
+                 "Rout = " + std::to_string(activeRout) + " Ohm");
+
+    // Process a 500 Hz sine wave through active pedal
+    double activeHarmonics = 0.0;
+    for (int i = 0; i < 4800; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.15f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 500.0 * t));
+        const float out = rig.processSample(in);
+        if (i >= 2400) {
+            activeHarmonics += out * out;
+        }
+    }
+
+    // 2. Toggle Pedal Bypass
+    rig.setPedalBypass(true);
+    const bool isBypassed = rig.isPedalBypassed();
+    const float bypassRout = rig.getCurrentPedalOutputImpedance();
+    const bool bypassImpedanceCheck = (std::abs(bypassRout - 6500.0f) < 1.0f); // Direct guitar 6500 Ohm
+    reportResult("Rig 10: Bypass Effective Impedance Reversion to Guitar Direct",
+                 isBypassed && bypassImpedanceCheck,
+                 "Bypassed Rout = " + std::to_string(bypassRout) + " Ohm (matches 6500 Ohm)");
+
+    // Process identical signal with pedal bypassed
+    double bypassedHarmonics = 0.0;
+    for (int i = 0; i < 4800; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.15f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 500.0 * t));
+        const float out = rig.processSample(in);
+        if (i >= 2400) {
+            bypassedHarmonics += out * out;
+        }
+    }
+
+    // Active pedal with 0.85 drive boosts level and harmonics significantly over clean bypass
+    const bool levelAndDistortionDiff = (activeHarmonics > bypassedHarmonics * 1.5);
+    reportResult("Rig 10: Clean Bypass Throughput vs Saturated Pedal", levelAndDistortionDiff,
+                 "Active energy = " + std::to_string(activeHarmonics) + ", Bypassed energy = " + std::to_string(bypassedHarmonics));
+
+    // 3. Verify Knob Settings Retention across bypass toggle
+    rig.setPedalBypass(false);
+    const bool settingsRetained = (std::abs(rig.getSmoothedPedalDrive() - 0.85f) < 0.01f) &&
+                                  (std::abs(rig.getSmoothedPedalTone() - 0.70f) < 0.01f) &&
+                                  (std::abs(rig.getSmoothedPedalLevel() - 0.80f) < 0.01f);
+    reportResult("Rig 10: Parameter Retention Across Bypass Toggling", settingsRetained,
+                 "Drive=" + std::to_string(rig.getSmoothedPedalDrive()) +
+                 ", Tone=" + std::to_string(rig.getSmoothedPedalTone()) +
+                 ", Level=" + std::to_string(rig.getSmoothedPedalLevel()));
+
+    // 4. Click-Free Dynamic Bypass Switching Stability Test
+    bool hasNaNOrInf = false;
+    float maxDelta = 0.0f;
+    float lastSample = 0.0f;
+    for (int i = 0; i < 20000; ++i) {
+        if (i % 500 == 0) {
+            rig.setPedalBypass((i / 500) % 2 == 1);
+        }
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.10f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * t));
+        const float out = rig.processSample(in);
+        if (std::isnan(out) || std::isinf(out)) {
+            hasNaNOrInf = true;
+        }
+        if (i > 100) {
+            maxDelta = std::max(maxDelta, std::abs(out - lastSample));
+        }
+        lastSample = out;
+    }
+    const bool stabilityPassed = !hasNaNOrInf && (maxDelta < 1.0f);
+    reportResult("Rig 10: Click-Free Dynamic Bypass Switching Stability", stabilityPassed,
+                 "20k samples, 40 toggle events, max step delta = " + std::to_string(maxDelta));
+}
+
 } // anonymous namespace
 
 int main() {
@@ -651,6 +746,7 @@ int main() {
     testDynamicPresetSwitching();
     testSubsonicRumbleAttenuation();
     testPedalToAmpInputImpedanceCoupling();
+    testPedalBypassAndImpedanceSwitching();
 
     std::cout << "\n====================================================\n";
     std::cout << "  TEST SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED\n";

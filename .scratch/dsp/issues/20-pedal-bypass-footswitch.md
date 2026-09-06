@@ -1,4 +1,4 @@
-﻿Status: ready-for-agent
+Status: closed
 Type: task
 Priority: normal
 Blocked by: none
@@ -12,11 +12,11 @@ Currently, the user interface and DSP lack a dedicated Bypass / On-Off switch fo
 
 ## Proposed Solution
 1. **APVTS Parameter & State:**
-   - Introduce pedal_bypass boolean parameter (id: pedal_bypass, default: alse, automatable, saved in session state).
+   - Introduce pedal_bypass boolean parameter (id: pedal_bypass, default: false, automatable, saved in session state).
 2. **DSP Routing (RigManager.h):**
    - In processAmpSample(float in, float backEMF):
-     - When pedal_bypass is alse: Signal flows through the active pedal model (pedalBluesbreaker_, pedalTS9_, etc.).
-     - When pedal_bypass is 	rue: Signal bypasses the pedal DSP core (Pedal = vIn).
+     - When pedal_bypass is false: Signal flows through the active pedal model (pedalBluesbreaker_, pedalTS9_, etc.).
+     - When pedal_bypass is true: Signal bypasses the pedal DSP core (vPedal = vIn).
    - **Impedance Coupling Handling:**
      - In bypassed mode, the pedal acts as True Bypass: effective output impedance reverts to passive guitar direct impedance (6500.0f Ohm).
      - Preamp input coupling filter automatically shifts pole to direct guitar matching without audio clicks.
@@ -34,11 +34,11 @@ Currently, the user interface and DSP lack a dedicated Bypass / On-Off switch fo
 3. Update RigManager::getCurrentPedalOutputImpedance() to return direct guitar impedance when bypassed.
 4. Render metal footswitch and jewel LED in PluginEditor.cpp.
 5. Attach footswitch button to pedal_bypass APVTS parameter.
-6. Add unit test verifying click-free bypass switching in 	est_rigs.cpp and 	est_ui_and_presets.cpp.
+6. Add unit test verifying click-free bypass switching in test_rigs.cpp and test_ui_and_presets.cpp.
 
 ## Acceptance Criteria
-- [ ] Toggling pedal_bypass on/off preserves all knob settings (Drive, Tone, Level) of the selected pedal.
-- [ ] Bypassed state passes raw guitar signal into the amplifier with zero pedal distortion.
-- [ ] UI footswitch and LED accurately reflect bypass state.
-- [ ] Session save/restore retains the bypass state across DAW sessions.
-- [ ] All automated unit test suites pass.
+- [x] Toggling pedal_bypass on/off preserves all knob settings (Drive, Tone, Level) of the selected pedal.
+- [x] Bypassed state passes raw guitar signal into the amplifier with zero pedal distortion.
+- [x] UI footswitch and LED accurately reflect bypass state.
+- [x] Session save/restore retains the bypass state across DAW sessions.
+- [x] All automated unit test suites pass.

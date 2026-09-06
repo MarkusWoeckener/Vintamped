@@ -153,6 +153,120 @@ void VintageChassisLookAndFeel::drawToggleButton(juce::Graphics& g,
 }
 
 // =============================================================================
+// StompboxFootswitchButton Implementation (Authentic 3PDT Footswitch & Jewel LED)
+// =============================================================================
+
+StompboxFootswitchButton::StompboxFootswitchButton()
+    : juce::ToggleButton("PEDAL BYPASS") {
+    setClickingTogglesState(true);
+    setTooltip("Pedal Bypass Footswitch (Click to toggle Active / Bypass)");
+}
+
+void StompboxFootswitchButton::paintButton(juce::Graphics& g,
+                                          bool shouldDrawButtonAsHighlighted,
+                                          bool shouldDrawButtonAsDown) {
+    const auto bounds = getLocalBounds().toFloat();
+    const float w = bounds.getWidth();
+    const float h = bounds.getHeight();
+    const float scale = std::clamp(h / 70.0f, 0.7f, 1.6f);
+
+    // Bypassed = toggleState true (pedal_bypass == true)
+    // Active   = toggleState false (pedal_bypass == false)
+    const bool isBypassed = getToggleState();
+    const bool isActive = !isBypassed;
+
+    // Layout: Jewel LED on left, 3PDT Heavy-Duty Metal Footswitch on right
+    const float ledCenterX = bounds.getX() + w * 0.22f;
+    const float ledCenterY = bounds.getCentreY();
+    const float ledRadius = 10.0f * scale;
+
+    const float switchCenterX = bounds.getX() + w * 0.65f;
+    const float switchCenterY = bounds.getCentreY();
+    const float switchOuterR = 24.0f * scale;
+
+    // -------------------------------------------------------------------------
+    // 1. Jewel Status LED (Faceted bezel + glowing lens)
+    // -------------------------------------------------------------------------
+    // Outer metal bezel
+    g.setColour(juce::Colour(0xff181a1e));
+    g.fillEllipse(ledCenterX - ledRadius - 3.0f * scale, ledCenterY - ledRadius - 3.0f * scale,
+                   (ledRadius + 3.0f * scale) * 2.0f, (ledRadius + 3.0f * scale) * 2.0f);
+    g.setColour(juce::Colour(0xff7a828e));
+    g.drawEllipse(ledCenterX - ledRadius - 3.0f * scale, ledCenterY - ledRadius - 3.0f * scale,
+                   (ledRadius + 3.0f * scale) * 2.0f, (ledRadius + 3.0f * scale) * 2.0f, 1.5f * scale);
+
+    if (isActive) {
+        // Active: Radiant Red/Amber Jewel Glow & Bloom
+        g.setColour(juce::Colour(0x55ff3311));
+        g.fillEllipse(ledCenterX - ledRadius * 1.8f, ledCenterY - ledRadius * 1.8f,
+                       ledRadius * 3.6f, ledRadius * 3.6f);
+
+        juce::ColourGradient ledGrad(juce::Colour(0xffff9966), ledCenterX - 2.0f * scale, ledCenterY - 2.0f * scale,
+                                     juce::Colour(0xffdd1a05), ledCenterX, ledCenterY + ledRadius, true);
+        g.setGradientFill(ledGrad);
+        g.fillEllipse(ledCenterX - ledRadius, ledCenterY - ledRadius, ledRadius * 2.0f, ledRadius * 2.0f);
+
+        // Glass highlight
+        g.setColour(juce::Colour(0xaaffffff));
+        g.fillEllipse(ledCenterX - ledRadius * 0.5f, ledCenterY - ledRadius * 0.5f, ledRadius * 0.5f, ledRadius * 0.35f);
+    } else {
+        // Bypassed: Dark / Smoked Ruby Glass (Off)
+        juce::ColourGradient darkGrad(juce::Colour(0xff3a100d), ledCenterX, ledCenterY - ledRadius,
+                                      juce::Colour(0xff180504), ledCenterX, ledCenterY + ledRadius, false);
+        g.setGradientFill(darkGrad);
+        g.fillEllipse(ledCenterX - ledRadius, ledCenterY - ledRadius, ledRadius * 2.0f, ledRadius * 2.0f);
+
+        g.setColour(juce::Colour(0x33ffffff));
+        g.fillEllipse(ledCenterX - ledRadius * 0.4f, ledCenterY - ledRadius * 0.4f, ledRadius * 0.4f, ledRadius * 0.25f);
+    }
+
+    // LED State Subtext
+    g.setFont(juce::Font(std::clamp(9.0f * scale, 8.0f, 11.0f), juce::Font::bold));
+    g.setColour(isActive ? juce::Colour(0xffff6644) : juce::Colour(0xff60646c));
+    g.drawText(isActive ? "ACTIVE" : "BYPASS",
+               static_cast<int>(ledCenterX - 30.0f * scale),
+               static_cast<int>(ledCenterY + ledRadius + 3.0f * scale),
+               static_cast<int>(60.0f * scale),
+               static_cast<int>(12.0f * scale),
+               juce::Justification::centred);
+
+    // -------------------------------------------------------------------------
+    // 2. Heavy-Duty 3PDT Stomp Footswitch (Hex nut, ribbed washer, plunger)
+    // -------------------------------------------------------------------------
+    // Hex nut base (approximated circular hex bezel)
+    g.setColour(juce::Colour(0xff22252a));
+    g.fillEllipse(switchCenterX - switchOuterR, switchCenterY - switchOuterR,
+                   switchOuterR * 2.0f, switchOuterR * 2.0f);
+    g.setColour(juce::Colour(0xff555c69));
+    g.drawEllipse(switchCenterX - switchOuterR, switchCenterY - switchOuterR,
+                   switchOuterR * 2.0f, switchOuterR * 2.0f, 1.8f * scale);
+
+    // Metallic Collar Washer
+    const float collarR = switchOuterR * 0.78f;
+    juce::ColourGradient collarGrad(
+        shouldDrawButtonAsHighlighted ? juce::Colour(0xff9aa0a6) : juce::Colour(0xff757b85),
+        switchCenterX - collarR, switchCenterY - collarR,
+        juce::Colour(0xff2d3036), switchCenterX + collarR, switchCenterY + collarR, false);
+    g.setGradientFill(collarGrad);
+    g.fillEllipse(switchCenterX - collarR, switchCenterY - collarR, collarR * 2.0f, collarR * 2.0f);
+
+    // Tactile Switch Plunger
+    const float plungerR = collarR * (shouldDrawButtonAsDown ? 0.65f : 0.72f);
+    const float plungerOffY = shouldDrawButtonAsDown ? (1.5f * scale) : 0.0f;
+    juce::ColourGradient plungerGrad(
+        juce::Colour(0xffd0d4dc), switchCenterX - plungerR * 0.4f, switchCenterY - plungerR * 0.4f + plungerOffY,
+        juce::Colour(0xff454a52), switchCenterX + plungerR * 0.6f, switchCenterY + plungerR * 0.6f + plungerOffY, false);
+    g.setGradientFill(plungerGrad);
+    g.fillEllipse(switchCenterX - plungerR, switchCenterY - plungerR + plungerOffY,
+                   plungerR * 2.0f, plungerR * 2.0f);
+
+    // Plunger grip ring / concentric circle
+    g.setColour(juce::Colour(0x66ffffff));
+    g.drawEllipse(switchCenterX - plungerR * 0.55f, switchCenterY - plungerR * 0.55f + plungerOffY,
+                   plungerR * 1.1f, plungerR * 1.1f, 1.0f * scale);
+}
+
+// =============================================================================
 // WDFGuitarRigAudioProcessorEditor Implementation
 // =============================================================================
 
@@ -201,6 +315,17 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     oversamplingAttachment_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "oversampling_enabled", oversamplingButton_);
 
+    // Setup Stompbox Pedal Bypass Footswitch & Jewel LED Button
+    addAndMakeVisible(pedalBypassButton_);
+    pedalBypassAttachment_ = std::make_unique<ButtonAttachment>(
+        processor_.getAPVTS(), "pedal_bypass", pedalBypassButton_);
+
+    // Register APVTS listener for bypass state updates
+    processor_.getAPVTS().addParameterListener("pedal_bypass", this);
+    if (auto* bypassParam = processor_.getAPVTS().getRawParameterValue("pedal_bypass")) {
+        updatePedalKnobDimming(bypassParam->load() > 0.5f);
+    }
+
     // Preset selection change listener
     rigPresetBox_.comboBox.onChange = [this] {
         const int idx = rigPresetBox_.comboBox.getSelectedItemIndex();
@@ -217,7 +342,31 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
 }
 
 WDFGuitarRigAudioProcessorEditor::~WDFGuitarRigAudioProcessorEditor() {
+    processor_.getAPVTS().removeParameterListener("pedal_bypass", this);
     setLookAndFeel(nullptr);
+}
+
+void WDFGuitarRigAudioProcessorEditor::parameterChanged(const juce::String& parameterID, float newValue) {
+    if (parameterID == "pedal_bypass") {
+        const bool isBypassed = (newValue > 0.5f);
+        juce::Component::SafePointer<WDFGuitarRigAudioProcessorEditor> safeThis(this);
+        juce::MessageManager::callAsync([safeThis, isBypassed] {
+            if (safeThis != nullptr) {
+                safeThis->updatePedalKnobDimming(isBypassed);
+                safeThis->pedalBypassButton_.repaint();
+            }
+        });
+    }
+}
+
+void WDFGuitarRigAudioProcessorEditor::updatePedalKnobDimming(bool isBypassed) {
+    const float alpha = isBypassed ? 0.38f : 1.0f;
+    pedalDriveKnob_.slider.setAlpha(alpha);
+    pedalDriveKnob_.label.setAlpha(alpha);
+    pedalToneKnob_.slider.setAlpha(alpha);
+    pedalToneKnob_.label.setAlpha(alpha);
+    pedalLevelKnob_.slider.setAlpha(alpha);
+    pedalLevelKnob_.label.setAlpha(alpha);
 }
 
 void WDFGuitarRigAudioProcessorEditor::setupComboBox(ComboBoxControl& combo,
@@ -429,11 +578,26 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY + knobLabelH), static_cast<int>(kw), static_cast<int>(knobSliderH));
     };
 
-    // Section 1: Stompbox Pedal (Drive, Tone, Level)
+    // Section 1: Stompbox Pedal (Drive, Tone, Level Knobs + Heavy-Duty Footswitch & Jewel LED)
     const float k1W = (card1W - 20.0f * scale) / 3.0f;
-    layoutKnob(pedalDriveKnob_, card1X + 10.0f * scale, k1W);
-    layoutKnob(pedalToneKnob_, card1X + 10.0f * scale + k1W, k1W);
-    layoutKnob(pedalLevelKnob_, card1X + 10.0f * scale + k1W * 2.0f, k1W);
+    const float pedalSwitchH = std::min(80.0f * scale, knobAreaH * 0.38f);
+    const float pedalKnobAreaH = knobAreaH - pedalSwitchH - 8.0f * scale;
+    const float pedalKnobSliderH = pedalKnobAreaH - knobLabelH - 4.0f * scale;
+
+    auto layoutPedalKnob = [&](KnobControl& knob, float kx, float kw) {
+        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY), static_cast<int>(kw), static_cast<int>(knobLabelH));
+        knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY + knobLabelH), static_cast<int>(kw), static_cast<int>(pedalKnobSliderH));
+    };
+
+    layoutPedalKnob(pedalDriveKnob_, card1X + 10.0f * scale, k1W);
+    layoutPedalKnob(pedalToneKnob_, card1X + 10.0f * scale + k1W, k1W);
+    layoutPedalKnob(pedalLevelKnob_, card1X + 10.0f * scale + k1W * 2.0f, k1W);
+
+    const float pedalSwitchY = knobAreaY + pedalKnobAreaH + 6.0f * scale;
+    pedalBypassButton_.setBounds(static_cast<int>(card1X + 12.0f * scale),
+                                static_cast<int>(pedalSwitchY),
+                                static_cast<int>(card1W - 24.0f * scale),
+                                static_cast<int>(pedalSwitchH));
 
     // Section 2: Preamp & Tone Stack (Gain, Bass, Middle, Treble)
     const float k2W = (card2W - 20.0f * scale) / 4.0f;

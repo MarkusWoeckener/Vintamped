@@ -187,6 +187,45 @@ void testAPVTSStateSaveRestore() {
                  "Restored exact gain, bass, treble, presence, sag, and oversampling state");
 }
 
+// =============================================================================
+// Test 4: Stompbox Pedal Bypass APVTS Parameter & State Persistence
+// =============================================================================
+void testPedalBypassParameterAndState() {
+    std::cout << "\n--- Test 4: Pedal Bypass APVTS Parameter & State Persistence ---\n";
+
+    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto* bypassParam = processor->getAPVTS().getRawParameterValue("pedal_bypass");
+
+    if (bypassParam == nullptr) {
+        reportResult("Pedal Bypass Parameter Registration", false, "pedal_bypass parameter not found in APVTS");
+        return;
+    }
+
+    // Default value must be false (0.0f)
+    const bool defaultIsFalse = (bypassParam->load() < 0.5f);
+    reportResult("Pedal Bypass Default State (Active)", defaultIsFalse,
+                 "Default = " + std::to_string(bypassParam->load()));
+
+    // Verify APVTS State Save/Restore
+    juce::MemoryBlock stateBlock;
+    {
+        auto proc1 = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto* p = proc1->getAPVTS().getParameter("pedal_bypass");
+        if (p != nullptr) {
+            p->setValueNotifyingHost(1.0f); // Set bypassed
+        }
+        proc1->getStateInformation(stateBlock);
+    }
+    assert(stateBlock.getSize() > 0);
+
+    auto proc2 = std::make_unique<WDFGuitarRigAudioProcessor>();
+    proc2->setStateInformation(stateBlock.getData(), static_cast<int>(stateBlock.getSize()));
+    auto* restoredBypass = proc2->getAPVTS().getRawParameterValue("pedal_bypass");
+    const bool stateRestored = (restoredBypass != nullptr && restoredBypass->load() > 0.5f);
+    reportResult("Pedal Bypass State Persistence Across Sessions", stateRestored,
+                 "Restored bypass state = " + std::to_string(restoredBypass ? restoredBypass->load() : -1.0f));
+}
+
 } // namespace
 
 int main() {
@@ -212,6 +251,10 @@ int main() {
         std::cout << "Running testAPVTSStateSaveRestore()..." << std::endl;
         testAPVTSStateSaveRestore();
         std::cout << "testAPVTSStateSaveRestore() done." << std::endl;
+
+        std::cout << "Running testPedalBypassParameterAndState()..." << std::endl;
+        testPedalBypassParameterAndState();
+        std::cout << "testPedalBypassParameterAndState() done." << std::endl;
     } catch (const std::exception& e) {
         std::cerr << "Exception in tests: " << e.what() << std::endl;
         return 1;
