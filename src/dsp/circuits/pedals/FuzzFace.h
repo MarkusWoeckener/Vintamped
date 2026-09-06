@@ -57,6 +57,14 @@ public:
     [[nodiscard]] inline float getVolume() const noexcept { return volume_; }
 
     /**
+     * @brief Output impedance seen looking into the 500k volume potentiometer wiper (Ohms).
+     */
+    [[nodiscard]] inline float getOutputImpedance() const noexcept {
+        const float r = std::clamp(volume_ * (0.50f + 0.85f * volume_), 0.0f, 1.0f);
+        return 500000.0f * r * (1.0f - r);
+    }
+
+    /**
      * @brief Process a single input sample (Zero-Heap, inline, noexcept).
      * @param vIn Input voltage in Volts.
      * @return Output voltage in Volts.

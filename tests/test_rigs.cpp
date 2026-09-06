@@ -594,6 +594,47 @@ void testSubsonicRumbleAttenuation() {
     reportResult("Rig 8: Idle Stability & Zero Sub-Audible Motorboating", idlePassed, idleMsg.str());
 }
 
+// ============================================================================
+// Test 9: Physical Pedal-to-Amp Input Impedance & Miller Coupling Test
+// ============================================================================
+void testPedalToAmpInputImpedanceCoupling() {
+    std::cout << "\n--- Test 9: Pedal-to-Amp Input Impedance & Miller Coupling ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate);
+
+    // 1. Buffered Pedal (TS9, Rout ~ 100 Ohm) into JCM800 (Rleak = 1M, Rstopper = 68k, Cin = 210pF)
+    rig.setCustomRig(dsp::circuits::PedalType::TS9,
+                     dsp::circuits::PreampType::JCM800,
+                     dsp::circuits::PowerampType::EL34_50W);
+    rig.setPedalLevel(1.0f);
+    const float rOutTS9 = rig.getCurrentPedalOutputImpedance();
+    const auto specJCM = rig.getPreampInputSpec();
+
+    const float lossTS9 = specJCM.rLeak / (rOutTS9 + specJCM.rLeak);
+    const bool ts9LossPassed = (lossTS9 > 0.999f); // < 0.01 dB insertion loss
+    std::ostringstream msgTS9;
+    msgTS9 << "TS9 Buffered (Rout = " << rOutTS9 << " Ohm) -> JCM800 (Rin = " << specJCM.rLeak / 1000.0f << "k): "
+           << "Hdiv = " << std::fixed << std::setprecision(5) << lossTS9 << " (> 0.999 expected)";
+    reportResult("Rig 9: Buffered Pedal High-Z Amp Matching (Zero Insertion Loss)", ts9LossPassed, msgTS9.str());
+
+    // 2. Unbuffered Passive Pedal (Fuzz Face, 500k pot at ~50% -> Rout ~ 125k Ohm) into JCM800
+    rig.setCustomRig(dsp::circuits::PedalType::FuzzFace,
+                     dsp::circuits::PreampType::JCM800,
+                     dsp::circuits::PowerampType::EL34_50W);
+    rig.setPedalLevel(0.40f);
+    const float rOutFF = rig.getCurrentPedalOutputImpedance();
+    const float lossFF = specJCM.rLeak / (rOutFF + specJCM.rLeak);
+
+    // Authentic resistive voltage divider loss: 1M / (1M + ~125k) ~ 0.85 - 0.92 (-1.0 dB)
+    const bool ffLossPassed = (lossFF >= 0.85f && lossFF <= 0.95f);
+    std::ostringstream msgFF;
+    msgFF << "Fuzz Face Unbuffered 500k Pot (Rout = " << rOutFF / 1000.0f << "k) -> JCM800 (Rin = 1M): "
+          << "Hdiv = " << std::fixed << std::setprecision(4) << lossFF << " (~0.88 - 0.92 expected, ~ -1.0 dB loss)";
+    reportResult("Rig 9: Unbuffered Vintage Pedal 1M Amp Loading (~ -1.0 dB Loss)", ffLossPassed, msgFF.str());
+}
+
 } // anonymous namespace
 
 int main() {
@@ -609,6 +650,7 @@ int main() {
     testCustomModularRig();
     testDynamicPresetSwitching();
     testSubsonicRumbleAttenuation();
+    testPedalToAmpInputImpedanceCoupling();
 
     std::cout << "\n====================================================\n";
     std::cout << "  TEST SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED\n";

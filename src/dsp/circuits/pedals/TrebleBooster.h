@@ -56,6 +56,14 @@ public:
     [[nodiscard]] inline float getLevel() const noexcept { return level_; }
 
     /**
+     * @brief Output impedance seen looking into the 10k level potentiometer wiper (Ohms).
+     */
+    [[nodiscard]] inline float getOutputImpedance() const noexcept {
+        const float r = std::clamp(level_ * (0.40f + 0.60f * level_), 0.0f, 1.0f);
+        return 10000.0f * r * (1.0f - r);
+    }
+
+    /**
      * @brief Process a single input sample (Zero-Heap, inline, noexcept).
      * @param vIn Input voltage in Volts.
      * @return Output voltage in Volts.
