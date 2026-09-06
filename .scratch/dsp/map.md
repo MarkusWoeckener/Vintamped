@@ -26,12 +26,12 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
 - [Issue 15: Fix Bluesbreaker Dual-Stage Drive Wiring](issues/15-fix-bluesbreaker-dual-stage-drive-wiring.md): Modeled exact dual-stage drive pot wiring (wiper to IC1A out, 0-100k Rfb1, 100k-0 Rseries2).
 - [Issue 16: Pedal-to-Amp Input Impedance Coupling](issues/16-pedal-to-amp-input-impedance-coupling.md): Modeled real-time bilinear coupling filter between pedal Rout and amp Rin/Cin.
 - [Issue 17: Workflow Documentation, ADR 0004 & .scratch Governance](issues/17-workflow-docs-and-adr-consolidation.md): Restored spec.md, map.md, ADR 0004, and standardized issue triage.
+- [Issue 21: Research: Physical Spring Reverb Modeling for Tube Amplifiers](issues/21-research-spring-reverb-physical-model.md): Evaluated physical waveguide vs. partitioned convolution, verified AB763 12AT7 drive circuit, drafted ADR 0005.
 
 ## Frontier / Open Child Tickets
 - [Issue 18: Research: Passive Guitar Pickup & Volume Pot Interaction with Low-Z Vintage Pedals](issues/18-research-pickup-and-volume-loading.md) (Status: needs-info, Type: research, Priority: low)
 - [Issue 19: Grilling: Ibanez TS-9 Minimum-Drive "Clean Mod" Option](issues/19-grilling-ts9-clean-mod-option.md) (Status: ready-for-human, Type: grilling, Priority: low)
 - [Issue 20: Stompbox Pedal Bypass / On-Off Footswitch with Status LED](issues/20-pedal-bypass-footswitch.md) (Status: ready-for-agent, Type: task, Priority: normal)
-- [Issue 21: Research: Physical Spring Reverb Modeling for Tube Amplifiers](issues/21-research-spring-reverb-physical-model.md) (Status: needs-info, Type: research, Priority: low)
 - [Issue 22: GUI Overhaul: Dynamic Chassis Styling, Authentic Colors, Materials & Contextual Potentiometer Labels](issues/22-gui-contextual-chassis-styling-and-labels.md) (Status: ready-for-agent, Type: task, Priority: normal)
 
 ## Not yet specified
