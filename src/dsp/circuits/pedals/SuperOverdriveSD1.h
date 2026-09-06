@@ -70,6 +70,13 @@ public:
     [[nodiscard]] inline float getLevel() const noexcept { return level_; }
 
     /**
+     * @brief Output impedance of SD-1 active BJT emitter-follower buffer (Ohms).
+     */
+    [[nodiscard]] inline float getOutputImpedance() const noexcept {
+        return 1000.0f; // R17 (1k Ohm) series resistor + low Re
+    }
+
+    /**
      * @brief Process a single input sample (Zero-Heap, inline, noexcept).
      * @param vIn Input voltage in Volts.
      * @return Output voltage in Volts.

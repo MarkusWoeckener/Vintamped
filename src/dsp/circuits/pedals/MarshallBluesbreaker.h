@@ -82,6 +82,14 @@ public:
     [[nodiscard]] inline float getVolume() const noexcept { return volume_; }
 
     /**
+     * @brief Output impedance seen looking into the volume potentiometer wiper (Ohms).
+     */
+    [[nodiscard]] inline float getOutputImpedance() const noexcept {
+        const float r = volume_ * volume_ * (0.15f + 0.85f * volume_);
+        return 100000.0f * r * (1.0f - r) + 6800.0f * r;
+    }
+
+    /**
      * @brief Process a single input sample (Zero-Heap, inline, noexcept).
      * @param vIn Input voltage in Volts.
      * @return Output voltage in Volts.

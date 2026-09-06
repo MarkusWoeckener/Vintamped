@@ -197,6 +197,9 @@ public:
         subsonicFilterR_.prepare(sampleRate_, 50.0);
         setCabType(cabType_);
 
+        ampRate_ = ampRate;
+        updateInputCoupling();
+
         reset();
     }
 
@@ -237,6 +240,7 @@ public:
         dcBlockerPowY_ = 0.0f;
         inputEnv_ = 0.0f;
         fadeGain_ = 1.0f;
+        couplingS1_ = 0.0f;
     }
 
     /**
@@ -260,6 +264,7 @@ public:
         setSagAmount(cfg.sag);
         setMaster(cfg.powerampMaster);
         applyAllCurrentParams();
+        updateInputCoupling();
     }
 
     /**
@@ -275,17 +280,20 @@ public:
         currentPreset_ = RigPreset::Custom;
         setMaster(0.85f);
         applyAllCurrentParams();
+        updateInputCoupling();
     }
 
     // --- Component Routing Selectors ---
     inline void setPedalType(PedalType pedal) noexcept {
         pedalType_ = pedal;
+        updateInputCoupling();
     }
 
     inline void setPreampType(PreampType preamp) noexcept {
         preampType_ = preamp;
         currentPreset_ = RigPreset::Custom;
         applyAllCurrentParams();
+        updateInputCoupling();
     }
 
     inline void setPowerampType(PowerampType poweramp) noexcept {
@@ -480,6 +488,47 @@ public:
         return oversamplingEnabled_ ? dsp::wdf::Oversampler4x::getLatencyInSamples() : 0.0f;
     }
 
+    // --- Physical Pedal-to-Amp Coupling Specs ---
+    struct AmpInputSpec {
+        float rLeak;     // Grid leak resistance to ground (Ohms)
+        float rStopper;  // Grid stopper series resistance (Ohms)
+        float cIn;       // Input capacitance: Miller + cable (Farads)
+    };
+
+    [[nodiscard]] inline AmpInputSpec getPreampInputSpec() const noexcept {
+        switch (preampType_) {
+            case PreampType::JTM45:
+                return { 1000000.0f, 34000.0f, 200.0e-12f };
+            case PreampType::Bassman5F6A:
+                return { 1000000.0f, 34000.0f, 160.0e-12f };
+            case PreampType::BlackfaceAB763:
+                return { 1000000.0f, 34000.0f, 200.0e-12f };
+            case PreampType::JCM800:
+                return { 1000000.0f, 68000.0f, 210.0e-12f };
+            case PreampType::AC30TopBoost:
+                return { 1000000.0f, 68000.0f, 200.0e-12f };
+        }
+        return { 1000000.0f, 34000.0f, 200.0e-12f };
+    }
+
+    [[nodiscard]] inline float getCurrentPedalOutputImpedance() const noexcept {
+        switch (pedalType_) {
+            case PedalType::None:
+                return 6500.0f; // Direct passive guitar pickup DC resistance + cable
+            case PedalType::Bluesbreaker:
+                return pedalBluesbreaker_.getOutputImpedance();
+            case PedalType::TS9:
+                return pedalTS9_.getOutputImpedance();
+            case PedalType::SD1:
+                return pedalSD1_.getOutputImpedance();
+            case PedalType::FuzzFace:
+                return pedalFuzzFace_.getOutputImpedance();
+            case PedalType::TrebleBooster:
+                return pedalTrebleBooster_.getOutputImpedance();
+        }
+        return 6500.0f;
+    }
+
     // --- Real-time Audio Processing ---
 
     /**
@@ -510,23 +559,28 @@ public:
                 break;
         }
 
+        // 1.5. Physical Pedal-to-Amp Input Coupling Filter
+        // Simulates authentic loading: Rleak (1M) attenuation and Rthev * Cin (Miller + cable) HF roll-off
+        const float vGrid = couplingB0_ * vPedal + couplingS1_;
+        couplingS1_ = couplingB1_ * vPedal - couplingA1_ * vGrid;
+
         // 2. Preamp Stage
-        float vPreamp = vPedal;
+        float vPreamp = vGrid;
         switch (preampType_) {
             case PreampType::JTM45:
-                vPreamp = preampBluesbreaker_.processSample(vPedal);
+                vPreamp = preampBluesbreaker_.processSample(vGrid);
                 break;
             case PreampType::Bassman5F6A:
-                vPreamp = preampBassman_.processSample(vPedal);
+                vPreamp = preampBassman_.processSample(vGrid);
                 break;
             case PreampType::BlackfaceAB763:
-                vPreamp = preampBlackface_.processSample(vPedal);
+                vPreamp = preampBlackface_.processSample(vGrid);
                 break;
             case PreampType::JCM800:
-                vPreamp = preampJCM800_.processSample(vPedal);
+                vPreamp = preampJCM800_.processSample(vGrid);
                 break;
             case PreampType::AC30TopBoost:
-                vPreamp = preampAC30_.processSample(vPedal);
+                vPreamp = preampAC30_.processSample(vGrid);
                 break;
         }
 
@@ -990,6 +1044,33 @@ private:
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;
 
+    // Physical Pedal-to-Amp Input Coupling Filter State & Specs
+    double ampRate_ = 192000.0;
+    float couplingB0_ = 1.0f;
+    float couplingB1_ = 1.0f;
+    float couplingA1_ = 0.0f;
+    float couplingS1_ = 0.0f;
+
+    inline void updateInputCoupling() noexcept {
+        const float rOut = getCurrentPedalOutputImpedance();
+        const auto spec = getPreampInputSpec();
+
+        const float rSum = rOut + spec.rLeak;
+        const float hDiv = spec.rLeak / std::max(rSum, 1.0f);
+        const float rParallel = (rOut * spec.rLeak) / std::max(rSum, 1.0f);
+        const float rThev = spec.rStopper + rParallel;
+        const double tau = static_cast<double>(rThev) * static_cast<double>(spec.cIn);
+
+        const double rate = (ampRate_ > 1000.0) ? ampRate_ : (oversamplingEnabled_ ? (sampleRate_ * 4.0) : sampleRate_);
+        const double K = 2.0 * rate;
+        const double a0 = 1.0 + K * tau;
+        const double invA0 = 1.0 / a0;
+
+        couplingB0_ = static_cast<float>(static_cast<double>(hDiv) * invA0);
+        couplingB1_ = couplingB0_;
+        couplingA1_ = static_cast<float>((1.0 - K * tau) * invA0);
+    }
+
     // DC Blocker states (5 Hz cutoff)
     float dcBlockerPreX_ = 0.0f;
     float dcBlockerPreY_ = 0.0f;
@@ -1043,6 +1124,7 @@ private:
         pedalSD1_.setLevel(val);
         pedalFuzzFace_.setVolume(val);
         pedalTrebleBooster_.setLevel(val);
+        updateInputCoupling();
     }
 
     inline void applyGain(float val) noexcept {

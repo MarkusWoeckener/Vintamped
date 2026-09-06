@@ -71,6 +71,13 @@ public:
     [[nodiscard]] inline float getLevel() const noexcept { return level_; }
 
     /**
+     * @brief Output impedance of TS9 active BJT emitter-follower buffer (Ohms).
+     */
+    [[nodiscard]] inline float getOutputImpedance() const noexcept {
+        return 100.0f; // R14 (100 Ohm) series resistor + low Re
+    }
+
+    /**
      * @brief Process a single input sample (Zero-Heap, inline, noexcept).
      * @param vIn Input voltage in Volts.
      * @return Output voltage in Volts.
