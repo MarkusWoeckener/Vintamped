@@ -1,4 +1,4 @@
-﻿# AUDIT REPORT: WDF Guitar Rig v0.5.8 (Pedal-to-Amp Coupling & Physical Calibration)
+# AUDIT REPORT: WDF Guitar Rig v0.5.8 (Pedal-to-Amp Coupling & Physical Calibration)
 
 ## 1. Übersicht & Scope
 * **Geprüfter Scope:**
@@ -41,10 +41,10 @@
 * **Befund:** PASS.
 
 ### C. Deployment & Binaries
-* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 14:34:09)
-* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 14:34:09)
-* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 14:34:09)
-* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 14:34:20)
+* D:\Audio\VST-Plugins\WDF.vst3 (06.09.2026, 21:48:53)
+* D:\Audio\VST-Plugins\VST3\WDF.vst3 (06.09.2026, 21:48:53)
+* C:\Program Files\Common Files\VST3\WDF.vst3 (06.09.2026, 21:48:53)
+* D:\Audio\VST-Plugins\WDF.exe (06.09.2026, 21:48:46)
 
 ---
 
