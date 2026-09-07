@@ -120,6 +120,8 @@ public:
     [[nodiscard]] juce::Colour getAmpKnobCap() const noexcept;
     [[nodiscard]] juce::Colour getAmpKnobPointer() const noexcept;
     [[nodiscard]] juce::Colour getAmpKnobArc() const noexcept;
+    [[nodiscard]] KnobStyle getAmpKnobStyle() const noexcept;
+    [[nodiscard]] KnobStyle getPedalKnobStyle() const noexcept;
 
     [[nodiscard]] juce::Colour getPreampBgTop() const noexcept;
     [[nodiscard]] juce::Colour getPreampBgBottom() const noexcept;
