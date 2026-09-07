@@ -36,9 +36,9 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
   - 100% vector-rendered physical pedal enclosures with authentic lacquer coats, faceted jewel LED, and mechanical stomp plates (Boss ribbed treadle, TS9 stainless pedal, 3PDT chrome button).
   - Removed digital knob textboxes in favor of calibrated analog faceplate scales.
   - Eliminated all header text collisions and overlap.
+- [Issue 18: Research: Passive Guitar Pickup & Volume Pot Interaction](issues/18-research-pickup-and-volume-loading.md): Derived Thévenin equivalent circuit, DI de-embedding biquad, Fuzz Face cleanup mechanics, and drafted ADR 0006.
 
 ## Frontier / Open Child Tickets
-- [Issue 18: Research: Passive Guitar Pickup & Volume Pot Interaction with Low-Z Vintage Pedals](issues/18-research-pickup-and-volume-loading.md) (Status: needs-info, Type: research, Priority: low)
 - [Issue 19: Grilling: Ibanez TS-9 Minimum-Drive "Clean Mod" Option](issues/19-grilling-ts9-clean-mod-option.md) (Status: ready-for-human, Type: grilling, Priority: low)
 
 ## Potential Future Epics
