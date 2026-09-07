@@ -98,7 +98,12 @@ public:
         sag_.update(currentDemand);
 
         // 6. Output Transformer with core saturation
-        const float vSec = transformer_.processSample(ip1, ip2, vSupply);
+        const float vThev = transformer_.processSample(ip1, ip2, vSupply);
+
+        // 7. Dynamic voice-coil impedance loading (Thévenin terminal voltage)
+        // High NFB damping yields controlled +1.0 to +1.8 dB resonance rise
+        constexpr float kLoadImpedance = 0.28f;
+        const float vSec = vThev + kLoadImpedance * backEMF;
         prevSecOut_ = vSec;
 
         return vSec;

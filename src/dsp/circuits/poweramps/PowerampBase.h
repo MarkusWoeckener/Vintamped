@@ -349,13 +349,13 @@ public:
      * @param backEMF Instantaneous Back-EMF from speaker voice coil (Volts).
      * @return Negative feedback voltage V_NFB (Volts).
      */
-    [[nodiscard]] inline float processSample(float vSec, float backEMF) noexcept {
+    [[nodiscard]] inline float processSample(float vSec, [[maybe_unused]] float backEMF = 0.0f) noexcept {
         if (feedbackFactor_ <= 1.0e-6f) {
             return 0.0f; // Zero-NFB (e.g. Vox AC30)
         }
 
-        // Composite feedback voltage (secondary audio + speaker Back-EMF)
-        const float vTotalSec = vSec + backEmfScale_ * backEMF;
+        // Secondary terminal voltage across speaker voice coil
+        const float vTotalSec = vSec;
 
         // 1. Presence filter (1-pole shelving filter attenuating HF in feedback path)
         const float vPres = pres_b0_ * vTotalSec + pres_s1_;

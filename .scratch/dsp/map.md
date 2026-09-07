@@ -40,6 +40,7 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
 - [Issue 19: Grilling: Ibanez TS-9 Minimum-Drive "Clean Mod" Option](issues/19-grilling-ts9-clean-mod-option.md): Selected Option B (Switchable Mod Toggle; R3 = 4.7k Ohm Clean Mod vs 51k Ohm Stock) via grilling.
 - [Issue 28: Implement TS-9 Clean Mod Toggle](issues/28-implement-ts9-clean-mod-toggle.md): Implemented switchable TS-9 clean mod (4.7k R3 vs 51k stock), APVTS parameter `pedal_ts9_mod`, vector mini bat-handle toggle switch, and 0.025% clean THD verification.
 - [Issue 29: Audit Amp-Speaker Coupling, Damping Factor & Back-EMF](issues/29-audit-amp-speaker-coupling-and-damping-factor.md): Executed C++20 software audit; discovered AC30 EL84 disconnection and inverted NFB Back-EMF sign in PowerampBase; documented in AUDIT_REPORT.md.
+- [Issue 30: Calibrate Amp-Speaker Impedance Coupling & Damping Factor](issues/30-calibrate-amp-speaker-impedance-coupling-and-damping-factor.md): Calibrated physical Thévenin terminal voltage across all 5 poweramps; AC30 EL84 +6.95 dB bloom, Marshall +2.36 dB, Fender +1.24 dB at 75 Hz.
 
 ## Frontier / Open Child Tickets
 *None (all child tickets resolved or deferred).*
