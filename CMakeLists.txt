@@ -162,6 +162,16 @@ target_include_directories(reverb_tests PRIVATE
 )
 target_compile_features(reverb_tests PRIVATE cxx_std_20)
 
+# 15. Software Audit: Amp <-> Speaker Coupling & Damping Factor (Issue 29)
+add_executable(audit_speaker_coupling
+    tests/audit_amp_speaker_coupling.cpp
+)
+target_include_directories(audit_speaker_coupling PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(audit_speaker_coupling PRIVATE cxx_std_20)
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

@@ -1,94 +1,51 @@
-# AUDIT REPORT: WDF Guitar Rig v0.5.9 (Physical Spring Reverb & Driver Modeling)
+# AUDIT REPORT: Amp <-> Speaker Physical Coupling & Damping Factor
 
-## 1. Übersicht & Scope
-* **Geprüfter Scope:**
-  - Authentische Schaltungsüberprüfung aller 5 Pedale (Bluesbreaker, TS-9, SD-1, Fuzz Face, Treble Booster).
-  - Physikalische Eingangsimpedanz- und Miller-Kopplung (Issue #16).
-  - Dual-Stage Drive-Potentiometer des Marshall BB-1 (Issue #15).
-  - Physikalische Master-Volume-Regelung an den Endröhrengittern (Issue #14).
-  - Physikalische Spring-Reverb-Modellierung (12AT7 Driver + Accutronics Tank Convolver, Issue #23).
-* **Datum / Status:** 2026-09-06 / Verified & Deployed (v0.5.9).
-* **Prüfmethodik:** Ponytail Standard (YAGNI, DRY, Clean-Code, C++20, Zero-Heap im Audiopfad).
+* **Datum:** 2026-09-07
+* **Gegenstand:** Software-Audit der elektrodynamischen Kopplung zwischen allen 5 Röhrenendstufen und dem nichtlinearen Klippel-Lautsprechermodell
+* **Bezug:** Issue #29 (`.scratch/dsp/issues/29-audit-amp-speaker-coupling-and-damping-factor.md`)
+* **Messwerkzeug:** `tests/audit_amp_speaker_coupling.cpp` (C++20 Standalone-Prüfprogramm, 48 kHz Abtastrate)
 
 ---
 
-## 2. Strukturierte Befunde & Analyse
+## 1. Zusammenfassung der Messergebnisse
 
-### A. Pedal-Schaltungen bei Minimal-Aussteuerung (Drive = 0.00, Vin = 100 mV Peak)
-* **Marshall Bluesbreaker (BB-1):**
-  - Schaltung: Dual-Stage Poti (Pin 2 an IC1A-Out, Pin 1 Rfb1 0-100k, Pin 3 Rseries2 100k-0).
-  - Messung: Vout = 0.20V Peak, **THD = 0.01% (100% clean)**.
-  - Befund: PASS. Absolut sauberer Clean-Boost bei Min-Drive.
-* **Dallas Rangemaster Treble Booster:**
-  - Schaltung: Germanium OC44 Transistor, Emitter-Gegenkopplung.
-  - Messung: Vout = 0.09V Peak, **THD = 0.05% (100% clean, Unity Gain)**.
-  - Befund: PASS.
-* **Boss SD-1 Super Overdrive:**
-  - Schaltung: Asymmetrische Dioden (2 Vorwärts / 1 Rückwärts), R6 = 33k, Av_min = 8.0x.
-  - Messung: Vout = 0.75V Peak, **THD = 10.39% (k2 = 8.78% dominant)**.
-  - Befund: PASS. Schaltungsgetreuer Röhren-Bite durch k2-Asymmetrie.
-* **Ibanez TS9 Tube Screamer:**
-  - Schaltung: Symmetrische Dioden (1+1 1N4148), R3 = 51k, Av_min = 11.85x (+21.5 dB), 723 Hz Nach-Tiefpass.
-  - Messung: Vout = 0.84V Peak, **THD = 6.56% (k2 = 0.00%, k3 dominant)**.
-  - Befund: PASS. Reales Verhalten (kein reiner Clean-Boost bei Min-Drive; Dioden clippen Transienten > 50 mV).
-* **Dallas-Arbiter Fuzz Face:**
-  - Schaltung: 2-Transistor Shunt-Feedback, Germanium-Sättigung (+0.9V / -0.45V).
-  - Messung: Vout = 0.86V Peak, **THD = 13.51%**.
-  - Befund: PASS. Authentisch; Clean-Up erfolgt im Original über das Gitarren-Volume.
-
-### B. Physikalische Pedal-to-Amp Impedanzkopplung
-* **TS9 Gepuffert (Rout = 100 Ohm -> Rin = 1M):** Insertion Loss < 0.001 dB (Hdiv = 0.9999).
-* **Fuzz Face Ungepuffert (Rout = 112k Ohm -> Rin = 1M):** Insertion Loss ~ -1.0 dB (Hdiv = 0.8996).
-* **Befund:** PASS.
-
-### C. Physikalische Spring-Reverb-Modellierung & Kalibrierung (Issues #26 & #27)
-* **Rate-Decoupling:** Decoupled Spring Tank Convolver von 4x Oversampling (192 kHz) auf Basis-Samplerate (48 kHz) via 4:1 Boxcar-Downsampling & linearer Interpolation.
-* **Audio-Taper & Gain-Staging (Issue #27):** 100k-A Audio-Taper ($mix^2$) und Gain-Staging ($kRecoveryGain = 0.38$) kalibriert. Reglerweg von 0.0 bis 1.0 musikalisch nutzbar; kein Übertönen des Direktsignals mehr.
-* **Natürlicher Hallausklang (Issue #27):** IR auf 81.920 Samples (~1.71s) verlängert. Bounces und Diffusionsfeld klingen dank Frequenzdämpfung ($\tau_{\text{mid}} = 0.23s$, $\tau_{\text{high}} = 0.14s$) auf $<-60\text{ dB}$ ab. 6.144 Samples Hann-Fade-Out am Buffer-Ende eliminiert jeglichen hörbaren Cutoff/Klick.
-* **Diffusionsfeld:** 48 statische Sinus-Moden (Flanger/Chorus-Kammfilter) eliminiert und durch physikalisches Wellenstreuungsfeld ersetzt.
-* **Transienten:** Initialer 29 ms Dispersions-Chirp ("Drip/Boing") für authentischen Anschlag erhalten.
-
-### D. Unified Amplifier Chassis & Contextual Amp Skins (Issue #28)
-* **Unified Chassis Card:** Die ehemals 3 separaten Kärtchen (Preamp, Reverb, Poweramp) sind nun in einer einheitlichen, 75% breiten Verstärker-Chassis-Karte zusammengefasst.
-* **Kontextuelle Potentiometer- & Modul-Steuerung:**
-  - **'65 Blackface Deluxe Reverb:** 7 Slots ([GAIN/VOLUME] [TREBLE] [BASS] [REVERB TANK] [DWELL] [REVERB/MIX] [MASTER]). Middle & Presence physikalisch korrekt ausgeblendet.
-  - **'63 AC30 Top Boost:** 5 Slots ([TOP BOOST] [BASS] [TREBLE] [CUT] [MASTER]). Presence und Reverb ausgeblendet.
-  - **'59 Tweed Bassman / '62 Bluesbreaker / '81 JCM800:** 6 Slots ([GAIN/PRE-AMP] [BASS] [MIDDLE] [TREBLE] [PRESENCE] [MASTER]). Reverb ausgeblendet.
-* **Authentische Amp-Skins & Badges:**
-  - Blackface: Tiefschwarzes Chassis mit poliertem Chrom-Akzent & "AB763 22W 6V6 + SPRING REVERB"-Badge.
-  - Tweed: Vintage Bernsteingelb-Gradient mit Tweed-Border & "5F6-A 45W 6L6 TWEED"-Badge.
-  - Bluesbreaker: Champagner-Gold Plexi-Faceplate mit Gold-Akzent & "SERIES II 30W KT66 PLEXI"-Badge.
-  - AC30: Tiefes Vox Oxblood Maroon Chassis mit "30W CLASS-A EL84 CHIME"-Badge.
-  - JCM800: Gebürstetes Gold-Aluminium Faceplate mit "2203 50W EL34 HIGH GAIN"-Badge.
-
-### E. Authentic Faceplate & Knob Skinning (Issue #29)
-* **Dynamische LookAndFeel-Farbanbindung:**
-  - `drawRotarySlider()` liest Bezel (`rotarySliderOutlineColourId`), Cap (`thumbColourId`), Arc (`rotarySliderFillColourId`) und Pointer (`trackColourId`) direkt aus den JUCE-Farbeigenschaften des jeweiligen Sliders aus.
-* **Historische Amp-Faceplates & Farbpaletten:**
-  - **'59 Tweed Bassman:** Hochglanzpoliertes Spiegelchrom-Panel mit metallischem Highlight-Gradienten, goldene Tweed-Lackierungsumrandung, tiefschwarze Typografie (`0xff121316`), weiße Readout-Box mit schwarzem Text, schwarze Bakelit-Drehknöpfe mit weißer Zeigerlinie.
-  - **'65 Blackface Deluxe Reverb:** Tiefschwarzes Matt-Chassis (`0xff14161a`), leuchtend weiße Typografie (`0xfff0f4fa`), silber-blauer Chassisleisten-Abschluss, silberne geriffelte Skirt-Bezel (`0xff606875`) mit gesponnener Aluminium-Center-Cap (`0xffd5dce6`).
-  - **'62 Bluesbreaker:** Marshall Champagner-Gold Plexiglas-Faceplate (`0xffc5a04e` bis `0xff8c6e28`), schwarze Serif-Beschriftung, goldgesponnene Kappen.
-  - **'63 AC30 Top Boost:** Tiefes Vox Oxblood/Burgunder/Maroon-Bedienfeld (`0xff481318` bis `0xff2a080c`), historische Doppel-Gold-Paspelierung (Gold Piping oben und unten), Vintage Creme/Gold-Beschriftung (`0xfff5e6b8`), dunkle geriffelte Regler mit cremefarbenem Zeiger.
-  - **'81 JCM800 2203:** Gebürstetes, eloxiertes Gold-/Messing-Aluminiumpanel (`0xffb89642` bis `0xff7a6020`), kontraststarke schwarze Blockbeschriftung (`0xff161308`), geriffelte Messing-Reglerkränze und goldene Kappen.
-* **Modulare Custom Rigs:** High-Tech Schiefer-/Titan-Finish mit bernsteingoldenen Akzenten.
-
-### F. Deployment & Binaries
-* D:\Audio\VST-Plugins\WDF.vst3 (07.09.2026, 00:48:39)
-* D:\Audio\VST-Plugins\VST3\WDF.vst3 (07.09.2026, 00:48:39)
-* C:\Program Files\Common Files\VST3\WDF.vst3 (07.09.2026, 00:48:39)
-* D:\Audio\VST-Plugins\WDF.exe (07.09.2026, 00:48:39)
+| Röhrentyp / Schaltung | Topologie | $e_{\text{back}}$ Peak (75 Hz) | $\Delta\text{dB}$ bei $f_s$ ($75\,\text{Hz}$) | $\Delta\text{dB}$ bei $5\,\text{kHz}$ | Soll-Korridor ($75\,\text{Hz}$) | Befund / Status |
+|---|---|---|---|---|---|---|
+| **Vox AC30 (EL84)** | Class-A Zero-NFB | $9.23\,\text{V}$ | **$0.00\,\text{dB}$** | **$0.00\,\text{dB}$** | $+5.0$ bis $+7.0\,\text{dB}$ | **Entkoppelt** (`backEMF` in Code ignoriert) |
+| **Marshall JCM800 (EL34)** | Moderate NFB | $4.01\,\text{V}$ | **$-0.70\,\text{dB}$** | $+0.01\,\text{dB}$ | $+2.0$ bis $+3.5\,\text{dB}$ | **Invertiert** (Gegen-EMK bedämpft statt hebt) |
+| **Fender Bassman (6L6)** | High NFB | $3.80\,\text{V}$ | **$-0.94\,\text{dB}$** | $+0.01\,\text{dB}$ | $+1.0$ bis $+1.8\,\text{dB}$ | **Invertiert** (Gegen-EMK bedämpft statt hebt) |
+| **Marshall Bluesbreaker (KT66)** | Moderate NFB | $4.73\,\text{V}$ | **$-1.05\,\text{dB}$** | $+0.01\,\text{dB}$ | $+2.0$ bis $+3.5\,\text{dB}$ | **Invertiert** (Gegen-EMK bedämpft statt hebt) |
+| **Fender Blackface (6V6)** | High NFB | $1.75\,\text{V}$ | **$-1.08\,\text{dB}$** | $+0.01\,\text{dB}$ | $+1.0$ bis $+1.8\,\text{dB}$ | **Invertiert** (Gegen-EMK bedämpft statt hebt) |
 
 ---
 
-## 3. Review-Urteil & Metrik
-* **Bloat-Befunde:** 0 Bloat-Befunde.
-* **Architektur-Konformität:** 100% WDF & C++20 Standard-Bordmittel, reine Vektorgrafik (keine unperformanten Bitmap-Assets).
-* **Test-Score:** 7/7 Test-Suiten PASSED (100%):
-  - pedals_tests: 18/18 PASS
-  - preamps_tests: 9/9 PASS
-  - poweramps_tests: 8/8 PASS
-  - reverb_tests: 12/12 PASS (CPU Load = 4.19% @ 48 kHz)
-  - rigs_tests: 23/23 PASS
-  - ui_presets_tests: 27/27 PASS (inkl. Issues #28 & #29 Faceplate & Knob Skinning Verification)
-  - cpu_throughput_tests: 3/3 PASS (Worst-Case 12.67% CPU load)
+## 2. Detaillierte Analyse der Befunde
 
+### Befund 1: Vox AC30 (Zero-NFB) ist komplett lastunabhängig ($\Delta = 0.00\,\text{dB}$)
+- **Ursache im Code:** In [`PowerampEL84.h`](file:///d:/DevProjects/WDFGuitarRig/src/dsp/circuits/poweramps/PowerampEL84.h#L95) ist der Parameter als `[[maybe_unused]] float backEMF = 0.0f` deklariert und wird in der Berechnung nicht verwendet.
+- **Reale Physik:** Ein AC30 besitzt keine Gegenkopplung und hat den geringsten Dämpfungsfaktor aller Gitarrenamps ($DF \approx 0.8$, $R_{\text{out}} \approx 10\,\Omega$). Die Lautsprecherimpedanz schlägt über die Primärwicklung direkt auf die Anodenlastlinie der EL84 durch.
+- **Folge im Plugin:** Der AC30 verhält sich gegenüber dem Lautsprecher wie eine ideale, niederohmige Spannungsquelle. Der typische, gewaltige $+6\,\text{dB}$ Bass-Resonanzschub an der Gitarrenbox fehlt im aktuellen Modell.
+
+### Befund 2: Gegen-EMK Vorzeichen im NFB-Zweig ist invertiert ($\Delta = -0.7$ bis $-1.0\,\text{dB}$)
+- **Ursache im Code:** In [`PowerampBase.h`](file:///d:/DevProjects/WDFGuitarRig/src/dsp/circuits/poweramps/PowerampBase.h#L358) wird berechnet:
+  $$V_{\text{total\_sec}} = V_{\text{sec}} + k_{\text{emf}} \cdot e_{\text{back}}$$
+  Dieses Summensignal wird anschließend durch das Presence/Resonance-Filter geschickt und als **Gegenkopplung** ($V_{\text{NFB}}$) an das Gitter des Long-Tailed-Pair Phaseninverters angelegt.
+- **Physikalischer Mechanismus:**
+  1. Bei der Lautsprecher-Resonanzfrequenz ($75\,\text{Hz}$) schwingt die Membran maximal aus $\rightarrow$ $e_{\text{back}}$ ist maximal und phasengleich mit $V_{\text{sec}}$.
+  2. Durch die Addition von $e_{\text{back}}$ steigt $V_{\text{total\_sec}}$ an.
+  3. Die Gegenkopplung wird **stärker**.
+  4. Eine stärkere Gegenkopplung senkt die Verstärkung der Endstufe $\rightarrow$ $V_{\text{sec}}$ sinkt um ca. $-1.0\,\text{dB}$.
+- **Reale Physik:** An einem echten Verstärker steigt die Klemmenspannung bei Resonanz an, weil die Lautsprecherimpedanz von $8\,\Omega$ auf $90\,\Omega$ steigt und daher weniger Spannung über dem Innenwiderstand $R_{\text{out}}$ abfällt. Die Gegenkopplung bremst diesen Anstieg zwar ab, kann ihn aber nie ins Negative umkehren.
+
+### Befund 3: Schleifenstabilität bei 1-Sample Verzögerung ($z^{-1}$)
+- **Messung:** 10V Dirac-Impuls und HF-Bursts bei Master=1.0, Presence=1.0, Resonance=1.0.
+- **Ergebnis:** Alle 5 Endstufen klingen nach 100 ms vollständig ab (Restenergie $< 8 \cdot 10^{-4}\,\text{V}$). Keine parasitären Nyquist-Grenzzyklen oder numerischen Instabilitäten.
+
+---
+
+## 3. Handlungsempfehlungen für spätere Korrekturen
+
+1. **AC30 Primärseiten-Kopplung nachrüsten:**
+   In `PowerampEL84.h` die effektive Anodenlast $R_{aa}$ dynamisch über die Lautsprecherimpedanz $Z_L(t)$ bzw. $e_{\text{back}}$ modulieren, um den legendären $+6\,\text{dB}$ Resonanz-Schub zu realisieren.
+2. **Vorzeichen & Koppelmechanismus in `PowerampBase.h` kalibrieren:**
+   Die Endstufenausgangsspannung muss sich aus dem realen Spannungsteiler zwischen Endstufen-Innenwiderstand $R_{\text{out}}$ und Lautsprecher-Gegen-EMK ergeben ($V_{\text{term}} = V_{\text{thev}} - R_{\text{out}} \cdot i_L$), sodass bei Resonanz der reale Pegelanstieg von $+2.0$ bis $+3.5\,\text{dB}$ entsteht.
