@@ -69,7 +69,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
 
         // Authentic Fender Witch-Hat: Numbers 1 through 10 and radial ticks on the flared skirt!
         const int numTicks = 9; // 10 points: 1 to 10
-        g.setFont(juce::Font(std::clamp(radius * 0.17f, 6.5f, 9.5f), juce::Font::bold));
+        g.setFont(juce::Font(std::clamp(radius * 0.24f, 10.0f, 14.0f), juce::Font::bold));
         for (int i = 0; i <= numTicks; ++i) {
             const float tProp = static_cast<float>(i) / static_cast<float>(numTicks);
             const float tickA = rotaryStartAngle + tProp * (rotaryEndAngle - rotaryStartAngle);
@@ -78,23 +78,23 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
 
             // Tick on outer rim of skirt
             const float tickInner = skirtR * 0.88f;
-            const float tickOuter = skirtR * 0.95f;
+            const float tickOuter = skirtR * 0.96f;
             g.setColour(juce::Colour(0xdde8edf5));
             g.drawLine(centreX + tickInner * tSin, centreY + tickInner * tCos,
-                       centreX + tickOuter * tSin, centreY + tickOuter * tCos, 1.0f);
+                       centreX + tickOuter * tSin, centreY + tickOuter * tCos, 1.2f);
 
             // Number label on skirt (1..10)
-            const float numR = skirtR * 0.74f;
+            const float numR = skirtR * 0.72f;
             const float numX = centreX + numR * tSin;
             const float numY = centreY + numR * tCos;
-            g.setColour(juce::Colour(0xfff0f4fa));
+            g.setColour(juce::Colour(0xffffffff));
             g.drawText(juce::String(i + 1),
-                       static_cast<int>(numX - 8.0f), static_cast<int>(numY - 6.0f), 16, 12,
+                       static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
                        juce::Justification::centred, false);
         }
 
         // 2. Raised Cylindrical Fluted Barrel
-        const float barrelR = radius * 0.60f;
+        const float barrelR = radius * 0.52f;
         g.setGradientFill(juce::ColourGradient(
             juce::Colour(0xff33373f), centreX, centreY - barrelR,
             juce::Colour(0xff0d0e10), centreX, centreY + barrelR, false));
@@ -108,7 +108,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
             const float bSin = std::sin(bAng);
             const float bCos = -std::cos(bAng);
             g.setColour(juce::Colour(0x18ffffff));
-            g.drawLine(centreX + (barrelR * 0.68f) * bSin, centreY + (barrelR * 0.68f) * bCos,
+            g.drawLine(centreX + (barrelR * 0.65f) * bSin, centreY + (barrelR * 0.65f) * bCos,
                        centreX + (barrelR * 0.96f) * bSin, centreY + (barrelR * 0.96f) * bCos, 1.0f);
         }
 
@@ -139,7 +139,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
         // Dial Scale Ring on Chrome Chassis (Ticks 1..12)
         const float dialR = radius * 0.96f;
         const int numTicks = 11; // 12 points: 1 to 12
-        g.setFont(juce::Font(std::clamp(radius * 0.16f, 6.0f, 9.0f), juce::Font::bold));
+        g.setFont(juce::Font(std::clamp(radius * 0.27f, 11.0f, 15.0f), juce::Font::bold));
 
         for (int i = 0; i <= numTicks; ++i) {
             const float tProp = static_cast<float>(i) / static_cast<float>(numTicks);
@@ -152,15 +152,15 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
             const float tickOuter = dialR;
             g.setColour(juce::Colour(0xcc181a1f));
             g.drawLine(centreX + tickInner * tSin, centreY + tickInner * tCos,
-                       centreX + tickOuter * tSin, centreY + tickOuter * tCos, 1.2f);
+                       centreX + tickOuter * tSin, centreY + tickOuter * tCos, 1.4f);
 
-            // Numbers 1 through 12 silkscreened in black on chrome
-            const float numR = dialR * 0.75f;
+            // Numbers 1 through 12 silkscreened in bold black on chrome
+            const float numR = dialR * 0.74f;
             const float numX = centreX + numR * tSin;
             const float numY = centreY + numR * tCos;
-            g.setColour(juce::Colour(0xee14161a));
+            g.setColour(juce::Colour(0xff101114));
             g.drawText(juce::String(i + 1),
-                       static_cast<int>(numX - 8.0f), static_cast<int>(numY - 6.0f), 16, 12,
+                       static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
                        juce::Justification::centred, false);
         }
 
@@ -171,9 +171,10 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
         g.strokePath(arcPath, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         // 3D Drop Shadow of Chickenhead pointer
-        const float headLength = radius * 0.90f;
-        const float tailLength = radius * 0.40f;
-        const float bodyWidth = radius * 0.32f;
+        // Length 0.62f leaves clear space to numbers at 0.74f
+        const float headLength = radius * 0.62f;
+        const float tailLength = radius * 0.28f;
+        const float bodyWidth = radius * 0.22f;
         const float perpX = -cosA;
         const float perpY = sinA;
 
@@ -194,7 +195,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
         g.fillPath(createChPath(1.5f, 2.5f));
 
         // Circular Bakelite Base
-        const float baseR = radius * 0.52f;
+        const float baseR = radius * 0.38f;
         g.setGradientFill(juce::ColourGradient(
             juce::Colour(0xff3c3e46), centreX, centreY - baseR,
             juce::Colour(0xff121316), centreX, centreY + baseR, false));
@@ -218,9 +219,9 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
 
         // Center screw rivet with brass sheen
         g.setColour(juce::Colour(0xff18191d));
-        g.fillEllipse(centreX - 3.5f, centreY - 3.5f, 7.0f, 7.0f);
+        g.fillEllipse(centreX - 3.0f, centreY - 3.0f, 6.0f, 6.0f);
         g.setColour(juce::Colour(0xffc5a04e));
-        g.drawEllipse(centreX - 3.5f, centreY - 3.5f, 7.0f, 7.0f, 1.0f);
+        g.drawEllipse(centreX - 3.0f, centreY - 3.0f, 6.0f, 6.0f, 1.0f);
         return;
     }
 
@@ -230,7 +231,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     if (style == KnobStyle::VoxPointer) {
         // Dial Scale Numbers & Dots around perimeter (0 to 10)
         const float voxR = radius * 0.96f;
-        g.setFont(juce::Font(std::clamp(radius * 0.16f, 6.0f, 9.0f), juce::Font::bold));
+        g.setFont(juce::Font(std::clamp(radius * 0.26f, 11.0f, 15.0f), juce::Font::bold));
 
         for (int i = 0; i <= 10; ++i) {
             const float tProp = static_cast<float>(i) / 10.0f;
@@ -245,12 +246,12 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
 
             // Numbers 0, 2, 4, 6, 8, 10
             if (i % 2 == 0) {
-                const float numR = voxR * 0.77f;
+                const float numR = voxR * 0.75f;
                 const float numX = centreX + numR * tSin;
                 const float numY = centreY + numR * tCos;
                 g.setColour(juce::Colour(0xfff5e6b8)); // Vox vintage cream
                 g.drawText(juce::String(i),
-                           static_cast<int>(numX - 8.0f), static_cast<int>(numY - 6.0f), 16, 12,
+                           static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
                            juce::Justification::centred, false);
             }
         }
@@ -263,10 +264,10 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
 
         // 3D Drop shadow
         g.setColour(juce::Colour(0x55000000));
-        g.fillEllipse(centreX - radius * 0.65f + 1.5f, centreY - radius * 0.65f + 2.5f, radius * 1.30f, radius * 1.30f);
+        g.fillEllipse(centreX - radius * 0.58f + 1.5f, centreY - radius * 0.58f + 2.5f, radius * 1.16f, radius * 1.16f);
 
         // Ribbed Bakelite Cone Base
-        const float baseR = radius * 0.64f;
+        const float baseR = radius * 0.54f;
         g.setGradientFill(juce::ColourGradient(
             juce::Colour(0xff33363e), centreX, centreY - baseR,
             juce::Colour(0xff0d0e10), centreX, centreY + baseR, false));
@@ -275,10 +276,10 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
         g.drawEllipse(centreX - baseR, centreY - baseR, baseR * 2.0f, baseR * 2.0f, 1.2f);
 
         // Vox Pointer Nose (Teardrop pointing along angle)
-        const float noseLength = radius * 0.90f;
+        const float noseLength = radius * 0.65f;
         const float perpX = -cosA;
         const float perpY = sinA;
-        const float noseW = radius * 0.20f;
+        const float noseW = radius * 0.18f;
 
         juce::Path nosePath;
         nosePath.startNewSubPath(centreX + noseLength * sinA, centreY + noseLength * cosA);
@@ -311,7 +312,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     if (style == KnobStyle::PedalSD1) {
         // Dial scale dots and numbers around perimeter (0, 5, 10)
         const float scaleR = radius * 0.96f;
-        g.setFont(juce::Font(std::clamp(radius * 0.16f, 6.0f, 9.0f), juce::Font::bold));
+        g.setFont(juce::Font(std::clamp(radius * 0.24f, 10.0f, 14.0f), juce::Font::bold));
 
         for (int i = 0; i <= 10; ++i) {
             const float tProp = static_cast<float>(i) / 10.0f;
@@ -324,22 +325,22 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
             g.fillEllipse(centreX + dotR * tSin - 1.2f, centreY + dotR * tCos - 1.2f, 2.4f, 2.4f);
 
             if (i == 0 || i == 5 || i == 10) {
-                const float numR = scaleR * 0.77f;
+                const float numR = scaleR * 0.74f;
                 const float numX = centreX + numR * tSin;
                 const float numY = centreY + numR * tCos;
                 g.setColour(juce::Colour(0xfff5c024));
                 g.drawText(juce::String(i),
-                           static_cast<int>(numX - 8.0f), static_cast<int>(numY - 6.0f), 16, 12,
+                           static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
                            juce::Justification::centred, false);
             }
         }
 
         // Drop shadow
         g.setColour(juce::Colour(0x60000000));
-        g.fillEllipse(centreX - radius * 0.65f + 1.5f, centreY - radius * 0.65f + 2.5f, radius * 1.30f, radius * 1.30f);
+        g.fillEllipse(centreX - radius * 0.58f + 1.5f, centreY - radius * 0.58f + 2.5f, radius * 1.16f, radius * 1.16f);
 
         // Boss Ribbed Outer Collar
-        const float collarR = radius * 0.64f;
+        const float collarR = radius * 0.58f;
         g.setGradientFill(juce::ColourGradient(
             juce::Colour(0xff33363c), centreX, centreY - collarR,
             juce::Colour(0xff121316), centreX, centreY + collarR, false));
@@ -375,7 +376,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     if (style == KnobStyle::PedalTS9) {
         // Dial scale ticks around perimeter
         const float scaleR = radius * 0.96f;
-        g.setFont(juce::Font(std::clamp(radius * 0.16f, 6.0f, 9.0f), juce::Font::bold));
+        g.setFont(juce::Font(std::clamp(radius * 0.24f, 10.0f, 14.0f), juce::Font::bold));
 
         for (int i = 0; i <= 10; ++i) {
             const float tProp = static_cast<float>(i) / 10.0f;
@@ -388,22 +389,22 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
             g.fillEllipse(centreX + dotR * tSin - 1.2f, centreY + dotR * tCos - 1.2f, 2.4f, 2.4f);
 
             if (i == 0 || i == 5 || i == 10) {
-                const float numR = scaleR * 0.77f;
+                const float numR = scaleR * 0.74f;
                 const float numX = centreX + numR * tSin;
                 const float numY = centreY + numR * tCos;
                 g.setColour(juce::Colour(0xffe2e8e4));
                 g.drawText(juce::String(i),
-                           static_cast<int>(numX - 8.0f), static_cast<int>(numY - 6.0f), 16, 12,
+                           static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
                            juce::Justification::centred, false);
             }
         }
 
         // Drop shadow
         g.setColour(juce::Colour(0x60000000));
-        g.fillEllipse(centreX - radius * 0.65f + 1.5f, centreY - radius * 0.65f + 2.5f, radius * 1.30f, radius * 1.30f);
+        g.fillEllipse(centreX - radius * 0.58f + 1.5f, centreY - radius * 0.58f + 2.5f, radius * 1.16f, radius * 1.16f);
 
         // Dark Charcoal Fluted Skirt
-        const float skirtR = radius * 0.64f;
+        const float skirtR = radius * 0.58f;
         g.setGradientFill(juce::ColourGradient(
             juce::Colour(0xff363b42), centreX, centreY - skirtR,
             juce::Colour(0xff141619), centreX, centreY + skirtR, false));
@@ -439,7 +440,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     if (style == KnobStyle::PedalFuzzFace || style == KnobStyle::PedalTrebleBooster) {
         // Dial scale ticks around perimeter (1 to 10)
         const float scaleR = radius * 0.96f;
-        g.setFont(juce::Font(std::clamp(radius * 0.16f, 6.0f, 9.0f), juce::Font::bold));
+        g.setFont(juce::Font(std::clamp(radius * 0.24f, 10.0f, 14.0f), juce::Font::bold));
 
         for (int i = 1; i <= 10; ++i) {
             const float tProp = static_cast<float>(i - 1) / 9.0f;
@@ -454,22 +455,22 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
                        centreX + tickOuter * tSin, centreY + tickOuter * tCos, 1.2f);
 
             if (i == 1 || i == 5 || i == 10) {
-                const float numR = scaleR * 0.77f;
+                const float numR = scaleR * 0.74f;
                 const float numX = centreX + numR * tSin;
                 const float numY = centreY + numR * tCos;
                 g.setColour(juce::Colour(0xffdbe2ec));
                 g.drawText(juce::String(i),
-                           static_cast<int>(numX - 8.0f), static_cast<int>(numY - 6.0f), 16, 12,
+                           static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
                            juce::Justification::centred, false);
             }
         }
 
         // Drop shadow
         g.setColour(juce::Colour(0x60000000));
-        g.fillEllipse(centreX - radius * 0.65f + 1.5f, centreY - radius * 0.65f + 2.5f, radius * 1.30f, radius * 1.30f);
+        g.fillEllipse(centreX - radius * 0.58f + 1.5f, centreY - radius * 0.58f + 2.5f, radius * 1.16f, radius * 1.16f);
 
         // Coarse Heavy Fluted Outer Rim
-        const float outerR = radius * 0.64f;
+        const float outerR = radius * 0.58f;
         g.setGradientFill(juce::ColourGradient(
             juce::Colour(0xff383b42), centreX, centreY - outerR,
             juce::Colour(0xff121316), centreX, centreY + outerR, false));
@@ -508,7 +509,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     // -------------------------------------------------------------------------
     // 0. Dial Scale Markings & Numbers on Faceplate (0 to 10)
     const float dialR = radius * 0.96f;
-    g.setFont(juce::Font(std::clamp(radius * 0.16f, 6.0f, 9.0f), juce::Font::bold));
+    g.setFont(juce::Font(std::clamp(radius * 0.26f, 11.0f, 15.0f), juce::Font::bold));
 
     for (int i = 0; i <= 10; ++i) {
         const float tProp = static_cast<float>(i) / 10.0f;
@@ -518,32 +519,32 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
 
         // Major ticks for even numbers, minor ticks for odd
         const bool isMajor = (i % 2 == 0);
-        const float tickInner = isMajor ? (dialR * 0.86f) : (dialR * 0.91f);
+        const float tickInner = isMajor ? (dialR * 0.88f) : (dialR * 0.92f);
         const float tickOuter = dialR;
 
         // Dial tick colour (sharp dark charcoal/sepia on gold faceplate)
-        g.setColour(juce::Colour(0xcc18150c));
+        g.setColour(juce::Colour(0xdd18150c));
         g.drawLine(centreX + tickInner * tSin, centreY + tickInner * tCos,
-                   centreX + tickOuter * tSin, centreY + tickOuter * tCos, isMajor ? 1.2f : 0.8f);
+                   centreX + tickOuter * tSin, centreY + tickOuter * tCos, isMajor ? 1.4f : 0.8f);
 
         // Numbers 0, 2, 4, 6, 8, 10
         if (isMajor) {
             const float numR = dialR * 0.74f;
             const float numX = centreX + numR * tSin;
             const float numY = centreY + numR * tCos;
-            g.setColour(juce::Colour(0xee18150c));
+            g.setColour(juce::Colour(0xff18150c));
             g.drawText(juce::String(i),
-                       static_cast<int>(numX - 8.0f), static_cast<int>(numY - 6.0f), 16, 12,
+                       static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
                        juce::Justification::centred, false);
         }
     }
 
     // 1. 3D Drop Shadow onto faceplate
     g.setColour(juce::Colour(0x55000000));
-    g.fillEllipse(centreX - radius * 0.65f + 1.5f, centreY - radius * 0.65f + 2.5f, radius * 1.30f, radius * 1.30f);
+    g.fillEllipse(centreX - radius * 0.58f + 1.5f, centreY - radius * 0.58f + 2.5f, radius * 1.16f, radius * 1.16f);
 
     // 2. Outer Metallic Bezel Ring with Chamfer
-    const float bodyR = radius * 0.62f;
+    const float bodyR = radius * 0.56f;
     g.setGradientFill(juce::ColourGradient(
         bezelCol.brighter(0.25f), centreX, centreY - bodyR,
         bezelCol.darker(0.40f), centreX, centreY + bodyR, false));
@@ -1237,9 +1238,20 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
     // =========================================================================
     {
         // ---------------------------------------------------------------------
-        // 1. Heavy Wooden Cabinet Outer Shell (Tolex / Tweed Covered Headunit)
+        // 1. Heavy Wooden Cabinet Outer Shell (Tolex / Tweed Covered Housing)
         // ---------------------------------------------------------------------
-        const float frameThick = 13.0f * scale;
+        // Authentic vintage head / combo cabinet proportions
+        const float frameTop = 46.0f * scale;
+        const float faceH = std::clamp(172.0f * scale, 140.0f, 205.0f);
+        const float frameSide = 20.0f * scale;
+
+        const float faceX = cardAmpX + frameSide;
+        const float faceY = lowerCardY + frameTop;
+        const float faceW = cardAmpW - frameSide * 2.0f;
+
+        // Lower cabinet section (Speaker Baffle / Grille Cloth / Skirt)
+        const float lowerBaffleY = faceY + faceH;
+        const float lowerBaffleH = (lowerCardY + lowerCardH) - lowerBaffleY;
 
         // Base Cabinet Shell Fill
         if (currentPreset == dsp::circuits::RigPreset::Tweed59) {
@@ -1276,37 +1288,211 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                 g.drawHorizontalLine(static_cast<int>(ty), cardAmpX, cardAmpX + cardAmpW);
             }
             g.restoreState();
-
-            // Fender Silver/White Decorative Piping Bead inside cabinet frame
-            g.setColour(juce::Colour(0xccced6e2));
-            g.drawRoundedRectangle(cardAmpX + frameThick - 2.5f * scale, lowerCardY + frameThick - 2.5f * scale,
-                                    cardAmpW - (frameThick - 2.5f * scale) * 2.0f, lowerCardH - (frameThick - 2.5f * scale) * 2.0f,
-                                    4.0f * scale, 1.0f * scale);
         } else if (currentPreset == dsp::circuits::RigPreset::Bluesbreaker62 || currentPreset == dsp::circuits::RigPreset::JCM800HighGain) {
-            // Marshall: Heavy Elephant Black Tolex with Gold Piping
+            // Marshall: Heavy Elephant Black Tolex
             g.setGradientFill(juce::ColourGradient(
                 juce::Colour(0xff262930), cardAmpX, lowerCardY,
                 juce::Colour(0xff0e1012), cardAmpX, lowerCardY + lowerCardH, false));
             g.fillRoundedRectangle(cardAmpX, lowerCardY, cardAmpW, lowerCardH, 8.0f * scale);
-
-            // Iconic Marshall Gold Piping Line framing the faceplate opening
-            g.setColour(juce::Colour(0xffd4af37));
-            g.drawRoundedRectangle(cardAmpX + frameThick - 2.5f * scale, lowerCardY + frameThick - 2.5f * scale,
-                                    cardAmpW - (frameThick - 2.5f * scale) * 2.0f, lowerCardH - (frameThick - 2.5f * scale) * 2.0f,
-                                    4.0f * scale, 1.4f * scale);
         } else {
-            // Vox AC30: Vintage Dark Pebble Tolex with Vintage Gold Piping
+            // Vox AC30: Vintage Dark Pebble Tolex
             g.setGradientFill(juce::ColourGradient(
                 juce::Colour(0xff24262c), cardAmpX, lowerCardY,
                 juce::Colour(0xff0d0e10), cardAmpX, lowerCardY + lowerCardH, false));
             g.fillRoundedRectangle(cardAmpX, lowerCardY, cardAmpW, lowerCardH, 8.0f * scale);
-
-            // Double Gold Piping
-            g.setColour(juce::Colour(0xffcfb53b));
-            g.drawRoundedRectangle(cardAmpX + frameThick - 2.5f * scale, lowerCardY + frameThick - 2.5f * scale,
-                                    cardAmpW - (frameThick - 2.5f * scale) * 2.0f, lowerCardH - (frameThick - 2.5f * scale) * 2.0f,
-                                    4.0f * scale, 1.2f * scale);
         }
+
+        // ---------------------------------------------------------------------
+        // 1b. Vintage Leather Strap Handle (Center top cabinet)
+        // ---------------------------------------------------------------------
+        const juce::Colour cpMetal = (currentPreset == dsp::circuits::RigPreset::Blackface65)
+            ? juce::Colour(0xffccd5e2)  // Fender Chrome
+            : (currentPreset == dsp::circuits::RigPreset::Tweed59)
+                ? juce::Colour(0xffd4aa55)  // Tweed Brass/Gold
+                : juce::Colour(0xffc5a04e); // Marshall/Vox Brass Gold
+
+        const float handleW = std::clamp(170.0f * scale, 130.0f, 220.0f);
+        const float handleH = 14.0f * scale;
+        const float handleX = cardAmpX + (cardAmpW - handleW) * 0.5f;
+        const float handleY = lowerCardY + (frameTop - handleH) * 0.5f;
+
+        // Leather strap shadow
+        g.setColour(juce::Colour(0x55000000));
+        g.fillRoundedRectangle(handleX + 1.0f, handleY + 2.0f, handleW, handleH, 3.0f * scale);
+
+        // Leather strap body
+        const juce::Colour handleTop = (currentPreset == dsp::circuits::RigPreset::Tweed59)
+            ? juce::Colour(0xff6a4218) : juce::Colour(0xff2a2b30);
+        const juce::Colour handleBot = (currentPreset == dsp::circuits::RigPreset::Tweed59)
+            ? juce::Colour(0xff3c220a) : juce::Colour(0xff121316);
+        g.setGradientFill(juce::ColourGradient(handleTop, handleX, handleY, handleBot, handleX, handleY + handleH, false));
+        g.fillRoundedRectangle(handleX, handleY, handleW, handleH, 3.0f * scale);
+
+        // Leather stitching lines
+        g.setColour(currentPreset == dsp::circuits::RigPreset::Tweed59 ? juce::Colour(0x77d8a856) : juce::Colour(0x558a93a2));
+        g.drawHorizontalLine(static_cast<int>(handleY + 2.0f * scale), handleX + 18.0f * scale, handleX + handleW - 18.0f * scale);
+        g.drawHorizontalLine(static_cast<int>(handleY + handleH - 3.0f * scale), handleX + 18.0f * scale, handleX + handleW - 18.0f * scale);
+
+        // Handle metal end caps / mounting brackets
+        auto drawHandleMount = [&](float mx) {
+            const float mw = 14.0f * scale;
+            const float mh = handleH + 4.0f * scale;
+            const float my = handleY - 2.0f * scale;
+            g.setColour(juce::Colour(0x60000000));
+            g.fillRoundedRectangle(mx + 1.0f, my + 1.5f, mw, mh, 2.0f * scale);
+            g.setGradientFill(juce::ColourGradient(cpMetal.brighter(0.3f), mx, my, cpMetal.darker(0.3f), mx, my + mh, false));
+            g.fillRoundedRectangle(mx, my, mw, mh, 2.0f * scale);
+            g.setColour(juce::Colour(0x44000000));
+            g.drawRoundedRectangle(mx, my, mw, mh, 2.0f * scale, 0.8f * scale);
+            // Center rivet
+            g.setColour(juce::Colour(0xff1a1c20));
+            g.fillEllipse(mx + mw * 0.5f - 1.5f * scale, my + mh * 0.5f - 1.5f * scale, 3.0f * scale, 3.0f * scale);
+        };
+        drawHandleMount(handleX);
+        drawHandleMount(handleX + handleW - 14.0f * scale);
+
+        // ---------------------------------------------------------------------
+        // 1c. Lower Cabinet Section (Speaker Baffle / Grille Cloth & Vintage Logo)
+        // ---------------------------------------------------------------------
+        const juce::Colour pipingCol = (currentPreset == dsp::circuits::RigPreset::Blackface65)
+            ? juce::Colour(0xddced6e2) // Fender Silver/White
+            : (currentPreset == dsp::circuits::RigPreset::Tweed59)
+                ? juce::Colour(0xaa78501e) // Tweed dark leather piping
+                : juce::Colour(0xffd4af37); // Marshall / Vox Gold
+
+        // Horizontal dividing piping bead separating faceplate from lower baffle
+        g.setColour(pipingCol);
+        g.drawHorizontalLine(static_cast<int>(lowerBaffleY + 1.0f * scale), cardAmpX + 4.0f * scale, cardAmpX + cardAmpW - 4.0f * scale);
+
+        const float bafX = cardAmpX + frameSide;
+        const float bafY = lowerBaffleY + 6.0f * scale;
+        const float bafW = faceW;
+        const float bafH = lowerBaffleH - 18.0f * scale;
+
+        if (bafH > 24.0f * scale) {
+            if (currentPreset == dsp::circuits::RigPreset::Tweed59) {
+                // Tweed oxblood / gold stripe grille cloth
+                g.setGradientFill(juce::ColourGradient(
+                    juce::Colour(0xff50341c), bafX, bafY,
+                    juce::Colour(0xff2a180a), bafX, bafY + bafH, false));
+                g.fillRoundedRectangle(bafX, bafY, bafW, bafH, 3.0f * scale);
+
+                g.saveState();
+                g.reduceClipRegion(bafX, bafY, bafW, bafH);
+                g.setColour(juce::Colour(0x24ffd770));
+                for (float gx = bafX; gx < bafX + bafW; gx += 6.5f * scale) {
+                    g.drawVerticalLine(static_cast<int>(gx), bafY, bafY + bafH);
+                }
+                g.restoreState();
+
+                // Subtle inner shadow
+                g.setColour(juce::Colour(0x55000000));
+                g.drawRoundedRectangle(bafX, bafY, bafW, bafH, 3.0f * scale, 1.5f * scale);
+            } else if (currentPreset == dsp::circuits::RigPreset::Blackface65) {
+                // Fender silver sparkle grille cloth with turquoise thread
+                g.setGradientFill(juce::ColourGradient(
+                    juce::Colour(0xff2e343d), bafX, bafY,
+                    juce::Colour(0xff181b20), bafX, bafY + bafH, false));
+                g.fillRoundedRectangle(bafX, bafY, bafW, bafH, 3.0f * scale);
+
+                g.saveState();
+                g.reduceClipRegion(bafX, bafY, bafW, bafH);
+                g.setColour(juce::Colour(0x28a6c8e0)); // Silver/cyan sparkle thread
+                for (float gx = bafX; gx < bafX + bafW; gx += 4.5f * scale) {
+                    g.drawVerticalLine(static_cast<int>(gx), bafY, bafY + bafH);
+                }
+                g.setColour(juce::Colour(0x18ffffff));
+                for (float gy = bafY; gy < bafY + bafH; gy += 4.5f * scale) {
+                    g.drawHorizontalLine(static_cast<int>(gy), bafX, bafX + bafW);
+                }
+                g.restoreState();
+
+                // Fender raised chrome script logo plate in top-left
+                const float logoX = bafX + 20.0f * scale;
+                const float logoY = bafY + 12.0f * scale;
+                g.setFont(juce::Font(std::clamp(14.0f * scale, 10.0f, 18.0f), juce::Font::bold | juce::Font::italic));
+                g.setColour(juce::Colour(0x66000000));
+                g.drawText("Fender", static_cast<int>(logoX + 1.5f), static_cast<int>(logoY + 1.5f), 90, 24, juce::Justification::left);
+                g.setColour(juce::Colour(0xffe8edf5));
+                g.drawText("Fender", static_cast<int>(logoX), static_cast<int>(logoY), 90, 24, juce::Justification::left);
+            } else if (currentPreset == dsp::circuits::RigPreset::Bluesbreaker62 || currentPreset == dsp::circuits::RigPreset::JCM800HighGain) {
+                // Marshall vintage basketweave / salt-and-pepper cloth with centered script badge
+                g.setGradientFill(juce::ColourGradient(
+                    juce::Colour(0xff22252a), bafX, bafY,
+                    juce::Colour(0xff101114), bafX, bafY + bafH, false));
+                g.fillRoundedRectangle(bafX, bafY, bafW, bafH, 3.0f * scale);
+
+                g.saveState();
+                g.reduceClipRegion(bafX, bafY, bafW, bafH);
+                g.setColour(juce::Colour(0x1a8f95a0));
+                for (float gx = bafX; gx < bafX + bafW; gx += 5.0f * scale) {
+                    g.drawVerticalLine(static_cast<int>(gx), bafY, bafY + bafH);
+                }
+                for (float gy = bafY; gy < bafY + bafH; gy += 5.0f * scale) {
+                    g.drawHorizontalLine(static_cast<int>(gy), bafX, bafX + bafW);
+                }
+                g.restoreState();
+
+                // Centered white cursive Marshall-style script badge
+                const float badgeW = std::clamp(130.0f * scale, 100.0f, 170.0f);
+                const float badgeH = 26.0f * scale;
+                const float badgeX = bafX + (bafW - badgeW) * 0.5f;
+                const float badgeY = bafY + (bafH - badgeH) * 0.5f;
+                g.setFont(juce::Font(std::clamp(16.0f * scale, 12.0f, 22.0f), juce::Font::bold | juce::Font::italic));
+                g.setColour(juce::Colour(0x88000000));
+                g.drawText("Marshall", static_cast<int>(badgeX + 1.5f), static_cast<int>(badgeY + 1.5f), static_cast<int>(badgeW), static_cast<int>(badgeH), juce::Justification::centred);
+                g.setColour(juce::Colour(0xfff0f4fa));
+                g.drawText("Marshall", static_cast<int>(badgeX), static_cast<int>(badgeY), static_cast<int>(badgeW), static_cast<int>(badgeH), juce::Justification::centred);
+            } else {
+                // Vox brown & gold diamond fret cloth with gold VOX badge
+                g.setGradientFill(juce::ColourGradient(
+                    juce::Colour(0xff3b2416), bafX, bafY,
+                    juce::Colour(0xff1c1009), bafX, bafY + bafH, false));
+                g.fillRoundedRectangle(bafX, bafY, bafW, bafH, 3.0f * scale);
+
+                g.saveState();
+                g.reduceClipRegion(bafX, bafY, bafW, bafH);
+                g.setColour(juce::Colour(0x30d8a856));
+                const float dStep = 16.0f * scale;
+                for (float dx = -bafH; dx < bafW + bafH; dx += dStep) {
+                    g.drawLine(bafX + dx, bafY, bafX + dx + bafH, bafY + bafH, 1.2f * scale);
+                    g.drawLine(bafX + dx + bafH, bafY, bafX + dx, bafY + bafH, 1.2f * scale);
+                }
+                g.restoreState();
+
+                // Vox gold badge in top-left
+                const float logoX = bafX + 20.0f * scale;
+                const float logoY = bafY + 10.0f * scale;
+                g.setFont(juce::Font(std::clamp(15.0f * scale, 11.0f, 20.0f), juce::Font::bold));
+                g.setColour(juce::Colour(0x66000000));
+                g.drawText("VOX", static_cast<int>(logoX + 1.5f), static_cast<int>(logoY + 1.5f), 70, 22, juce::Justification::left);
+                g.setColour(juce::Colour(0xffcfb53b));
+                g.drawText("VOX", static_cast<int>(logoX), static_cast<int>(logoY), 70, 22, juce::Justification::left);
+            }
+        }
+
+        // Cabinet bottom rubber/metal feet
+        auto drawCabinetFoot = [&](float fx) {
+            const float footW = 28.0f * scale;
+            const float footH = 6.0f * scale;
+            const float fy = lowerCardY + lowerCardH - footH;
+            g.setColour(juce::Colour(0x66000000));
+            g.fillRoundedRectangle(fx - footW * 0.5f + 1.0f, fy + 1.0f, footW, footH, 2.0f * scale);
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff2b2e34), fx, fy, juce::Colour(0xff141518), fx, fy + footH, false));
+            g.fillRoundedRectangle(fx - footW * 0.5f, fy, footW, footH, 2.0f * scale);
+            g.setColour(juce::Colour(0xff444852));
+            g.drawRoundedRectangle(fx - footW * 0.5f, fy, footW, footH, 2.0f * scale, 0.8f * scale);
+        };
+        drawCabinetFoot(cardAmpX + 48.0f * scale);
+        drawCabinetFoot(cardAmpX + cardAmpW - 48.0f * scale);
+
+        // ---------------------------------------------------------------------
+        // 1d. Decorative Piping Framing the Recessed Faceplate Opening
+        // ---------------------------------------------------------------------
+        g.setColour(pipingCol);
+        g.drawRoundedRectangle(faceX - 2.0f * scale, faceY - 2.0f * scale,
+                                faceW + 4.0f * scale, faceH + 4.0f * scale,
+                                4.0f * scale, 1.4f * scale);
 
         // Outer cabinet frame 3D lighting (Top light highlight, bottom shadow)
         g.setColour(juce::Colour(0x33ffffff));
@@ -1317,12 +1503,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         // ---------------------------------------------------------------------
         // 2. Heavy-Duty Metal Corner Protectors on Cabinet (Schutzecken)
         // ---------------------------------------------------------------------
-        const juce::Colour cpMetal = (currentPreset == dsp::circuits::RigPreset::Blackface65)
-            ? juce::Colour(0xffccd5e2)  // Fender Chrome
-            : (currentPreset == dsp::circuits::RigPreset::Tweed59)
-                ? juce::Colour(0xffd4aa55)  // Tweed Brass/Gold
-                : juce::Colour(0xffc5a04e); // Marshall/Vox Brass Gold
-        const float cpSize = 25.0f * scale;
+        const float cpSize = 30.0f * scale;
 
         drawCornerProtector(cardAmpX, lowerCardY, 0, cpMetal, cpSize);                     // Top-Left
         drawCornerProtector(cardAmpX + cardAmpW, lowerCardY, 1, cpMetal, cpSize);          // Top-Right
@@ -1332,11 +1513,6 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         // ---------------------------------------------------------------------
         // 3. Recessed Amplifier Faceplate (Sunken into wooden cabinet)
         // ---------------------------------------------------------------------
-        const float faceX = cardAmpX + frameThick;
-        const float faceY = lowerCardY + frameThick;
-        const float faceW = cardAmpW - frameThick * 2.0f;
-        const float faceH = lowerCardH - frameThick * 2.0f;
-
         // Faceplate Base Material Gradient
         g.setGradientFill(juce::ColourGradient(getAmpBgTop(), faceX, faceY, getAmpBgBottom(), faceX, faceY + faceH, false));
         g.fillRoundedRectangle(faceX, faceY, faceW, faceH, 3.0f * scale);
@@ -1532,19 +1708,23 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     const float cardPedalW = std::clamp((topCardW - 14.0f * scale) * 0.25f, 210.0f * scale, 310.0f * scale);
     const float cardPedalX = topCardX;
 
-    const float knobAreaY = lowerCardY + 28.0f * scale;
-    const float knobAreaH = lowerCardH - 35.0f * scale;
-    const float knobLabelH = 18.0f * scale;
-    const float knobSliderH = knobAreaH - knobLabelH - 6.0f * scale;
-
     // Section 1: Stompbox Pedal (Drive, Tone, Level Knobs + Heavy-Duty Footswitch & Jewel LED)
-    const float pedalSwitchH = std::min(80.0f * scale, knobAreaH * 0.38f);
-    const float pedalKnobAreaH = knobAreaH - pedalSwitchH - 8.0f * scale;
-    const float pedalKnobSliderH = pedalKnobAreaH - knobLabelH - 4.0f * scale;
+    const float pedalAreaY = lowerCardY + 28.0f * scale;
+    const float pedalAreaH = lowerCardH - 35.0f * scale;
+    const float pedalSwitchH = std::min(75.0f * scale, pedalAreaH * 0.36f);
+    const float pedalKnobAreaH = pedalAreaH - pedalSwitchH - 12.0f * scale;
 
     auto layoutPedalKnob = [&](KnobControl& knob, float kx, float kw) {
-        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY), static_cast<int>(kw), static_cast<int>(knobLabelH));
-        knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY + knobLabelH), static_cast<int>(kw), static_cast<int>(pedalKnobSliderH));
+        knob.label.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 14.0f), juce::Font::bold));
+        const float pKnobDiam = std::clamp(kw * 0.85f, 44.0f * scale, 72.0f * scale);
+        const float pTextBoxH = 16.0f * scale;
+        const float pSliderH = pKnobDiam + pTextBoxH;
+        const float pLabelH = 14.0f * scale;
+        const float pTotalH = pLabelH + 2.0f * scale + pSliderH;
+        const float pStartY = pedalAreaY + std::max(0.0f, (pedalKnobAreaH - pTotalH) * 0.35f);
+
+        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(pStartY), static_cast<int>(kw), static_cast<int>(pLabelH));
+        knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(pStartY + pLabelH + 2.0f * scale), static_cast<int>(kw), static_cast<int>(pSliderH));
     };
 
     const auto pedalType = getCurrentPedalType();
@@ -1566,15 +1746,27 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         layoutPedalKnob(pedalLevelKnob_, cardPedalX + 10.0f * scale + k1W * 2.0f, k1W);
     }
 
-    const float pedalSwitchY = knobAreaY + pedalKnobAreaH + 6.0f * scale;
+    const float pedalSwitchY = pedalAreaY + pedalKnobAreaH + 6.0f * scale;
     pedalBypassButton_.setBounds(static_cast<int>(cardPedalX + 12.0f * scale),
                                 static_cast<int>(pedalSwitchY),
                                 static_cast<int>(cardPedalW - 24.0f * scale),
                                 static_cast<int>(pedalSwitchH));
 
-    // Section 2: Unified Amplifier Chassis (Dynamic contextual controls per amp model)
+    // Section 2: Unified Amplifier Chassis (Proportional vintage chassis with focused control strip)
     const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
     const float cardAmpX = cardPedalX + cardPedalW + 14.0f * scale;
+
+    const float frameTop = 46.0f * scale;
+    const float faceH = std::clamp(172.0f * scale, 140.0f, 205.0f);
+    const float frameSide = 20.0f * scale;
+
+    const float faceX = cardAmpX + frameSide;
+    const float faceY = lowerCardY + frameTop;
+    const float faceW = cardAmpW - frameSide * 2.0f;
+
+    const float fTabH = 22.0f * scale;
+    const float ampControlsAreaY = faceY + fTabH + 4.0f * scale;
+    const float ampControlsAreaH = faceH - fTabH - 8.0f * scale;
 
     const auto preamp = getCurrentPreampType();
     const auto rigPreset = getCurrentRigPreset();
@@ -1592,13 +1784,24 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         knob.label.setBounds(0, 0, 0, 0);
     };
 
-    // Helper to activate and position a knob
+    // Helper to activate and position a knob with tight, authentic label-to-knob spacing
     auto showAndLayoutKnob = [&](KnobControl& knob, float kx, float kw) {
         knob.slider.setVisible(true);
         knob.slider.setEnabled(true);
         knob.label.setVisible(true);
-        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY), static_cast<int>(kw), static_cast<int>(knobLabelH));
-        knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(knobAreaY + knobLabelH), static_cast<int>(kw), static_cast<int>(knobSliderH));
+        knob.label.setFont(juce::Font(std::clamp(11.5f * scale, 9.5f, 15.0f), juce::Font::bold));
+
+        const float ampKnobDiam = std::clamp(kw * 0.82f, 48.0f * scale, 76.0f * scale);
+        const float textBoxH = 18.0f * scale;
+        const float ampSliderH = ampKnobDiam + textBoxH;
+        const float ampLabelH = 15.0f * scale;
+        const float totalSlotH = ampLabelH + 2.0f * scale + ampSliderH;
+
+        // Centered vertically inside ampControlsAreaH
+        const float startY = ampControlsAreaY + std::max(0.0f, (ampControlsAreaH - totalSlotH) * 0.38f);
+
+        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(startY), static_cast<int>(kw), static_cast<int>(ampLabelH));
+        knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(startY + ampLabelH + 2.0f * scale), static_cast<int>(kw), static_cast<int>(ampSliderH));
     };
 
     // Always hide Sag from the main vintage faceplate (kept in DSP)
@@ -1611,9 +1814,9 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         hideKnob(presenceKnob_);
 
         const float colSpacing = 8.0f * scale;
-        const float totalColWidth = cardAmpW - 24.0f * scale;
+        const float totalColWidth = faceW - 24.0f * scale;
         const float colW = (totalColWidth - 6.0f * colSpacing) / 7.0f;
-        const float startX = cardAmpX + 12.0f * scale;
+        const float startX = faceX + 12.0f * scale;
 
         showAndLayoutKnob(gainKnob_, startX, colW);
         showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing), colW);
@@ -1621,12 +1824,20 @@ void WDFGuitarRigAudioProcessorEditor::resized()
 
         // Reverb Tank Box (Slot 4)
         const float rBoxX = startX + (colW + colSpacing) * 3.0f;
+        const float ampKnobDiam = std::clamp(colW * 0.82f, 48.0f * scale, 76.0f * scale);
+        const float textBoxH = 18.0f * scale;
+        const float ampSliderH = ampKnobDiam + textBoxH;
+        const float ampLabelH = 15.0f * scale;
+        const float totalSlotH = ampLabelH + 2.0f * scale + ampSliderH;
+        const float startY = ampControlsAreaY + std::max(0.0f, (ampControlsAreaH - totalSlotH) * 0.38f);
+
         reverbTypeBox_.comboBox.setVisible(true);
         reverbTypeBox_.comboBox.setEnabled(true);
         reverbTypeBox_.label.setVisible(true);
         reverbTypeBox_.label.setText("TANK", juce::dontSendNotification);
-        reverbTypeBox_.label.setBounds(static_cast<int>(rBoxX), static_cast<int>(knobAreaY), static_cast<int>(colW), static_cast<int>(knobLabelH));
-        reverbTypeBox_.comboBox.setBounds(static_cast<int>(rBoxX), static_cast<int>(knobAreaY + knobLabelH + 4.0f * scale), static_cast<int>(colW), static_cast<int>(26.0f * scale));
+        reverbTypeBox_.label.setFont(juce::Font(std::clamp(11.5f * scale, 9.5f, 15.0f), juce::Font::bold));
+        reverbTypeBox_.label.setBounds(static_cast<int>(rBoxX), static_cast<int>(startY), static_cast<int>(colW), static_cast<int>(ampLabelH));
+        reverbTypeBox_.comboBox.setBounds(static_cast<int>(rBoxX), static_cast<int>(startY + ampLabelH + 4.0f * scale), static_cast<int>(colW), static_cast<int>(26.0f * scale));
 
         showAndLayoutKnob(reverbDwellKnob_, startX + (colW + colSpacing) * 4.0f, colW);
         showAndLayoutKnob(reverbMixKnob_, startX + (colW + colSpacing) * 5.0f, colW);
@@ -1647,9 +1858,9 @@ void WDFGuitarRigAudioProcessorEditor::resized()
             hideKnob(presenceKnob_);
 
             const float colSpacing = 12.0f * scale;
-            const float totalColWidth = cardAmpW - 32.0f * scale;
+            const float totalColWidth = faceW - 32.0f * scale;
             const float colW = (totalColWidth - 4.0f * colSpacing) / 5.0f;
-            const float startX = cardAmpX + 16.0f * scale;
+            const float startX = faceX + 16.0f * scale;
 
             showAndLayoutKnob(gainKnob_, startX, colW);
             showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing), colW);
@@ -1660,9 +1871,9 @@ void WDFGuitarRigAudioProcessorEditor::resized()
             // --- 6-Slot Layout: Tweed '59, JTM45 '62, JCM800 '81, Modular Custom ---
             // Slots: [GAIN / PRE-AMP] [BASS] [MIDDLE] [TREBLE] [PRESENCE] [MASTER]
             const float colSpacing = 10.0f * scale;
-            const float totalColWidth = cardAmpW - 28.0f * scale;
+            const float totalColWidth = faceW - 28.0f * scale;
             const float colW = (totalColWidth - 5.0f * colSpacing) / 6.0f;
-            const float startX = cardAmpX + 14.0f * scale;
+            const float startX = faceX + 14.0f * scale;
 
             showAndLayoutKnob(gainKnob_, startX, colW);
             showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing), colW);
