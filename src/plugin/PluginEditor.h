@@ -64,6 +64,15 @@ private:
     dsp::circuits::PedalType pedalType_ { dsp::circuits::PedalType::None };
 };
 
+/**
+ * @brief Discrete miniature bat-handle toggle switch for TS-9 Clean Mod (pure vector).
+ */
+class TS9ModToggleSwitch : public juce::ToggleButton {
+public:
+    TS9ModToggleSwitch();
+    void paintButton(juce::Graphics& g, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
+};
+
 class WDFGuitarRigAudioProcessorEditor : public juce::AudioProcessorEditor,
                                          public juce::AudioProcessorValueTreeState::Listener {
 public:
@@ -200,6 +209,10 @@ private:
     // Stompbox Pedal Footswitch & Jewel LED Bypass Button
     StompboxFootswitchButton pedalBypassButton_;
     std::unique_ptr<ButtonAttachment> pedalBypassAttachment_;
+
+    // TS-9 Clean Mod Mini Toggle Switch
+    TS9ModToggleSwitch ts9ModToggle_;
+    std::unique_ptr<ButtonAttachment> ts9ModAttachment_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WDFGuitarRigAudioProcessorEditor)
 };

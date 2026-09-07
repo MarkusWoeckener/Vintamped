@@ -1,4 +1,4 @@
-﻿Status: ready-for-human
+Status: resolved
 Type: grilling
 Priority: low
 Blocked by: none
@@ -23,11 +23,19 @@ Should the Ibanez TS9 pedal simulation in WDF Guitar Rig offer a switchable True
 - **Option A (Strict Factory Fidelity):**
   Keep R3 strictly at 51k Ohm. No mods. The simulation remains an uncompromising 1:1 replica of the original vintage stompbox.
 - **Option B (Switchable Mod Toggle):**
-  Add a discrete APVTS parameter 	s9_mod (Stock / Clean Mod) toggleable via UI (e.g. a small toggle switch on the Stompbox card). Clean Mod switches R3 to 4.7k Ohm.
+  Add a discrete APVTS parameter ts9_mod (Stock / Clean Mod) toggleable via UI (e.g. a small toggle switch on the Stompbox card). Clean Mod switches R3 to 4.7k Ohm.
 - **Option C (Smooth Continuous Extension):**
   Scale the bottom 15% of the Drive pot continuously down to 4.7k Ohm so Drive = 0.00 is clean, while 0.15 matches the stock 51k baseline.
 
 ## Acceptance Criteria
-- [ ] Maintainer alignment on Option A, B, or C.
-- [ ] Decision recorded in map.md and CONTEXT.md.
-- [ ] If Option B or C chosen, create implementation ticket.
+- [x] Maintainer alignment on Option A, B, or C.
+- [x] Decision recorded in map.md and CONTEXT.md.
+- [x] If Option B or C chosen, create implementation ticket.
+
+## Answer
+- **Decision:** Selected **Option B (Switchable Mod Toggle)** via interactive grilling session.
+- **Grilling Specifications:**
+  1. **Circuit Value:** In Clean Mod, $R_3$ switches from $51\,\text{k}\Omega$ down to $4.7\,\text{k}\Omega$ ($A_{v,\text{min}} \approx 1 + 1 = 2 \implies +6\,\text{dB}$), enabling true clean boost operation at Drive = 0.
+  2. **Bass Response:** Retain stock $C_z = 47\,\text{nF}$ (720 Hz cutoff) in both modes; the iconic Tube Screamer mid-profile remains authentic.
+  3. **UI Control:** Dedicated discrete mini-toggle switch on the TS-9 pedal chassis.
+- **Implementation Ticket:** [Issue 28: Implement TS-9 Clean Mod Toggle](28-implement-ts9-clean-mod-toggle.md)

@@ -287,6 +287,49 @@ void testTubeScreamerTS9() {
            << "100 Hz Gain = " << gain100 << "x, 1000 Hz Gain = " << gain1000
            << "x -> 720 Hz Mid-Hump Boost = " << midHumpDb << " dB (> 10 dB expected)";
     reportResult("TS9 720 Hz Mid-Hump Frequency Profile", passMidHump, msgMid.str());
+
+    // 3. Clean Mod Option Verification (Issue 19 & 28)
+    // Compare Drive = 0.00 behavior between Stock (51k R3) and Clean Mod (4.7k R3)
+    ts9.setDrive(0.0f);
+    ts9.setLevel(0.7f);
+    ts9.setTone(0.5f);
+
+    // 3a. Stock Mode: 250 mV pick transient crosses diode conduction threshold
+    ts9.setCleanMod(false);
+    ts9.reset();
+    const float testInputPeak = 0.25f; // 250 mV pick transient
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = testInputPeak * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = ts9.processSample(vin);
+    }
+    const auto harmStockMinDrive = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passStockCrunch = (harmStockMinDrive.thd > 0.025); // > 2.5% THD audible vintage crunch
+
+    std::ostringstream msgStock;
+    msgStock << std::fixed << std::setprecision(2)
+             << "Stock Drive=0 THD = " << (harmStockMinDrive.thd * 100.0) << " % (Peak+ = "
+             << harmStockMinDrive.posPeak << " V)";
+    reportResult("TS9 Stock Minimum Drive Authentic Diode Breakup (>2.5% THD)", passStockCrunch, msgStock.str());
+
+    // 3b. Clean Mod: 250 mV pick transient stays below diode threshold (<0.5% THD)
+    ts9.setCleanMod(true);
+    ts9.reset();
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = testInputPeak * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
+        output[n] = ts9.processSample(vin);
+    }
+    const auto harmCleanMod = analyzeHarmonics(output, freq, sampleRate, 10);
+    const bool passCleanModThd = (harmCleanMod.thd < 0.005); // < 0.5% THD pure clean pass-through
+    const bool passCleanModGain = (harmCleanMod.posPeak < harmStockMinDrive.posPeak);
+
+    std::ostringstream msgClean;
+    msgClean << std::fixed << std::setprecision(3)
+             << "Clean Mod Drive=0 THD = " << (harmCleanMod.thd * 100.0) << " % (Peak+ = "
+             << harmCleanMod.posPeak << " V)";
+    reportResult("TS9 Clean Mod Minimum Drive Pure Linear Boost (<0.5% THD)",
+                 passCleanModThd && passCleanModGain, msgClean.str());
 }
 
 // -----------------------------------------------------------------------------

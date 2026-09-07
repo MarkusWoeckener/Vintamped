@@ -66,6 +66,17 @@ public:
         level_ = std::clamp(level, 0.0f, 1.0f);
     }
 
+    /**
+     * @brief Set Clean Mod state (true = 4.7k R3, false = 51k stock R3).
+     */
+    inline void setCleanMod(bool enabled) noexcept {
+        if (cleanMod_ != enabled) {
+            cleanMod_ = enabled;
+            updateParameters();
+        }
+    }
+
+    [[nodiscard]] inline bool getCleanMod() const noexcept { return cleanMod_; }
     [[nodiscard]] inline float getDrive() const noexcept { return drive_; }
     [[nodiscard]] inline float getTone() const noexcept { return tone_; }
     [[nodiscard]] inline float getLevel() const noexcept { return level_; }
@@ -109,8 +120,9 @@ public:
 private:
     void updateParameters() noexcept {
         // --- OpAmp Gain & Clipping Stage ---
-        // Feedback resistance: R3 (51k) + Drive * 500k
-        const float rFeedback = 51000.0f + drive_ * 500000.0f;
+        // Feedback resistance: R3 (51k stock or 4.7k clean mod) + Drive * 500k
+        const float rMin = cleanMod_ ? 4700.0f : 51000.0f;
+        const float rFeedback = rMin + drive_ * 500000.0f;
         clipper_.setPortResistance(rFeedback);
 
         // Ground leg: R2 = 4.7k, Cz = 47nF (fc = 720.5 Hz)
@@ -181,6 +193,7 @@ private:
     float drive_ = 0.5f;
     float tone_ = 0.5f;
     float level_ = 0.7f;
+    bool cleanMod_ = false;
 
     wdf::DiodeClipper clipper_{1, 1}; // 1 forward, 1 reverse (0.6V threshold)
 

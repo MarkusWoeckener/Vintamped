@@ -19,6 +19,7 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     pedalDriveParam_ = apvts_.getRawParameterValue("pedal_drive");
     pedalToneParam_ = apvts_.getRawParameterValue("pedal_tone");
     pedalLevelParam_ = apvts_.getRawParameterValue("pedal_level");
+    pedalTS9ModParam_ = apvts_.getRawParameterValue("pedal_ts9_mod");
     gainParam_ = apvts_.getRawParameterValue("gain");
     bassParam_ = apvts_.getRawParameterValue("bass");
     middleParam_ = apvts_.getRawParameterValue("middle");
@@ -108,7 +109,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         false
     ));
 
-    // 10. Gain (0.0 .. 1.0, def: 0.50)
+    // 10. TS9 Clean Mod (Bool, def: false)
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{ "pedal_ts9_mod", 1 },
+        "TS9 Clean Mod",
+        false
+    ));
+
+    // 11. Gain (0.0 .. 1.0, def: 0.50)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "gain", 1 },
         "Gain",
@@ -247,6 +255,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       dsp::circuits::PedalType pedalType,
                       bool pedalBypass,
                       float pedalDrive, float pedalTone, float pedalLevel,
+                      bool pedalTS9Mod,
                       float gain, float bass, float middle, float treble,
                       float presence, float sagAmount, float master,
                       bool cabBypass, dsp::circuits::CabType cabType,
@@ -257,6 +266,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setTargetPedalDrive(pedalDrive);
     rig.setTargetPedalTone(pedalTone);
     rig.setTargetPedalLevel(pedalLevel);
+    rig.setTS9CleanMod(pedalTS9Mod);
     rig.setTargetGain(gain);
     rig.setTargetBass(bass);
     rig.setTargetMiddle(middle);
@@ -299,6 +309,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float pedalDrive = pedalDriveParam_->load(std::memory_order_relaxed);
     const float pedalTone = pedalToneParam_->load(std::memory_order_relaxed);
     const float pedalLevel = pedalLevelParam_->load(std::memory_order_relaxed);
+    const bool pedalTS9Mod = (pedalTS9ModParam_->load(std::memory_order_relaxed) > 0.5f);
     const float gain = gainParam_->load(std::memory_order_relaxed);
     const float bass = bassParam_->load(std::memory_order_relaxed);
     const float middle = middleParam_->load(std::memory_order_relaxed);
@@ -346,7 +357,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
 
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
-                     pedalDrive, pedalTone, pedalLevel,
+                     pedalDrive, pedalTone, pedalLevel, pedalTS9Mod,
                      gain, bass, middle, treble, presence, sagAmount,
                      master, cabBypass, cabType,
                      reverbMix, reverbDwell, reverbType);
@@ -363,7 +374,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
             auto& rig = rigManagers_[static_cast<size_t>(ch)];
             if (ch > 0) {
                 applyParamsToRig(rig, oversamplingEnabled, pedalType, pedalBypass,
-                                 pedalDrive, pedalTone, pedalLevel,
+                                 pedalDrive, pedalTone, pedalLevel, pedalTS9Mod,
                                  gain, bass, middle, treble, presence, sagAmount,
                                  master, cabBypass, cabType,
                                  reverbMix, reverbDwell, reverbType);

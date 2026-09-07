@@ -57,6 +57,7 @@ private:
     std::atomic<float>* pedalDriveParam_ = nullptr;
     std::atomic<float>* pedalToneParam_ = nullptr;
     std::atomic<float>* pedalLevelParam_ = nullptr;
+    std::atomic<float>* pedalTS9ModParam_ = nullptr;
     std::atomic<float>* gainParam_ = nullptr;
     std::atomic<float>* bassParam_ = nullptr;
     std::atomic<float>* middleParam_ = nullptr;

@@ -310,6 +310,13 @@ public:
     [[nodiscard]] inline bool isPedalBypassed() const noexcept { return pedalBypass_; }
     [[nodiscard]] inline bool getPedalBypass() const noexcept { return pedalBypass_; }
 
+    inline void setTS9CleanMod(bool enabled) noexcept {
+        pedalTS9_.setCleanMod(enabled);
+    }
+    [[nodiscard]] inline bool getTS9CleanMod() const noexcept {
+        return pedalTS9_.getCleanMod();
+    }
+
     inline void setPreampType(PreampType preamp) noexcept {
         preampType_ = preamp;
         currentPreset_ = RigPreset::Custom;

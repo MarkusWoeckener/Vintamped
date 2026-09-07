@@ -849,6 +849,88 @@ void StompboxFootswitchButton::paintButton(juce::Graphics& g,
 }
 
 // =============================================================================
+// TS9ModToggleSwitch Implementation (Discrete Mini Bat-Handle Toggle Switch)
+// =============================================================================
+
+TS9ModToggleSwitch::TS9ModToggleSwitch()
+    : juce::ToggleButton("TS9 CLEAN MOD") {
+    setClickingTogglesState(true);
+    setTooltip("TS-9 Clean Mod: Toggle between 1982 Factory Stock (51k) and Clean Mod (4.7k)");
+}
+
+void TS9ModToggleSwitch::paintButton(juce::Graphics& g,
+                                     bool shouldDrawButtonAsHighlighted,
+                                     bool /*shouldDrawButtonAsDown*/) {
+    const auto bounds = getLocalBounds().toFloat();
+    const float w = bounds.getWidth();
+    const float h = bounds.getHeight();
+    if (w < 10.0f || h < 10.0f) return;
+
+    const float scale = std::clamp(h / 20.0f, 0.5f, 2.0f);
+    const bool isCleanMod = getToggleState();
+
+    // 1. Recessed Mounting Plate
+    const float plateX = 1.0f * scale;
+    const float plateY = 1.0f * scale;
+    const float plateW = w - 2.0f * scale;
+    const float plateH = h - 2.0f * scale;
+
+    g.setGradientFill(juce::ColourGradient(
+        juce::Colour(0xbb14161a), plateX, plateY,
+        juce::Colour(0xee0a0b0d), plateX, plateY + plateH, false));
+    g.fillRoundedRectangle(plateX, plateY, plateW, plateH, 3.5f * scale);
+
+    g.setColour(juce::Colour(0x33ffffff));
+    g.drawRoundedRectangle(plateX, plateY, plateW, plateH, 3.5f * scale, 0.9f * scale);
+
+    // 2. Toggle Switch Slot
+    const float slotW = 20.0f * scale;
+    const float slotH = 9.0f * scale;
+    const float slotX = plateX + 4.0f * scale;
+    const float slotY = plateY + (plateH - slotH) * 0.5f;
+
+    g.setColour(juce::Colour(0xff0e1012));
+    g.fillRoundedRectangle(slotX, slotY, slotW, slotH, 4.5f * scale);
+    g.setColour(juce::Colour(0x44ffffff));
+    g.drawRoundedRectangle(slotX, slotY, slotW, slotH, 4.5f * scale, 0.8f * scale);
+
+    // 3. Bat-Handle Lever / Plunger
+    const float batDiam = 8.5f * scale;
+    const float batX = isCleanMod ? (slotX + slotW - batDiam - 0.5f * scale) : (slotX + 0.5f * scale);
+    const float batY = slotY + (slotH - batDiam) * 0.5f;
+
+    // Lever gradient: Classic Chrome / Nickel for Stock, Emerald Green Accent for Clean Mod
+    juce::Colour batTop = isCleanMod ? juce::Colour(0xff55d882) : juce::Colour(0xffd8dee9);
+    juce::Colour batBot = isCleanMod ? juce::Colour(0xff1b6834) : juce::Colour(0xff505663);
+
+    if (shouldDrawButtonAsHighlighted) {
+        batTop = batTop.brighter(0.2f);
+    }
+
+    g.setGradientFill(juce::ColourGradient(
+        batTop, batX, batY,
+        batBot, batX, batY + batDiam, false));
+    g.fillEllipse(batX, batY, batDiam, batDiam);
+
+    g.setColour(juce::Colour(0xaaffffff));
+    g.drawEllipse(batX, batY, batDiam, batDiam, 0.8f * scale);
+
+    // Small highlight gleam on bat tip
+    g.setColour(juce::Colour(0xccffffff));
+    g.fillEllipse(batX + batDiam * 0.2f, batY + batDiam * 0.2f, batDiam * 0.35f, batDiam * 0.25f);
+
+    // 4. Mode Text Label
+    const float textX = slotX + slotW + 4.0f * scale;
+    const float textW = plateW - (textX - plateX) - 2.0f * scale;
+    g.setFont(juce::Font(std::clamp(8.5f * scale, 7.5f, 11.0f), juce::Font::bold));
+    g.setColour(isCleanMod ? juce::Colour(0xff55d882) : juce::Colour(0xff98a0ac));
+    g.drawText(isCleanMod ? "CLEAN" : "STOCK",
+               static_cast<int>(textX), static_cast<int>(plateY),
+               static_cast<int>(textW), static_cast<int>(plateH),
+               juce::Justification::centredLeft);
+}
+
+// =============================================================================
 // WDFGuitarRigAudioProcessorEditor Implementation
 // =============================================================================
 
@@ -907,6 +989,11 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     addAndMakeVisible(pedalBypassButton_);
     pedalBypassAttachment_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "pedal_bypass", pedalBypassButton_);
+
+    // Setup TS-9 Clean Mod Mini Toggle Switch
+    addChildComponent(ts9ModToggle_);
+    ts9ModAttachment_ = std::make_unique<ButtonAttachment>(
+        processor_.getAPVTS(), "pedal_ts9_mod", ts9ModToggle_);
 
     // Register APVTS listener for bypass state updates and contextual styling
     processor_.getAPVTS().addParameterListener("pedal_bypass", this);
@@ -1859,6 +1946,17 @@ void WDFGuitarRigAudioProcessorEditor::resized()
                                 static_cast<int>(cardPedalW - 20.0f * scale),
                                 static_cast<int>(pSwitchH));
 
+    if (pedalType == dsp::circuits::PedalType::TS9) {
+        const float modW = 68.0f * scale;
+        const float modH = 20.0f * scale;
+        const float modX = cardPedalX + cardPedalW - modW - 12.0f * scale;
+        const float modY = lowerCardY + pTabH + 3.0f * scale;
+        ts9ModToggle_.setBounds(static_cast<int>(modX), static_cast<int>(modY),
+                                static_cast<int>(modW), static_cast<int>(modH));
+    } else {
+        ts9ModToggle_.setBounds(0, 0, 0, 0);
+    }
+
     // Section 2: Unified Amplifier Chassis (Proportional vintage chassis with focused control strip)
     const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
     const float cardAmpX = cardPedalX + cardPedalW + 14.0f * scale;
@@ -2100,6 +2198,10 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
 
     pedalBypassButton_.setPedalType(pedalType);
     pedalBypassButton_.repaint();
+
+    const bool isTS9 = (pedalType == dsp::circuits::PedalType::TS9);
+    ts9ModToggle_.setVisible(isTS9);
+    ts9ModToggle_.setEnabled(isTS9);
 
     resized();
     repaint();
