@@ -1188,21 +1188,21 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
     const float topCardX = 14.0f * scale;
     const float topCardY = 56.0f * scale;
     const float topCardW = w - 28.0f * scale;
-    const float topCardH = 76.0f * scale;
+    const float topCardH = 78.0f * scale;
 
     g.setGradientFill(juce::ColourGradient(juce::Colour(0xff181a1f), topCardX, topCardY, juce::Colour(0xff121316), topCardX, topCardY + topCardH, false));
     g.fillRoundedRectangle(topCardX, topCardY, topCardW, topCardH, 6.0f * scale);
     g.setColour(juce::Colour(0xff2c303a));
     g.drawRoundedRectangle(topCardX, topCardY, topCardW, topCardH, 6.0f * scale, 1.3f * scale);
 
-    const float topTabH = 24.0f * scale;
+    const float topTabH = 20.0f * scale;
     g.setGradientFill(juce::ColourGradient(juce::Colour(0xff1f2229), topCardX, topCardY, juce::Colour(0xff16171b), topCardX, topCardY + topTabH, false));
     g.fillRoundedRectangle(topCardX + 1.0f, topCardY + 1.0f, topCardW - 2.0f, topTabH, 5.0f * scale);
     g.setColour(juce::Colour(0xffd4af37));
-    g.fillRoundedRectangle(topCardX + 10.0f * scale, topCardY + 6.0f * scale, 4.0f * scale, topTabH - 12.0f * scale, 2.0f * scale);
-    g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
+    g.fillRoundedRectangle(topCardX + 10.0f * scale, topCardY + 5.0f * scale, 4.0f * scale, topTabH - 10.0f * scale, 2.0f * scale);
+    g.setFont(juce::Font(std::clamp(10.5f * scale, 9.0f, 14.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xffe2e6ed));
-    g.drawText("CIRCUIT TOPOLOGY & MODULAR ROUTING", static_cast<int>(topCardX + 20.0f * scale), static_cast<int>(topCardY), static_cast<int>(topCardW * 0.52f), static_cast<int>(topTabH), juce::Justification::centredLeft);
+    g.drawText("CIRCUIT TOPOLOGY & MODULAR ROUTING", static_cast<int>(topCardX + 20.0f * scale), static_cast<int>(topCardY), static_cast<int>(topCardW - 30.0f * scale), static_cast<int>(topTabH), juce::Justification::centredLeft);
 
     // 2. Lower 2 Sections: Stompbox Pedal (left) + Photorealistic Headunit (right)
     const float lowerCardY = 140.0f * scale;
@@ -1237,15 +1237,10 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(getPedalSectionAccent());
         g.fillRoundedRectangle(cardPedalX + 10.0f * scale, lowerCardY + 5.0f * scale, 4.0f * scale, pTabH - 10.0f * scale, 2.0f * scale);
 
-        // Pedal Title
-        g.setFont(juce::Font(std::clamp(10.5f * scale, 8.5f, 14.0f), juce::Font::bold));
+        // Pedal Title (Full width of header pill, prevents truncation and overlap)
+        g.setFont(juce::Font(std::clamp(10.0f * scale, 8.5f, 13.0f), juce::Font::bold));
         g.setColour(juce::Colour(0xffe8edf5));
-        g.drawText(getPedalSectionTitle(), static_cast<int>(cardPedalX + 18.0f * scale), static_cast<int>(lowerCardY), static_cast<int>(cardPedalW * 0.55f), static_cast<int>(pTabH), juce::Justification::centredLeft);
-
-        // Pedal Subtitle Badge
-        g.setFont(juce::Font(std::clamp(9.0f * scale, 7.5f, 12.0f), juce::Font::bold));
-        g.setColour(getPedalSectionAccent().withAlpha(0.95f));
-        g.drawText(getPedalSectionSubtitle(), static_cast<int>(cardPedalX + cardPedalW * 0.45f), static_cast<int>(lowerCardY), static_cast<int>(cardPedalW * 0.55f - 12.0f * scale), static_cast<int>(pTabH), juce::Justification::centredRight);
+        g.drawText(getPedalSectionTitle(), static_cast<int>(cardPedalX + 18.0f * scale), static_cast<int>(lowerCardY), static_cast<int>(cardPedalW - 24.0f * scale), static_cast<int>(pTabH), juce::Justification::centredLeft);
 
         // 3. Faceted "CHECK" Status LED Indicator (Faceted chrome bezel + glowing ruby jewel lens)
         const bool isPedalBypassed = pedalBypassButton_.getToggleState();
@@ -1720,10 +1715,9 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(juce::Colour(0xffe8edf5));
         g.drawText(getAmpSectionTitle(), static_cast<int>(faceX + 18.0f * scale), static_cast<int>(faceY), static_cast<int>(faceW * 0.52f), static_cast<int>(fTabH), juce::Justification::centredLeft);
 
-        // Model Subtitle & Specs Badge
         g.setFont(juce::Font(std::clamp(9.0f * scale, 7.5f, 12.0f), juce::Font::bold));
-        g.setColour(getAmpChassisAccent().withAlpha(0.95f));
-        g.drawText(getAmpSectionSubtitle(), static_cast<int>(faceX + faceW * 0.40f), static_cast<int>(faceY), static_cast<int>(faceW * 0.60f - 65.0f * scale), static_cast<int>(fTabH), juce::Justification::centredRight);
+        g.setColour(getAmpChassisAccent().withAlpha(0.90f));
+        g.drawText(getAmpSectionSubtitle(), static_cast<int>(faceX + faceW * 0.52f), static_cast<int>(faceY), static_cast<int>(faceW * 0.48f - 65.0f * scale), static_cast<int>(fTabH), juce::Justification::centredRight);
 
         // ---------------------------------------------------------------------
         // 6. Vintage 1/4" Input Jacks & Pilot Jewel Lamp on Faceplate (Right side)
@@ -1779,12 +1773,20 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     const float topCardX = 14.0f * scale;
     const float topCardY = 56.0f * scale;
     const float topCardW = w - 28.0f * scale;
-    const float elemY = topCardY + 28.0f * scale;
+    const float topTabH = 20.0f * scale;
+    const float labelY = topCardY + topTabH + 3.0f * scale;
+    const float labelH = 13.0f * scale;
+    const float elemY = labelY + labelH + 2.0f * scale;
     const float elemH = 26.0f * scale;
-    const float labelY = topCardY + 12.0f * scale;
-    const float labelH = 14.0f * scale;
 
     const float boxW = (topCardW - 320.0f * scale) / 5.0f;
+
+    const auto comboLabelFont = juce::Font(std::clamp(9.5f * scale, 8.0f, 12.0f), juce::Font::bold);
+    rigPresetBox_.label.setFont(comboLabelFont);
+    pedalTypeBox_.label.setFont(comboLabelFont);
+    preampTypeBox_.label.setFont(comboLabelFont);
+    powerampTypeBox_.label.setFont(comboLabelFont);
+    cabTypeBox_.label.setFont(comboLabelFont);
 
     rigPresetBox_.label.setBounds(static_cast<int>(topCardX + 15.0f * scale), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
     rigPresetBox_.comboBox.setBounds(static_cast<int>(topCardX + 15.0f * scale), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
