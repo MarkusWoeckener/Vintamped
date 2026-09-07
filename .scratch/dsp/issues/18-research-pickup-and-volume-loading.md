@@ -1,6 +1,6 @@
-Status: resolved
+Status: deferred
 Type: research
-Priority: low
+Priority: lowest
 Blocked by: none
 
 # Issue 18: Research: Passive Guitar Pickup & Volume Pot Interaction with Low-Z Vintage Pedals
@@ -8,7 +8,10 @@ Blocked by: none
 ## Question
 How can the physical interaction between a passive guitar pickup (RLC network), the guitar's onboard volume potentiometer, and the low input impedance of vintage unbuffered pedals (e.g. Fuzz Face ~8-10k, Treble Booster ~2.4k) be modeled accurately when the incoming DAW signal is an ideal, already-buffered DI voltage from an audio interface?
 
-## Summary of Findings & Resolution
+## Decision: Deferred
+**Ergebnis der Evaluation:** Forschung abgeschlossen und in [ADR 0006](../../docs/adr/0006-passive-guitar-pickup-and-volume-pot-interaction.md) archiviert. Eine Implementierung wird **komplett zurückgestellt mit minimaler Priorität**. Die bestehenden und hörbar relevanteren Kopplungen (Pedal <-> Amp und Amp <-> Speaker) haben klaren Vorrang.
+
+## Summary of Research Findings
 Comprehensive research completed and documented in [ADR 0006](../../docs/adr/0006-passive-guitar-pickup-and-volume-pot-interaction.md).
 
 ### 1. Electrical Equivalent Circuit & Thévenin Representation

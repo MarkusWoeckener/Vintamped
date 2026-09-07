@@ -36,15 +36,15 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
   - 100% vector-rendered physical pedal enclosures with authentic lacquer coats, faceted jewel LED, and mechanical stomp plates (Boss ribbed treadle, TS9 stainless pedal, 3PDT chrome button).
   - Removed digital knob textboxes in favor of calibrated analog faceplate scales.
   - Eliminated all header text collisions and overlap.
-- [Issue 18: Research: Passive Guitar Pickup & Volume Pot Interaction](issues/18-research-pickup-and-volume-loading.md): Derived Thévenin equivalent circuit, DI de-embedding biquad, Fuzz Face cleanup mechanics, and drafted ADR 0006.
+- [Issue 18: Research: Passive Guitar Pickup & Volume Pot Interaction](issues/18-research-pickup-and-volume-loading.md): Derived Thévenin equivalent circuit, DI de-embedding biquad, Fuzz Face cleanup mechanics, and drafted ADR 0006. Evaluation completed, implementation deferred with minimal priority.
 - [Issue 19: Grilling: Ibanez TS-9 Minimum-Drive "Clean Mod" Option](issues/19-grilling-ts9-clean-mod-option.md): Selected Option B (Switchable Mod Toggle; R3 = 4.7k Ohm Clean Mod vs 51k Ohm Stock) via grilling.
 - [Issue 28: Implement TS-9 Clean Mod Toggle](issues/28-implement-ts9-clean-mod-toggle.md): Implemented switchable TS-9 clean mod (4.7k R3 vs 51k stock), APVTS parameter `pedal_ts9_mod`, vector mini bat-handle toggle switch, and 0.025% clean THD verification.
 
 ## Frontier / Open Child Tickets
-*None (all child tickets resolved).*
+*None (all child tickets resolved or deferred).*
 
 ## Potential Future Epics
-- Virtual Guitar Pickup & Cable Loading Block (De-embedding interface buffer for dynamic Fuzz Face cleanup).
+- Virtual Guitar Pickup & Cable Loading Block (Deferred, lowest priority; documented in ADR 0006).
 - Additional authentic vintage amp/pedal models or custom IR loader UI file-browser.
 
 ## Out of Scope

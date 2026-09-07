@@ -1,8 +1,9 @@
 # ADR 0006: Passive Guitar Pickup, Cable & Volume Pot Interaction with Low-Z Vintage Pedals
 
-* **Status:** Proposed (Research / Evaluation)
+* **Status:** Deferred (Minimal Priority)
 * **Datum:** 2026-09-07
 * **Bezug:** Issue #18 (`.scratch/dsp/issues/18-research-pickup-and-volume-loading.md`)
+* **Entscheidung:** Thema zurückgestellt. Vorrang haben die bereits aktiven und klanglich dominanteren Kopplungen Pedal<->Amp (ADR 0004) sowie Amp<->Speaker.
 
 ## Kontext
 
