@@ -95,12 +95,14 @@ public:
 
         // 7. Dynamic voice-coil impedance loading (Thévenin terminal voltage)
         // High NFB damping yields controlled +1.0 to +1.8 dB resonance rise
-        constexpr float kLoadImpedance = 0.32f;
         const float vSec = vThev + kLoadImpedance * backEMF;
         prevSecOut_ = vSec;
 
         return vSec;
     }
+
+    static constexpr float kLoadImpedance = 0.32f;
+    [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // Diagnostics / sub-component access
     [[nodiscard]] const PhaseInverterLTP& getPhaseInverter() const noexcept { return phaseInverter_; }

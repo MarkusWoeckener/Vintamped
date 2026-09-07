@@ -330,6 +330,17 @@ public:
         applyAllCurrentParams();
     }
 
+    [[nodiscard]] inline float getLoadImpedance() const noexcept {
+        switch (powerampType_) {
+            case PowerampType::KT66_30W: return powerampKT66_.getLoadImpedance();
+            case PowerampType::_6L6_45W: return poweramp6L6_.getLoadImpedance();
+            case PowerampType::_6V6_22W: return poweramp6V6_.getLoadImpedance();
+            case PowerampType::EL34_50W: return powerampEL34_.getLoadImpedance();
+            case PowerampType::EL84_30W: return powerampEL84_.getLoadImpedance();
+        }
+        return 0.40f;
+    }
+
     // --- Spring Reverb Parameter Controls (Issue 23) ---
     inline void setReverbMix(float mix) noexcept {
         smoothedReverbMix_.setCurrentAndTargetValue(mix);
@@ -783,14 +794,16 @@ public:
             oversampler_.upsample(buffer, buf4x.data(), numSamples);
             const size_t numSamples4x = numSamples * 4;
             for (size_t i = 0; i < numSamples4x; ++i) {
-                buf4x[i] = processAmpSample(buf4x[i], backEMF_);
+                buf4x[i] = processAmpSample(buf4x[i], 0.0f);
             }
             oversampler_.downsample(buf4x.data(), ampOut, numSamples);
         } else {
             for (size_t i = 0; i < numSamples; ++i) {
-                ampOut[i] = processAmpSample(buffer[i], backEMF_);
+                ampOut[i] = processAmpSample(buffer[i], 0.0f);
             }
         }
+
+        const float kLoad = getLoadImpedance();
 
         // Output stage: speaker, envelope tracking, breakup, convolver, limiter
         for (size_t i = 0; i < numSamples; ++i) {
@@ -798,7 +811,10 @@ public:
                 fadeGain_ = std::min(1.0f, fadeGain_ + fadeStep_);
             }
             const float inSample = buffer[i];
-            float vPoweramp = ampOut[i];
+            const float vThev = ampOut[i];
+
+            // Real-time continuous sample-by-sample acoustic terminal coupling
+            float vPoweramp = vThev + kLoad * backEMF_;
 
             // Safety check against NaN / Inf in poweramp output
             if (!std::isfinite(vPoweramp)) [[unlikely]] {
@@ -859,21 +875,26 @@ public:
             oversampler_.upsample(inMono, buf4x.data(), numSamples);
             const size_t numSamples4x = numSamples * 4;
             for (size_t i = 0; i < numSamples4x; ++i) {
-                buf4x[i] = processAmpSample(buf4x[i], backEMF_);
+                buf4x[i] = processAmpSample(buf4x[i], 0.0f);
             }
             oversampler_.downsample(buf4x.data(), ampOut, numSamples);
         } else {
             for (size_t i = 0; i < numSamples; ++i) {
-                ampOut[i] = processAmpSample(inMono[i], backEMF_);
+                ampOut[i] = processAmpSample(inMono[i], 0.0f);
             }
         }
+
+        const float kLoad = getLoadImpedance();
 
         for (size_t i = 0; i < numSamples; ++i) {
             if (fadeGain_ < 1.0f) [[unlikely]] {
                 fadeGain_ = std::min(1.0f, fadeGain_ + fadeStep_);
             }
             const float inSample = inMono[i];
-            float vPoweramp = ampOut[i];
+            const float vThev = ampOut[i];
+
+            // Real-time continuous sample-by-sample acoustic terminal coupling
+            float vPoweramp = vThev + kLoad * backEMF_;
 
             if (!std::isfinite(vPoweramp)) [[unlikely]] {
                 vPoweramp = 0.0f;

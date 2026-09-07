@@ -109,12 +109,14 @@ public:
 
         // 7. Dynamic voice-coil impedance loading (Thévenin terminal voltage)
         // High impedance at resonance reduces coil current, lifting terminal voltage
-        constexpr float kLoadImpedance = 0.40f;
         const float vSec = vThev + kLoadImpedance * backEMF;
         prevSecOut_ = vSec;
 
         return vSec;
     }
+
+    static constexpr float kLoadImpedance = 0.40f;
+    [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // Diagnostics / sub-component access
     [[nodiscard]] const PhaseInverterLTP& getPhaseInverter() const noexcept { return phaseInverter_; }

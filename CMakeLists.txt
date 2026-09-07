@@ -172,6 +172,16 @@ target_include_directories(audit_speaker_coupling PRIVATE
 )
 target_compile_features(audit_speaker_coupling PRIVATE cxx_std_20)
 
+# 16. Spectral Purity & Parasitic Spike Regression Test (Issue 31)
+add_executable(spectral_purity_tests
+    tests/diagnose_noise.cpp
+)
+target_include_directories(spectral_purity_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(spectral_purity_tests PRIVATE cxx_std_20)
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

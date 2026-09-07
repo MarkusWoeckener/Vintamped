@@ -132,9 +132,11 @@ public:
 
         // 9. Zero-NFB dynamic primary/secondary voice-coil impedance loading (Thévenin terminal voltage)
         // High output impedance (Rout ~ 10 Ohm, DF ~ 0.8) yields authentic +5.0 to +7.0 dB bass resonance rise
-        constexpr float kLoadImpedance = 0.95f;
         return vThev + kLoadImpedance * backEMF;
     }
+
+    static constexpr float kLoadImpedance = 0.95f;
+    [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // Diagnostics / sub-component access
     [[nodiscard]] const PhaseInverterLTP& getPhaseInverter() const noexcept { return phaseInverter_; }
