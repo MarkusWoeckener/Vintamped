@@ -429,6 +429,55 @@ void testSuperOverdriveSD1() {
     const bool passUnity = (harmUnity.posPeak >= 0.35f && harmUnity.posPeak <= 0.55f);
     reportResult("SD-1 Unity Output at 12 O'Clock (~0.44V)", passUnity,
                  "Peak+ = " + std::to_string(harmUnity.posPeak) + " V");
+
+    // Active Tone Control Sweep (3.5 kHz Response: Dark vs Bright)
+    sd1.reset();
+    sd1.setDrive(0.5f);
+    sd1.setLevel(0.7f);
+    sd1.setTone(0.0f); // Dark (treble cut)
+    float peakToneDark = 0.0f;
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 3500.0 * t));
+        const float out = sd1.processSample(vin);
+        if (n > 500) peakToneDark = std::max(peakToneDark, std::abs(out));
+    }
+
+    sd1.reset();
+    sd1.setTone(1.0f); // Bright (treble boost)
+    float peakToneBright = 0.0f;
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 3500.0 * t));
+        const float out = sd1.processSample(vin);
+        if (n > 500) peakToneBright = std::max(peakToneBright, std::abs(out));
+    }
+
+    const double toneRangeDb = 20.0 * std::log10(peakToneBright / std::max(peakToneDark, 1.0e-6f));
+    const bool passToneSweep = (toneRangeDb > 10.0 && toneRangeDb < 25.0); // ~15-20 dB physical shelving range
+
+    std::ostringstream msgTone;
+    msgTone << std::fixed << std::setprecision(2)
+            << "3.5 kHz Response: Dark = " << peakToneDark << " V, Bright = " << peakToneBright
+            << " V -> Active Tone Range = " << toneRangeDb << " dB (~19 dB expected)";
+    reportResult("SD-1 Physical Active Tone Network Sweep", passToneSweep, msgTone.str());
+
+    // Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
+    bool passMultiRate = true;
+    for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        sd1.prepare(sr);
+        sd1.setDrive(1.0f);
+        sd1.setTone(0.8f);
+        sd1.setLevel(1.0f);
+        for (int n = 0; n < 200; ++n) {
+            const float out = sd1.processSample(0.5f);
+            if (std::isnan(out) || std::isinf(out) || std::abs(out) > 10.0f) {
+                passMultiRate = false;
+                break;
+            }
+        }
+    }
+    reportResult("SD-1 Numerical Stability Across Sample Rates (44.1kHz - 192kHz)", passMultiRate);
 }
 
 // -----------------------------------------------------------------------------
