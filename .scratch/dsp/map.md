@@ -42,9 +42,14 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
 - [Issue 29: Audit Amp-Speaker Coupling, Damping Factor & Back-EMF](issues/29-audit-amp-speaker-coupling-and-damping-factor.md): Executed C++20 software audit; discovered AC30 EL84 disconnection and inverted NFB Back-EMF sign in PowerampBase; documented in AUDIT_REPORT.md.
 - [Issue 30: Calibrate Amp-Speaker Impedance Coupling & Damping Factor](issues/30-calibrate-amp-speaker-impedance-coupling-and-damping-factor.md): Calibrated physical Thévenin terminal voltage across all 5 poweramps; AC30 EL84 +6.95 dB bloom, Marshall +2.36 dB, Fender +1.24 dB at 75 Hz.
 - [Issue 31: Eliminate Block-Rate Discontinuity and Parasitic Noise Spikes in Amp-Speaker Coupling](issues/31-fix-poweramp-speaker-block-discontinuity-and-parasitic-noise.md): Moved terminal coupling to continuous 1x sample rate; eliminated 3.0 kHz & 6.0 kHz sideband carrier modulation; 100% green clean spectrum.
+- [Issue 32: Physical TS9 Tube Screamer Circuit Simulation](issues/32-physical-ts9-circuit-simulation.md): Refactored TS9 into authentic physical circuit simulation (Cc = 51 pF companion feedback, coupled Cz/R2 ground leg, analytical active tone network H(s), op-amp rail saturation).
+- [Issue 33: Bump Version to v0.6.0](issues/33-bump-version-0-6-0-physical-ts9.md): Bumped plugin version to v0.6.0 (Physical TS9 & Speaker Dynamics) across CMakeLists.txt and PluginEditor.cpp.
 
 ## Frontier / Open Child Tickets
-*None (all child tickets resolved or deferred).*
+- [Issue 34: Physical Circuit Simulation of Boss SD-1 Super Overdrive](issues/34-physical-circuit-simulation-boss-sd1.md) (`ready-for-agent`)
+- [Issue 35: Physical Circuit Simulation of Marshall Bluesbreaker](issues/35-physical-circuit-simulation-marshall-bluesbreaker.md) (`ready-for-agent`)
+- [Issue 36: Physical Circuit Simulation of Dallas Rangemaster Treble Booster](issues/36-physical-circuit-simulation-rangemaster-treble-booster.md) (`ready-for-agent`)
+- [Issue 37: Physical Circuit Simulation of Dallas-Arbiter Fuzz Face](issues/37-physical-circuit-simulation-fuzz-face.md) (`ready-for-agent`)
 
 ## Potential Future Epics
 - Virtual Guitar Pickup & Cable Loading Block (Deferred, lowest priority; documented in ADR 0006).
