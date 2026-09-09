@@ -239,6 +239,10 @@ if(BUILD_PLUGIN)
         juce::juce_recommended_warning_flags
     )
 
+    target_compile_definitions(WDFGuitarRig PRIVATE
+        JUCE_VST3_CAN_REPLACE_VST2=0
+    )
+
     # 14. UI & Smart Presets Test Suite
     add_executable(ui_presets_tests
         tests/test_ui_and_presets.cpp

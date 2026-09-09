@@ -330,6 +330,55 @@ void testTubeScreamerTS9() {
              << harmCleanMod.posPeak << " V)";
     reportResult("TS9 Clean Mod Minimum Drive Pure Linear Boost (<0.5% THD)",
                  passCleanModThd && passCleanModGain, msgClean.str());
+
+    // 4. Physical Active Tone Control Sweep (3.5 kHz Response: Dark vs Bright)
+    ts9.reset();
+    ts9.setDrive(0.5f);
+    ts9.setLevel(0.7f);
+    ts9.setTone(0.0f); // Dark (treble shelving cut)
+    float peakToneDark = 0.0f;
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 3500.0 * t));
+        const float out = ts9.processSample(vin);
+        if (n > 500) peakToneDark = std::max(peakToneDark, std::abs(out));
+    }
+
+    ts9.reset();
+    ts9.setTone(1.0f); // Bright (treble shelving boost)
+    float peakToneBright = 0.0f;
+    for (int n = 0; n < numSamples; ++n) {
+        const double t = static_cast<double>(n) / sampleRate;
+        const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 3500.0 * t));
+        const float out = ts9.processSample(vin);
+        if (n > 500) peakToneBright = std::max(peakToneBright, std::abs(out));
+    }
+
+    const double toneRangeDb = 20.0 * std::log10(peakToneBright / std::max(peakToneDark, 1.0e-6f));
+    const bool passToneSweep = (toneRangeDb > 10.0 && toneRangeDb < 25.0); // ~15 dB physical shelving range
+
+    std::ostringstream msgTone;
+    msgTone << std::fixed << std::setprecision(2)
+            << "3.5 kHz Response: Dark = " << peakToneDark << " V, Bright = " << peakToneBright
+            << " V -> Active Tone Range = " << toneRangeDb << " dB (~15 dB expected)";
+    reportResult("TS9 Physical Active Tone Network Sweep", passToneSweep, msgTone.str());
+
+    // 5. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
+    bool passMultiRate = true;
+    for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        ts9.prepare(sr);
+        ts9.setDrive(1.0f);
+        ts9.setTone(0.8f);
+        ts9.setLevel(1.0f);
+        for (int n = 0; n < 200; ++n) {
+            const float out = ts9.processSample(0.5f);
+            if (std::isnan(out) || std::isinf(out) || std::abs(out) > 10.0f) {
+                passMultiRate = false;
+                break;
+            }
+        }
+    }
+    reportResult("TS9 Numerical Stability Across Sample Rates (44.1kHz - 192kHz)", passMultiRate);
 }
 
 // -----------------------------------------------------------------------------
