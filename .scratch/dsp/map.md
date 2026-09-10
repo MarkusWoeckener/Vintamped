@@ -51,7 +51,11 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
 - [Version Bump v0.7.0]: Bumped plugin version to v0.7.0 (100% Physical Analog Pedals Suite: TS9, SD-1, Bluesbreaker, Treble Booster, Fuzz Face) across CMakeLists.txt and PluginEditor.cpp.
 
 ## Frontier / Open Child Tickets
-*All 5 primary pedal physical simulation tickets completed.*
+- [Issue 38: Physical Circuit Simulation of '65 Blackface Deluxe Reverb (Fender AB763)](issues/38-physical-circuit-simulation-blackface-ab763.md): Status: `ready-for-agent`. Coupled V1a tone stack + volume pot bright cap loading, physical 12AT7 LTP phase inverter, 6V6GT beam tetrode equations, Schumacher OT core saturation.
+- [Issue 39: Physical Circuit Simulation of '59 Tweed Bassman (Fender 5F6-A)](issues/39-physical-circuit-simulation-tweed-bassman-5f6a.md): Status: `ready-for-agent`. Direct-coupled V2b cathode follower grid conduction loading, physical 12AX7 LTP phase inverter, 6L6GC beam tetrode model, tail presence network.
+- [Issue 40: Physical Circuit Simulation of '62 Marshall Bluesbreaker (JTM45)](issues/40-physical-circuit-simulation-bluesbreaker-jtm45.md): Status: `ready-for-agent`. Direct-coupled V2b cathode follower grid conduction loading, physical 12AX7 LTP phase inverter, KT66 beam tetrode model, Drake 784-103 OT core saturation.
+- [Issue 41: Physical Circuit Simulation of '81 Marshall JCM800 (Model 2203)](issues/41-physical-circuit-simulation-jcm800-2203.md): Status: `ready-for-agent`. Frequency-selective interstage treble-peaker network (470k || 470pF / 470k), V1b cold clipper, direct-coupled V2b cathode follower, EL34 pentode transfer model, Dagnall OT.
+- [Issue 42: Physical Circuit Simulation of '63 Vox AC30 Top Boost](issues/42-physical-circuit-simulation-ac30-top-boost.md): Status: `ready-for-agent`. Relocate Cut control to differential LTP plate-to-plate shunt filter, direct-coupled V2b cathode follower, 4x EL84 Class A push-pull dynamic cathode bias shift (50 Ohm || 250 uF), open-loop Zero-NFB back-EMF bloom.
 
 ## Potential Future Epics
 - Virtual Guitar Pickup & Cable Loading Block (Deferred, lowest priority; documented in ADR 0006).
