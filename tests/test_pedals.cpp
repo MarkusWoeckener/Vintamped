@@ -540,6 +540,22 @@ void testFuzzFace() {
     msgClean << std::fixed << std::setprecision(2)
              << "Clean-Up THD = " << harmClean.thd * 100.0 << " % @ 10 mV Input";
     reportResult("Fuzz Face Dynamic Volume Clean-Up", passClean, msgClean.str());
+
+    // 3. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
+    bool passMultiRate = true;
+    for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        fuzz.prepare(sr);
+        fuzz.setFuzz(1.0f);
+        fuzz.setVolume(1.0f);
+        for (int n = 0; n < 300; ++n) {
+            const float out = fuzz.processSample(0.5f);
+            if (std::isnan(out) || std::isinf(out) || std::abs(out) > 10.0f) {
+                passMultiRate = false;
+                break;
+            }
+        }
+    }
+    reportResult("Fuzz Face Numerical Stability Across Sample Rates (44.1kHz - 192kHz)", passMultiRate);
 }
 
 // -----------------------------------------------------------------------------

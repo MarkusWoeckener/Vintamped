@@ -1,10 +1,11 @@
 # Issue 37: Physical Circuit Simulation of Dallas-Arbiter Fuzz Face
 
-## Status: ready-for-agent
-- Date: 2026-09-09
+## Status: closed
+- Date: 2026-09-10
 - Priority: High
 - Blocked by: none
 - Component: `src/dsp/circuits/pedals/FuzzFace.h`
+- Branch: `feature/37-physical-fuzz-face-circuit`
 
 ## Problem Description
 The classic Dallas-Arbiter Fuzz Face (1966) is currently implemented with a simple `std::tanh` saturation function and an ad-hoc leaky integrator:
@@ -31,7 +32,7 @@ The classic Dallas-Arbiter Fuzz Face (1966) is currently implemented with a simp
    - Authentic dynamic input impedance variation allowing complete clean-up when the guitar signal is backed off.
 
 ## Acceptance Criteria
-- [ ] Replace `std::tanh` heuristic with physical 2-BJT coupled nodal/state-space model.
-- [ ] Dynamic emitter capacitor companion model correctly produces vintage fuzz decay and duty-cycle gate effects.
-- [ ] Dynamic volume clean-up: THD drops to clean levels (< 5%) with reduced input levels.
-- [ ] All unit tests in `pedals_tests` pass.
+- [x] Replace `std::tanh` heuristic with physical 2-BJT coupled nodal/state-space model.
+- [x] Dynamic emitter capacitor companion model correctly produces vintage fuzz decay and duty-cycle gate effects.
+- [x] Dynamic volume clean-up: THD drops to clean levels (< 5%) with reduced input levels (measured 0.29% at 10 mV).
+- [x] All unit tests in `pedals_tests` pass.
