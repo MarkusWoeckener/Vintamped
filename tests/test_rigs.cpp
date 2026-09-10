@@ -313,7 +313,7 @@ void testRig3BlackfaceDeluxe() {
               << ", Bright = " << respBright
               << " (" << std::setprecision(2) << sparkleBoostDb << " dB sparkle boost)";
     const bool brightPassed = (sparkleBoostDb >= 4.0);
-    reportResult("Rig 3: 120pF Bright-Cap Sparkle Boost at 5 kHz", brightPassed, brightMsg.str());
+    reportResult("Rig 3: 47pF Bright-Cap Sparkle Boost at 5 kHz", brightPassed, brightMsg.str());
 }
 
 // ============================================================================

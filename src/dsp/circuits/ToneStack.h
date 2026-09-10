@@ -145,7 +145,7 @@ private:
                 cMid_ = 47.0e-9f;
                 rTreble_ = 250000.0f;
                 rBass_ = 250000.0f;
-                rMid_ = 10000.0f;
+                rMid_ = 6800.0f; // Deluxe Reverb fixed 6.8 kOhm mid resistor to ground (no 10k pot like Twin)
                 break;
         }
     }
@@ -177,9 +177,10 @@ private:
             constexpr double Rs = 38500.0;
             constexpr double RL = 1000000.0;
 
-            const double t = l;  // treble control
-            const double l_b = k; // bass control
-            const double m_m = m; // middle control
+            // Authentic 250k Audio Log Taper (~12.5% at 12 o'clock)
+            const double t = std::clamp(l * l * l, 0.001, 0.999);   // 250k Audio treble control
+            const double l_b = std::clamp(k * k * k, 0.001, 0.999); // 250k Audio bass control
+            const double m_m = 1.0;                                // Deluxe Reverb fixed 6.8k mid resistor to ground
 
             const double t2 = t * t;
             const double l2 = l_b * l_b;

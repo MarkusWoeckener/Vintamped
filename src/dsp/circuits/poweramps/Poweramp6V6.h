@@ -12,7 +12,7 @@ namespace dsp::circuits::poweramps {
  * Physical topology:
  *  - Long-Tailed Pair (LTP) 12AT7/12AX7 Phase Inverter.
  *  - 2x 6V6GT Beam Power Tubes in Class AB push-pull.
- *  - 5U4GB / GZ34 Tube Rectifier Sag (~10%), sweet spongy compression.
+ *  - GZ34 / 5AR4 Tube Rectifier Sag (~8%, drop ~15-20V), sweet spongy compression.
  *  - NFB loop (fixed feedback ratio).
  *  - Schumacher style Output Transformer (6.6k to 8 Ohm) with early, warm breakup.
  * 
@@ -25,7 +25,7 @@ class Poweramp6V6 {
 public:
     Poweramp6V6() noexcept {
         sag_.setNominalVoltage(410.0f);
-        sag_.setMaxSagRatio(0.10f); // 10% 5U4GB tube rectifier sag
+        sag_.setMaxSagRatio(0.08f); // 8% GZ34/5AR4 tube rectifier sag (drop ~15-20V)
         sag_.setTimeConstants(0.012f, 0.095f);
         transformer_.setPrimaryImpedance(6600.0f);
         transformer_.setSecondaryImpedance(8.0f);
@@ -80,14 +80,14 @@ public:
         // 3. 12AT7 LTP Phase Inverter (82k vs 100k plate asymmetry, 470 + 22k tail)
         const auto drive = phaseInverter_.processSample(vInputMaster, vNfb);
 
-        // 4. Instantaneous B+ voltage (5U4GB rectifier sag)
+        // 4. Instantaneous B+ voltage (GZ34/5AR4 rectifier sag)
         const float vSupply = sag_.getSupplyVoltage();
 
         // 5. 2x 6V6GT Push-Pull Anode Currents (Koren beam power tetrode equations with 45V knee)
         const float ip1 = compute6V6Current(drive.drivePos, vSupply);
         const float ip2 = compute6V6Current(drive.driveNeg, vSupply);
 
-        // Current demand for 5U4GB rectifier sag
+        // Current demand for GZ34/5AR4 rectifier sag
         constexpr float kQuiescentTotal = 0.048f; // ~24mA * 2
         const float currentDemand = std::max(0.0f, (ip1 + ip2 - kQuiescentTotal) / 0.120f);
         sag_.update(currentDemand);
@@ -173,8 +173,8 @@ private:
     float master_ = 1.0f;
     float prevSecOut_ = 0.0f;
 
-    PhaseInverterLTP phaseInverter_{25.0f, 0.065f, 38.0f};
-    PowerSupplySag sag_{410.0f, 0.10f, 0.012f, 0.095f};
+    PhaseInverterLTP phaseInverter_{16.0f, 0.065f, 38.0f};
+    PowerSupplySag sag_{410.0f, 0.08f, 0.012f, 0.095f};
     OutputTransformer transformer_{6600.0f, 8.0f, 320.0f};
     NFBNetwork nfb_{0.05421f, 0.25f};
 };

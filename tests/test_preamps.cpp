@@ -396,7 +396,7 @@ void testBlackfaceBrightCap() {
         << std::setprecision(2) << brightBoostDb << " dB (> 4 dB required)";
 
     const bool passed = (respOn > respOff && brightBoostDb > 4.0);
-    reportResult("Fender AB763 120pF Bright-Cap Treble Sparkle at 5 kHz", passed, msg.str());
+    reportResult("Fender AB763 47pF Bright-Cap Treble Sparkle at 5 kHz", passed, msg.str());
 }
 
 // =============================================================================
