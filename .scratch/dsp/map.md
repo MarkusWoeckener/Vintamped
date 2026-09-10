@@ -46,10 +46,12 @@ A 100% physically authentic analog and tube simulation engine adhering strictly 
 - [Issue 33: Bump Version to v0.6.0](issues/33-bump-version-0-6-0-physical-ts9.md): Bumped plugin version to v0.6.0 (Physical TS9 & Speaker Dynamics) across CMakeLists.txt and PluginEditor.cpp.
 - [Issue 34: Physical Circuit Simulation of Boss SD-1 Super Overdrive](issues/34-physical-circuit-simulation-boss-sd1.md): Refactored Boss SD-1 into authentic physical circuit simulation (IC1A companion model with Cc = 100 pF, asymmetric 2+1 silicon diode clipper, IC1B active tilt shelving tone filter, C6 active 1.59 kHz lowpass filter, 10k log level pot, BJT buffer). Bumped version to v0.6.1.
 - [Issue 35: Physical Circuit Simulation of Marshall Bluesbreaker](issues/35-physical-circuit-simulation-marshall-bluesbreaker.md): Refactored Marshall Bluesbreaker BB-1 (1991/1992) into component-level physical circuit simulation: Stage 1 parallel companion models (R2+C2 || R3+C3) with dual-gang linear feedback pot; Stage 2 AC-coupled (C6) inverting soft-clipper with feedback R9 (220k), Miller cap C7 (100pF), series diode branch (R10 = 6.8k + 4x 1N4148), coupled Norton/Thevenin KCL Newton-Raphson solver, and op-amp rail saturation; Stage 3 analytical 4-component passive tone ladder (25k pot, R12 = 6.8k, C8 = 10nF, C9 = 10nF) via Bilinear Transform; Stage 4 10A commercial audio logarithmic volume pot.
+- [Issue 36: Physical Circuit Simulation of Dallas Rangemaster Treble Booster](issues/36-physical-circuit-simulation-rangemaster-treble-booster.md): Refactored Dallas Rangemaster into physical Germanium PNP Mullard OC44 Ebers-Moll BJT model, dynamic emitter bypass capacitor Ce = 47 uF self-biasing / bias sag, steep Cin = 5 nF bass rolloff with +27.6 dB treble boost, and 10k collector load pot.
+- [Issue 37: Physical Circuit Simulation of Dallas-Arbiter Fuzz Face](issues/37-physical-circuit-simulation-fuzz-face.md): Refactored Dallas-Arbiter Fuzz Face into coupled 2-transistor shunt-feedback physical model (Germanium NKT275/AC128), dynamic Cfuzz = 20 uF emitter capacitor bias shift / organische rectification, and dynamic guitar volume clean-up (THD 0.29% @ 10 mV to 41.77% @ 0.5V).
+- [Version Bump v0.7.0]: Bumped plugin version to v0.7.0 (100% Physical Analog Pedals Suite: TS9, SD-1, Bluesbreaker, Treble Booster, Fuzz Face) across CMakeLists.txt and PluginEditor.cpp.
 
 ## Frontier / Open Child Tickets
-- [Issue 36: Physical Circuit Simulation of Dallas Rangemaster Treble Booster](issues/36-physical-circuit-simulation-rangemaster-treble-booster.md) (`ready-for-agent`)
-- [Issue 37: Physical Circuit Simulation of Dallas-Arbiter Fuzz Face](issues/37-physical-circuit-simulation-fuzz-face.md) (`ready-for-agent`)
+*All 5 primary pedal physical simulation tickets completed.*
 
 ## Potential Future Epics
 - Virtual Guitar Pickup & Cable Loading Block (Deferred, lowest priority; documented in ADR 0006).

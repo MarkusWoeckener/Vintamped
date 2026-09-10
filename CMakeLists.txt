@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(WDFGuitarRig VERSION 0.6.1 LANGUAGES CXX C)
+project(WDFGuitarRig VERSION 0.7.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -211,7 +211,7 @@ if(BUILD_PLUGIN)
 
     # Plugin Target
     juce_add_plugin(WDFGuitarRig
-        VERSION 0.6.1
+        VERSION 0.7.0
         COMPANY_NAME  MW-Guitars
         PLUGIN_MANUFACTURER_CODE MWGt
         PLUGIN_CODE Wdfg
