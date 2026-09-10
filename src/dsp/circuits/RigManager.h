@@ -167,6 +167,7 @@ public:
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
+        preampAC30_.setLinkedPoweramp(&powerampEL84_);
 
         // 3.5. Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
         springReverb_.prepare(ampRate, maxBlockSize_);
