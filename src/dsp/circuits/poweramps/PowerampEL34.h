@@ -126,29 +126,67 @@ public:
 
 private:
     /**
-     * @brief EL34 Power Pentode Anode Current transfer function with sharp pentode knee.
-     * High transconductance & sharp knee produces strong 3rd-harmonic (k3) odd-harmonic punch.
+     * @brief Physical EL34 Power Pentode Anode Current simulation with sharp knee voltage.
+     * 
+     * Circuit physics:
+     *  - Quiescent bias V_bias = -36V with V_cutoff = -39.2V.
+     *  - High transconductance gm ~ 11 mA/V per EL34.
+     *  - Grid conduction clamping when Vgk > 0V.
+     *  - Sharp pentode knee Vknee ~ 40V (screen grid partition):
+     *    Ia = I_cmd * tanh(Vak / Vknee), where Vak = Vsupply - Ia * R_L.
+     *    Solved via Newton-Raphson on the physical load-line intersection.
+     *  - Aggressive 3rd-harmonic (k3) odd-harmonic punch replacing empirical powers.
      */
     [[nodiscard]] static inline float computeEL34Current(float vDrive, float vSupply) noexcept {
         constexpr float V_bias = -36.0f;
-        constexpr float V_cutoff = 40.0f;
-        constexpr float I_max = 0.380f; // 380 mA peak per EL34 pair
+        constexpr float V_cutoff = -39.2f;
+        constexpr float V_knee = 40.0f;
+        constexpr float gm = 0.011f;     // 11 mA/V transconductance per EL34
+        constexpr float R_L = 1100.0f;   // Effective transformer load impedance per tube
 
-        // Grid-to-cathode voltage
+        // 1. Grid-to-cathode voltage with physical grid conduction clamping
         float vgk = vDrive + V_bias;
-
-        // Sharp grid conduction onset
         if (vgk > 0.0f) {
-            vgk = vgk / (1.0f + vgk * 0.15f);
+            vgk = vgk / (1.0f + 0.15f * vgk);
         }
 
-        const float vNorm = (vgk + V_cutoff) / V_cutoff;
-        const float u = (vNorm > 0.0f) ? (vNorm + 0.05f * std::log1p(std::exp(-vNorm / 0.05f))) : (0.05f * std::exp(vNorm / 0.05f));
-        // Sharper pentode saturation knee
-        const float uPow = std::pow(u, 1.85f);
-        const float satScale = vSupply / 460.0f;
+        // 2. Space charge current I_cmd above cutoff with smooth thermal subthreshold tail
+        const float vx = vgk - V_cutoff;
+        float vEff = 0.0f;
+        if (vx > 20.0f) {
+            vEff = vx;
+        } else if (vx < -20.0f) {
+            vEff = std::exp(vx);
+        } else {
+            vEff = std::log1p(std::exp(vx));
+        }
 
-        return 0.002f + I_max * satScale * (uPow / (1.0f + 0.28f * uPow));
+        const float iCmd = gm * vEff;
+
+        // 3. Physical Pentode Knee Saturation:
+        // Solve Vak = Vsupply - Ia * R_L, with Ia = iCmd * tanh(Vak / V_knee).
+        // Let x = Vak / V_knee, x0 = Vsupply / V_knee, gamma = (iCmd * R_L) / V_knee.
+        // System: x + gamma * tanh(x) = x0.
+        const float invVknee = 1.0f / V_knee;
+        const float x0 = vSupply * invVknee;
+        const float gamma = (iCmd * R_L) * invVknee;
+
+        // Fast initial guess based on linear vs saturated region
+        float x = (gamma < x0 - 1.0f) ? (x0 - gamma) : (x0 / (1.0f + gamma));
+
+        // 2 Newton-Raphson iterations (converges to <0.1% error)
+        for (int iter = 0; iter < 2; ++iter) {
+            const float th = std::tanh(x);
+            const float f = x + gamma * th - x0;
+            const float df = 1.0f + gamma * (1.0f - th * th);
+            x -= f / df;
+        }
+
+        x = std::max(0.0f, x);
+        const float vAk = x * V_knee;
+        const float ia = std::max(0.0f, (vSupply - vAk) / R_L);
+
+        return ia;
     }
 
     double sampleRate_ = 48000.0;

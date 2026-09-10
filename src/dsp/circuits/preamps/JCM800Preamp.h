@@ -28,6 +28,7 @@ class JCM800Preamp {
 public:
     JCM800Preamp() noexcept {
         updateGainFilter();
+        updateInterstageFilter();
     }
 
     void prepare(double sampleRate) noexcept {
@@ -38,6 +39,7 @@ public:
         cathodeFollower_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
         updateGainFilter();
+        updateInterstageFilter();
         reset();
     }
 
@@ -48,6 +50,7 @@ public:
         cathodeFollower_.reset();
         toneStack_.reset();
         gain_s1_ = 0.0f;
+        interstage_s1_ = 0.0f;
     }
 
     // --- Controls ---
@@ -109,17 +112,17 @@ public:
         // 3. V1b "Cold Clipper" Stage (10 kOhm unbypassed cathode -> heavy asymmetrical clipping)
         const float v1bOut = v1bColdClipper_.processSample(vGain);
 
-        // 4. Interstage divider (470k / 470k voltage divider -> 0.5x scaling)
-        constexpr float kInterstageScale = 0.5f;
-        const float vInterstage = v1bOut * kInterstageScale;
+        // 4. Physical Interstage Treble-Peaker Network (470k || 470pF in series with 470k to ground, +6 dB shelf ab 720 Hz)
+        const float vInterstage = interstage_b0_ * v1bOut + interstage_s1_;
+        interstage_s1_ = interstage_b1_ * v1bOut - interstage_a1_ * vInterstage;
 
         // 5. V2a Gain Stage (820 Ohm unbypassed cathode)
         const float v2aOut = v2aStage_.processSample(vInterstage);
 
-        // 6. V2b 12AX7 Cathode Follower (Low-Z driver with authentic compression)
+        // 6. V2b 12AX7 DC-coupled Cathode Follower (Grid conduction loading on V2a plate)
         const float vCfOut = cathodeFollower_.processSample(v2aOut);
 
-        // 7. Marshall FMV Tone Stack
+        // 7. Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid)
         const float vTone = toneStack_.processSample(vCfOut);
 
         // 8. Master Volume Control
@@ -155,6 +158,23 @@ private:
         }
     }
 
+    void updateInterstageFilter() noexcept {
+        constexpr double Rdiv1 = 470000.0;
+        constexpr double Rdiv2 = 470000.0;
+        constexpr double Cdiv = 470.0e-12;
+
+        constexpr double tau1 = Rdiv1 * Cdiv; // 220.9 us (zero time constant: tau_z = Rdiv1 * Cdiv)
+        constexpr double tau2 = ((Rdiv1 * Rdiv2) / (Rdiv1 + Rdiv2)) * Cdiv; // 110.45 us (pole time constant: tau_p = (Rdiv1 || Rdiv2) * Cdiv)
+
+        const double K = 2.0 * sampleRate_;
+        const double a0 = 2.0 * (1.0 + K * tau2);
+        const double invA0 = 1.0 / a0;
+
+        interstage_b0_ = static_cast<float>((1.0 + K * tau1) * invA0);
+        interstage_b1_ = static_cast<float>((1.0 - K * tau1) * invA0);
+        interstage_a1_ = static_cast<float>((1.0 - K * tau2) / (1.0 + K * tau2));
+    }
+
     double sampleRate_ = 48000.0;
     float preampGain_ = 0.7f;
     float masterVolume_ = 0.7f;
@@ -165,19 +185,25 @@ private:
     float gain_a1_ = 0.0f;
     float gain_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Vb = 320V, Cout = 22nF
-    wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
+    // Interstage Treble-Peaker bilinear filter state
+    float interstage_b0_ = 0.5f;
+    float interstage_b1_ = 0.0f;
+    float interstage_a1_ = 0.0f;
+    float interstage_s1_ = 0.0f;
 
-    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Vb = 320V, Cout = 22nF
-    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
+    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Vb = 350V, Cout = 22nF
+    wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
 
-    // V2a: Ra = 100k, unbypassed Rk = 820 Ohm, Vb = 300V, Cout = 22nF
-    wdf::TriodeStage v2aStage_{100000.0f, 820.0f, 1.0e-12f, 68000.0f, 300.0f, 22.0e-9f, 1000000.0f};
+    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Vb = 350V, Cout = 22nF
+    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
 
-    // V2b Cathode Follower: Rk = 100k, Vb = 300V
-    CathodeFollower cathodeFollower_{100000.0f, 300.0f, 50000.0f, 1000.0f};
+    // V2a: Ra = 100k, unbypassed Rk = 820 Ohm, Vb = 350V, Cout = 22nF
+    wdf::TriodeStage v2aStage_{100000.0f, 820.0f, 1.0e-12f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
 
-    // Marshall FMV Tone Stack
+    // V2b Cathode Follower: Rk = 100k, Vb = 350V, Rsource = 50k
+    CathodeFollower cathodeFollower_{100000.0f, 350.0f, 50000.0f, 1000.0f};
+
+    // Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid)
     ToneStack toneStack_{ToneStackType::Marshall};
 };
 
