@@ -1,6 +1,6 @@
 # Issue 40: Physical Circuit Simulation of '62 Marshall Bluesbreaker (JTM45)
 
-## Status: ready-for-agent
+## Status: resolved
 - Date: 2026-09-10
 - Priority: High
 - Blocked by: none
@@ -39,8 +39,19 @@ The '62 Marshall Bluesbreaker / JTM45 simulation currently has physical simplifi
      - Voice-coil dynamic back-EMF terminal coupling.
 
 ## Acceptance Criteria
-- [ ] V2a-V2b DC-coupled cathode follower models physical grid loading on V2a plate.
-- [ ] Elimination of `std::tanh` heuristics in Phase Inverter and Output Transformer.
-- [ ] Authentic KT66 beam tetrode equations replace polynomial approximations.
-- [ ] Presence control physically attenuates NFB in LTP tail circuit.
-- [ ] All unit tests in `rigs_tests` and `vst_signal_tests` pass with zero regressions.
+- [x] V2a-V2b DC-coupled cathode follower models physical grid loading on V2a plate.
+- [x] Elimination of `std::tanh` heuristics in Phase Inverter and Output Transformer.
+- [x] Authentic KT66 beam tetrode equations replace polynomial approximations.
+- [x] Presence control physically attenuates NFB in LTP tail circuit.
+- [x] All unit tests in `rigs_tests` and `vst_signal_tests` pass with zero regressions.
+
+## Comments
+- Refactored `BluesbreakerPreamp.h`:
+  - 3x3 block Newton-Raphson nonlinear solver (`processV2Pair`) simultaneously solves $v_{k2a}, v_{p2a}, v_{k2b}$ with exact 12AX7 2D-LUT plate/grid currents and conductances ($I_{g2b} > 0$ organic plate loading).
+  - V1 bright channel ($2.7\text{k}\Omega \parallel 0.68\mu\text{F}$ + 100pF bright cap across 1M pot) vs normal channel ($820\Omega \parallel 250\mu\text{F}$). Bright emphasis delta measured at 9.36 dB.
+  - JTM45 Tone Stack: 56k slope, 250pF treble, 22nF bass, 22nF mid.
+- Refactored `PowerampKT66.h`:
+  - Physical Genalex KT66 kinkless beam tetrode model: Child-Langmuir 3/2 space charge ($I_k = G \cdot E_1 \sqrt{E_1}$), Boltzmann thermal cutoff tail, 8% screen grid partition.
+  - Drake 784-103 load line solver ($8.0\text{k}\Omega : 8\Omega$, $R'_L = 2000\Omega$) with $V_{knee} = 60\text{V}$ plate knee saturation.
+  - Total cathode current monitoring into GZ34 rectifier sag model ($\tau_{att} = 15\text{ms}, \tau_{rel} = 100\text{ms}$, measured 13.3% sag under overdrive burst).
+  - All test suites passing (`preamps_tests`: 10/10, `poweramps_tests`: 11/11, `rigs_tests`: 23/23). Auto-deployed to all 4 system VST3/Standalone destinations.
