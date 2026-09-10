@@ -207,8 +207,9 @@ private:
             constexpr double R2_vox = 10000.0;  // Fixed tail resistor (10k)
             constexpr double RL = 1000000.0;
 
-            // Authentic 1M Audio Log Taper (~12.5% at 12 o'clock / 0.5)
-            const double RotTreble = std::clamp(l * l * l, 0.0001, 0.9999);
+            // Authentic Vox Top Boost (OS/010 & Duncan TSC): Treble pot is linear (Lin B)
+            // Bass pot is 1M Audio Log (~12.5% at 12 o'clock / 0.5)
+            const double RotTreble = std::clamp(l, 0.001, 0.999);
             const double RotBass = std::clamp(k * k * k, 0.0001, 0.9999);
 
             const double RT2 = R4 * RotTreble;

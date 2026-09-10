@@ -172,11 +172,11 @@ private:
     }
 
     /**
-     * @brief Physical 27k NFB into Presence-Tail network (10k tail + 5k presence || 0.1uF = 15k shunt).
+     * @brief Physical 27k NFB into Presence-Tail network (4.7k presence || 0.1uF shunt to ground).
      */
     [[nodiscard]] inline float computeNFB(float vSec, [[maybe_unused]] float backEMF) noexcept {
         // 1. Presence-Tail filter:
-        // Feedback voltage across Tail network (10k tail + 5k presence || 0.1uF) fed through 27k resistor
+        // Feedback voltage across 4.7k Presence pot network fed through 27k resistor
         const float vPres = pres_b0_ * vSec + pres_s1_;
         pres_s1_ = pres_b1_ * vSec - pres_a1_ * vPres;
 
@@ -189,11 +189,10 @@ private:
     }
 
     void updatePresenceFilter() noexcept {
-        // 27k feedback resistor feeding into 10k tail + 5k pot || 0.1uF capacitor to ground (15k total shunt)
-        // Quiescent / Mid-band feedback factor:
-        // beta0 = 15k / (27k + 15k) = 15 / 42 = 0.357142857
-        constexpr double beta0 = 15000.0 / (27000.0 + 15000.0);
-        constexpr double Rtail = 5000.0;
+        // 27k feedback resistor feeding into 4.7k Presence pot network to ground
+        // Authentic 5F6-A NFB factor: beta0 = 4.7k / (27k + 4.7k) = 4.7 / 31.7 ~ 0.14826
+        constexpr double beta0 = 4700.0 / (27000.0 + 4700.0);
+        constexpr double Rtail = 4700.0;
         constexpr double Cpres = 0.1e-6; // 0.1 uF
 
         // Pole time constant: tau_p = presence * Rtail * Cpres
@@ -201,8 +200,8 @@ private:
         // When Presence = 1: tau_p = 5000 * 0.1e-6 = 0.5 ms (fp ~ 318 Hz)
         const double p = static_cast<double>(presence_);
         const double tau_p = p * Rtail * Cpres;
-        // Zero time constant sets maximum HF attenuation in feedback path (~ -14 dB)
-        const double tau_z = tau_p * 0.20;
+        // Zero time constant sets maximum HF attenuation in feedback path (Presence shelving depth)
+        const double tau_z = tau_p * 0.05;
 
         const double K = 2.0 * sampleRate_;
         const double a0 = 1.0 + K * tau_p;
