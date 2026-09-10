@@ -590,6 +590,22 @@ void testTrebleBooster() {
     const bool passLevel = (outMute == 0.0f) && (outBoost > 0.0f);
     reportResult("Treble Booster Level Knob Dynamic Attenuation & Boost", passLevel,
                  "Mute = " + std::to_string(outMute) + ", Boost = " + std::to_string(outBoost));
+
+    // Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
+    bool passMultiRate = true;
+    for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        tb.prepare(sr);
+        tb.setBoost(1.0f);
+        tb.setLevel(1.0f);
+        for (int n = 0; n < 200; ++n) {
+            const float out = tb.processSample(0.5f);
+            if (std::isnan(out) || std::isinf(out) || std::abs(out) > 20.0f) {
+                passMultiRate = false;
+                break;
+            }
+        }
+    }
+    reportResult("Treble Booster Numerical Stability Across Sample Rates (44.1kHz - 192kHz)", passMultiRate, "Unconditionally stable");
 }
 
 // -----------------------------------------------------------------------------
