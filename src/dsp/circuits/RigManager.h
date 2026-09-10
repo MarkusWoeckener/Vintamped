@@ -342,6 +342,7 @@ public:
         return 0.40f;
     }
 
+
     // --- Spring Reverb Parameter Controls (Issue 23) ---
     inline void setReverbMix(float mix) noexcept {
         smoothedReverbMix_.setCurrentAndTargetValue(mix);
@@ -605,8 +606,8 @@ public:
      * @brief Process a single sample through the non-linear amplifier core (Pedal, Preamp, Poweramp, DC-Blockers).
      */
     [[nodiscard]] inline float processAmpSample(float in, float backEMF) noexcept {
-        // 1. Pedal Stage (Vin = in * 0.50V nominal passive guitar pickup level)
-        const float vIn = in * 0.50f;
+        // 1. Pedal Stage (unattenuated physical guitar signal level)
+        const float vIn = in;
         float vPedal = vIn;
         if (!pedalBypass_) {
             switch (pedalType_) {
@@ -817,6 +818,7 @@ public:
             // Real-time continuous sample-by-sample acoustic terminal coupling
             float vPoweramp = vThev + kLoad * backEMF_;
 
+
             // Safety check against NaN / Inf in poweramp output
             if (!std::isfinite(vPoweramp)) [[unlikely]] {
                 vPoweramp = 0.0f;
@@ -896,6 +898,7 @@ public:
 
             // Real-time continuous sample-by-sample acoustic terminal coupling
             float vPoweramp = vThev + kLoad * backEMF_;
+
 
             if (!std::isfinite(vPoweramp)) [[unlikely]] {
                 vPoweramp = 0.0f;

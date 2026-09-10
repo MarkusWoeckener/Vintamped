@@ -259,7 +259,7 @@ public:
      */
     [[nodiscard]] inline float processSample(float ip1, float ip2, float vSupply) noexcept {
         const float iDiff = ip1 - ip2;
-        const float vPrimRaw = iDiff * zPrimary_;
+        const float vPrimRaw = 0.5f * iDiff * zPrimary_;
 
         // Dynamic magnetic core saturation limit (Froehlich flux saturation model)
         const float dynamicVsat = std::max(vSat_ * (vSupply / 450.0f), 20.0f);
