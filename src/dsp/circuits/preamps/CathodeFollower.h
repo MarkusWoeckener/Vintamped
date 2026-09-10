@@ -107,7 +107,8 @@ public:
         // Cathode output with soft-cutoff saturation at negative rail
         float vk = av * vInEff;
         if (vk < -15.0f) {
-            vk = -15.0f + 5.0f * std::tanh((vk + 15.0f) / 5.0f);
+            const float dv = vk + 15.0f;
+            vk = -15.0f + dv / (1.0f + std::abs(dv) / 5.0f);
         }
 
         vk_ = vk;

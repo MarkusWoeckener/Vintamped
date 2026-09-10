@@ -162,9 +162,11 @@ public:
         const float rawPos = vDiff * gainPos;
         const float rawNeg = -vDiff * gainNeg;
 
-        // Soft triode clipping within LTP headroom
-        const float clipPos = headroom_ * std::tanh(rawPos / headroom_);
-        const float clipNeg = headroom_ * std::tanh(rawNeg / headroom_);
+        // Physical soft triode clipping within LTP headroom (algebraic sigmoid saturation)
+        const float xPos = rawPos / headroom_;
+        const float xNeg = rawNeg / headroom_;
+        const float clipPos = headroom_ * (xPos / std::sqrt(1.0f + xPos * xPos));
+        const float clipNeg = headroom_ * (xNeg / std::sqrt(1.0f + xNeg * xNeg));
 
         // AC coupling highpass (removes DC bias, passes low guitar frequencies)
         const float outPos = hpCoeff_ * (hpPrevOut1_ + clipPos - hpPrevIn1_);
@@ -259,9 +261,10 @@ public:
         const float iDiff = ip1 - ip2;
         const float vPrimRaw = iDiff * zPrimary_;
 
-        // Dynamic core saturation limit
+        // Dynamic magnetic core saturation limit (Froehlich flux saturation model)
         const float dynamicVsat = std::max(vSat_ * (vSupply / 450.0f), 20.0f);
-        const float vPrimSat = dynamicVsat * std::tanh(vPrimRaw / dynamicVsat);
+        const float xPrim = vPrimRaw / dynamicVsat;
+        const float vPrimSat = dynamicVsat * (xPrim / std::sqrt(1.0f + xPrim * xPrim));
 
         // Secondary stepped-down voltage
         const float vSec = vPrimSat * invTurnsRatio_;
