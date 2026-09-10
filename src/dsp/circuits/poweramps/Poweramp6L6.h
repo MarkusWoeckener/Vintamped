@@ -102,8 +102,8 @@ public:
         const float ip1 = compute6L6Current(drive.drivePos, vSupply);
         const float ip2 = compute6L6Current(drive.driveNeg, vSupply);
 
-        // Current demand for GZ34 sag detector (quiescent ~65 mA)
-        constexpr float kQuiescentTotal = 0.065f;
+        // Current demand for GZ34 sag detector (quiescent ~48 mA at -48V bias)
+        constexpr float kQuiescentTotal = 0.048f;
         const float currentDemand = std::max(0.0f, (ip1 + ip2 - kQuiescentTotal) / 0.150f);
         sag_.update(currentDemand);
 
@@ -132,7 +132,7 @@ private:
      * and knee voltage (Vknee ~ 50V) screen grid saturation.
      */
     [[nodiscard]] static inline float compute6L6Current(float vDrive, float vSupply) noexcept {
-        constexpr float V_bias = -45.0f; // 5F6-A fixed bias voltage
+        constexpr float V_bias = -48.0f; // 5F6-A fixed bias voltage
         constexpr float mu_g2 = 8.0f;    // 6L6GC screen grid amplification factor
         constexpr float V_knee = 50.0f;  // 50V knee voltage
         constexpr float R_L_prime = 1000.0f; // 4k primary / 4 for push-pull class AB
@@ -159,7 +159,7 @@ private:
         }
 
         // Child-Langmuir 3/2-power space charge current: I = G * E * sqrt(E)
-        constexpr float G = 0.00075f; // Perveance scale yielding ~33mA quiescent at Vbias=-45V, Vb=460V
+        constexpr float G = 0.00075f; // Perveance scale yielding ~33mA quiescent at Vbias=-48V, Vb=460V
         const float iSpace = G * E * std::sqrt(E);
 
         // Dynamic plate voltage drop and Beam Tetrode Knee Saturation
@@ -172,11 +172,11 @@ private:
     }
 
     /**
-     * @brief Physical 27k NFB into Presence-Tail network (5k || 0.1uF).
+     * @brief Physical 27k NFB into Presence-Tail network (10k tail + 5k presence || 0.1uF = 15k shunt).
      */
     [[nodiscard]] inline float computeNFB(float vSec, [[maybe_unused]] float backEMF) noexcept {
         // 1. Presence-Tail filter:
-        // Feedback voltage across Tail network (5k || 0.1uF) fed through 27k resistor
+        // Feedback voltage across Tail network (10k tail + 5k presence || 0.1uF) fed through 27k resistor
         const float vPres = pres_b0_ * vSec + pres_s1_;
         pres_s1_ = pres_b1_ * vSec - pres_a1_ * vPres;
 
@@ -189,10 +189,10 @@ private:
     }
 
     void updatePresenceFilter() noexcept {
-        // 27k feedback resistor with 5k pot || 0.1uF capacitor to ground
+        // 27k feedback resistor feeding into 10k tail + 5k pot || 0.1uF capacitor to ground (15k total shunt)
         // Quiescent / Mid-band feedback factor:
-        // beta0 = 5k / (27k + 5k) = 5 / 32 = 0.15625
-        constexpr double beta0 = 5000.0 / (27000.0 + 5000.0);
+        // beta0 = 15k / (27k + 15k) = 15 / 42 = 0.357142857
+        constexpr double beta0 = 15000.0 / (27000.0 + 15000.0);
         constexpr double Rtail = 5000.0;
         constexpr double Cpres = 0.1e-6; // 0.1 uF
 
@@ -224,7 +224,7 @@ private:
     float prevSecOut_ = 0.0f;
 
     // Presence filter state
-    float pres_b0_ = 0.15625f;
+    float pres_b0_ = 0.35714f;
     float pres_b1_ = 0.0f;
     float pres_a1_ = 0.0f;
     float pres_s1_ = 0.0f;

@@ -1,6 +1,6 @@
 # Issue 48: Fender Amps (Blackface AB763 & Tweed Bassman 5F6-A) Schematic Accuracy
 
-## Status: ready-for-agent
+## Status: resolved
 - Date: 2026-09-10
 - Priority: High
 - Blocked by: #46
@@ -21,8 +21,8 @@ Adversarial audit revealed critical component and schematic errors:
    - 6L6 poweramp uses ad-hoc tanh formulas rather than solved physical beam tetrode equations.
 
 ## Acceptance Criteria
-- [ ] Remove 22 nF cap before Blackface tone stack; fix 47 pF bright cap and 6.8k fixed mid.
-- [ ] Correct 12AT7 LTP gain (16.0) in Poweramp6V6.
-- [ ] Tweed Bassman V1 models authentic 12AY7 with shared cathode bias ( \approx 1.8\text{V}$).
-- [ ] Correct Bassman NFB network ($\beta_0 \approx 0.357$).
-- [ ] Regression tests pass.
+- [x] Remove 22 nF cap before Blackface tone stack; fix 47 pF bright cap and 6.8k fixed mid.
+- [x] Correct 12AT7 LTP gain (16.0) in Poweramp6V6.
+- [x] Tweed Bassman V1 models authentic 12AY7 with shared cathode bias ( \approx 1.8\text{V}$).
+- [x] Correct Bassman NFB network ($\beta_0 \approx 0.357$).
+- [x] Regression tests pass.

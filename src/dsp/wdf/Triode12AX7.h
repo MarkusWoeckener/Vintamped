@@ -31,8 +31,17 @@ struct TriodeKorenParameters {
     float Rg0 = 1000.0f;     // Grid conduction resistance parameter (Ohms)
 };
 
+inline TriodeKorenParameters make12AX7Params() noexcept {
+    return TriodeKorenParameters{ 100.0f, 600.0f, 300.0f, 1060.0f, 1.4f, 1000.0f };
+}
+
+inline TriodeKorenParameters make12AY7Params() noexcept {
+    // 12AY7 / 6072: mu ~ 45, rp ~ 25k, authentic Tweed Bassman 5F6-A V1 tube
+    return TriodeKorenParameters{ 45.0f, 320.0f, 300.0f, 4180.0f, 1.4f, 1000.0f };
+}
+
 /**
- * @brief 2D Look-Up Table (128x128) for 12AX7 Anode Current Ia(Vgk, Vpk)
+ * @brief 2D Look-Up Table (256x256) for Triode Anode Current Ia(Vgk, Vpk)
  * with Bilinear Interpolation & AVX2 / SIMD acceleration.
  */
 class Triode2DLUT {
@@ -49,25 +58,45 @@ public:
         alignas(32) std::array<std::array<float, NUM_VPK>, NUM_VGK> table{};
     };
 
-    static const TableData& getSharedTable() noexcept {
+    static void fillTable(TableData& data, const TriodeKorenParameters& p) noexcept {
+        const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
+        const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
+        for (size_t i = 0; i < NUM_VGK; ++i) {
+            const float vgk = MIN_VGK + static_cast<float>(i) * dVgk;
+            for (size_t j = 0; j < NUM_VPK; ++j) {
+                const float vpk = MIN_VPK + static_cast<float>(j) * dVpk;
+                data.table[i][j] = computeAnalyticalIa(vgk, vpk, p);
+            }
+        }
+    }
+
+    static const TableData& getSharedTable12AX7() noexcept {
         static const auto s_table = []() {
             auto data = std::make_unique<TableData>();
-            const TriodeKorenParameters params{};
-            const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
-            const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
-            for (size_t i = 0; i < NUM_VGK; ++i) {
-                const float vgk = MIN_VGK + static_cast<float>(i) * dVgk;
-                for (size_t j = 0; j < NUM_VPK; ++j) {
-                    const float vpk = MIN_VPK + static_cast<float>(j) * dVpk;
-                    data->table[i][j] = computeAnalyticalIa(vgk, vpk, params);
-                }
-            }
+            const TriodeKorenParameters params = make12AX7Params();
+            fillTable(*data, params);
             return data;
         }();
         return *s_table;
     }
 
-    Triode2DLUT() noexcept {
+    static const TableData& getSharedTable12AY7() noexcept {
+        static const auto s_table = []() {
+            auto data = std::make_unique<TableData>();
+            const TriodeKorenParameters params = make12AY7Params();
+            fillTable(*data, params);
+            return data;
+        }();
+        return *s_table;
+    }
+
+    static const TableData& getSharedTable() noexcept {
+        return getSharedTable12AX7();
+    }
+
+    Triode2DLUT() noexcept
+        : pTable_(&getSharedTable12AX7())
+    {
         params_ = TriodeKorenParameters{};
         const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
         const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
@@ -76,7 +105,8 @@ public:
     }
 
     explicit Triode2DLUT(const TriodeKorenParameters& params) noexcept
-        : params_(params)
+        : params_(params),
+          pTable_((params.mu < 60.0f) ? &getSharedTable12AY7() : &getSharedTable12AX7())
     {
         const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
         const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
@@ -151,7 +181,7 @@ public:
         const float fx = u - static_cast<float>(i);
         const float fy = v - static_cast<float>(j);
 
-        const auto& table = getSharedTable().table;
+        const auto& table = pTable_->table;
         const float p00 = table[i][j];
         const float p10 = table[i + 1][j];
         const float p01 = table[i][j + 1];
@@ -199,6 +229,7 @@ public:
 
 private:
     TriodeKorenParameters params_{};
+    const TableData* pTable_ = nullptr;
     float invDVgk_ = 1.0f;
     float invDVpk_ = 1.0f;
 };
@@ -225,10 +256,12 @@ public:
                 float Rg = 68000.0f,      // 68 kOhm grid stopper
                 float Vb = 250.0f,        // 250 V plate supply (B+)
                 float Cout = 22.0e-9f,    // 22 nF output coupling capacitor
-                float RL = 1000000.0f)    // 1 MOhm next stage load
+                float RL = 1000000.0f,    // 1 MOhm next stage load
+                const TriodeKorenParameters& params = TriodeKorenParameters{})
         : Ra_val_(Ra), Rk_val_(Rk), Ck_val_(Ck), Rg_val_(Rg), Vb_(Vb),
           Cout_val_(Cout), RL_val_(RL),
-          lut_(TriodeKorenParameters{})
+          params_(params),
+          lut_(params)
     {
         updateCircuit();
     }
@@ -261,6 +294,7 @@ public:
         ia_ = Ia;
         vk_ = Rk_val_ * ia_;
         vp_ = Vb_ - Ra_val_ * ia_;
+        vp0_ = vp_;
         vgk_ = -vk_;
         vpk_ = vp_ - vk_;
         vg_ = 0.0f;
@@ -386,6 +420,8 @@ public:
     [[nodiscard]] inline float getVgk() const noexcept { return vgk_; }
     [[nodiscard]] inline float getVpk() const noexcept { return vpk_; }
     [[nodiscard]] inline float getPlateVoltage() const noexcept { return vp_; }
+    [[nodiscard]] inline float getDCPlateVoltage() const noexcept { return vp0_; }
+    [[nodiscard]] inline float getPlateVoltageAC() const noexcept { return vp_ - vp0_; }
     [[nodiscard]] inline float getCathodeVoltage() const noexcept { return vk_; }
     [[nodiscard]] inline float getGridVoltage() const noexcept { return vg_; }
     [[nodiscard]] inline float getAnodeCurrent() const noexcept { return ia_; }
@@ -403,7 +439,7 @@ private:
     }
 
     inline void updateHighpassFilter() noexcept {
-        constexpr float rp = 62500.0f; // 12AX7 internal plate resistance
+        const float rp = (params_.mu < 60.0f) ? 25000.0f : 62500.0f; // 12AY7 ~25k, 12AX7 ~62.5k internal plate resistance
         const float ra_parallel_rp = (Ra_val_ * rp) / (Ra_val_ + rp);
         const float Req = ra_parallel_rp + RL_val_;
         const double rate = (sampleRate_ > 1000.0) ? sampleRate_ : 48000.0;
@@ -444,6 +480,7 @@ private:
     float vpk_ = 150.0f;
     float vk_ = 1.5f;
     float vp_ = 151.5f;
+    float vp0_ = 151.5f;
     float vg_ = 0.0f;
     float ia_ = 0.001f;
     float ig_ = 0.0f;

@@ -91,13 +91,14 @@ public:
      * @return Preamp output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. V1a Clean Input Stage (AC coupled through 22nF Cout)
-        const float v1aOut = v1aStage_.processSample(vIn);
+        // 1. V1a Clean Input Stage: Tone stack connects directly to V1a plate (no coupling cap in AB763)
+        (void)v1aStage_.processSample(vIn);
+        const float v1aAcOut = v1aStage_.getPlateVoltageAC();
 
         // 2. AB763 Passive Tone Stack
-        const float vTone = toneStack_.processSample(v1aOut);
+        const float vTone = toneStack_.processSample(v1aAcOut);
 
-        // 3. Volume Potentiometer with switchable 120pF Bright-Cap
+        // 3. Volume Potentiometer with fixed 47pF Bright-Cap
         const float vVol = vol_b0_ * vTone + vol_s1_;
         vol_s1_ = vol_b1_ * vTone - vol_a1_ * vVol;
 
@@ -113,7 +114,7 @@ private:
 
         if (brightSwitch_ && w > 0.0001 && w < 0.999) {
             constexpr double Rp = 1000000.0;    // 1 MOhm Volume Pot
-            constexpr double Cb = 120.0e-12;    // 120 pF Bright Cap
+            constexpr double Cb = 47.0e-12;     // 47 pF fixed Bright Cap (AB763 Deluxe Reverb)
 
             const double tau_z = (1.0 - w) * Rp * Cb;
             const double tau_p = w * (1.0 - w) * Rp * Cb;
@@ -142,14 +143,14 @@ private:
     float vol_a1_ = 0.0f;
     float vol_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 320V, Cout = 22nF
-    wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
+    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Rg = 34k (two 68k in parallel at Input 1), Vb = 270V (Node D), RL = 1M
+    wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 34000.0f, 270.0f, 22.0e-9f, 1000000.0f};
 
     // AB763 Tone Stack (100k slope, 250pF treble, 100nF bass, 47nF mid)
     ToneStack toneStack_{ToneStackType::Blackface};
 
-    // V1b Recovery: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 320V, Cout = 22nF
-    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
+    // V1b Recovery: Ra = 100k, Rk = 1.5k, Ck = 25uF, Rg = 0 Ohm (grid direct to volume wiper), Vb = 270V (Node D), Cout = 22nF, RL = 1M
+    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 1500.0f, 25.0e-6f, 0.0f, 270.0f, 22.0e-9f, 1000000.0f};
 };
 
 } // namespace dsp::circuits::preamps
