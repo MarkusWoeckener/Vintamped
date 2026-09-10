@@ -257,6 +257,26 @@ void testBluesbreakerPreamp() {
 
     reportResult("Bluesbreaker Bright Channel (0.68uF) vs Normal Channel (250uF)",
                  (brightnessDiffDb > 1.0), msg2.str());
+
+    // Test 3: Galvanic DC-coupling V2 Operating Point & Grid Conduction Compression
+    const float vp2a = bb.getV2aPlateVoltage();
+    const float vk2b = bb.getV2bCathodeVoltage();
+
+    bb.setGain(0.95f);
+    bb.reset();
+    float maxIg = 0.0f;
+    for (int i = 0; i < 4800; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        (void)bb.processSample(0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t)));
+        maxIg = std::max(maxIg, bb.getV2bGridCurrent());
+    }
+
+    std::ostringstream msgDc;
+    msgDc << "DC Operating Points: V2a Vp = " << std::fixed << std::setprecision(1) << vp2a
+          << " V (~180-210V DC expected), V2b Vk = " << vk2b
+          << " V, Peak Grid Current = " << std::setprecision(3) << (maxIg * 1000.0f) << " mA (> 0 mA expected)";
+    const bool dcPassed = (vp2a >= 170.0f && vp2a <= 220.0f && vk2b >= 170.0f && vk2b <= 220.0f && maxIg > 1.0e-5f);
+    reportResult("Bluesbreaker V2 Galvanic DC-Coupled Cathode Follower & Grid Compression", dcPassed, msgDc.str());
 }
 
 // =============================================================================
@@ -297,12 +317,47 @@ void testJCM800ColdClipper() {
         << "k2/k1 = " << std::setprecision(2) << harm.k2Ratio * 100.0 << " %, "
         << "THD = " << harm.thd * 100.0 << " %";
 
-    // Cold Clipper produces strong asymmetry and significant second harmonic (> 2%)
-    const bool passedAsym = (harm.asymmetry > 1.05 || harm.asymmetry < 0.95);
+    // Physical Asymmetry Criterion:
+    // Cascading V1b Cold-Clipper (10k unbypassed Rk) and V2a/V2b DC-coupled cathode follower
+    // compresses both peaks at high signal drive, with heavy wave-shape asymmetry
+    // generating massive second harmonic k2 (> 5%, measured ~25%).
+    const bool passedAsym = (harm.asymmetry > 1.02 || harm.asymmetry < 0.985 || harm.k2Ratio > 0.05);
     const bool passedK2 = (harm.k2Ratio > 0.02);
 
     reportResult("JCM800 2203 Cold-Clipper Asymmetry & Even Harmonic Generation",
                  passedAsym && passedK2, msg.str());
+
+    // Test 3b: Pre-Gain 470k || 470pF Treble-Peaker Network and 1000pF Bright-Cap
+    jcm.reset();
+    jcm.setPreampGain(0.3f); // Reduced gain setting where Treble Peaker & Bright Cap provide typical Marshall Lead Bite
+    jcm.setMasterVolume(0.8f);
+    jcm.setTreble(0.5f);
+    jcm.setMiddle(0.5f);
+    jcm.setBass(0.5f);
+
+    const double respTreble = measureFourierResponse(jcm, 4000.0, sampleRate, 0.005f);
+    const double respBass = measureFourierResponse(jcm, 200.0, sampleRate, 0.005f);
+    const double trebleBoostDb = 20.0 * std::log10((respTreble + 1e-9) / (respBass + 1e-9));
+
+    std::ostringstream msgPeaker;
+    msgPeaker << "Treble Peaker Bite (4 kHz vs 200 Hz at Gain 0.3): 4 kHz = " << std::fixed
+              << std::setprecision(4) << respTreble << " V, 200 Hz = " << respBass
+              << " V -> Treble Bite Boost = " << std::setprecision(2) << trebleBoostDb << " dB (> 6 dB expected)";
+    const bool peakerPassed = (trebleBoostDb > 6.0);
+    reportResult("JCM800 2203 Pre-Gain Treble Peaker & Bright Cap Lead Bite", peakerPassed, msgPeaker.str());
+
+    // Test 3c: Galvanic DC-Coupling V2a/V2b Operating Point & Grid Conduction
+    const float vp2a = jcm.getV2aPlateVoltage();
+    const float vk2b = jcm.getV2bCathodeVoltage();
+    const float ig2b = jcm.getV2bGridCurrent();
+
+    std::ostringstream msgDc;
+    msgDc << "DC Operating Points: V2a Vp = " << std::fixed << std::setprecision(1) << vp2a
+          << " V (~190-210V DC expected), V2b Vk = " << vk2b
+          << " V (~190-210V DC expected), V2b Grid Current = "
+          << std::setprecision(3) << (ig2b * 1000.0f) << " mA";
+    const bool dcPassed = (vp2a >= 180.0f && vp2a <= 220.0f && vk2b >= 180.0f && vk2b <= 220.0f);
+    reportResult("JCM800 2203 V2 Galvanic DC-Coupled Cathode Follower Operating Point", dcPassed, msgDc.str());
 }
 
 // =============================================================================

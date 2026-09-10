@@ -7,21 +7,21 @@
 namespace dsp::circuits::poweramps {
 
 /**
- * @brief Marshall JCM800 50W/100W Push-Pull Power Amp (EL34 Pentodes).
+ * @brief Marshall JCM800 Model 2203 100W Push-Pull Power Amp (4x EL34 Pentodes).
  * 
  * Physical topology:
  *  - Long-Tailed Pair (LTP) 12AX7 Phase Inverter.
- *  - 2x/4x EL34 Power Pentodes in Class AB push-pull.
+ *  - 4x EL34 Power Pentodes in Class AB push-pull (2 tubes in parallel per branch).
  *  - Silicon Diode Rectifier: Stiff power supply with low sag (~4%), punchy transient attack.
  *  - NFB loop with Presence (~5 kHz) and Resonance / Deep (~80 Hz) controls.
- *  - Dagnall / Drake style Output Transformer (3.4k to 8 Ohm) with aggressive British bite.
+ *  - Dagnall C1998 / Drake 784-139 style Output Transformer (1.75k to 8 Ohm) with aggressive British bite.
  * 
  * Controls:
  *  - Master Volume [0.0 .. 1.0]
  *  - Presence [0.0 .. 1.0]
  *  - Resonance [0.0 .. 1.0]
  * 
- * Zero-Heap in audio path, inline, noexcept.
+ * Zero-Heap in audio path, inline, noexcept, C++20.
  */
 class PowerampEL34 {
 public:
@@ -29,9 +29,9 @@ public:
         sag_.setNominalVoltage(460.0f);
         sag_.setMaxSagRatio(0.04f); // 4% stiff diode rectifier sag
         sag_.setTimeConstants(0.005f, 0.050f); // 5ms attack, 50ms release
-        transformer_.setPrimaryImpedance(3400.0f);
+        transformer_.setPrimaryImpedance(1750.0f); // 100W 4x EL34 Dagnall/Drake primary (Zaa = 1750 Ohm)
         transformer_.setSecondaryImpedance(8.0f);
-        transformer_.setSaturationVoltage(360.0f);
+        transformer_.setSaturationVoltage(420.0f);
         nfb_.setFeedbackFactor(0.090f);
         nfb_.setPresence(0.5f);
         nfb_.setResonance(0.5f);
@@ -95,13 +95,13 @@ public:
         // 4. Instantaneous B+ voltage from stiff power supply model
         const float vSupply = sag_.getSupplyVoltage();
 
-        // 5. EL34 Push-Pull Anode Currents (aggressive pentode transfer curve)
+        // 5. 100W EL34 Push-Pull Anode Currents (4x EL34, 2 tubes per branch)
         const float ip1 = computeEL34Current(drive.drivePos, vSupply);
         const float ip2 = computeEL34Current(drive.driveNeg, vSupply);
 
-        // Current demand for stiff power supply
-        constexpr float kQuiescentTotal = 0.070f;
-        const float currentDemand = std::max(0.0f, (ip1 + ip2 - kQuiescentTotal) / 0.180f);
+        // Current demand for stiff power supply (100W: 140mA quiescent total)
+        constexpr float kQuiescentTotal = 0.140f;
+        const float currentDemand = std::max(0.0f, (ip1 + ip2 - kQuiescentTotal) / 0.360f);
         sag_.update(currentDemand);
 
         // 6. Output Transformer with core saturation
@@ -126,42 +126,44 @@ public:
 
 private:
     /**
-     * @brief Physical EL34 Power Pentode Anode Current simulation with sharp knee voltage.
+     * @brief Physical 100W Model 2203 EL34 Power Pentode Push-Pull Branch Current simulation.
      * 
      * Circuit physics:
-     *  - Quiescent bias V_bias = -36V with V_cutoff = -39.2V.
-     *  - High transconductance gm ~ 11 mA/V per EL34.
-     *  - Grid conduction clamping when Vgk > 0V.
-     *  - Sharp pentode knee Vknee ~ 40V (screen grid partition):
-     *    Ia = I_cmd * tanh(Vak / Vknee), where Vak = Vsupply - Ia * R_L.
-     *    Solved via Newton-Raphson on the physical load-line intersection.
-     *  - Aggressive 3rd-harmonic (k3) odd-harmonic punch replacing empirical powers.
+     *  - 2x EL34 in parallel per push-pull branch (4x EL34 total).
+     *  - Quiescent bias V_bias = -36V with realistic cutoff V_cutoff = -58V to -60V (~24V dynamic headroom).
+     *  - Child-Langmuir space charge acceleration with smooth Boltzmann thermal subthreshold tail.
+     *  - Output load R_L = 437.5 Ohm (Zaa = 1750 Ohm / 4) per branch in Class AB.
+     *  - Sharp pentode knee Vknee = 40V solved via Newton-Raphson load-line intersection.
+     *  - Aggressive 3rd-harmonic (k3) odd-harmonic punch and authentic Marshall dynamic bite.
      */
     [[nodiscard]] static inline float computeEL34Current(float vDrive, float vSupply) noexcept {
         constexpr float V_bias = -36.0f;
-        constexpr float V_cutoff = -39.2f;
+        constexpr float V_cutoff = -60.0f;
         constexpr float V_knee = 40.0f;
-        constexpr float gm = 0.011f;     // 11 mA/V transconductance per EL34
-        constexpr float R_L = 1100.0f;   // Effective transformer load impedance per tube
+        constexpr float R_L = 437.5f;   // 1750 Ohm primary / 4 for 100W push-pull Class AB
+        constexpr float Vt = 1.8f;
+        constexpr float G = 3.0835e-5f; // Yields 70mA quiescent per branch (35mA per EL34) at Vbias=-36V, Vb=460V
 
-        // 1. Grid-to-cathode voltage with physical grid conduction clamping
+        // 1. Grid-to-cathode voltage with physical grid conduction limiting
         float vgk = vDrive + V_bias;
         if (vgk > 0.0f) {
             vgk = vgk / (1.0f + 0.15f * vgk);
         }
 
-        // 2. Space charge current I_cmd above cutoff with smooth thermal subthreshold tail
+        // 2. Space charge acceleration potential relative to cutoff
         const float vx = vgk - V_cutoff;
+
+        // Smooth thermal Boltzmann subthreshold emission tail (smooth C1/C2 transition)
         float vEff = 0.0f;
-        if (vx > 20.0f) {
+        if (vx > 3.0f * Vt) {
             vEff = vx;
-        } else if (vx < -20.0f) {
-            vEff = std::exp(vx);
+        } else if (vx < -3.0f * Vt) {
+            vEff = Vt * std::exp(vx / Vt);
         } else {
-            vEff = std::log1p(std::exp(vx));
+            vEff = Vt * std::log1p(std::exp(vx / Vt));
         }
 
-        const float iCmd = gm * vEff;
+        const float iCmd = G * (vEff * vEff * std::sqrt(vEff));
 
         // 3. Physical Pentode Knee Saturation:
         // Solve Vak = Vsupply - Ia * R_L, with Ia = iCmd * tanh(Vak / V_knee).
@@ -197,7 +199,7 @@ private:
 
     PhaseInverterLTP phaseInverter_{28.0f, 0.08f, 38.0f};
     PowerSupplySag sag_{460.0f, 0.04f, 0.005f, 0.050f};
-    OutputTransformer transformer_{3400.0f, 8.0f, 360.0f};
+    OutputTransformer transformer_{1750.0f, 8.0f, 420.0f};
     NFBNetwork nfb_{0.090f, 0.25f};
 };
 
