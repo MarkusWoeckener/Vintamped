@@ -427,6 +427,18 @@ void testVoxAC30CutControl() {
 
     const bool passed = (respBright > respCut && cutDampingDb > 8.0);
     reportResult("Vox AC30 Top Boost Passive Cut High-Frequency Damping", passed, msg.str());
+
+    // 2. Measure Tone Stack 100 Hz vs 1000 Hz Bass Balance (eliminates +30 dB artificial boom)
+    const double resp100 = measureFourierResponse(ac30, 100.0, sampleRate, 0.001f);
+    const double resp1000 = measureFourierResponse(ac30, 1000.0, sampleRate, 0.001f);
+    const double bassRelMidDb = 20.0 * std::log10((resp100 + 1e-9) / (resp1000 + 1e-9));
+
+    std::ostringstream bassMsg;
+    bassMsg << "Vox ToneStack 100 Hz vs 1 kHz: 100 Hz = " << std::fixed << std::setprecision(5) << resp100
+            << " V, 1 kHz = " << resp1000 << " V -> Bass Balance = "
+            << std::setprecision(2) << bassRelMidDb << " dB rel 1 kHz (+8 dB to +18 dB expected)";
+    const bool bassPassed = (bassRelMidDb >= 8.0 && bassRelMidDb <= 18.0);
+    reportResult("Vox AC30 Top Boost Balanced Bass-to-Mid Voicing", bassPassed, bassMsg.str());
 }
 
 // =============================================================================

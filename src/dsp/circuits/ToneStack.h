@@ -197,6 +197,74 @@ private:
             A2 = -(C1 * C2 * R1_2 * R2 * t2 - C1 * C2 * R1_2 * R2 * t + C1 * C2 * R1_2 * R3 * m_m * t2 - C1 * C2 * R1_2 * R3 * m_m * t + C1 * C2 * R1_2 * R1 * t2 - C1 * C2 * R1_2 * R1 * t + C1 * C2 * R1_2 * Rs * t2 - C1 * C2 * R1_2 * Rs * t - C1 * C2 * R4 * R2_2 * l2 * t + C1 * C2 * R4 * R2_2 * l2 + C1 * C2 * R4 * R2_2 * l_b * t - C1 * C2 * R4 * R2_2 * l_b - C1 * C2 * R4 * R2 * R3 * l_b * m_m * t + C1 * C2 * R4 * R2 * R3 * l_b * m_m + C1 * C2 * R4 * R2 * R3 * m_m * t - C1 * C2 * R4 * R2 * R3 * m_m + C1 * C2 * R4 * R2 * R1 * l_b * t - C1 * C2 * R4 * R2 * R1 * l_b - C1 * C2 * R4 * R2 * RL + C1 * C2 * R4 * R2 * Rs * l_b * t - C1 * C2 * R4 * R2 * Rs * l_b - C1 * C2 * R4 * R2 * Rs * t + C1 * C2 * R4 * R3 * R1 * m_m * t - C1 * C2 * R4 * R3 * R1 * m_m - C1 * C2 * R4 * R3 * RL * m_m - C1 * C2 * R4 * R3 * Rs * m_m - C1 * C2 * R4 * R1 * RL - C1 * C2 * R4 * R1 * Rs * t - C1 * C2 * R4 * RL * Rs + C1 * C2 * R2_2 * RL * l2 - C1 * C2 * R2_2 * RL * l_b + C1 * C2 * R2_2 * Rs * l2 - C1 * C2 * R2_2 * Rs * l_b + C1 * C2 * R2 * R3 * RL * l_b * m_m - C1 * C2 * R2 * R3 * RL * m_m + C1 * C2 * R2 * R3 * Rs * l_b * m_m - C1 * C2 * R2 * R3 * Rs * m_m - C1 * C2 * R2 * R1 * RL * l_b - C1 * C2 * R2 * R1 * Rs * l_b + C1 * C2 * R2 * RL * Rs * l_b - C1 * C2 * R2 * RL * Rs - C1 * C2 * R3 * R1 * RL * m_m - C1 * C2 * R3 * R1 * Rs * m_m - C1 * C2 * R1 * RL * Rs + C1 * C3 * R1_2 * R3 * m_m * t2 - C1 * C3 * R1_2 * R3 * m_m * t + C1 * C3 * R1_2 * R1 * t2 - C1 * C3 * R1_2 * R1 * t + C1 * C3 * R1_2 * Rs * t2 - C1 * C3 * R1_2 * Rs * t + C1 * C3 * R4 * R2 * R3 * l_b * m_m * t - C1 * C3 * R4 * R2 * R3 * l_b * m_m + C1 * C3 * R4 * R2 * R1 * l_b * t - C1 * C3 * R4 * R2 * R1 * l_b + C1 * C3 * R4 * R2 * Rs * l_b * t - C1 * C3 * R4 * R2 * Rs * l_b + C1 * C3 * R4 * R3 * R1 * m_m * t - C1 * C3 * R4 * R3 * R1 * m_m - C1 * C3 * R4 * R3 * RL * m_m - C1 * C3 * R4 * R3 * Rs * m_m - C1 * C3 * R4 * R1 * RL - C1 * C3 * R4 * R1 * Rs * t - C1 * C3 * R4 * RL * Rs - C1 * C3 * R2 * R3 * RL * l_b * m_m - C1 * C3 * R2 * R3 * Rs * l_b * m_m - C1 * C3 * R2 * R1 * RL * l_b - C1 * C3 * R2 * R1 * Rs * l_b - C1 * C3 * R2 * RL * Rs * l_b - C1 * C3 * R3 * R1 * RL * m_m - C1 * C3 * R3 * R1 * Rs * m_m - C1 * C3 * R1 * RL * Rs - C2 * C3 * R4 * R2 * R3 * m_m * t - C2 * C3 * R4 * R2 * R1 * t - C2 * C3 * R4 * R2 * Rs * t + C2 * C3 * R2_2 * R3 * l2 * m_m - C2 * C3 * R2_2 * R3 * l_b * m_m + C2 * C3 * R2_2 * R1 * l2 - C2 * C3 * R2_2 * R1 * l_b + C2 * C3 * R2_2 * Rs * l2 - C2 * C3 * R2_2 * Rs * l_b - C2 * C3 * R2 * R3 * R1 * m_m - C2 * C3 * R2 * R3 * RL * m_m - C2 * C3 * R2 * R3 * Rs * m_m - C2 * C3 * R2 * R1 * RL - C2 * C3 * R2 * RL * Rs);
             A1 = -(C1 * R1_2 * t2 - C1 * R1_2 * t + C1 * R4 * R2 * l_b * t - C1 * R4 * R2 * l_b + C1 * R4 * R3 * m_m * t - C1 * R4 * R3 * m_m - C1 * R4 * RL - C1 * R4 * Rs * t - C1 * R2 * RL * l_b - C1 * R2 * Rs * l_b - C1 * R3 * RL * m_m - C1 * R3 * Rs * m_m - C1 * RL * Rs - C2 * R4 * R2 * t - C2 * R4 * R3 * m_m * t - C2 * R4 * R1 * t - C2 * R4 * Rs * t + C2 * R2_2 * l2 - C2 * R2_2 * l_b + C2 * R2 * R3 * l_b * m_m - C2 * R2 * R3 * m_m - C2 * R2 * R1 * l_b - C2 * R2 * RL - C2 * R2 * Rs * l_b - C2 * R3 * R1 * m_m - C2 * R3 * RL * m_m - C2 * R3 * Rs * m_m - C2 * R1 * RL - C2 * RL * Rs - C3 * R4 * R3 * m_m * t - C3 * R4 * R1 * t - C3 * R4 * Rs * t - C3 * R2 * R3 * l_b * m_m - C3 * R2 * R1 * l_b - C3 * R2 * Rs * l_b - C3 * R3 * R1 * m_m - C3 * R3 * RL * m_m - C3 * R3 * Rs * m_m - C3 * R1 * RL - C3 * RL * Rs);
             A0 = R4 * t + R2 * l_b + R3 * m_m + RL;
+        } else if (type_ == ToneStackType::Vox) {
+            // Physical Vox Top Boost 2-knob passive tone stack circuit simulation:
+            // Driven by V2b DC Cathode Follower (RIN ~ 736 Ohm)
+            // Loaded by next stage grid leak (RL = 1M Ohm)
+            constexpr double RIN = 736.0;
+            constexpr double R1_vox = 100000.0; // Slope resistor (100k)
+            constexpr double R2_vox = 10000.0;  // Fixed tail resistor (10k)
+            constexpr double RL = 1000000.0;
+
+            const double RotTreble = l;
+            const double RotBass = k;
+
+            const double RT2 = R4 * RotTreble;
+            const double RT1 = R4 * (1.0 - RotTreble);
+            const double RB1 = R2 * RotBass;
+            const double RB2 = R2 * (1.0 - RotBass);
+
+            B3 = C1*C2*C3*R2_vox*RB1*RB2*RL*RT2 + C1*C2*C3*R1_vox*RB1*RB2*RL*RT2
+               + C1*C2*C3*R1_vox*R2_vox*RB1*RL*RT2 + C1*C2*C3*R2_vox*RB1*RB2*RL*RT1
+               + C1*C2*C3*R1_vox*R2_vox*RB1*RB2*RL;
+
+            B2 = C1*C2*RB1*RB2*RL*RT2 + C1*C3*R2_vox*RB2*RL*RT2 + C1*C2*R2_vox*RB2*RL*RT2
+               + C1*C3*R1_vox*RB2*RL*RT2 + C1*C2*R1_vox*RB2*RL*RT2 + C1*C2*R2_vox*RB1*RL*RT2
+               + C1*C3*R1_vox*R2_vox*RL*RT2 + C1*C2*R1_vox*R2_vox*RL*RT2 + C1*C2*RB1*RB2*RL*RT1
+               + C1*C3*R2_vox*RB2*RL*RT1 + C1*C2*R2_vox*RB2*RL*RT1 + C1*C2*R2_vox*RB1*RL*RT1
+               + C2*C3*R2_vox*RB1*RB2*RL + C1*C3*R2_vox*RB1*RB2*RL + C1*C3*R1_vox*RB1*RB2*RL
+               + C1*C2*R1_vox*RB1*RB2*RL + C1*C3*R1_vox*R2_vox*RB2*RL + C1*C2*R1_vox*R2_vox*RB2*RL
+               + C1*C3*R1_vox*R2_vox*RB1*RL + C1*C2*R1_vox*R2_vox*RB1*RL;
+
+            B1 = C1*RB2*RL*RT2 + C1*R2_vox*RL*RT2 + C2*RB1*RB2*RL + C1*RB1*RB2*RL
+               + C3*R2_vox*RB2*RL + C2*R2_vox*RB2*RL + C1*R2_vox*RB2*RL + C2*R2_vox*RB1*RL + C1*R2_vox*RB1*RL;
+
+            B0 = 0.0;
+
+            A3 = RB1*RB2*RIN*RT1*RT2*C1*C2*C3 + R2_vox*RB1*RIN*RT1*RT2*C1*C2*C3 + R2_vox*RB1*RB2*RT1*RT2*C1*C2*C3 + R1_vox*RB1*RB2*RT1*RT2*C1*C2*C3
+               + R1_vox*R2_vox*RB1*RT1*RT2*C1*C2*C3 + RB1*RB2*RIN*RL*RT2*C1*C2*C3 + R2_vox*RB1*RIN*RL*RT2*C1*C2*C3 + R2_vox*RB1*RB2*RL*RT2*C1*C2*C3
+               + R1_vox*RB1*RB2*RL*RT2*C1*C2*C3 + R1_vox*R2_vox*RB1*RL*RT2*C1*C2*C3 + R2_vox*RB1*RB2*RIN*RT2*C1*C2*C3 + R1_vox*RB1*RB2*RIN*RT2*C1*C2*C3
+               + R1_vox*R2_vox*RB1*RIN*RT2*C1*C2*C3 + RB1*RB2*RIN*RL*RT1*C1*C2*C3 + R2_vox*RB1*RIN*RL*RT1*C1*C2*C3 + R2_vox*RB1*RB2*RL*RT1*C1*C2*C3
+               + R1_vox*RB1*RB2*RL*RT1*C1*C2*C3 + R1_vox*R2_vox*RB1*RL*RT1*C1*C2*C3 + R2_vox*RB1*RB2*RIN*RT1*C1*C2*C3 + R1_vox*R2_vox*RB1*RB2*RT1*C1*C2*C3
+               + R1_vox*RB1*RB2*RIN*RL*C1*C2*C3 + R1_vox*R2_vox*RB1*RIN*RL*C1*C2*C3 + R1_vox*R2_vox*RB1*RB2*RL*C1*C2*C3 + R1_vox*R2_vox*RB1*RB2*RIN*C1*C2*C3;
+
+            A2 = RB2*RIN*RT1*RT2*C1*C2 + R2_vox*RIN*RT1*RT2*C1*C2 + RB1*RB2*RT1*RT2*C1*C2 + R2_vox*RB2*RT1*RT2*C1*C2
+               + R1_vox*RB2*RT1*RT2*C1*C2 + R2_vox*RB1*RT1*RT2*C1*C2 + R1_vox*R2_vox*RT1*RT2*C1*C2 + RB2*RIN*RL*RT2*C1*C2 + R2_vox*RIN*RL*RT2*C1*C2 + RB1*RB2*RL*RT2*C1*C2
+               + R2_vox*RB2*RL*RT2*C1*C2 + R1_vox*RB2*RL*RT2*C1*C2 + R2_vox*RB1*RL*RT2*C1*C2 + R1_vox*R2_vox*RL*RT2*C1*C2 + RB1*RB2*RIN*RT2*C1*C2 + R2_vox*RB2*RIN*RT2*C1*C2
+               + R1_vox*RB2*RIN*RT2*C1*C2 + R2_vox*RB1*RIN*RT2*C1*C2 + R1_vox*R2_vox*RIN*RT2*C1*C2 + RB2*RIN*RL*RT1*C1*C2 + R2_vox*RIN*RL*RT1*C1*C2 + RB1*RB2*RL*RT1*C1*C2
+               + R2_vox*RB2*RL*RT1*C1*C2 + R1_vox*RB2*RL*RT1*C1*C2 + R2_vox*RB1*RL*RT1*C1*C2 + R1_vox*R2_vox*RL*RT1*C1*C2 + RB1*RB2*RIN*RT1*C1*C2 + R2_vox*RB2*RIN*RT1*C1*C2
+               + R2_vox*RB1*RIN*RT1*C1*C2 + R1_vox*RB1*RB2*RT1*C1*C2 + R1_vox*R2_vox*RB2*RT1*C1*C2 + R1_vox*R2_vox*RB1*RT1*C1*C2 + R1_vox*RB2*RIN*RL*C1*C2 + R1_vox*R2_vox*RIN*RL*C1*C2
+               + R1_vox*RB1*RB2*RL*C1*C2 + R1_vox*R2_vox*RB2*RL*C1*C2 + R1_vox*R2_vox*RB1*RL*C1*C2 + R1_vox*RB1*RB2*RIN*C1*C2 + R1_vox*R2_vox*RB2*RIN*C1*C2 + R1_vox*R2_vox*RB1*RIN*C1*C2
+               + RB1*RB2*RIN*RT2*C2*C3 + R2_vox*RB1*RIN*RT2*C2*C3 + R2_vox*RB1*RB2*RT2*C2*C3 + R1_vox*RB1*RB2*RT2*C2*C3 + R1_vox*R2_vox*RB1*RT2*C2*C3 + RB1*RB2*RIN*RL*C2*C3
+               + R2_vox*RB1*RIN*RL*C2*C3 + R2_vox*RB1*RB2*RL*C2*C3 + R1_vox*RB1*RB2*RL*C2*C3 + R1_vox*R2_vox*RB1*RL*C2*C3 + R2_vox*RB1*RB2*RIN*C2*C3 + R1_vox*R2_vox*RB1*RB2*C2*C3
+               + RB2*RIN*RT1*RT2*C1*C3 + R2_vox*RIN*RT1*RT2*C1*C3 + R2_vox*RB2*RT1*RT2*C1*C3 + R1_vox*RB2*RT1*RT2*C1*C3 + R1_vox*R2_vox*RT1*RT2*C1*C3 + RB2*RIN*RL*RT2*C1*C3
+               + R2_vox*RIN*RL*RT2*C1*C3 + R2_vox*RB2*RL*RT2*C1*C3 + R1_vox*RB2*RL*RT2*C1*C3 + R1_vox*R2_vox*RL*RT2*C1*C3 + R2_vox*RB2*RIN*RT2*C1*C3 + R1_vox*RB2*RIN*RT2*C1*C3
+               + R1_vox*R2_vox*RIN*RT2*C1*C3 + RB2*RIN*RL*RT1*C1*C3 + R2_vox*RIN*RL*RT1*C1*C3 + R2_vox*RB2*RL*RT1*C1*C3 + R1_vox*RB2*RL*RT1*C1*C3 + R1_vox*R2_vox*RL*RT1*C1*C3
+               + RB1*RB2*RIN*RT1*C1*C3 + R2_vox*RB2*RIN*RT1*C1*C3 + R2_vox*RB1*RIN*RT1*C1*C3 + R2_vox*RB1*RB2*RT1*C1*C3 + R1_vox*RB1*RB2*RT1*C1*C3 + R1_vox*R2_vox*RB2*RT1*C1*C3
+               + R1_vox*R2_vox*RB1*RT1*C1*C3 + RB1*RB2*RIN*RL*C1*C3 + R1_vox*RB2*RIN*RL*C1*C3 + R2_vox*RB1*RIN*RL*C1*C3 + R1_vox*R2_vox*RIN*RL*C1*C3 + R2_vox*RB1*RB2*RL*C1*C3
+               + R1_vox*RB1*RB2*RL*C1*C3 + R1_vox*R2_vox*RB2*RL*C1*C3 + R1_vox*R2_vox*RB1*RL*C1*C3 + R2_vox*RB1*RB2*RIN*C1*C3 + R1_vox*RB1*RB2*RIN*C1*C3 + R1_vox*R2_vox*RB2*RIN*C1*C3
+               + R1_vox*R2_vox*RB1*RIN*C1*C3;
+
+            A1 = RB2*RIN*RT2*C2 + R2_vox*RIN*RT2*C2 + RB1*RB2*RT2*C2 + R2_vox*RB2*RT2*C2
+               + R1_vox*RB2*RT2*C2 + R2_vox*RB1*RT2*C2 + R1_vox*R2_vox*RT2*C2 + RB2*RIN*RL*C2 + R2_vox*RIN*RL*C2 + RB1*RB2*RL*C2 + R2_vox*RB2*RL*C2 + R1_vox*RB2*RL*C2
+               + R2_vox*RB1*RL*C2 + R1_vox*R2_vox*RL*C2 + RB1*RB2*RIN*C2 + R2_vox*RB2*RIN*C2 + R2_vox*RB1*RIN*C2 + R1_vox*RB1*RB2*C2 + R1_vox*R2_vox*RB2*C2 + R1_vox*R2_vox*RB1*C2
+               + RB2*RT1*RT2*C1 + R2_vox*RT1*RT2*C1 + RB2*RL*RT2*C1 + R2_vox*RL*RT2*C1 + RB2*RIN*RT2*C1 + R2_vox*RIN*RT2*C1 + RB2*RL*RT1*C1 + R2_vox*RL*RT1*C1
+               + RB1*RB2*RT1*C1 + R2_vox*RB2*RT1*C1 + R2_vox*RB1*RT1*C1 + RB2*RIN*RL*C1 + R2_vox*RIN*RL*C1 + RB1*RB2*RL*C1 + R2_vox*RB2*RL*C1 + R2_vox*RB1*RL*C1
+               + RB1*RB2*RIN*C1 + R2_vox*RB2*RIN*C1 + R2_vox*RB1*RIN*C1 + RB2*RIN*RT2*C3 + R2_vox*RIN*RT2*C3 + R2_vox*RB2*RT2*C3
+               + R1_vox*RB2*RT2*C3 + R1_vox*R2_vox*RT2*C3 + RB2*RIN*RL*C3 + R2_vox*RIN*RL*C3 + R2_vox*RB2*RL*C3 + R1_vox*RB2*RL*C3 + R1_vox*R2_vox*RL*C3 + RB1*RB2*RIN*C3
+               + R2_vox*RB2*RIN*C3 + R2_vox*RB1*RIN*C3 + R2_vox*RB1*RB2*C3 + R1_vox*RB1*RB2*C3 + R1_vox*R2_vox*RB2*C3 + R1_vox*R2_vox*RB1*C3;
+
+            A0 = RB2*RT2 + R2_vox*RT2 + RB2*RL + R2_vox*RL + RB1*RB2 + R2_vox*RB2 + R2_vox*RB1;
         } else {
             // Continuous-time numerator polynomial: N(s) = B3*s^3 + B2*s^2 + B1*s + B0
             B3 = C1 * C2 * C3 * l * (R1 * R3 * R4 * m + R1 * R2 * R4 * k + R2 * R3 * R4 * m);
