@@ -2,7 +2,6 @@
 
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
-#include "CathodeFollower.h"
 #include <algorithm>
 #include <cmath>
 

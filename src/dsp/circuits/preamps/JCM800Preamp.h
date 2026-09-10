@@ -2,7 +2,6 @@
 
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
-#include "CathodeFollower.h"
 #include <algorithm>
 #include <cmath>
 
@@ -11,33 +10,38 @@ namespace dsp::circuits::preamps {
 /**
  * @brief Marshall JCM800 2203 Master Volume Preamp.
  * 
- * Physical topology (Referenced from LiveSPICE Marshall JCM800 2203 Preamp.schx):
- *  - V1a: High-Gain Input Stage (Ra = 100k, Rk = 2.7k || Ck = 0.68uF, Vb = 350V).
- *  - Preamp Gain Pot (1M) with 470pF / 470k Bright-Network (Treble Peaker).
+ * Physical topology (Referenced from Marshall JCM800 Model 2203 schematic):
+ *  - V1a: High-Gain Input Stage (Ra = 100k, Rk = 2.7k || Ck = 0.68uF, Vb = 350V, Cout = 22nF).
+ *  - Pre-Gain Treble Peaker: 470k || 470pF in series with 1M Pre-Amp Gain Pot.
+ *  - 1M Pre-Amp Gain Potentiometer with 1000pF Bright-Cap.
  *  - V1b: "Cold Clipper" Stage (Ra = 100k, unbypassed Rk = 10k, Vb = 350V).
  *         Biased cold to produce strongly asymmetrical clipping with rich k2 even harmonics.
- *  - Interstage divider & Treble-Peaker (470k || 470pF with 470k to ground).
+ *  - Interstage divider & Treble-Peaker (470k || 470pF with 470k to ground, +6 dB treble shelf).
  *  - V2a: Gain Stage (Ra = 100k, unbypassed Rk = 820 Ohm, Vb = 350V).
- *  - V2b: 12AX7 Kathodenfolger (Cathode Follower, Rk = 100k, direct-coupled, driving Tone Stack).
+ *  - V2b: 12AX7 Galvanic DC-coupled Cathode Follower (Rk = 100k, Vb = 350V):
+ *         Grid connected directly to V2a plate (~200V DC).
+ *         Physical grid conduction compression: when V2a plate swings positive (Vg > Vk),
+ *         V2b draws grid current Ig through V2a Ra (100k), compressing the positive peak.
  *  - Interactive Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid).
  *  - Master Volume control (1M).
  * 
- * Zero-Heap in audio path, noexcept, inline.
+ * Zero-Heap in audio path, noexcept, inline, C++20.
  */
 class JCM800Preamp {
 public:
     JCM800Preamp() noexcept {
+        updatePrePeakerFilter();
         updateGainFilter();
         updateInterstageFilter();
+        computeV2OperatingPoint();
     }
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         v1aStage_.prepare(sampleRate_);
         v1bColdClipper_.prepare(sampleRate_);
-        v2aStage_.prepare(sampleRate_);
-        cathodeFollower_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
+        updatePrePeakerFilter();
         updateGainFilter();
         updateInterstageFilter();
         reset();
@@ -46,11 +50,11 @@ public:
     void reset() noexcept {
         v1aStage_.reset();
         v1bColdClipper_.reset();
-        v2aStage_.reset();
-        cathodeFollower_.reset();
         toneStack_.reset();
+        prePeaker_s1_ = 0.0f;
         gain_s1_ = 0.0f;
         interstage_s1_ = 0.0f;
+        computeV2OperatingPoint();
     }
 
     // --- Controls ---
@@ -97,6 +101,12 @@ public:
     [[nodiscard]] inline float getMiddle() const noexcept { return toneStack_.getMiddle(); }
     [[nodiscard]] inline float getBass() const noexcept { return toneStack_.getBass(); }
 
+    // Diagnostic getters
+    [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return vp2a_; }
+    [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
+    [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
+    [[nodiscard]] const wdf::TriodeStage& getV1bColdClipper() const noexcept { return v1bColdClipper_; }
+
     /**
      * @brief Process a single input sample (Vin in Volts).
      * @return Preamp output voltage in Volts.
@@ -105,41 +115,57 @@ public:
         // 1. V1a High-Gain Input Stage
         const float v1aOut = v1aStage_.processSample(vIn);
 
-        // 2. Preamp Gain Potentiometer with 470pF / 470k Bright-Peaker Network
-        const float vGain = gain_b0_ * v1aOut + gain_s1_;
-        gain_s1_ = gain_b1_ * v1aOut - gain_a1_ * vGain;
+        // 2. Fixed Pre-Gain Treble-Peaker (470k || 470pF in series with 1M Gain Pot)
+        const float vPeaker = prePeaker_b0_ * v1aOut + prePeaker_s1_;
+        prePeaker_s1_ = prePeaker_b1_ * v1aOut - prePeaker_a1_ * vPeaker;
 
-        // 3. V1b "Cold Clipper" Stage (10 kOhm unbypassed cathode -> heavy asymmetrical clipping)
+        // 3. Preamp Gain Potentiometer with 1000pF Bright-Cap
+        const float vGain = gain_b0_ * vPeaker + gain_s1_;
+        gain_s1_ = gain_b1_ * vPeaker - gain_a1_ * vGain;
+
+        // 4. V1b "Cold Clipper" Stage (10 kOhm unbypassed cathode -> heavy asymmetrical clipping)
         const float v1bOut = v1bColdClipper_.processSample(vGain);
 
-        // 4. Physical Interstage Treble-Peaker Network (470k || 470pF in series with 470k to ground, +6 dB shelf ab 720 Hz)
+        // 5. Physical Interstage Treble-Peaker Network (470k || 470pF with 470k to ground, +6 dB shelf ab 720 Hz)
         const float vInterstage = interstage_b0_ * v1bOut + interstage_s1_;
         interstage_s1_ = interstage_b1_ * v1bOut - interstage_a1_ * vInterstage;
 
-        // 5. V2a Gain Stage (820 Ohm unbypassed cathode)
-        const float v2aOut = v2aStage_.processSample(vInterstage);
-
-        // 6. V2b 12AX7 DC-coupled Cathode Follower (Grid conduction loading on V2a plate)
-        const float vCfOut = cathodeFollower_.processSample(v2aOut);
+        // 6. V2a Gain Stage direct-coupled to V2b Cathode Follower with physical grid conduction loading
+        const float vToneIn = processV2Pair(vInterstage);
 
         // 7. Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid)
-        const float vTone = toneStack_.processSample(vCfOut);
+        const float vTone = toneStack_.processSample(vToneIn);
 
         // 8. Master Volume Control
         return vTone * masterVolume_;
     }
 
-    // Diagnostics / Accessors
-    [[nodiscard]] const wdf::TriodeStage& getV1bColdClipper() const noexcept { return v1bColdClipper_; }
-    [[nodiscard]] const CathodeFollower& getCathodeFollower() const noexcept { return cathodeFollower_; }
-
 private:
+    void updatePrePeakerFilter() noexcept {
+        constexpr double Rdiv1 = 470000.0;     // 470k Treble Peaker Resistor
+        constexpr double Cdiv = 470.0e-12;     // 470pF Treble Peaker Capacitor
+        constexpr double Rpot = 1000000.0;     // 1M Pre-Amp Gain Potentiometer (to ground)
+
+        constexpr double G0 = Rpot / (Rdiv1 + Rpot); // DC attenuation: ~0.68027 (-3.34 dB)
+        constexpr double tau_z = Rdiv1 * Cdiv;       // 220.9 us (zero: ~720.5 Hz)
+        constexpr double Rpole = (Rdiv1 * Rpot) / (Rdiv1 + Rpot); // ~319.73 kOhm
+        constexpr double tau_p = Rpole * Cdiv;       // 150.27 us (pole: ~1059 Hz)
+
+        const double K = 2.0 * sampleRate_;
+        const double a0 = 1.0 + K * tau_p;
+        const double invA0 = 1.0 / a0;
+
+        prePeaker_b0_ = static_cast<float>(G0 * (1.0 + K * tau_z) * invA0);
+        prePeaker_b1_ = static_cast<float>(G0 * (1.0 - K * tau_z) * invA0);
+        prePeaker_a1_ = static_cast<float>((1.0 - K * tau_p) * invA0);
+    }
+
     void updateGainFilter() noexcept {
         const double w = static_cast<double>(std::clamp(preampGain_ * preampGain_, 0.0f, 1.0f));
 
         if (w > 0.0001 && w < 0.999) {
             constexpr double Rp = 1000000.0;    // 1 MOhm Gain Pot
-            constexpr double Cb = 470.0e-12;    // 470 pF Bright Cap
+            constexpr double Cb = 1000.0e-12;   // 1000 pF Bright Cap (1nF on 2203 Gain Pot)
 
             const double tau_z = (1.0 - w) * Rp * Cb;
             const double tau_p = w * (1.0 - w) * Rp * Cb;
@@ -175,9 +201,164 @@ private:
         interstage_a1_ = static_cast<float>((1.0 - K * tau2) / (1.0 + K * tau2));
     }
 
+    /**
+     * @brief Compute quiescent operating point for direct-coupled V2a plate - V2b grid pair.
+     */
+    void computeV2OperatingPoint() noexcept {
+        float vk2a = 1.0f;
+        float vp2a = 200.0f;
+        float vk2b = 202.0f;
+
+        constexpr float Ra = 100000.0f;
+        constexpr float Rk2a = 820.0f;
+        constexpr float Rk2b = 100000.0f;
+        constexpr float Vb = 350.0f;
+        constexpr float Rg0 = 1000.0f;
+
+        for (int iter = 0; iter < 16; ++iter) {
+            const float vgk2a = -vk2a;
+            const float vpk2a = vp2a - vk2a;
+            float ia2a = 0.0f, gm2a = 0.0f, gp2a = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2a, vpk2a, ia2a, gm2a, gp2a);
+            const float ig2a = wdf::Triode2DLUT::computeGridCurrent(vgk2a, Rg0);
+            const float gg2a = wdf::Triode2DLUT::computeGridConductance(vgk2a, Rg0);
+
+            const float vgk2b = vp2a - vk2b;
+            const float vpk2b = Vb - vk2b;
+            float ia2b = 0.0f, gm2b = 0.0f, gp2b = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2b, vpk2b, ia2b, gm2b, gp2b);
+            const float ig2b = wdf::Triode2DLUT::computeGridCurrent(vgk2b, Rg0);
+            const float gg2b = wdf::Triode2DLUT::computeGridConductance(vgk2b, Rg0);
+
+            const float F1 = vk2a - Rk2a * (ia2a + ig2a);
+            const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
+            const float F3 = vk2b - Rk2b * (ia2b + ig2b);
+
+            const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
+            const float J12 = -Rk2a * gp2a;
+            const float J21 = -Ra * (gm2a + gp2a);
+            const float J22 = 1.0f + Ra * (gp2a + gg2b);
+            const float J23 = -Ra * gg2b;
+            const float J32 = -Rk2b * (gm2b + gg2b);
+            const float J33 = 1.0f + Rk2b * (gm2b + gp2b + gg2b);
+
+            const float invJ11 = 1.0f / J11;
+            const float A = J22 - J21 * J12 * invJ11;
+            const float B = J23;
+            const float C = J32;
+            const float D = J33;
+
+            const float rhs2 = -F2 + (J21 * invJ11) * F1;
+            const float rhs3 = -F3;
+
+            const float det = A * D - B * C;
+            const float invDet = (std::abs(det) > 1.0e-12f) ? (1.0f / det) : 1.0f;
+
+            const float dvp2a = (rhs2 * D - B * rhs3) * invDet;
+            const float dvk2b = (A * rhs3 - rhs2 * C) * invDet;
+            const float dvk2a = (-F1 - J12 * dvp2a) * invJ11;
+
+            vk2a += std::clamp(dvk2a, -5.0f, 5.0f);
+            vp2a += std::clamp(dvp2a, -25.0f, 25.0f);
+            vk2b += std::clamp(dvk2b, -25.0f, 25.0f);
+
+            if (std::abs(dvk2b) < 1.0e-6f && std::abs(dvp2a) < 1.0e-6f) break;
+        }
+
+        vk2a_ = vk2a;
+        vp2a_ = vp2a;
+        vk2b_ = vk2b;
+        vk2b0_ = vk2b;
+        ig2b_ = 0.0f;
+    }
+
+    /**
+     * @brief Process V2a Gain Stage direct-coupled to V2b Cathode Follower.
+     * Large positive V2a excursions cause V2b grid conduction (Ig > 0),
+     * pulling current through V2a Ra (100k) and strongly compressing the positive peak.
+     */
+    [[nodiscard]] inline float processV2Pair(float vIn) noexcept {
+        float vk2a = vk2a_;
+        float vp2a = vp2a_;
+        float vk2b = vk2b_;
+
+        constexpr float Ra = 100000.0f;
+        constexpr float Rk2a = 820.0f;
+        constexpr float Rk2b = 100000.0f;
+        constexpr float Vb = 350.0f;
+        constexpr float Rg0 = 1000.0f;
+
+        float ig2bFinal = 0.0f;
+
+        for (int iter = 0; iter < 4; ++iter) {
+            const float vgk2a = vIn - vk2a;
+            const float vpk2a = vp2a - vk2a;
+            float ia2a = 0.0f, gm2a = 0.0f, gp2a = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2a, vpk2a, ia2a, gm2a, gp2a);
+            const float ig2a = wdf::Triode2DLUT::computeGridCurrent(vgk2a, Rg0);
+            const float gg2a = wdf::Triode2DLUT::computeGridConductance(vgk2a, Rg0);
+
+            const float vgk2b = vp2a - vk2b;
+            const float vpk2b = Vb - vk2b;
+            float ia2b = 0.0f, gm2b = 0.0f, gp2b = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2b, vpk2b, ia2b, gm2b, gp2b);
+            const float ig2b = wdf::Triode2DLUT::computeGridCurrent(vgk2b, Rg0);
+            const float gg2b = wdf::Triode2DLUT::computeGridConductance(vgk2b, Rg0);
+            ig2bFinal = ig2b;
+
+            const float F1 = vk2a - Rk2a * (ia2a + ig2a);
+            const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
+            const float F3 = vk2b - Rk2b * (ia2b + ig2b);
+
+            const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
+            const float J12 = -Rk2a * gp2a;
+            const float J21 = -Ra * (gm2a + gp2a);
+            const float J22 = 1.0f + Ra * (gp2a + gg2b);
+            const float J23 = -Ra * gg2b;
+            const float J32 = -Rk2b * (gm2b + gg2b);
+            const float J33 = 1.0f + Rk2b * (gm2b + gp2b + gg2b);
+
+            const float invJ11 = 1.0f / J11;
+            const float A = J22 - J21 * J12 * invJ11;
+            const float B = J23;
+            const float C = J32;
+            const float D = J33;
+
+            const float rhs2 = -F2 + (J21 * invJ11) * F1;
+            const float rhs3 = -F3;
+
+            const float det = A * D - B * C;
+            const float invDet = (std::abs(det) > 1.0e-12f) ? (1.0f / det) : 1.0f;
+
+            const float dvp2a = (rhs2 * D - B * rhs3) * invDet;
+            const float dvk2b = (A * rhs3 - rhs2 * C) * invDet;
+            const float dvk2a = (-F1 - J12 * dvp2a) * invJ11;
+
+            vk2a += std::clamp(dvk2a, -5.0f, 5.0f);
+            vp2a += std::clamp(dvp2a, -25.0f, 25.0f);
+            vk2b += std::clamp(dvk2b, -25.0f, 25.0f);
+
+            if (std::abs(dvk2b) < 1.0e-4f && std::abs(dvp2a) < 1.0e-4f) break;
+        }
+
+        vk2a_ = vk2a;
+        vp2a_ = vp2a;
+        vk2b_ = vk2b;
+        ig2b_ = ig2bFinal;
+
+        // AC audio drive into Marshall FMV Tone Stack
+        return vk2b - vk2b0_;
+    }
+
     double sampleRate_ = 48000.0;
     float preampGain_ = 0.7f;
     float masterVolume_ = 0.7f;
+
+    // Pre-Gain Treble Peaker bilinear filter state
+    float prePeaker_b0_ = 1.0f;
+    float prePeaker_b1_ = 0.0f;
+    float prePeaker_a1_ = 0.0f;
+    float prePeaker_s1_ = 0.0f;
 
     // Gain filter biquad/1-pole state
     float gain_b0_ = 1.0f;
@@ -197,11 +378,15 @@ private:
     // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Vb = 350V, Cout = 22nF
     wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
 
-    // V2a: Ra = 100k, unbypassed Rk = 820 Ohm, Vb = 350V, Cout = 22nF
-    wdf::TriodeStage v2aStage_{100000.0f, 820.0f, 1.0e-12f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
+    // Shared 12AX7 2D LUT for V2a/V2b direct coupled solver
+    wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};
 
-    // V2b Cathode Follower: Rk = 100k, Vb = 350V, Rsource = 50k
-    CathodeFollower cathodeFollower_{100000.0f, 350.0f, 50000.0f, 1000.0f};
+    // Dynamic states for V2a-V2b pair
+    float vk2a_ = 1.0f;
+    float vp2a_ = 200.0f;
+    float vk2b_ = 202.0f;
+    float vk2b0_ = 202.0f;
+    float ig2b_ = 0.0f;
 
     // Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid)
     ToneStack toneStack_{ToneStackType::Marshall};

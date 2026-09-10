@@ -1,6 +1,6 @@
 # Issue 49: Marshall Amps (JCM800 2203 & JTM45 Bluesbreaker) Schematic Accuracy
 
-## Status: ready-for-agent
+## Status: resolved
 - Date: 2026-09-10
 - Priority: High
 - Blocked by: #46
@@ -16,8 +16,8 @@ Adversarial audit revealed:
    - V2a to V2b DC-coupled cathode follower accurately modeled with grid current loading.
 
 ## Acceptance Criteria
-- [ ] JCM800: Add 470k || 470pF treble peaker before gain pot.
-- [ ] JCM800: Galvanic DC-coupling for V2a/V2b cathode follower.
-- [ ] JCM800: 100W 4x EL34 load impedance and proper EL34 grid bias/headroom.
-- [ ] JTM45: DC-coupled cathode follower with grid loading.
-- [ ] Regression tests pass.
+- [x] JCM800: Add 470k || 470pF treble peaker before gain pot.
+- [x] JCM800: Galvanic DC-coupling for V2a/V2b cathode follower.
+- [x] JCM800: 100W 4x EL34 load impedance and proper EL34 grid bias/headroom.
+- [x] JTM45: DC-coupled cathode follower with grid loading.
+- [x] Regression tests pass.
