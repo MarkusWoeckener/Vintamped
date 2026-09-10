@@ -1,7 +1,8 @@
 # Issue 36: Physical Circuit Simulation of Dallas Rangemaster Treble Booster
 
-## Status: ready-for-agent
+## Status: closed
 - Date: 2026-09-09
+- Completed: 2026-09-10
 - Priority: High
 - Blocked by: none
 - Component: `src/dsp/circuits/pedals/TrebleBooster.h`
@@ -27,7 +28,7 @@ The current `TrebleBooster` implementation is an empirical approximation:
    - Wiper of the 10k collector potentiometer directly feeds output.
 
 ## Acceptance Criteria
-- [ ] Replace `std::tanh` heuristic with physical Ebers-Moll / companion Germanium transistor model.
-- [ ] Model dynamic emitter bypass capacitor ($C_e = 47\ \mu\text{F}$) self-biasing / bias sag under heavy pick transients.
-- [ ] Replicate characteristic Germanium warmth, soft asymmetric clipping, and treble bite.
-- [ ] All unit tests in `pedals_tests` pass.
+- [x] Replace `std::tanh` heuristic with physical Ebers-Moll / companion Germanium transistor model.
+- [x] Model dynamic emitter bypass capacitor ($C_e = 47\ \mu\text{F}$) self-biasing / bias sag under heavy pick transients.
+- [x] Replicate characteristic Germanium warmth, soft asymmetric clipping, and treble bite.
+- [x] All unit tests in `pedals_tests` pass.
