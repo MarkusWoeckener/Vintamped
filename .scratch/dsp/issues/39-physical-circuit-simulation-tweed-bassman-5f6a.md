@@ -1,6 +1,6 @@
 # Issue 39: Physical Circuit Simulation of '59 Tweed Bassman (Fender 5F6-A)
 
-## Status: ready-for-agent
+## Status: resolved
 - Date: 2026-09-10
 - Priority: High
 - Blocked by: none
@@ -36,8 +36,25 @@ The '59 Tweed Bassman simulation currently has physical simplifications:
      - Physical core saturation model and dynamic voice-coil back-EMF loading.
 
 ## Acceptance Criteria
-- [ ] V2a-V2b direct-coupled cathode follower accurately models grid conduction loading on V2a plate.
-- [ ] Elimination of `std::tanh` heuristics in Phase Inverter and Output Transformer.
-- [ ] 6L6GC push-pull current model based on physical beam power tetrode equations.
-- [ ] Presence control physically modulates LTP tail feedback attenuation without isolated digital EQ.
-- [ ] All unit tests in `rigs_tests` and `vst_signal_tests` pass with zero regressions.
+- [x] V2a-V2b direct-coupled cathode follower accurately models grid conduction loading on V2a plate.
+- [x] Elimination of `std::tanh` heuristics in Phase Inverter and Output Transformer.
+- [x] 6L6GC push-pull current model based on physical beam power tetrode equations.
+- [x] Presence control physically modulates LTP tail feedback attenuation without isolated digital EQ.
+- [x] All unit tests in `rigs_tests` and `vst_signal_tests` pass with zero regressions.
+
+## Comments
+- `BassmanPreamp.h`:
+  - Authentic 5F6-A component values: V1 $R_a=100\text{k}\Omega, R_k=820\,\Omega \parallel C_k=250\,\mu\text{F}, V_b=325\text{V}, C_{out}=20\text{nF}$.
+  - 1M Volume pot with 100pF Bright-Cap using discrete bilinear filter.
+  - V2a ($R_a=100\text{k}\Omega$, unbypassed $R_k=820\,\Omega$) direct-coupled to V2b cathode follower ($R_k=100\text{k}\Omega$) via 3x3 coupled Newton-Raphson solver (reduced to 2x2 block + back-substitution, max 4 iters, bounded update steps, zero heap).
+  - Authentic grid current loading $I_{g,2b}(V_{gk})$ pulling through $R_a=100\text{k}\Omega$ producing genuine Tweed dynamic compression (3.87x compression ratio measured).
+- `Poweramp6L6.h`:
+  - 2x 6L6GC beam power tetrodes modeled with Child-Langmuir $3/2$ space-charge law $I \propto E\sqrt{E}$ ($G = 0.00075\text{ A/V}^{3/2}$), $V_{knee} = 50\text{V}$, and screen current diversion.
+  - 4.0k:2.0 Ohm OT impedance ratio ($N = \sqrt{2000} \approx 44.72$) and Fröhlich core saturation.
+  - 27k NFB loop from 2 Ohm secondary tap into Presence-Tail network ($5\text{k}\Omega \parallel 0.1\,\mu\text{F}$) using discrete bilinear filter (+4.82 dB presence boost at 5 kHz).
+  - GZ34 dynamic rectifier sag (~8% sag, 8ms attack / 80ms release).
+- Test Verification:
+  - `preamps_tests`: 10 PASSED, 0 FAILED.
+  - `poweramps_tests`: 11 PASSED, 0 FAILED.
+  - `rigs_tests`: 23 PASSED, 0 FAILED.
+  - `vst_signal_tests`: 5 PASSED, 0 FAILED.

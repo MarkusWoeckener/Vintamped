@@ -509,6 +509,67 @@ void testFullChainIntegration() {
                  passed, msg.str());
 }
 
+// =============================================================================
+// Test 7: 6L6GC Push-Pull Power Amp (Beam Tetrode, 4k:2 Ohm OT, 27k NFB Presence)
+// =============================================================================
+void testPoweramp6L6Tweed() {
+    std::cout << "\n=== Test 7: 6L6GC Push-Pull Beam Tetrode Power Amp ===\n";
+
+    dsp::circuits::poweramps::Poweramp6L6 amp;
+    constexpr double sampleRate = 48000.0;
+    amp.prepare(sampleRate);
+    amp.setMaster(1.0f);
+
+    // 1. Presence control response via 27k into Presence-Tail network (5k || 0.1uF)
+    amp.setPresence(1.0f);
+    const double respPresHigh = measureFourierResponse(amp, 5000.0, sampleRate, 0.5f);
+
+    amp.setPresence(0.0f);
+    const double respPresLow = measureFourierResponse(amp, 5000.0, sampleRate, 0.5f);
+
+    const double presBoostDb = 20.0 * std::log10((respPresHigh + 1e-9) / (respPresLow + 1e-9));
+
+    std::ostringstream msgPres;
+    msgPres << "5 kHz Presence Boost = " << std::fixed << std::setprecision(2) << presBoostDb
+            << " dB (> 4 dB required)";
+    const bool presPassed = (presBoostDb > 4.0);
+    reportResult("6L6GC 27k NFB Presence-Tail Network Frequency Response", presPassed, msgPres.str());
+
+    // 2. GZ34 Dynamic Sag under continuous drive
+    amp.reset();
+    amp.setPresence(0.5f);
+    constexpr int kSagSamples = 9600; // 200 ms
+    for (int i = 0; i < kSagSamples; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 2.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 110.0 * t));
+        (void)amp.processSample(in);
+    }
+    const float supplyV = amp.getSupplyVoltage();
+    const float sagV = amp.getSagVoltage();
+
+    std::ostringstream msgSag;
+    msgSag << "B+ Supply = " << std::fixed << std::setprecision(1) << supplyV
+           << " V (Sag = " << sagV << " V, ~" << (sagV / 460.0f * 100.0f) << "%)";
+    const bool sagPassed = (supplyV < 455.0f && sagV > 2.0f);
+    reportResult("6L6GC GZ34 Tube Rectifier Dynamic Sag under Heavy Drive", sagPassed, msgSag.str());
+
+    // 3. Beam Power Tetrode Knee Sättigung & Harmonic Profile
+    amp.reset();
+    constexpr int kLen = 4800;
+    std::vector<float> sig(kLen);
+    for (int i = 0; i < kLen; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 2.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
+        sig[i] = amp.processSample(in);
+    }
+    const auto harm = analyzeHarmonics(sig, 440.0, sampleRate, 10);
+    std::ostringstream msgHarm;
+    msgHarm << "6L6 Push-Pull Harmonics: THD = " << std::fixed << std::setprecision(2) << (harm.thd * 100.0)
+            << "%, k3/k1 = " << (harm.k3Ratio * 100.0) << "%";
+    const bool harmPassed = (harm.thd > 0.05 && harm.k3Ratio > 0.03);
+    reportResult("6L6GC Beam Tetrode Push-Pull Knee Saturation & Odd Harmonics", harmPassed, msgHarm.str());
+}
+
 } // anonymous namespace
 
 int main() {
@@ -522,6 +583,7 @@ int main() {
     testVoxAC30DynamicBehavior();
     testNFBPresenceResonanceAndBackEMF();
     testFullChainIntegration();
+    testPoweramp6L6Tweed();
 
     std::cout << "\n====================================================\n";
     std::cout << "POWER AMPS SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED.\n";
