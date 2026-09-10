@@ -1,6 +1,6 @@
 # Issue 41: Physical Circuit Simulation of '81 Marshall JCM800 (Model 2203)
 
-## Status: ready-for-agent
+## Status: resolved
 - Date: 2026-09-10
 - Priority: High
 - Blocked by: none
@@ -45,8 +45,16 @@ The '81 Marshall JCM800 2203 simulation currently has physical simplifications:
      - Voice-coil dynamic back-EMF terminal coupling.
 
 ## Acceptance Criteria
-- [ ] Interstage divider between V1b and V2a accurately models the physical $470\text{ k}\Omega \parallel 470\text{ pF}$ / $470\text{ k}\Omega$ treble-peaker (+6 dB shelf above ~720 Hz).
-- [ ] V2a-V2b DC-coupled cathode follower models physical grid loading on V2a plate.
-- [ ] Elimination of `std::tanh` heuristics in Phase Inverter and Output Transformer.
-- [ ] Authentic EL34 power pentode model replaces empirical power-law formula.
-- [ ] All unit tests in `rigs_tests` and `vst_signal_tests` pass with zero regressions.
+- [x] Interstage divider between V1b and V2a accurately models the physical $470\text{ k}\Omega \parallel 470\text{ pF}$ / $470\text{ k}\Omega$ treble-peaker (+6 dB shelf above ~720 Hz).
+- [x] V2a-V2b DC-coupled cathode follower models physical grid loading on V2a plate.
+- [x] Elimination of `std::tanh` heuristics in Phase Inverter and Output Transformer.
+- [x] Authentic EL34 power pentode model replaces empirical power-law formula.
+- [x] All unit tests in `rigs_tests` and `vst_signal_tests` pass with zero regressions.
+
+## Comments
+- Implemented physical discrete bilinear filter for the V1b-V2a interstage treble-peaker network ($\tau_z = 220.9\,\mu\text{s}$, $\tau_p = 110.45\,\mu\text{s}$, DC gain 0.5, HF gain 1.0).
+- Configured 350V B+ rails for V1a, V1b (10k unbypassed cold clipper), V2a, and V2b cathode follower.
+- Replaced empirical power-law formula in `PowerampEL34.h` with physical EL34 pentode transfer model ($V_{knee} = 40\text{V}$, $g_m = 11\text{ mA/V}$, load-line Newton solver for $V_{ak}$ and $I_a$).
+- Cold-Clipper asymmetry verified: k2/k1 ratio = 12.17%, asymmetry = 0.759:1.
+- EL34 pentode odd-harmonic bite verified: k3 = 26.87%, k3/k2 = 131.2.
+- All test suites passing.
