@@ -384,6 +384,26 @@ void testRig5AC30Chime() {
     const bool vkPassed = (vkCathode > 7.0f);
     reportResult("Rig 5: Zero-NFB Open Dynamics & Dynamic Cathode Bias Shift", vkPassed, vkMsg.str());
 
+    // 1.5. AC30 250uF Cathode Audio-Rate Ripple Suppression (< 0.6V ripple under 82 Hz drive)
+    rig.reset();
+    float vkMin = 1e9f, vkMax = -1e9f;
+    for (int i = 0; i < 9600; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 82.41 * t));
+        (void)rig.processSample(in);
+        if (i >= 8400) {
+            const float vk = rig.getEL84Poweramp().getCathodeVoltage();
+            vkMin = std::min(vkMin, vk);
+            vkMax = std::max(vkMax, vk);
+        }
+    }
+    const float ripple = vkMax - vkMin;
+    std::ostringstream ripMsg;
+    ripMsg << "82 Hz Audio-Rate Cathode Ripple = " << std::fixed << std::setprecision(3) << ripple
+           << " V (250 uF Ck stabilizes bias, < 0.60 V required)";
+    const bool ripPassed = (ripple < 0.60f);
+    reportResult("Rig 5: AC30 250uF Cathode Audio-Rate Ripple Suppression", ripPassed, ripMsg.str());
+
     // 2. Cut Control: High-Frequency Shunt Lowpass (Cab Bypass & small-signal 1mV)
     rig.setCabBypass(true);
     rig.getAC30Preamp().setCut(0.0f);

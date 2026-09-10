@@ -131,7 +131,7 @@ struct PresetConfig {
                 .preamp = PreampType::AC30TopBoost,
                 .poweramp = PowerampType::EL84_30W_ClassA,
                 .cab = CabType::BlueAlnico2x12,
-                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .gain = 0.50f, .bass = 0.32f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
         case RigPreset::JCM800HighGain:

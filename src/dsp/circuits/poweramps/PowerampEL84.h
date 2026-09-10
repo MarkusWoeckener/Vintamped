@@ -15,7 +15,7 @@ namespace dsp::circuits::poweramps {
  *  - Differential Plate-to-Plate Cut Filter: 250k reverse-audio pot in series
  *    with 4.7nF capacitor across the anti-phase outputs before EL84 grids.
  *  - 4x EL84 Power Pentodes in Cathode-Biased Class A/AB Push-Pull configuration.
- *  - Common Cathode Bias Network: Rk = 50 Ohm || Ck = 50 uF (dynamic cathode bias shift & compression).
+ *  - Common Cathode Bias Network: Rk = 50 Ohm || Ck = 250 uF (dynamic cathode bias shift & compression).
  *  - GZ34 Tube Rectifier Sag (nominal 320V B+).
  *  - Zero-NFB: Complete absence of negative feedback yields unmatched open acoustic dynamics,
  *              maximum harmonic richness and un-damped speaker interaction.
@@ -47,8 +47,8 @@ public:
         transformer_.prepare(sampleRate_);
         nfb_.prepare(sampleRate_);
 
-        // Cathode RC filter: tau_k = Rk * Ck = 50 Ohm * 50 uF = 2.5 ms
-        constexpr double tauK = 50.0 * 50.0e-6; // 0.0025 s
+        // Cathode RC filter: tau_k = Rk * Ck = 50 Ohm * 250 uF = 12.5 ms (fc ~ 12.7 Hz)
+        constexpr double tauK = 50.0 * 250.0e-6; // 0.0125 s
         const double dt = 1.0 / sampleRate_;
         alphaCathode_ = static_cast<float>(std::exp(-dt / tauK));
 
@@ -145,7 +145,7 @@ public:
         return vThev + kLoadImpedance * backEMF;
     }
 
-    static constexpr float kLoadImpedance = 0.95f;
+    static constexpr float kLoadImpedance = 0.70f;
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // Diagnostics / sub-component access
