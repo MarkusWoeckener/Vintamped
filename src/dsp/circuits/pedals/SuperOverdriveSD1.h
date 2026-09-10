@@ -54,6 +54,7 @@ public:
         clipper_.reset();
         sCz_ = 0.0f;
         Ieq_Cc_ = 0.0f;
+        preLp_s1_ = 0.0f;
         tone_s1_ = 0.0f;
         c6_s1_ = 0.0f;
     }
@@ -104,8 +105,8 @@ public:
 
         // Coupled Norton companion equivalent driving the diode/Cc/Rfb feedback loop:
         // KCL at node v-: iz = iRfb + iCc + iD
-        // vThev = Rp * (iz + Ieq_Cc)
-        const float vThev = Rp_ * (iz + Ieq_Cc_);
+        // vThev = Rp * (iz - Ieq_Cc)
+        const float vThev = Rp_ * (iz - Ieq_Cc_);
 
         // Solve non-linear asymmetric diode feedback voltage vFeedback = vOut - vIn
         const float vFeedback = clipper_.solveVoltage(vThev);
@@ -115,19 +116,23 @@ public:
         const float vFeedbackActual = vOpAmp - vIn;
 
         // Update companion states (trapezoidal integration)
-        Ieq_Cc_ = (2.0f * vFeedbackActual * invRCc_) - Ieq_Cc_;
+        Ieq_Cc_ = - (2.0f * vFeedbackActual * invRCc_ + Ieq_Cc_);
         sCz_ += twoRCz_ * iz;
 
-        // --- 2. Active Tone Filter Stage (IC1B) ---
-        // Authentic SD-1 active op-amp topology (Direct Form II Transposed)
-        const float vTone = tone_b0_ * vOpAmp + tone_s1_;
-        tone_s1_ = tone_b1_ * vOpAmp - tone_a1_ * vTone;
+        // --- 2. Pre-Tone Passive Low-Pass Filter (R7 = 10k, C5 = 18nF -> fc = 884.2 Hz) ---
+        const float vPreTone = preLp_b0_ * vOpAmp + preLp_s1_;
+        preLp_s1_ = preLp_b1_ * vOpAmp - preLp_a1_ * vPreTone;
 
-        // --- 3. Active Tone Low-Pass Filter (R9 = 10k || C6 = 10nF -> fc = 1591.5 Hz) ---
+        // --- 3. Active Tone Filter Stage (IC1B) ---
+        // Authentic SD-1 active op-amp topology (Direct Form II Transposed)
+        const float vTone = tone_b0_ * vPreTone + tone_s1_;
+        tone_s1_ = tone_b1_ * vPreTone - tone_a1_ * vTone;
+
+        // --- 4. Active Tone Low-Pass Filter (R9 = 10k || C6 = 10nF -> fc = 1591.5 Hz) ---
         const float vC6 = c6_b0_ * vTone + c6_s1_;
         c6_s1_ = c6_b1_ * vTone - c6_a1_ * vC6;
 
-        // --- 4. Output Level & Buffer Stage ---
+        // --- 5. Output Level & Buffer Stage ---
         // Authentic audio log taper (unity gain ~ 12 o'clock, +10 dB boost at max)
         const float levelScale = level_ * (0.38f + 1.14f * level_);
         return vC6 * levelScale;
@@ -136,8 +141,9 @@ public:
 private:
     void updateParameters() noexcept {
         // --- 1. Clipping Stage Components ---
-        // Feedback resistance: R5 (33k) + Drive * 1M
-        const float rFeedback = 33000.0f + drive_ * 1000000.0f;
+        // 1M Drive potentiometer with authentic reverse-log (C-Taper) curve
+        const float driveTaper = 1.0f - std::pow(1.0f - drive_, 2.5f);
+        const float rFeedback = 33000.0f + driveTaper * 1000000.0f;
 
         // Capacitor Cc = 100 pF companion resistance
         constexpr double Cc = 100.0e-12;
@@ -158,15 +164,27 @@ private:
         const double RzEq = R6 + RCz;
         invRzEq_ = static_cast<float>(1.0 / RzEq);
 
-        // --- 2. Active Tone Stage (IC1B) ---
-        // Circuit analysis of IC1B with 20k pot:
+        // --- 2. Pre-Tone Passive Low-Pass (R7 = 10k, C5 = 18nF -> fc = 884.2 Hz) ---
+        {
+            constexpr double tauPre = 10000.0 * 18.0e-9;
+            const double K = 2.0 * sampleRate_;
+            const double a0Pre = 1.0 + K * tauPre;
+            const double invA0Pre = 1.0 / a0Pre;
+
+            preLp_b0_ = static_cast<float>(1.0 * invA0Pre);
+            preLp_b1_ = static_cast<float>(1.0 * invA0Pre);
+            preLp_a1_ = static_cast<float>((1.0 - K * tauPre) * invA0Pre);
+        }
+
+        // --- 3. Active Tone Stage (IC1B) ---
+        // Circuit analysis of IC1B with 20k pot and authentic 18 nF tone capacitor:
         // H(s) = (1 + s * tau_z) / (1 + s * tau_p)
         {
             constexpr double P_tone = 20000.0;
             constexpr double R7 = 10000.0;
             constexpr double R8 = 470.0;
             constexpr double R9 = 10000.0;
-            constexpr double C5 = 27.0e-9;
+            constexpr double C5 = 18.0e-9; // Authentic 18 nF tone capacitor
 
             // Progressive taper mapping centered at 0.5
             const double delta = static_cast<double>(tone_) - 0.5;
@@ -188,7 +206,7 @@ private:
             tone_a1_ = static_cast<float>((1.0 - K * tauP) * invA0);
         }
 
-        // --- 3. Active Tone Low-Pass Filter (R9 = 10k || C6 = 10nF -> fc = 1591.5 Hz) ---
+        // --- 4. Active Tone Low-Pass Filter (R9 = 10k || C6 = 10nF -> fc = 1591.5 Hz) ---
         {
             constexpr double tauC6 = 10000.0 * 10.0e-9;
             const double K = 2.0 * sampleRate_;
@@ -217,6 +235,12 @@ private:
     float twoRCz_ = 443.0f;
     float sCz_ = 0.0f;
     float Ieq_Cc_ = 0.0f;
+
+    // Pre-Tone Lowpass filter state (Direct Form II Transposed)
+    float preLp_b0_ = 1.0f;
+    float preLp_b1_ = 0.0f;
+    float preLp_a1_ = 0.0f;
+    float preLp_s1_ = 0.0f;
 
     // Active Tone filter state (Direct Form II Transposed)
     float tone_b0_ = 1.0f;

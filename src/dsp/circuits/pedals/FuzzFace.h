@@ -10,31 +10,31 @@ namespace dsp::circuits::pedals {
 /**
  * @brief Dallas-Arbiter Fuzz Face (1966) Physical Circuit Simulation.
  * 
- * Component-level simulation of the classic 2-transistor Germanium (NKT275 / AC128)
- * shunt-feedback amplifier circuit:
+ * Component-level physical simulation of the historical Dallas Arbiter Germanium PNP
+ * (NKT275 / AC128) shunt-feedback amplifier circuit with positive ground (0V Ground, -9V Vee):
  * 
- * 1. Coupled Two-Transistor Feedback Loop (Q1 & Q2):
- *    - Input coupling capacitor Cin = 2.2 uF with guitar input impedance Rin ~ 8.2k (fc ~ 8.8 Hz).
- *    - Feedback resistor Rf = 100k connected from Q2 emitter to Q1 base forming a transimpedance
- *      shunt-feedback network.
- *    - Q1 collector load Rc1 = 33k directly couples to the base of Q2.
- *    - Q2 collector load Rc2 = 8.2k driving the output through a coupling capacitor to the 500k volume pot.
- *    - Q2 emitter degeneration network: Re1 = 330 Ohm in series with Rfuzz (1k linear pot).
+ * 1. Coupled Two-Transistor Feedback Network (Q1 & Q2):
+ *    - Power supply: 0V Ground (Positive Ground), Vee = -9.0V negative rail.
+ *    - Input coupling: Cin = 2.2 uF in series with guitar source impedance Rin = 8.2k (fc ~ 8.8 Hz).
+ *    - Shunt feedback resistor Rf = 100k connected from Q2 emitter to Q1 base.
+ *    - Q1 collector load Rc1 = 33k feeds Q2 base directly (DC coupled).
+ *    - Q2 collector load Rc2 = 8.2k driving the output through AC coupling to the 500k volume pot.
+ *    - Q2 emitter degeneration: Re1 = 330 Ohm in series with Rfuzz (1k linear pot),
+ *      bridged by emitter capacitor Cfuzz = 20 uF.
  * 
- * 2. Dynamic Emitter-Capacitor Companion Model (Cfuzz = 20 uF):
- *    - When the Fuzz pot is turned up, Cfuzz bypasses the 1k pot to ground, dramatically reducing
- *      the AC degeneration impedance from 1330 Ohm down to 330 Ohm (high open-loop gain).
- *    - Under hard drive, the unipolar emitter current pulses rectify across Cfuzz, charging it and
- *      dynamically shifting the DC bias point (duty-cycle modulation, touch-sensitive compression,
- *      and vintage fuzz decay/gate behavior).
+ * 2. Dynamic Companion Models:
+ *    - Bilinear transform companion models for Cin = 2.2 uF and Cfuzz = 20 uF.
+ *    - Dynamic unipolar emitter current charging across Cfuzz reproduces authentic
+ *      bias sag, touch-sensitive compression, and vintage fuzz gating.
  * 
- * 3. Physical Germanium BJT Modeling:
- *    - Authentic low forward threshold Vbe ~ 0.25 V and soft Germanium collector-emitter saturation.
- *    - Asymmetrical clipping between Q1 collector saturation / Q2 cutoff (+rail) and Q2 saturation.
+ * 3. Physical Germanium BJT Model (Shockley / Ebers-Moll):
+ *    - Authentic low Germanium threshold Vbe ~ 0.20V - 0.28V, reverse leakage Icbo,
+ *      and soft Germanium collector-emitter saturation (Vce,sat ~ 0.12V).
+ *    - Coupled KCL equations solved per sample via Newton-Raphson with analytical Jacobian.
  * 
  * 4. Guitar Volume Clean-Up:
- *    - Negative feedback through Rf = 100k completely linearizes small signals (10 mV input THD < 1%),
- *      yielding glassy, chimey Germanium cleans when the guitar volume is rolled back.
+ *    - True negative shunt feedback linearizes small-signal dynamics (10 mV THD < 2%),
+ *      delivering legendary Germanium chime when the guitar volume is rolled back.
  * 
  * Zero-Heap in audio path, unconditionally stable, noexcept, inline, C++20.
  */
@@ -51,10 +51,18 @@ public:
     }
 
     void reset() noexcept {
-        dcBlock_s1_ = 0.0f;
-        hpOut_s1_ = 0.0f;
-        lpOut_s1_ = 0.0f;
-        vCap_ = Ve2_0_;
+        x1_ = Vb1_0_;
+        x2_ = Vc1_0_;
+        x3_ = Ve2_0_;
+        s_cin_ = 0.0f - Vb1_0_;
+        
+        const float R_pot_p = fuzz_ * 1000.0f;
+        const float i_e_dc = -Ve2_0_ / (330.0f + 1000.0f);
+        const float vp_dc = R_pot_p * i_e_dc;
+        s_p_ = (1.0f - a1_p_) * vp_dc - b0_p_ * i_e_dc;
+
+        dc_s1_ = 0.0f;
+        lp_s1_ = 0.0f;
     }
 
     /**
@@ -89,105 +97,181 @@ public:
      * @return Output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. Input Coupling / DC Blocking (Cin = 2.2 uF, Rin = 8.2k -> fc ~ 8.8 Hz)
-        const float vAc = dc_b0_ * vIn + dcBlock_s1_;
-        dcBlock_s1_ = dc_b1_ * vIn - dc_a1_ * vAc;
+        // 1. Solve coupled 3-node system (x1 = vb1, x2 = vc1, x3 = ve2)
+        // using Newton-Raphson with exact analytical Jacobian
+        float x1 = x1_;
+        float x2 = x2_;
+        float x3 = x3_;
 
-        // 2. Physical 2-Transistor Shunt-Feedback Network (Q1 & Q2):
-        // Input AC current through Rin = 8.2k into summing junction at Q1 base
-        const float iIn = vAc * invRin_;
+        for (int iter = 0; iter < 5; ++iter) {
+            // Q1 (Germanium PNP, E1 = 0V Ground)
+            const float e1 = std::exp(std::clamp(-x1 * invVt_, -30.0f, 30.0f));
+            const float ied1 = Is1_ * (e1 - 1.0f);
+            const float ged1 = Is1_ * invVt_ * e1;
 
-        // Shunt feedback current from Q2 emitter via Rf = 100k
-        const float iFb = (vCap_ - Ve2_0_) * invRf_;
+            const float ecb1 = std::exp(std::clamp((x2 - x1) * invVt_, -30.0f, 30.0f));
+            const float icd1 = Is1_ * (ecb1 - 1.0f);
+            const float gcd1 = Is1_ * invVt_ * ecb1;
 
-        // Small-signal base voltage variation at Q1 Germanium base (rb1 ~ 1.5k input resistance)
-        const float deltaVb1 = (iIn + iFb) * 1500.0f;
+            const float ic1 = alpha1_ * ied1 - icd1 + Icbo1_;
+            const float ib1 = (1.0f - alpha1_) * ied1 + (1.0f - alphaR1_) * icd1 - Icbo1_;
 
-        // Q1 Collector Signal (inverting gain ~45x)
-        const float vC1Signal = -45.0f * deltaVb1;
+            const float dib1_dx1 = - (1.0f - alpha1_) * ged1 - (1.0f - alphaR1_) * gcd1;
+            const float dib1_dx2 = (1.0f - alphaR1_) * gcd1;
+            const float dic1_dx1 = - alpha1_ * ged1 + gcd1;
+            const float dic1_dx2 = - gcd1;
 
-        // Q1 Collector voltage with soft Germanium saturation (Vce,sat ~ 0.12V) and cutoff (Vcc = 9.0V)
-        float vC1 = Vc1_0_ + vC1Signal;
-        if (vC1 < 0.12f) {
-            // Soft Germanium saturation curvature
-            const float diff = 0.12f - vC1;
-            vC1 = 0.12f - 0.05f * (diff / (1.0f + diff * 12.0f));
-        } else if (vC1 > 8.5f) {
-            const float diff = vC1 - 8.5f;
-            vC1 = 8.5f + 0.5f * (diff / (1.0f + diff * 1.5f));
+            // Q2 (Germanium PNP, Base = x2, Emitter = x3)
+            const float e2 = std::exp(std::clamp((x3 - x2) * invVt_, -30.0f, 30.0f));
+            const float ied2 = Is2_ * (e2 - 1.0f);
+            const float ged2 = Is2_ * invVt_ * e2;
+
+            const float ie2 = ied2;
+            const float ib2 = (1.0f - alpha2_) * ied2 - Icbo2_;
+
+            const float die2_dx2 = - ged2;
+            const float die2_dx3 = ged2;
+            const float dib2_dx2 = - (1.0f - alpha2_) * ged2;
+            const float dib2_dx3 = (1.0f - alpha2_) * ged2;
+
+            // Branch currents
+            const float i_in = (vIn - s_cin_ - x1) * invReqIn_;
+            const float i_e_branch = (- s_p_ - x3) * invReTot_;
+
+            // Residuals
+            const float f1 = i_in + ib1 - (x1 - x3) * invRf_;
+            const float f2 = ic1 + ib2 - (x2 - Vee_) * invRc1_;
+            const float f3 = (x1 - x3) * invRf_ + i_e_branch - ie2;
+
+            // Analytical Jacobian matrix elements
+            const float j11 = - invReqIn_ + dib1_dx1 - invRf_;
+            const float j12 = dib1_dx2;
+            const float j13 = invRf_;
+
+            const float j21 = dic1_dx1;
+            const float j22 = dic1_dx2 + dib2_dx2 - invRc1_;
+            const float j23 = dib2_dx3;
+
+            const float j31 = invRf_;
+            const float j32 = - die2_dx2;
+            const float j33 = - invRf_ - invReTot_ - die2_dx3;
+
+            // Solve 3x3 system via Cramer's rule
+            const float det = j11 * (j22 * j33 - j23 * j32)
+                            - j12 * (j21 * j33 - j23 * j31)
+                            + j13 * (j21 * j32 - j22 * j31);
+
+            if (std::abs(det) < 1.0e-15f) [[unlikely]] {
+                break;
+            }
+
+            const float invDet = 1.0f / det;
+
+            const float dx1 = (f1 * (j22 * j33 - j23 * j32)
+                             - j12 * (f2 * j33 - j23 * f3)
+                             + j13 * (f2 * j32 - j22 * f3)) * invDet;
+
+            const float dx2 = (j11 * (f2 * j33 - j23 * f3)
+                             - f1 * (j21 * j33 - j23 * j31)
+                             + j13 * (j21 * f3 - f2 * j31)) * invDet;
+
+            const float dx3 = (j11 * (j22 * f3 - f2 * j32)
+                             - j12 * (j21 * f3 - f2 * j31)
+                             + f1 * (j21 * j32 - j22 * j31)) * invDet;
+
+            float x1_new = x1 - dx1;
+            float x2_new = x2 - dx2;
+            float x3_new = x3 - dx3;
+
+            const float veb1_lim = pnjlim(-x1_new, -x1, Vt_);
+            x1_new = -veb1_lim;
+
+            const float veb2_lim = pnjlim(x3_new - x2_new, x3 - x2, Vt_);
+            x3_new = x2_new + veb2_lim;
+
+            x1 = std::clamp(x1_new, -0.40f, 0.5f);
+            x2 = std::clamp(x2_new, -8.95f, -0.05f);
+            x3 = std::clamp(x3_new, -8.5f, 0.0f);
+
+            if (std::max({ std::abs(dx1), std::abs(dx2), std::abs(dx3) }) < 1.0e-5f) {
+                break;
+            }
         }
 
-        // Q2 Base-Emitter junction:
-        // Base of Q2 is directly connected to Collector of Q1: vb2 = vC1
-        const float deltaVbe2 = (vC1 - vCap_) - (Vc1_0_ - Ve2_0_);
+        x1_ = x1;
+        x2_ = x2;
+        x3_ = x3;
 
-        // Q2 Inverting Collector Gain: A2 = -Rc2 / (Re_ac + re2)
-        const float vC2Signal = -gainQ2_ * deltaVbe2;
+        // 2. Q2 Collector Voltage with physical soft Germanium saturation:
+        const float e2 = std::exp(std::clamp((x3 - x2) * invVt_, -30.0f, 30.0f));
+        const float ied2 = Is2_ * (e2 - 1.0f);
+        const float ic2 = alpha2_ * ied2 + Icbo2_;
 
-        // Q2 Collector voltage (Output node before DC blocking):
-        // Asymmetric clipping:
-        // Downward saturation at vCap_ + Vce2,sat (~0.75V)
-        // Upward cutoff at Vcc (9.0V)
-        float vC2 = Vc2_0_ + vC2Signal;
-        const float minVc2 = vCap_ + 0.15f;
-        if (vC2 < minVc2) {
-            const float diff = minVc2 - vC2;
-            vC2 = minVc2 - 0.08f * (diff / (1.0f + diff * 8.0f));
-        } else if (vC2 > 8.8f) {
-            const float diff = vC2 - 8.8f;
-            vC2 = 8.8f + 0.2f * (diff / (1.0f + diff * 3.0f));
+        const float vc2_unsat = Vee_ + Rc2_ * ic2;
+        const float vc2_sat = x3 + 0.12f;
+        float vc2 = vc2_unsat;
+        if (vc2_unsat > vc2_sat) {
+            const float diff = vc2_unsat - vc2_sat;
+            vc2 = vc2_sat - 0.05f / (1.0f + diff * 5.0f);
+        } else if (vc2_unsat < Vee_ + 0.05f) {
+            vc2 = Vee_;
         }
 
-        // 3. Dynamic Emitter-Capacitor Companion Model (Cfuzz = 20 uF):
-        // Instantaneous AC emitter excursion driven by Q2 conduction:
-        const float vE2Inst = Ve2_0_ + deltaVbe2 * reFraction_;
+        // 3. Companion state updates
+        const float i_in = (vIn - s_cin_ - x1) * invReqIn_;
+        s_cin_ += twoRcin_ * i_in;
 
-        // Dynamic charging and bias shift:
-        // When Q2 conducts heavily, unipolar emitter current pulses charge Cfuzz (tau ~ 6.8 ms)
-        // Under decay/silence, Cfuzz discharges through Re_dc back to equilibrium (tau ~ 26.6 ms)
-        if (vE2Inst > vCap_) {
-            vCap_ = alphaChg_ * vCap_ + (1.0f - alphaChg_) * vE2Inst;
-        } else {
-            vCap_ = alphaDis_ * vCap_ + (1.0f - alphaDis_) * Ve2_0_;
+        if (hasFuzzCap_) {
+            const float i_e_branch = (- s_p_ - x3) * invReTot_;
+            const float vp = b0_p_ * i_e_branch + s_p_;
+            s_p_ = b0_p_ * i_e_branch + a1_p_ * vp;
         }
 
-        // 4. Output AC Coupling / DC Decoupling (Cout ~ 100 nF into 500k pot -> fc ~ 15 Hz)
-        const float vHp = hp_b0_ * vC2 + hpOut_s1_;
-        hpOut_s1_ = hp_b1_ * vC2 - hp_a1_ * vHp;
+        // 4. Output AC coupling / DC blocking (Cout = 0.1 uF into 500k pot -> fc ~ 15 Hz)
+        const float vDc = dc_b0_ * vc2 + dc_s1_;
+        dc_s1_ = dc_b1_ * vc2 - dc_a1_ * vDc;
 
-        // 5. Output HF lowpass (collector capacitance & Miller effect fc ~ 14 kHz)
-        const float vOut = lp_b0_ * vHp + lpOut_s1_;
-        lpOut_s1_ = lp_b1_ * vHp - lp_a1_ * vOut;
+        // 5. Output HF lowpass (collector capacitance & Miller effect fc ~ 15 kHz)
+        const float vLp = lp_b0_ * vDc + lp_s1_;
+        lp_s1_ = lp_b1_ * vDc - lp_a1_ * vLp;
 
-        // 6. Volume potentiometer (authentic 9V Germanium collector swing ~1.22V peak at max)
+        // 6. Volume potentiometer (authentic vintage output swing ~1.22V peak at max)
         const float volumeScale = volume_ * (0.574f + 0.426f * volume_);
-        return vOut * outScale_ * volumeScale;
+        return vLp * outScale_ * volumeScale;
     }
 
 private:
     void updateParameters() noexcept {
-        const double fz = static_cast<double>(fuzz_);
+        // Emitter degeneration network:
+        // Re1 = 330 Ohm in series with Rfuzz (1k linear pot).
+        // Cfuzz = 20 uF bridges the bypassed portion of the pot.
+        const float rPotP = fuzz_ * 1000.0f;
+        const float rPotS = (1.0f - fuzz_) * 1000.0f;
 
-        // AC emitter resistance governed by Fuzz pot position:
-        // Max Fuzz (1.0): Cfuzz (20 uF) completely bypasses the 1k pot -> Re_ac = Re1 = 330 Ohm
-        // Min Fuzz (0.0): Re_ac = Re1 + 1000 = 1330 Ohm
-        const float reAc = static_cast<float>(330.0 + (1.0 - fz) * (1.0 - fz) * 1000.0);
-        const float re2 = 58.0f; // Internal dynamic Germanium emitter resistance (26mV / 0.45mA)
-        gainQ2_ = 8200.0f / (reAc + re2);
-        reFraction_ = reAc / (reAc + re2);
+        hasFuzzCap_ = (rPotP > 0.1f);
+        if (hasFuzzCap_) {
+            const double dt = 1.0 / sampleRate_;
+            const double tauP = static_cast<double>(rPotP) * 20.0e-6;
+            b0_p_ = static_cast<float>((static_cast<double>(rPotP) * dt) / (dt + 2.0 * tauP));
+            a1_p_ = static_cast<float>((2.0 * tauP - dt) / (2.0 * tauP + dt));
+        } else {
+            b0_p_ = 0.0f;
+            a1_p_ = 0.0f;
+        }
 
-        // Cfuzz (20 uF) companion model time constants:
-        // Discharge through Re_dc = 1330 Ohm: tau ~ 26.6 ms
-        const double tauDis = 20.0e-6 * 1330.0;
-        alphaDis_ = static_cast<float>(std::exp(-1.0 / (tauDis * sampleRate_)));
+        const float reTot = 330.0f + rPotS + b0_p_;
+        invReTot_ = 1.0f / reTot;
 
-        // Fast charge through Q2 conduction & Re1: tau ~ 6.8 ms
-        const double tauChg = 20.0e-6 * (330.0 + 10.0);
-        alphaChg_ = static_cast<float>(std::exp(-1.0 / (tauChg * sampleRate_)));
+        // Input coupling branch: Cin = 2.2 uF, Rin = 8.2k
+        constexpr double Cin = 2.2e-6;
+        constexpr double Rin = 8200.0;
+        const double Rcin = 1.0 / (2.0 * Cin * sampleRate_);
+        twoRcin_ = static_cast<float>(2.0 * Rcin);
+        invReqIn_ = static_cast<float>(1.0 / (Rin + Rcin));
 
-        // DC blocking filter (Cin = 2.2 uF, Rin = 8.2k -> fc = 8.8 Hz)
+        // Output DC blocking filter: fc = 15.0 Hz
         {
-            const double fc = 8.8;
+            constexpr double fc = 15.0;
             const double omega = 2.0 * std::numbers::pi * fc;
             const double K = 2.0 * sampleRate_;
             const double a0 = K + omega;
@@ -198,22 +282,9 @@ private:
             dc_a1_ = static_cast<float>((omega - K) * invA0);
         }
 
-        // Output DC blocking filter: fc = 15.0 Hz
+        // Post-clipping lowpass filter: fc = 15000 Hz
         {
-            const double fc = 15.0;
-            const double omega = 2.0 * std::numbers::pi * fc;
-            const double K = 2.0 * sampleRate_;
-            const double a0 = K + omega;
-            const double invA0 = 1.0 / a0;
-
-            hp_b0_ = static_cast<float>(K * invA0);
-            hp_b1_ = static_cast<float>(-K * invA0);
-            hp_a1_ = static_cast<float>((omega - K) * invA0);
-        }
-
-        // Post-clipping lowpass filter: fc = 14000 Hz
-        {
-            const double fc = std::min(14000.0, sampleRate_ * 0.45);
+            const double fc = std::min(15000.0, sampleRate_ * 0.45);
             const double omega = 2.0 * std::numbers::pi * fc;
             const double K = 2.0 * sampleRate_;
             const double a0 = K + omega;
@@ -229,38 +300,71 @@ private:
     float fuzz_ = 0.7f;
     float volume_ = 0.5f;
 
-    // Circuit constants
-    static constexpr float invRin_ = 1.0f / 8200.0f;
+    // Physical Circuit Constants
+    static constexpr float Vee_ = -9.0f;
     static constexpr float invRf_ = 1.0f / 100000.0f;
-    static constexpr float Ve2_0_ = 0.60f;
-    static constexpr float Vc1_0_ = 0.85f;
-    static constexpr float Vc2_0_ = 5.30f;
-    static constexpr float outScale_ = 0.410f; // Calibrated for ~1.22V authentic peak output
+    static constexpr float invRc1_ = 1.0f / 33000.0f;
+    static constexpr float Rc2_ = 8200.0f;
+    static constexpr float outScale_ = 0.251f; // Calibrated for ~1.22V authentic peak output
+
+    // Germanium Transistor Physical Constants (AC128 / NKT275)
+    static constexpr float Is1_ = 2.0e-7f;
+    static constexpr float Is2_ = 3.0e-7f;
+    static constexpr float Vt_ = 0.026f * 1.05f;
+    static constexpr float invVt_ = 1.0f / (0.026f * 1.05f); // ~36.63 V^-1
+
+    static inline float pnjlim(float vnew, float vold, float vt) noexcept {
+        constexpr float vcrit = 0.35f;
+        const float dv = vnew - vold;
+        if (vnew > vcrit && std::abs(dv) > (2.0f * vt)) {
+            if (vold > 0.0f) {
+                const float arg = 1.0f + dv / vt;
+                if (arg > 0.0f) {
+                    vnew = vold + vt * std::log(arg);
+                } else {
+                    vnew = vcrit;
+                }
+            } else {
+                vnew = (vnew > 0.0f) ? (vt * std::log(1.0f + vnew / vt)) : vnew;
+            }
+        }
+        return std::clamp(vnew, -2.0f, 0.40f);
+    }
+    static constexpr float alpha1_ = 40.0f / 41.0f;
+    static constexpr float alpha2_ = 100.0f / 101.0f;
+    static constexpr float alphaR1_ = 0.20f;
+    static constexpr float Icbo1_ = 0.5e-6f;
+    static constexpr float Icbo2_ = 1.0e-6f;
+
+    // DC Operating point reference
+    static constexpr float Vb1_0_ = -0.194f;
+    static constexpr float Vc1_0_ = -0.937f;
+    static constexpr float Ve2_0_ = -0.731f;
 
     // Dynamic state
-    float vCap_ = 0.60f;
-    float dcBlock_s1_ = 0.0f;
-    float hpOut_s1_ = 0.0f;
-    float lpOut_s1_ = 0.0f;
+    float x1_ = -0.194f;
+    float x2_ = -0.937f;
+    float x3_ = -0.731f;
+    float s_cin_ = 0.194f;
+    float s_p_ = 0.0f;
+    bool hasFuzzCap_ = true;
 
-    // Filter coefficients
+    float invReqIn_ = 1.0f / 8205.0f;
+    float twoRcin_ = 9.46f;
+    float invReTot_ = 1.0f / 1330.0f;
+    float b0_p_ = 0.0f;
+    float a1_p_ = 0.0f;
+
+    // DC Blocker & Lowpass states
     float dc_b0_ = 1.0f;
     float dc_b1_ = -1.0f;
     float dc_a1_ = 0.0f;
-
-    float hp_b0_ = 1.0f;
-    float hp_b1_ = -1.0f;
-    float hp_a1_ = 0.0f;
+    float dc_s1_ = 0.0f;
 
     float lp_b0_ = 1.0f;
     float lp_b1_ = 0.0f;
     float lp_a1_ = 0.0f;
-
-    // Computed stage parameters
-    float gainQ2_ = 21.0f;
-    float reFraction_ = 0.85f;
-    float alphaDis_ = 0.999f;
-    float alphaChg_ = 0.996f;
+    float lp_s1_ = 0.0f;
 };
 
 } // namespace dsp::circuits::pedals

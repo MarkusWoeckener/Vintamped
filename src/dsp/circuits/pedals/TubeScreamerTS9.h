@@ -56,6 +56,7 @@ public:
 
     void reset() noexcept {
         clipper_.reset();
+        inBuf_s1_ = 0.0f;
         sCz_ = 0.0f;
         Ieq_Cc_ = 0.0f;
         preLp_s1_ = 0.0f;
@@ -113,24 +114,28 @@ public:
      * @return Output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
+        // --- 0. Q1 Emitter-Follower Input Buffer (C1 = 0.022 uF, R1 = 510k -> fc = 14.2 Hz) ---
+        const float vInBuf = inBuf_b0_ * vIn + inBuf_s1_;
+        inBuf_s1_ = inBuf_b1_ * vIn - inBuf_a1_ * vInBuf;
+
         // --- 1. Clipping Amplifier (IC1A) ---
         // Current through series ground leg (R2 = 4.7k, Cz = 47nF):
-        const float iz = (vIn - sCz_) * invRzEq_;
+        const float iz = (vInBuf - sCz_) * invRzEq_;
 
         // Coupled Norton companion equivalent driving the diode/Cc/Rfb feedback loop:
         // KCL at node v-: iz = iRfb + iCc + iD
-        // vThev = Rp * (iz + Ieq_Cc)
-        const float vThev = Rp_ * (iz + Ieq_Cc_);
+        // vThev = Rp * (iz - Ieq_Cc)
+        const float vThev = Rp_ * (iz - Ieq_Cc_);
 
         // Solve non-linear diode feedback voltage vFeedback = vOut - vIn
         const float vFeedback = clipper_.solveVoltage(vThev);
 
         // Op-amp output with 9V rail saturation (+/- 4.0V headroom)
-        const float vOpAmp = std::clamp(vIn + vFeedback, -4.0f, 4.0f);
-        const float vFeedbackActual = vOpAmp - vIn;
+        const float vOpAmp = std::clamp(vInBuf + vFeedback, -4.0f, 4.0f);
+        const float vFeedbackActual = vOpAmp - vInBuf;
 
         // Update companion states (trapezoidal integration)
-        Ieq_Cc_ = (2.0f * vFeedbackActual * invRCc_) - Ieq_Cc_;
+        Ieq_Cc_ = - (2.0f * vFeedbackActual * invRCc_ + Ieq_Cc_);
         sCz_ += twoRCz_ * iz;
 
         // --- 2. Pre-Tone Passive Low-Pass (R5 = 1k, C4 = 220nF -> fc = 723.4 Hz) ---
@@ -143,17 +148,30 @@ public:
         tone_s1_ = tone_b1_ * vPreTone - tone_a1_ * vTone;
 
         // --- 4. Output Level & Buffer Stage ---
-        // Authentic audio log taper (unity gain ~ 12 o'clock, +10 dB boost at max)
-        const float levelScale = level_ * (0.75f + 1.90f * level_);
+        // Authentic passive 100k audio log potentiometer (level = 1.0 -> 1.0x / 0 dB, unity at 12 o'clock ~0.30x)
+        const float levelScale = level_ * (0.20f + 0.80f * level_);
         return vTone * levelScale;
     }
 
 private:
     void updateParameters() noexcept {
+        // --- 0. Q1 Input Buffer High-Pass Filter (C1 = 0.022 uF, R1 = 510k) ---
+        {
+            constexpr double tauIn = 510000.0 * 22.0e-9;
+            const double K = 2.0 * sampleRate_;
+            const double a0In = K * tauIn + 1.0;
+            const double invA0In = 1.0 / a0In;
+
+            inBuf_b0_ = static_cast<float>(K * tauIn * invA0In);
+            inBuf_b1_ = static_cast<float>(-K * tauIn * invA0In);
+            inBuf_a1_ = static_cast<float>((1.0 - K * tauIn) * invA0In);
+        }
+
         // --- 1. Clipping Stage Components ---
-        // Feedback resistance: R3 (51k stock or 4.7k clean mod) + Drive * 500k
+        // 500k Drive potentiometer with authentic reverse-log (C-Taper) curve
+        const float driveTaper = 1.0f - std::pow(1.0f - drive_, 2.5f);
         const float rMin = cleanMod_ ? 4700.0f : 51000.0f;
-        const float rFeedback = rMin + drive_ * 500000.0f;
+        const float rFeedback = rMin + driveTaper * 500000.0f;
 
         // Capacitor Cc = 51 pF companion resistance
         constexpr double Cc = 51.0e-12;
@@ -229,6 +247,12 @@ private:
 
     // Diode clipper with port resistance Rp = Rfb || RCc
     wdf::DiodeClipper clipper_{1, 1};
+
+    // Q1 Input Buffer High-Pass filter coefficients & state
+    float inBuf_b0_ = 1.0f;
+    float inBuf_b1_ = -1.0f;
+    float inBuf_a1_ = 0.0f;
+    float inBuf_s1_ = 0.0f;
 
     // Clipping stage companion parameters & states
     float Rp_ = 50000.0f;
