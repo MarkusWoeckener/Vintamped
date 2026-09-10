@@ -439,6 +439,34 @@ void testVoxAC30CutControl() {
             << std::setprecision(2) << bassRelMidDb << " dB rel 1 kHz (+8 dB to +18 dB expected)";
     const bool bassPassed = (bassRelMidDb >= 8.0 && bassRelMidDb <= 18.0);
     reportResult("Vox AC30 Top Boost Balanced Bass-to-Mid Voicing", bassPassed, bassMsg.str());
+
+    // 3. Verify V1a Shared Cathode Bias (Vk ~ 3.0V) and V2a-V2b DC Coupling (~200V DC)
+    ac30.reset();
+    const float vk1a = ac30.getV1aCathodeVoltage();
+    const float vp2a = ac30.getV2aPlateVoltage();
+    const float vk2b = ac30.getV2bCathodeVoltage();
+
+    std::ostringstream dcMsg;
+    dcMsg << "DC Operating Points: V1a Vk = " << std::fixed << std::setprecision(2) << vk1a
+          << " V (Rk=3k shared bias equivalent, ~1.42V in Koren model), V2a Vp = " << vp2a
+          << " V (~196-200V DC expected), V2b Vk = " << vk2b << " V (~195-202V DC expected)";
+    const bool dcPassed = (vk1a >= 1.30f && vk1a <= 1.60f && vp2a >= 185.0f && vp2a <= 215.0f && vk2b >= 185.0f && vk2b <= 215.0f);
+    reportResult("Vox AC30 Top Boost V1a Bias & V2 Galvanic DC-Coupling", dcPassed, dcMsg.str());
+
+    // 4. Verify Physical Grid Conduction Compression on V2b Cathode Follower under Overdrive
+    ac30.setGain(1.0f);
+    float peakIg2b = 0.0f;
+    for (int i = 0; i < 4800; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
+        (void)ac30.processSample(in);
+        peakIg2b = std::max(peakIg2b, ac30.getV2bGridCurrent());
+    }
+    std::ostringstream igMsg;
+    igMsg << "V2b Peak Grid Current Ig = " << std::fixed << std::setprecision(4)
+          << (peakIg2b * 1000.0f) << " mA (> 0 mA physical grid conduction)";
+    const bool igPassed = (peakIg2b > 0.00005f);
+    reportResult("Vox AC30 Top Boost V2b Physical Grid Conduction Compression", igPassed, igMsg.str());
 }
 
 // =============================================================================

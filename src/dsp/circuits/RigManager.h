@@ -574,7 +574,7 @@ public:
             case PreampType::JCM800:
                 return { 1000000.0f, 68000.0f, 210.0e-12f };
             case PreampType::AC30TopBoost:
-                return { 1000000.0f, 68000.0f, 200.0e-12f };
+                return { 1000000.0f, 0.0f, 200.0e-12f };
         }
         return { 1000000.0f, 34000.0f, 200.0e-12f };
     }

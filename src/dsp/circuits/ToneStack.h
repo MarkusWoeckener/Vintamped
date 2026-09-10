@@ -206,8 +206,9 @@ private:
             constexpr double R2_vox = 10000.0;  // Fixed tail resistor (10k)
             constexpr double RL = 1000000.0;
 
-            const double RotTreble = l;
-            const double RotBass = k;
+            // Authentic 1M Audio Log Taper (~12.5% at 12 o'clock / 0.5)
+            const double RotTreble = std::clamp(l * l * l, 0.0001, 0.9999);
+            const double RotBass = std::clamp(k * k * k, 0.0001, 0.9999);
 
             const double RT2 = R4 * RotTreble;
             const double RT1 = R4 * (1.0 - RotTreble);
