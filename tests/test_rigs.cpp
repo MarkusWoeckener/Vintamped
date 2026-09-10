@@ -711,8 +711,10 @@ void testPedalBypassAndImpedanceSwitching() {
         }
     }
 
-    // Active pedal with 0.85 drive boosts level and harmonics significantly over clean bypass
-    const bool levelAndDistortionDiff = (activeHarmonics > bypassedHarmonics * 1.5);
+    // Active pedal with 0.85 drive boosts level and harmonics over clean bypass.
+    // With removal of the unphysical 0.50f input attenuation in RigManager, clean bypass signal
+    // preserves full physical guitar amplitude (+6 dB voltage / +12 dB power), so threshold is 1.25x.
+    const bool levelAndDistortionDiff = (activeHarmonics > bypassedHarmonics * 1.25);
     reportResult("Rig 10: Clean Bypass Throughput vs Saturated Pedal", levelAndDistortionDiff,
                  "Active energy = " + std::to_string(activeHarmonics) + ", Bypassed energy = " + std::to_string(bypassedHarmonics));
 

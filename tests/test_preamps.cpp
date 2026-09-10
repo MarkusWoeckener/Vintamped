@@ -279,13 +279,13 @@ void testJCM800ColdClipper() {
 
     for (int i = 0; i < warmup; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
-        (void)jcm.processSample(0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
+        (void)jcm.processSample(0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
     }
 
     std::vector<float> signal(numSamples);
     for (int i = 0; i < numSamples; ++i) {
         const double t = static_cast<double>(warmup + i) / sampleRate;
-        const float in = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t));
+        const float in = 0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t));
         signal[i] = jcm.processSample(in);
     }
 

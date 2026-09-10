@@ -242,8 +242,6 @@ public:
     void reset() noexcept {
         cathodeC_.reset();
         cathodeAdaptor_.reset();
-        coutC_.reset();
-        coutAdaptor_.reset();
 
         // 1. Solve exact DC operating point (C_k and C_out open-circuit, v_in = 0, i_g = 0)
         float Ia = 0.001f;
@@ -268,9 +266,9 @@ public:
         vg_ = 0.0f;
         ig_ = 0.0f;
 
-        // 2. Pre-charge cathode and AC coupling capacitors to exact DC operating point equilibrium
+        // 2. Pre-charge cathode and AC coupling states to exact DC operating point equilibrium
         cathodeC_.incident(vk_);
-        coutC_.incident(-vp_);
+        hpS1_ = -hpB0_ * vp_;
     }
 
     /**
@@ -344,11 +342,10 @@ public:
         const float bk = 2.0f * vk_ - ak;
         cathodeAdaptor_.incident(bk);
 
-        // 4. Output AC coupling filter (Highpass formed by Cout and RL)
-        // Output taken across RL
-        coutAdaptor_.reflected(); // Prepare reflection
-        coutAdaptor_.incident(vp_);
-        const float vOut = rlResistor_.getVoltage();
+        // 4. Output AC coupling filter (Direct Form II Transposed 1-pole highpass)
+        // H(s) = s * RL * Cout / (1 + s * (Ra_parallel_rp + RL) * Cout)
+        const float vOut = hpB0_ * vp_ + hpS1_;
+        hpS1_ = -hpB0_ * vp_ - hpA1_ * vOut;
 
         return vOut;
     }
@@ -374,6 +371,16 @@ public:
         updateCircuit();
     }
 
+    void setCouplingCapacitor(float Cout) noexcept {
+        Cout_val_ = std::max(Cout, 1.0e-12f);
+        updateCircuit();
+    }
+
+    void setLoadResistor(float RL) noexcept {
+        RL_val_ = std::max(RL, 100.0f);
+        updateCircuit();
+    }
+
     // --- State & Diagnostic Accessors ---
 
     [[nodiscard]] inline float getVgk() const noexcept { return vgk_; }
@@ -392,11 +399,22 @@ private:
         cathodeAdaptor_.connect(cathodeR_, cathodeC_);
         cathodeAdaptor_.prepare(sampleRate_);
 
-        coutC_.setCapacitance(Cout_val_);
-        coutC_.prepare(sampleRate_);
-        rlResistor_.setResistance(RL_val_);
-        coutAdaptor_.connect(coutC_, rlResistor_);
-        coutAdaptor_.prepare(sampleRate_);
+        updateHighpassFilter();
+    }
+
+    inline void updateHighpassFilter() noexcept {
+        constexpr float rp = 62500.0f; // 12AX7 internal plate resistance
+        const float ra_parallel_rp = (Ra_val_ * rp) / (Ra_val_ + rp);
+        const float Req = ra_parallel_rp + RL_val_;
+        const double rate = (sampleRate_ > 1000.0) ? sampleRate_ : 48000.0;
+        const double K = 2.0 * rate;
+        const double alpha = K * static_cast<double>(Req) * static_cast<double>(Cout_val_);
+        const double beta = K * static_cast<double>(RL_val_) * static_cast<double>(Cout_val_);
+        const double a0 = 1.0 + alpha;
+        const double invA0 = (std::abs(a0) > 1.0e-12) ? (1.0 / a0) : 1.0;
+
+        hpB0_ = static_cast<float>(beta * invA0);
+        hpA1_ = static_cast<float>((1.0 - alpha) * invA0);
     }
 
     double sampleRate_ = 48000.0;
@@ -416,10 +434,10 @@ private:
     Capacitor cathodeC_{22.0e-6f, 48000.0};
     ParallelAdaptor cathodeAdaptor_{cathodeR_, cathodeC_};
 
-    // Output AC coupling WDF components
-    Capacitor coutC_{22.0e-9f, 48000.0};
-    Resistor rlResistor_{1000000.0f};
-    SeriesAdaptor coutAdaptor_{coutC_, rlResistor_};
+    // Output AC coupling 1-pole highpass filter (DF2T)
+    float hpB0_ = 1.0f;
+    float hpA1_ = 0.0f;
+    float hpS1_ = 0.0f;
 
     // Dynamic operating state
     float vgk_ = -1.5f;
