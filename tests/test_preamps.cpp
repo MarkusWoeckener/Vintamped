@@ -343,6 +343,28 @@ void testBassmanPreamp() {
 
     const bool passed = (trebleBoostDb > 6.0 && bassBoostDb > 6.0);
     reportResult("Fender 5F6-A Bassman Tone Stack & Preamp Transfer Behavior", passed, msg.str());
+
+    // Test 3: Physical Tweed Grid Conduction Compression (V2a/V2b direct coupling)
+    bassman.setVolume(0.8f);
+    bassman.setTreble(0.5f);
+    bassman.setBass(0.5f);
+    bassman.setMiddle(0.5f);
+    bassman.reset();
+
+    constexpr int kLen = 4800;
+    float maxGridCurrent = 0.0f;
+    for (int i = 0; i < kLen; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
+        (void)bassman.processSample(in);
+        maxGridCurrent = std::max(maxGridCurrent, bassman.getV2bGridCurrent());
+    }
+
+    std::ostringstream msgComp;
+    msgComp << "V2b Peak Grid Current Ig = " << std::fixed << std::setprecision(4)
+            << (maxGridCurrent * 1000.0f) << " mA (> 0 mA physical grid conduction)";
+    const bool compPassed = (maxGridCurrent > 1.0e-5f);
+    reportResult("Fender 5F6-A Tweed V2b Physical Grid Conduction Compression", compPassed, msgComp.str());
 }
 
 // =============================================================================

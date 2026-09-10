@@ -28,13 +28,12 @@ class BluesbreakerPreamp {
 public:
     BluesbreakerPreamp() noexcept {
         updateChannelConfig();
+        computeV2OperatingPoint();
     }
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         v1Stage_.prepare(sampleRate_);
-        v2aStage_.prepare(sampleRate_);
-        cathodeFollower_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
         updateChannelConfig();
         reset();
@@ -42,10 +41,9 @@ public:
 
     void reset() noexcept {
         v1Stage_.reset();
-        v2aStage_.reset();
-        cathodeFollower_.reset();
         toneStack_.reset();
         gain_s1_ = 0.0f;
+        computeV2OperatingPoint();
     }
 
     // --- Controls ---
@@ -101,26 +99,29 @@ public:
     [[nodiscard]] inline float getBass() const noexcept { return toneStack_.getBass(); }
     [[nodiscard]] inline bool isBrightChannel() const noexcept { return brightChannel_; }
 
+    // Diagnostic getters
+    [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return vp2a_; }
+    [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
+    [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
+
     /**
      * @brief Process a single input sample (Vin in Volts).
      * @return Preamp output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. V1 Input Preamp Stage
+        // 1. V1 Input Preamp Stage (Ra = 100k, Vb = 320V, Cout = 22nF)
         const float v1Out = v1Stage_.processSample(vIn);
 
         // 2. Gain Potentiometer (with Bright-Cap in Bright Channel)
         const float vGain = gain_b0_ * v1Out + gain_s1_;
         gain_s1_ = gain_b1_ * v1Out - gain_a1_ * vGain;
 
-        // 3. V2a Intermediate Gain Stage
-        const float v2aOut = v2aStage_.processSample(vGain);
+        // 3 & 4. Physical V2a Gain Stage + V2b DC-coupled Cathode Follower
+        // Models authentic V2b grid current loading on V2a plate
+        const float vToneIn = processV2Pair(vGain);
 
-        // 4. V2b 12AX7 Cathode Follower (Low-Z driver with grid conduction dynamics)
-        const float vCfOut = cathodeFollower_.processSample(v2aOut);
-
-        // 5. Interactive Marshall FMV Tone Stack
-        const float vTone = toneStack_.processSample(vCfOut);
+        // 5. Interactive JTM45 Tone Stack (56k slope, 250pF treble, 22nF bass, 22nF mid, 25k mid pot)
+        const float vTone = toneStack_.processSample(vToneIn);
 
         // 6. Master Volume Control
         return vTone * volume_;
@@ -135,7 +136,7 @@ private:
             v1Stage_.setCathodeResistor(2700.0f);
             v1Stage_.setCathodeCapacitor(0.68e-6f);
 
-            // Bright Cap 100pF across Gain Pot
+            // Bright Cap 100pF across 1M Loudness Pot
             if (w > 0.0001 && w < 0.999) {
                 constexpr double Rp = 1000000.0;
                 constexpr double Cb = 100.0e-12;
@@ -164,6 +165,155 @@ private:
         }
     }
 
+    /**
+     * @brief Compute quiescent operating point for direct-coupled V2a plate - V2b grid pair.
+     */
+    void computeV2OperatingPoint() noexcept {
+        float vk2a = 1.0f;
+        float vp2a = 190.0f;
+        float vk2b = 192.0f;
+
+        constexpr float Ra = 100000.0f;
+        constexpr float Rk2a = 820.0f;
+        constexpr float Rk2b = 100000.0f;
+        constexpr float Vb = 300.0f;
+        constexpr float Rg0 = 1000.0f;
+
+        for (int iter = 0; iter < 16; ++iter) {
+            const float vgk2a = -vk2a;
+            const float vpk2a = vp2a - vk2a;
+            float ia2a = 0.0f, gm2a = 0.0f, gp2a = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2a, vpk2a, ia2a, gm2a, gp2a);
+            const float ig2a = wdf::Triode2DLUT::computeGridCurrent(vgk2a, Rg0);
+            const float gg2a = wdf::Triode2DLUT::computeGridConductance(vgk2a, Rg0);
+
+            const float vgk2b = vp2a - vk2b;
+            const float vpk2b = Vb - vk2b;
+            float ia2b = 0.0f, gm2b = 0.0f, gp2b = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2b, vpk2b, ia2b, gm2b, gp2b);
+            const float ig2b = wdf::Triode2DLUT::computeGridCurrent(vgk2b, Rg0);
+            const float gg2b = wdf::Triode2DLUT::computeGridConductance(vgk2b, Rg0);
+
+            const float F1 = vk2a - Rk2a * (ia2a + ig2a);
+            const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
+            const float F3 = vk2b - Rk2b * (ia2b + ig2b);
+
+            const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
+            const float J12 = -Rk2a * gp2a;
+            const float J21 = -Ra * (gm2a + gp2a);
+            const float J22 = 1.0f + Ra * (gp2a + gg2b);
+            const float J23 = -Ra * gg2b;
+            const float J32 = -Rk2b * (gm2b + gg2b);
+            const float J33 = 1.0f + Rk2b * (gm2b + gp2b + gg2b);
+
+            const float invJ11 = 1.0f / J11;
+            const float A = J22 - J21 * J12 * invJ11;
+            const float B = J23;
+            const float C = J32;
+            const float D = J33;
+
+            const float rhs2 = -F2 + (J21 * invJ11) * F1;
+            const float rhs3 = -F3;
+
+            const float det = A * D - B * C;
+            const float invDet = (std::abs(det) > 1.0e-12f) ? (1.0f / det) : 1.0f;
+
+            const float dvp2a = (rhs2 * D - B * rhs3) * invDet;
+            const float dvk2b = (A * rhs3 - rhs2 * C) * invDet;
+            const float dvk2a = (-F1 - J12 * dvp2a) * invJ11;
+
+            vk2a += std::clamp(dvk2a, -5.0f, 5.0f);
+            vp2a += std::clamp(dvp2a, -25.0f, 25.0f);
+            vk2b += std::clamp(dvk2b, -25.0f, 25.0f);
+
+            if (std::abs(dvk2b) < 1.0e-6f && std::abs(dvp2a) < 1.0e-6f) break;
+        }
+
+        vk2a_ = vk2a;
+        vp2a_ = vp2a;
+        vk2b_ = vk2b;
+        vk2b0_ = vk2b;
+        ig2b_ = 0.0f;
+    }
+
+    /**
+     * @brief Process V2a Gain Stage direct-coupled to V2b Cathode Follower.
+     * Large positive V2a excursions cause V2b grid conduction (Ig > 0),
+     * pulling current through V2a Ra (100k) and strongly compressing the positive peak.
+     */
+    [[nodiscard]] inline float processV2Pair(float vIn) noexcept {
+        float vk2a = vk2a_;
+        float vp2a = vp2a_;
+        float vk2b = vk2b_;
+
+        constexpr float Ra = 100000.0f;
+        constexpr float Rk2a = 820.0f;
+        constexpr float Rk2b = 100000.0f;
+        constexpr float Vb = 300.0f;
+        constexpr float Rg0 = 1000.0f;
+
+        float ig2bFinal = 0.0f;
+
+        for (int iter = 0; iter < 4; ++iter) {
+            const float vgk2a = vIn - vk2a;
+            const float vpk2a = vp2a - vk2a;
+            float ia2a = 0.0f, gm2a = 0.0f, gp2a = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2a, vpk2a, ia2a, gm2a, gp2a);
+            const float ig2a = wdf::Triode2DLUT::computeGridCurrent(vgk2a, Rg0);
+            const float gg2a = wdf::Triode2DLUT::computeGridConductance(vgk2a, Rg0);
+
+            const float vgk2b = vp2a - vk2b;
+            const float vpk2b = Vb - vk2b;
+            float ia2b = 0.0f, gm2b = 0.0f, gp2b = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2b, vpk2b, ia2b, gm2b, gp2b);
+            const float ig2b = wdf::Triode2DLUT::computeGridCurrent(vgk2b, Rg0);
+            const float gg2b = wdf::Triode2DLUT::computeGridConductance(vgk2b, Rg0);
+            ig2bFinal = ig2b;
+
+            const float F1 = vk2a - Rk2a * (ia2a + ig2a);
+            const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
+            const float F3 = vk2b - Rk2b * (ia2b + ig2b);
+
+            const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
+            const float J12 = -Rk2a * gp2a;
+            const float J21 = -Ra * (gm2a + gp2a);
+            const float J22 = 1.0f + Ra * (gp2a + gg2b);
+            const float J23 = -Ra * gg2b;
+            const float J32 = -Rk2b * (gm2b + gg2b);
+            const float J33 = 1.0f + Rk2b * (gm2b + gp2b + gg2b);
+
+            const float invJ11 = 1.0f / J11;
+            const float A = J22 - J21 * J12 * invJ11;
+            const float B = J23;
+            const float C = J32;
+            const float D = J33;
+
+            const float rhs2 = -F2 + (J21 * invJ11) * F1;
+            const float rhs3 = -F3;
+
+            const float det = A * D - B * C;
+            const float invDet = (std::abs(det) > 1.0e-12f) ? (1.0f / det) : 1.0f;
+
+            const float dvp2a = (rhs2 * D - B * rhs3) * invDet;
+            const float dvk2b = (A * rhs3 - rhs2 * C) * invDet;
+            const float dvk2a = (-F1 - J12 * dvp2a) * invJ11;
+
+            vk2a += std::clamp(dvk2a, -5.0f, 5.0f);
+            vp2a += std::clamp(dvp2a, -25.0f, 25.0f);
+            vk2b += std::clamp(dvk2b, -25.0f, 25.0f);
+
+            if (std::abs(dvk2b) < 1.0e-4f && std::abs(dvp2a) < 1.0e-4f) break;
+        }
+
+        vk2a_ = vk2a;
+        vp2a_ = vp2a;
+        vk2b_ = vk2b;
+        ig2b_ = ig2bFinal;
+
+        // AC audio drive into JTM45 Tone Stack
+        return vk2b - vk2b0_;
+    }
+
     double sampleRate_ = 48000.0;
     float gain_ = 0.7f;
     float volume_ = 1.0f;
@@ -175,14 +325,18 @@ private:
     float gain_a1_ = 0.0f;
     float gain_s1_ = 0.0f;
 
-    // V1: 100k plate, 320V B+, 22nF coupling cap
+    // V1: 100k plate, 320V B+, 22nF coupling cap, 1M load
     wdf::TriodeStage v1Stage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
 
-    // V2a: 100k plate, 820 Ohm unbypassed cathode, 300V B+
-    wdf::TriodeStage v2aStage_{100000.0f, 820.0f, 1.0e-12f, 68000.0f, 300.0f, 22.0e-9f, 1000000.0f};
+    // 12AX7 2D-LUT for V2a/V2b solver
+    wdf::Triode2DLUT lut_;
 
-    // V2b: 100k Cathode Follower, 300V B+
-    CathodeFollower cathodeFollower_{100000.0f, 300.0f, 50000.0f, 1000.0f};
+    // V2 dynamic states
+    float vk2a_ = 1.0f;
+    float vp2a_ = 190.0f;
+    float vk2b_ = 192.0f;
+    float vk2b0_ = 192.0f;
+    float ig2b_ = 0.0f;
 
     // Passive JTM45 / Bluesbreaker Tone Stack (56k slope, 250pF treble, 22nF bass, 22nF mid)
     ToneStack toneStack_{ToneStackType::Bluesbreaker};

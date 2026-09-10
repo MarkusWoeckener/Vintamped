@@ -2,7 +2,6 @@
 
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
-#include "CathodeFollower.h"
 #include <algorithm>
 #include <cmath>
 
@@ -11,27 +10,29 @@ namespace dsp::circuits::preamps {
 /**
  * @brief Fender 5F6-A Tweed Bassman Preamp (1959).
  * 
- * Physical topology (Referenced from LiveSPICE 59 Bassman Preamp+Tone Stack.schx):
+ * Physical circuit topology (referenced from 5F6-A schematic):
  *  - V1 Input Stage: 12AY7 / 12AX7 (Ra = 100k, Rk = 820 Ohm || Ck = 250uF, Vb = 325V, Cout = 20nF).
- *  - Volume Potentiometer (1M) with 100pF Bright Capacitor.
+ *  - 1M Volume Potentiometer with 100pF Bright Capacitor.
  *  - V2a Gain Stage: Ra = 100k, unbypassed Rk = 820 Ohm, Vb = 325V.
- *  - V2b 12AX7 Kathodenfolger (Cathode Follower): Rk = 100k, direct-coupled, driving Tone Stack.
- *  - Interactive 5F6-A FMV Tone Stack (56k slope, 250pF treble, 20nF bass, 20nF mid).
- *  - Output Master Level.
+ *  - V2b DC-coupled Cathode Follower:
+ *      - Grid connected directly to V2a plate (DC quiescent ~200V).
+ *      - Physical grid conduction compression: when V2a plate swings positive (Vg > Vk),
+ *        V2b draws grid current Ig through V2a Ra (100k), compressing and flattening
+ *        the positive waveform peak (authentic Tweed dynamic compression).
+ *      - Rk = 100k driving 5F6-A Tone Stack (56k slope, 250pF treble, 20nF bass, 20nF mid, 25k mid pot).
  * 
- * Zero-Heap in audio path, noexcept, inline.
+ * Zero-Heap in audio path, noexcept, inline, C++20.
  */
 class BassmanPreamp {
 public:
     BassmanPreamp() noexcept {
         updateVolumeFilter();
+        computeV2OperatingPoint();
     }
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         v1Stage_.prepare(sampleRate_);
-        v2aStage_.prepare(sampleRate_);
-        cathodeFollower_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
         updateVolumeFilter();
         reset();
@@ -39,10 +40,9 @@ public:
 
     void reset() noexcept {
         v1Stage_.reset();
-        v2aStage_.reset();
-        cathodeFollower_.reset();
         toneStack_.reset();
         vol_s1_ = 0.0f;
+        computeV2OperatingPoint();
     }
 
     // --- Controls ---
@@ -90,6 +90,11 @@ public:
     [[nodiscard]] inline float getMiddle() const noexcept { return toneStack_.getMiddle(); }
     [[nodiscard]] inline float getBass() const noexcept { return toneStack_.getBass(); }
 
+    // Diagnostic getters
+    [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return vp2a_; }
+    [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
+    [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
+
     /**
      * @brief Process a single input sample (Vin in Volts).
      * @return Preamp output voltage in Volts.
@@ -102,14 +107,11 @@ public:
         const float vVol = vol_b0_ * v1Out + vol_s1_;
         vol_s1_ = vol_b1_ * v1Out - vol_a1_ * vVol;
 
-        // 3. V2a Intermediate Gain Stage (Unbypassed 820 Ohm cathode)
-        const float v2aOut = v2aStage_.processSample(vVol);
+        // 3. V2a Gain Stage + V2b DC-coupled Cathode Follower with grid conduction compression
+        const float vToneIn = processV2Pair(vVol);
 
-        // 4. V2b 12AX7 Cathode Follower Driver
-        const float vCfOut = cathodeFollower_.processSample(v2aOut);
-
-        // 5. Classic 5F6-A Fender Tone Stack
-        const float vTone = toneStack_.processSample(vCfOut);
+        // 4. Classic 5F6-A Fender Tone Stack (56k slope, 250pF treble, 20nF bass, 20nF mid, 25k mid pot)
+        const float vTone = toneStack_.processSample(vToneIn);
 
         return vTone;
     }
@@ -139,6 +141,155 @@ private:
         }
     }
 
+    /**
+     * @brief Compute quiescent operating point for direct-coupled V2a plate - V2b grid pair.
+     */
+    void computeV2OperatingPoint() noexcept {
+        float vk2a = 1.0f;
+        float vp2a = 200.0f;
+        float vk2b = 202.0f;
+
+        constexpr float Ra = 100000.0f;
+        constexpr float Rk2a = 820.0f;
+        constexpr float Rk2b = 100000.0f;
+        constexpr float Vb = 325.0f;
+        constexpr float Rg0 = 1000.0f;
+
+        for (int iter = 0; iter < 16; ++iter) {
+            const float vgk2a = -vk2a;
+            const float vpk2a = vp2a - vk2a;
+            float ia2a = 0.0f, gm2a = 0.0f, gp2a = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2a, vpk2a, ia2a, gm2a, gp2a);
+            const float ig2a = wdf::Triode2DLUT::computeGridCurrent(vgk2a, Rg0);
+            const float gg2a = wdf::Triode2DLUT::computeGridConductance(vgk2a, Rg0);
+
+            const float vgk2b = vp2a - vk2b;
+            const float vpk2b = Vb - vk2b;
+            float ia2b = 0.0f, gm2b = 0.0f, gp2b = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2b, vpk2b, ia2b, gm2b, gp2b);
+            const float ig2b = wdf::Triode2DLUT::computeGridCurrent(vgk2b, Rg0);
+            const float gg2b = wdf::Triode2DLUT::computeGridConductance(vgk2b, Rg0);
+
+            const float F1 = vk2a - Rk2a * (ia2a + ig2a);
+            const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
+            const float F3 = vk2b - Rk2b * (ia2b + ig2b);
+
+            const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
+            const float J12 = -Rk2a * gp2a;
+            const float J21 = -Ra * (gm2a + gp2a);
+            const float J22 = 1.0f + Ra * (gp2a + gg2b);
+            const float J23 = -Ra * gg2b;
+            const float J32 = -Rk2b * (gm2b + gg2b);
+            const float J33 = 1.0f + Rk2b * (gm2b + gp2b + gg2b);
+
+            const float invJ11 = 1.0f / J11;
+            const float A = J22 - J21 * J12 * invJ11;
+            const float B = J23;
+            const float C = J32;
+            const float D = J33;
+
+            const float rhs2 = -F2 + (J21 * invJ11) * F1;
+            const float rhs3 = -F3;
+
+            const float det = A * D - B * C;
+            const float invDet = (std::abs(det) > 1.0e-12f) ? (1.0f / det) : 1.0f;
+
+            const float dvp2a = (rhs2 * D - B * rhs3) * invDet;
+            const float dvk2b = (A * rhs3 - rhs2 * C) * invDet;
+            const float dvk2a = (-F1 - J12 * dvp2a) * invJ11;
+
+            vk2a += std::clamp(dvk2a, -5.0f, 5.0f);
+            vp2a += std::clamp(dvp2a, -25.0f, 25.0f);
+            vk2b += std::clamp(dvk2b, -25.0f, 25.0f);
+
+            if (std::abs(dvk2b) < 1.0e-6f && std::abs(dvp2a) < 1.0e-6f) break;
+        }
+
+        vk2a_ = vk2a;
+        vp2a_ = vp2a;
+        vk2b_ = vk2b;
+        vk2b0_ = vk2b;
+        ig2b_ = 0.0f;
+    }
+
+    /**
+     * @brief Process V2a Gain Stage direct-coupled to V2b Cathode Follower.
+     * Large positive V2a excursions cause V2b grid conduction (Ig > 0),
+     * pulling current through V2a Ra (100k) and strongly compressing the positive peak.
+     */
+    [[nodiscard]] inline float processV2Pair(float vIn) noexcept {
+        float vk2a = vk2a_;
+        float vp2a = vp2a_;
+        float vk2b = vk2b_;
+
+        constexpr float Ra = 100000.0f;
+        constexpr float Rk2a = 820.0f;
+        constexpr float Rk2b = 100000.0f;
+        constexpr float Vb = 325.0f;
+        constexpr float Rg0 = 1000.0f;
+
+        float ig2bFinal = 0.0f;
+
+        for (int iter = 0; iter < 4; ++iter) {
+            const float vgk2a = vIn - vk2a;
+            const float vpk2a = vp2a - vk2a;
+            float ia2a = 0.0f, gm2a = 0.0f, gp2a = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2a, vpk2a, ia2a, gm2a, gp2a);
+            const float ig2a = wdf::Triode2DLUT::computeGridCurrent(vgk2a, Rg0);
+            const float gg2a = wdf::Triode2DLUT::computeGridConductance(vgk2a, Rg0);
+
+            const float vgk2b = vp2a - vk2b;
+            const float vpk2b = Vb - vk2b;
+            float ia2b = 0.0f, gm2b = 0.0f, gp2b = 0.0f;
+            lut_.lookupIaAndDerivatives(vgk2b, vpk2b, ia2b, gm2b, gp2b);
+            const float ig2b = wdf::Triode2DLUT::computeGridCurrent(vgk2b, Rg0);
+            const float gg2b = wdf::Triode2DLUT::computeGridConductance(vgk2b, Rg0);
+            ig2bFinal = ig2b;
+
+            const float F1 = vk2a - Rk2a * (ia2a + ig2a);
+            const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
+            const float F3 = vk2b - Rk2b * (ia2b + ig2b);
+
+            const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
+            const float J12 = -Rk2a * gp2a;
+            const float J21 = -Ra * (gm2a + gp2a);
+            const float J22 = 1.0f + Ra * (gp2a + gg2b);
+            const float J23 = -Ra * gg2b;
+            const float J32 = -Rk2b * (gm2b + gg2b);
+            const float J33 = 1.0f + Rk2b * (gm2b + gp2b + gg2b);
+
+            const float invJ11 = 1.0f / J11;
+            const float A = J22 - J21 * J12 * invJ11;
+            const float B = J23;
+            const float C = J32;
+            const float D = J33;
+
+            const float rhs2 = -F2 + (J21 * invJ11) * F1;
+            const float rhs3 = -F3;
+
+            const float det = A * D - B * C;
+            const float invDet = (std::abs(det) > 1.0e-12f) ? (1.0f / det) : 1.0f;
+
+            const float dvp2a = (rhs2 * D - B * rhs3) * invDet;
+            const float dvk2b = (A * rhs3 - rhs2 * C) * invDet;
+            const float dvk2a = (-F1 - J12 * dvp2a) * invJ11;
+
+            vk2a += std::clamp(dvk2a, -5.0f, 5.0f);
+            vp2a += std::clamp(dvp2a, -25.0f, 25.0f);
+            vk2b += std::clamp(dvk2b, -25.0f, 25.0f);
+
+            if (std::abs(dvk2b) < 1.0e-4f && std::abs(dvp2a) < 1.0e-4f) break;
+        }
+
+        vk2a_ = vk2a;
+        vp2a_ = vp2a;
+        vk2b_ = vk2b;
+        ig2b_ = ig2bFinal;
+
+        // AC audio drive into 5F6-A Tone Stack
+        return vk2b - vk2b0_;
+    }
+
     double sampleRate_ = 48000.0;
     float volume_ = 0.6f;
     bool bright_ = true;
@@ -152,14 +303,19 @@ private:
     // V1: Ra = 100k, Rk = 820 Ohm, Ck = 250uF, Vb = 325V, Cout = 20nF
     wdf::TriodeStage v1Stage_{100000.0f, 820.0f, 250.0e-6f, 68000.0f, 325.0f, 20.0e-9f, 1000000.0f};
 
-    // V2a: Ra = 100k, unbypassed Rk = 820 Ohm, Vb = 325V, Cout = 20nF
-    wdf::TriodeStage v2aStage_{100000.0f, 820.0f, 1.0e-12f, 68000.0f, 325.0f, 20.0e-9f, 1000000.0f};
+    // Shared 12AX7 2D LUT
+    wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};
 
-    // V2b Cathode Follower: Rk = 100k, Vb = 325V
-    CathodeFollower cathodeFollower_{100000.0f, 325.0f, 50000.0f, 1000.0f};
+    // Dynamic states for V2a-V2b pair
+    float vk2a_ = 1.0f;
+    float vp2a_ = 200.0f;
+    float vk2b_ = 202.0f;
+    float vk2b0_ = 202.0f;
+    float ig2b_ = 0.0f;
 
     // 5F6-A Tone Stack
     ToneStack toneStack_{ToneStackType::Fender};
 };
 
 } // namespace dsp::circuits::preamps
+
