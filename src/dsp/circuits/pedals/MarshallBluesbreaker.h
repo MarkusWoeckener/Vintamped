@@ -115,7 +115,7 @@ public:
         const float i2 = (vIn - sC2_) * invRzEq2_;
         sC2_ += twoRC2_ * i2;
 
-        // Branch 3: R3 = 27k, C3 = 10nF
+        // Branch 3: R3 = 27k, C3 = 100nF (0.1 uF authentic vintage spec)
         const float i3 = (vIn - sC3_) * invRzEq3_;
         sC3_ += twoRC3_ * i3;
 
@@ -128,18 +128,16 @@ public:
         sC6_ += twoRC6_ * iIn;
 
         // Coupled Norton/Thevenin feedback equivalent driving the diode branch:
-        // KCL at virtual ground: iIn + Ieq_Cc = iR9 + iCc_lin + iDiodeBranch
-        const float vThev = Rp_ * (iIn + Ieq_Cc_);
-        const float vd = clipper_.solveVoltage(vThev);
-        const float id = (vThev - vd) * invReff_;
-        const float vf = vThev - Rp_ * id;
+        // Real BB-1 has the 4 diodes directly in the feedback loop parallel to R9 || C7
+        const float vThev = Rp_ * (iIn - Ieq_Cc_);
+        const float vf = clipper_.solveVoltage(vThev);
 
         // Inverting op-amp output with 9V rail saturation (+/- 4.0V)
         const float vOpAmp = std::clamp(-vf, -4.0f, 4.0f);
 
         // Charge tracking on Miller capacitor C7
         const float vfActual = -vOpAmp;
-        Ieq_Cc_ = (2.0f * vfActual * invRCc_) - Ieq_Cc_;
+        Ieq_Cc_ = - (2.0f * vfActual * invRCc_ + Ieq_Cc_);
 
         // --- Stage 3: Passive Tone Ladder (Direct Form II Transposed) ---
         const float vTone = tone_b0_ * vOpAmp + tone_s1_;
@@ -163,7 +161,7 @@ private:
         twoRC2_ = static_cast<float>(2.0 * RC2);
         invRzEq2_ = static_cast<float>(1.0 / (R2 + RC2));
 
-        constexpr double C3 = 10.0e-9;
+        constexpr double C3 = 100.0e-9; // Authentic 100 nF (0.1 uF) vintage Bluesbreaker specification
         constexpr double R3 = 27000.0;
         const double RC3 = 1.0 / (2.0 * C3 * sampleRate_);
         twoRC3_ = static_cast<float>(2.0 * RC3);
@@ -178,7 +176,7 @@ private:
         twoRC6_ = static_cast<float>(2.0 * RC6);
         invReqIn2_ = static_cast<float>(1.0 / (rIn2 + RC6));
 
-        // Feedback: R9 = 220k, C7 = 100pF, R10 = 6.8k + diodes
+        // Feedback: R9 = 220k, C7 = 100pF in parallel with symmetrical 4-diode clipper
         constexpr double R9 = 220000.0;
         constexpr double C7 = 100.0e-12;
         const double RCc = 1.0 / (2.0 * C7 * sampleRate_);
@@ -186,11 +184,7 @@ private:
 
         const double Rp = (R9 * RCc) / (R9 + RCc);
         Rp_ = static_cast<float>(Rp);
-
-        constexpr double R10 = 6800.0;
-        const double Reff = Rp + R10;
-        invReff_ = static_cast<float>(1.0 / Reff);
-        clipper_.setPortResistance(static_cast<float>(Reff));
+        clipper_.setPortResistance(Rp_);
 
         // --- Stage 3: Passive Tone Ladder ---
         // 4-component ladder: Tone pot P = 25k, R12 = 6.8k, C8 = 10nF, C9 = 10nF
@@ -247,7 +241,6 @@ private:
     float sC6_ = 0.0f;
     float Rp_ = 50000.0f;
     float invRCc_ = 9.6e-6f;
-    float invReff_ = 1.76e-5f;
     float Ieq_Cc_ = 0.0f;
 
     // Symmetrical 4-diode clipper (2 forward, 2 reverse 1N4148 diodes)

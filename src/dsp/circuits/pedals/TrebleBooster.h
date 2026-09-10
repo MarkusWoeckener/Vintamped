@@ -61,14 +61,14 @@ public:
     }
 
     /**
-     * @brief Set Boost parameter [0.0 .. 1.0].
+     * @brief Set Boost parameter [0.0 .. 1.0] (controls 10k collector pot wiper).
      */
     inline void setBoost(float boost) noexcept {
         boost_ = std::clamp(boost, 0.0f, 1.0f);
     }
 
     /**
-     * @brief Set Level parameter [0.0 .. 1.0].
+     * @brief Set Level parameter [0.0 .. 1.0] (controls 10k collector pot wiper).
      */
     inline void setLevel(float level) noexcept {
         level_ = std::clamp(level, 0.0f, 1.0f);
@@ -78,10 +78,18 @@ public:
     [[nodiscard]] inline float getLevel() const noexcept { return level_; }
 
     /**
-     * @brief Output impedance seen looking into the 10k level potentiometer wiper (Ohms).
+     * @brief Effective normalized wiper position of the 10k collector potentiometer [0.0 .. 1.0].
+     */
+    [[nodiscard]] inline float getWiper() const noexcept {
+        return std::clamp(boost_ * level_, 0.0f, 1.0f);
+    }
+
+    /**
+     * @brief Output impedance seen looking into the 10k collector potentiometer wiper (Ohms).
      */
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
-        const float r = std::clamp(level_ * (0.40f + 0.60f * level_), 0.0f, 1.0f);
+        const float w = getWiper();
+        const float r = std::clamp(w * (0.40f + 0.60f * w), 0.0f, 1.0f);
         return 10000.0f * r * (1.0f - r);
     }
 
@@ -91,8 +99,8 @@ public:
      * @return Output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. Boost control drive scaling: clean boost at 0.0 up to full Germanium overdrive at 1.0
-        const float vInEff = (0.20f + 0.80f * boost_) * vIn;
+        // 1. Physical Rangemaster input: Guitar connects directly to Cin = 5 nF (no artificial pre-gain)
+        const float vInEff = vIn;
 
         // 2. Base & Emitter Thévenin/Norton companion sources
         const float iSrcB = G_cin_ * vInEff + Ieq_cin_ + Vee_G1_;
@@ -133,8 +141,11 @@ public:
             vc -= fC / fPrimeC;
         }
 
-        // 5. AC collector output (naturally inverted phase relative to input)
-        const float vColAC = vc - Vc0_;
+        // 5. AC collector output picked off at the 10k collector potentiometer wiper:
+        // Authentic 10k log pot taper from -9V rail (wiper = 0 -> mute) to collector (wiper = 1 -> full boost)
+        const float w = getWiper();
+        const float wiperTaper = w * (0.40f + 0.60f * w);
+        const float vColAC = wiperTaper * (vc - Vc0_);
 
         // 6. Trapezoidal companion state updates for Cin and Ce
         Ieq_cin_ = - (twoGCin_ * (vInEff - vb) + Ieq_cin_);
@@ -148,9 +159,7 @@ public:
         const float vDc = dc_b0_ * vLp + dc_s1_;
         dc_s1_ = dc_b1_ * vLp - dc_a1_ * vDc;
 
-        // 9. Output Level potentiometer (10k log taper)
-        const float levelScale = level_ * (0.40f + 0.60f * level_);
-        return vDc * levelScale;
+        return vDc;
     }
 
 private:
