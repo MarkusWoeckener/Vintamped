@@ -129,7 +129,7 @@ private:
         constexpr float Kg1 = 1150.0f;
         constexpr float V_bias = -35.0f;
         constexpr float V_knee = 45.0f;
-        constexpr float Za = 3300.0f; // Half-primary dynamic plate load (6.6k / 2)
+        constexpr float Za = 1650.0f; // Half-primary dynamic plate load in push-pull class-B / full drive (6.6k / 4)
         constexpr float I_q0 = 0.024f; // ~24 mA quiescent current per tube
 
         float vgk = vDrive + V_bias;
