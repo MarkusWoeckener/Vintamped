@@ -11,30 +11,42 @@ namespace dsp::circuits::pedals {
 /**
  * @brief Marshall Bluesbreaker Overdrive (1991 / 1992).
  * 
- * Authentic physical dual-stage topology (1991 / 1992):
- *  - Dual-Stage Drive Potentiometer (100k Linear):
- *      Wiper (Pin 2) connects to IC1A output.
- *      Track between Pin 1 and Pin 2 acts as IC1A feedback resistor Rfb1 (0 .. 100k).
- *      Track between Pin 2 and Pin 3 acts as Stage 2 input series resistor Rseries2 (100k .. 0).
- *  - Stage 1 (IC1A): Non-inverting pre-gain stage
- *      Ground network: R2 (33k) + C2 (10nF) in parallel with R3 (27k) + C3 (10nF)
- *      Gain ranges from Av = 1.0 (min drive) up to Av ≈ 8.0 (+18 dB at peak mids/highs)
- *  - Stage 2 (IC1B): Inverting soft-clipper stage
- *      Input resistor: Rin2 = Rseries2 + R8 (10k) (110k at min drive down to 10k at max drive) + C5 (0.1uF)
- *      Feedback loop: R9 (220k) || R10 (6.8k) + Symmetrical 4-diode clipper (2+2 antiparallel 1N4148 diodes)
- *      Stage 2 Gain: Av2 = -220k / Rin2 (-2.0x at min drive up to -22.0x at max drive).
- *      At min drive, normal guitar signals (0.2V peak) produce vThev = 0.4V << 1.2V (100% clean).
- *      Gain accelerates smoothly in the last quarter to authentic Marshall overdrive!
- *  - Stage 3: Passive tone network (Tone pot 25k, C8 = 10nF, R12 = 6.8k, C9 = 10nF)
- *  - Stage 4: Output Level / Volume pot (100k log).
+ * Authentic physical circuit simulation based on component-level nodal analysis:
  * 
- * Zero-Heap in audio path, unconditionally stable Direct Form II Transposed filters, noexcept, inline.
+ * 1. Stage 1 (IC1A Non-Inverting Pre-Gain):
+ *    - Dual parallel reactive ground legs:
+ *      - Branch 2: R2 (33k) in series with C2 (10nF)
+ *      - Branch 3: R3 (27k) in series with C3 (10nF)
+ *      Discretized via discrete companion branches with trapezoidal integration (states sC2, sC3)
+ *      to compute the summated ground return current iz = i2 + i3.
+ *    - Dual-gang Drive pot: Wiper connected to IC1A output -> Rfb1 = drive * 100k (0 .. 100k).
+ *    - Op-amp output with 9V rail saturation (+/- 4.0V).
+ * 
+ * 2. Stage 2 (IC1B Inverting Soft-Clipper):
+ *    - AC coupling C6 = 0.1uF and series input resistance Rin2 = (1 - drive) * 100k + R8 (10k).
+ *      Trapezoidal companion model with state sC6 driving virtual ground node v- = 0.
+ *    - Feedback loop:
+ *      - Parallel resistor R9 = 220k
+ *      - Miller capacitor C7 = 100pF (Norton companion RCc, Ieq_Cc)
+ *      - Series diode branch: R10 = 6.8k in series with symmetrical 4-diode clipper (2+2 1N4148 antiparallel)
+ *    - Coupled KCL equation system at IC1B virtual ground solved via Newton-Raphson.
+ *    - Op-amp rail saturation (+/- 4.0V) with charge tracking on C7.
+ * 
+ * 3. Stage 3 (Passive Tone Ladder):
+ *    - Exact continuous transfer function H(s) derived directly from the physical 4-component ladder:
+ *      Tone potentiometer P = 25k (linear), R12 = 6.8k, C8 = 10nF, C9 = 10nF.
+ *    - Discretized via bilinear transform into Direct Form II Transposed filter.
+ * 
+ * 4. Stage 4 (Volume & Output Buffer):
+ *    - Commercial 100k audio log potentiometer (10A taper).
+ *    - Authentic output impedance calculation.
+ * 
+ * Zero-Heap in audio path, unconditionally stable, noexcept, inline.
  */
 class MarshallBluesbreaker {
 public:
     MarshallBluesbreaker() noexcept {
-        clipper_.setDiodeConfiguration(2, 2); // 2 forward, 2 reverse (~1.2V threshold)
-        clipper_.setPortResistance(6596.13f); // R10 || R11 = 220k || 6.8k
+        clipper_.setDiodeConfiguration(2, 2); // Symmetrical 4-diode clipper (2 forward, 2 reverse 1N4148)
         updateParameters();
     }
 
@@ -47,9 +59,10 @@ public:
 
     void reset() noexcept {
         clipper_.reset();
-        hp1_s1_ = 0.0f;
-        hp2_s1_ = 0.0f;
-        dc1_s1_ = 0.0f;
+        sC2_ = 0.0f;
+        sC3_ = 0.0f;
+        sC6_ = 0.0f;
+        Ieq_Cc_ = 0.0f;
         tone_s1_ = 0.0f;
         tone_s2_ = 0.0f;
     }
@@ -85,7 +98,8 @@ public:
      * @brief Output impedance seen looking into the volume potentiometer wiper (Ohms).
      */
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
-        const float r = volume_ * volume_ * (0.15f + 0.85f * volume_);
+        const float v2 = volume_ * volume_;
+        const float r = v2 * (0.20f + 0.80f * v2);
         return 100000.0f * r * (1.0f - r) + 6800.0f * r;
     }
 
@@ -96,129 +110,120 @@ public:
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
         // --- Stage 1: IC1A Non-Inverting Variable Gain Stage ---
-        // Dual high-pass feedback ground branches:
-        // Branch 1: R3 (27k) + C3 (10nF)
-        const float a1 = hp1_b0_ * vIn + hp1_s1_;
-        hp1_s1_ = hp1_b1_ * vIn - hp1_a1_ * a1;
+        // Dual parallel reactive ground legs:
+        // Branch 2: R2 = 33k, C2 = 10nF
+        const float i2 = (vIn - sC2_) * invRzEq2_;
+        sC2_ += twoRC2_ * i2;
 
-        // Branch 2: R2 (33k) + C2 (10nF)
-        const float a2 = hp2_b0_ * vIn + hp2_s1_;
-        hp2_s1_ = hp2_b1_ * vIn - hp2_a1_ * a2;
+        // Branch 3: R3 = 27k, C3 = 10nF
+        const float i3 = (vIn - sC3_) * invRzEq3_;
+        sC3_ += twoRC3_ * i3;
 
-        const float vStage1 = vIn + a1 + a2;
-
-        // AC coupling between stages: C6 = 0.1uF, R8 = 10k (fc = 159.15 Hz)
-        const float vAc = dc1_b0_ * vStage1 + dc1_s1_;
-        dc1_s1_ = dc1_b1_ * vStage1 - dc1_a1_ * vAc;
+        const float iz = i2 + i3;
+        const float vStage1 = std::clamp(vIn + rFeedback1_ * iz, -4.0f, 4.0f);
 
         // --- Stage 2: IC1B Inverting Soft-Clipper Stage ---
-        // Authentic dual-stage Drive wiring: Drive pot wiper connects to IC1A output;
-        // pot track acts simultaneously as Stage 1 feedback resistor (Rfb1) and
-        // Stage 2 series input resistor (Rseries2).
-        // Total Stage 2 input impedance: Rin2 = (1 - drive) * 100k + 10k.
-        // Linear feedback path: R10 = 220k.
-        // Stage 2 open-circuit voltage gain: stage2Gain_ = -220k / Rin2 (-2.0x at min drive .. -22.0x at max drive).
-        const float vThev = stage2Gain_ * vAc;
-        const float vClip = clipper_.solveVoltage(vThev);
+        // Interstage AC coupling (C6 = 0.1uF) and series input resistance (Rin2)
+        const float iIn = (vStage1 - sC6_) * invReqIn2_;
+        sC6_ += twoRC6_ * iIn;
 
-        // --- Stage 3: Passive Tone Control ---
-        // Tone pot R16 (25k), R12 (6.8k), C8 (10nF), C9 (10nF)
-        const float vTone = tone_b0_ * vClip + tone_s1_;
-        tone_s1_ = tone_b1_ * vClip - tone_a1_ * vTone + tone_s2_;
-        tone_s2_ = tone_b2_ * vClip - tone_a2_ * vTone;
+        // Coupled Norton/Thevenin feedback equivalent driving the diode branch:
+        // KCL at virtual ground: iIn + Ieq_Cc = iR9 + iCc_lin + iDiodeBranch
+        const float vThev = Rp_ * (iIn + Ieq_Cc_);
+        const float vd = clipper_.solveVoltage(vThev);
+        const float id = (vThev - vd) * invReff_;
+        const float vf = vThev - Rp_ * id;
 
-        // --- Stage 4: Output Volume Potentiometer (100k Log / Audio A-taper) ---
-        // Commercial A100k audio pot: ~2.3% at 9 o'clock, ~14.4% at 12 o'clock, unity boost around 2:30 o'clock (~0.75)
-        const float vAudioTaper = volume_ * volume_ * (0.15f + 0.85f * volume_);
+        // Inverting op-amp output with 9V rail saturation (+/- 4.0V)
+        const float vOpAmp = std::clamp(-vf, -4.0f, 4.0f);
+
+        // Charge tracking on Miller capacitor C7
+        const float vfActual = -vOpAmp;
+        Ieq_Cc_ = (2.0f * vfActual * invRCc_) - Ieq_Cc_;
+
+        // --- Stage 3: Passive Tone Ladder (Direct Form II Transposed) ---
+        const float vTone = tone_b0_ * vOpAmp + tone_s1_;
+        tone_s1_ = tone_b1_ * vOpAmp - tone_a1_ * vTone + tone_s2_;
+        tone_s2_ = tone_b2_ * vOpAmp - tone_a2_ * vTone;
+
+        // --- Stage 4: Output Volume Potentiometer (100k Log / 10A Taper) ---
+        const float v2 = volume_ * volume_;
+        const float vAudioTaper = v2 * (0.20f + 0.80f * v2);
         return vTone * vAudioTaper;
     }
 
 private:
     void updateParameters() noexcept {
-        // --- Dual-Stage Drive Potentiometer (100k Linear) ---
-        // Wiper (Pin 2) connects to IC1A output (Pin 1).
-        // Pin 1 connects to IC1A inverting node (feedback resistance Rfb1).
-        // Pin 3 connects to Stage 2 input network (series resistance Rseries2).
-        const float rFeedback1 = drive_ * 100000.0f;
-        const float rSeries2 = (1.0f - drive_) * 100000.0f;
-        const float rIn2 = rSeries2 + 10000.0f; // in series with R8 = 10k
+        // --- Stage 1: IC1A Ground Branches & Dual-Gang Drive Potentiometer ---
+        rFeedback1_ = drive_ * 100000.0f;
 
-        stage2Gain_ = -220000.0f / rIn2; // -2.0x at min drive up to -22.0x at max drive
-        clipper_.setPortResistance(6596.13f); // R10 || R11 = 220k || 6.8k
+        constexpr double C2 = 10.0e-9;
+        constexpr double R2 = 33000.0;
+        const double RC2 = 1.0 / (2.0 * C2 * sampleRate_);
+        twoRC2_ = static_cast<float>(2.0 * RC2);
+        invRzEq2_ = static_cast<float>(1.0 / (R2 + RC2));
 
-        // Branch 1: R3 = 27k, C3 = 10nF -> H1(s) = (s * Rfb * C3) / (1 + s * R3 * C3)
+        constexpr double C3 = 10.0e-9;
+        constexpr double R3 = 27000.0;
+        const double RC3 = 1.0 / (2.0 * C3 * sampleRate_);
+        twoRC3_ = static_cast<float>(2.0 * RC3);
+        invRzEq3_ = static_cast<float>(1.0 / (R3 + RC3));
+
+        // --- Stage 2: IC1B Input & Feedback Components ---
+        // Series input resistance: (1 - drive) * 100k + R8 (10k)
+        const double rSeries2 = static_cast<double>(1.0f - drive_) * 100000.0;
+        const double rIn2 = rSeries2 + 10000.0;
+        constexpr double C6 = 0.1e-6;
+        const double RC6 = 1.0 / (2.0 * C6 * sampleRate_);
+        twoRC6_ = static_cast<float>(2.0 * RC6);
+        invReqIn2_ = static_cast<float>(1.0 / (rIn2 + RC6));
+
+        // Feedback: R9 = 220k, C7 = 100pF, R10 = 6.8k + diodes
+        constexpr double R9 = 220000.0;
+        constexpr double C7 = 100.0e-12;
+        const double RCc = 1.0 / (2.0 * C7 * sampleRate_);
+        invRCc_ = static_cast<float>(1.0 / RCc);
+
+        const double Rp = (R9 * RCc) / (R9 + RCc);
+        Rp_ = static_cast<float>(Rp);
+
+        constexpr double R10 = 6800.0;
+        const double Reff = Rp + R10;
+        invReff_ = static_cast<float>(1.0 / Reff);
+        clipper_.setPortResistance(static_cast<float>(Reff));
+
+        // --- Stage 3: Passive Tone Ladder ---
+        // 4-component ladder: Tone pot P = 25k, R12 = 6.8k, C8 = 10nF, C9 = 10nF
+        // Analytical transfer function:
+        // H(s) = (1 + s * P2 * C8) / (1 + s * ((R12 + P1) * C9 + P * C8) + s^2 * ((R12 * P + P1 * P2) * C8 * C9))
         {
-            const double C3 = 10.0e-9;
-            const double R3 = 27000.0;
-            const double Rfb = static_cast<double>(rFeedback1);
-            const double tau1 = R3 * C3;
-            const double gain1 = Rfb * C3;
+            constexpr double P = 25000.0;
+            constexpr double R12 = 6800.0;
+            constexpr double C8 = 10.0e-9;
+            constexpr double C9 = 10.0e-9;
+
+            const double w = static_cast<double>(tone_);
+            const double P1 = (1.0 - w) * P;
+            const double P2 = w * P;
+
+            const double beta0 = 1.0;
+            const double beta1 = P2 * C8;
+
+            const double alpha0 = 1.0;
+            const double alpha1 = (R12 + P1) * C9 + P * C8;
+            const double alpha2 = (R12 * P + P1 * P2) * C8 * C9;
 
             const double K = 2.0 * sampleRate_;
-            const double a0 = 1.0 + K * tau1;
-            const double invA0 = 1.0 / a0;
+            const double K2 = K * K;
 
-            hp1_b0_ = static_cast<float>((K * gain1) * invA0);
-            hp1_b1_ = static_cast<float>((-K * gain1) * invA0);
-            hp1_a1_ = static_cast<float>((1.0 - K * tau1) * invA0);
-        }
+            const double a0Raw = alpha0 + K * alpha1 + K2 * alpha2;
+            const double invA0 = 1.0 / a0Raw;
 
-        // Branch 2: R2 = 33k, C2 = 10nF -> H2(s) = (s * Rfb * C2) / (1 + s * R2 * C2)
-        {
-            const double C2 = 10.0e-9;
-            const double R2 = 33000.0;
-            const double Rfb = static_cast<double>(rFeedback1);
-            const double tau2 = R2 * C2;
-            const double gain2 = Rfb * C2;
-
-            const double K = 2.0 * sampleRate_;
-            const double a0 = 1.0 + K * tau2;
-            const double invA0 = 1.0 / a0;
-
-            hp2_b0_ = static_cast<float>((K * gain2) * invA0);
-            hp2_b1_ = static_cast<float>((-K * gain2) * invA0);
-            hp2_a1_ = static_cast<float>((1.0 - K * tau2) * invA0);
-        }
-
-        // Interstage Highpass: C5 = 0.1uF, rIn2 -> dynamic cutoff fc(drive)
-        {
-            const double tauDc = static_cast<double>(rIn2) * 0.1e-6;
-            const double K = 2.0 * sampleRate_;
-            const double a0 = 1.0 + K * tauDc;
-            const double invA0 = 1.0 / a0;
-
-            dc1_b0_ = static_cast<float>((K * tauDc) * invA0);
-            dc1_b1_ = static_cast<float>((-K * tauDc) * invA0);
-            dc1_a1_ = static_cast<float>((1.0 - K * tauDc) * invA0);
-        }
-
-        // --- Tone Stage ---
-        // Active tilt/shelving tone control around 2 kHz (Tone pot 25k, C6 = 10nF, R9 = 6.8k, C7 = 10nF)
-        // Tone = 0: -8 dB treble cut; Tone = 0.5: flat; Tone = 1: +8 dB treble boost
-        {
-            const double gainDb = (static_cast<double>(tone_) - 0.5) * 16.0; // -8 dB to +8 dB
-            const double A = std::pow(10.0, gainDb / 40.0);
-            const double fCenter = 2000.0;
-            const double omega = 2.0 * std::numbers::pi * fCenter / sampleRate_;
-            const double sinW = std::sin(omega);
-            const double cosW = std::cos(omega);
-            const double alpha = sinW / (2.0 * 0.707);
-
-            const double b0_raw = A * ((A + 1.0) + (A - 1.0) * cosW + 2.0 * std::sqrt(A) * alpha);
-            const double b1_raw = -2.0 * A * ((A - 1.0) + (A + 1.0) * cosW);
-            const double b2_raw = A * ((A + 1.0) + (A - 1.0) * cosW - 2.0 * std::sqrt(A) * alpha);
-
-            const double a0_raw = (A + 1.0) - (A - 1.0) * cosW + 2.0 * std::sqrt(A) * alpha;
-            const double a1_raw = 2.0 * ((A - 1.0) - (A + 1.0) * cosW);
-            const double a2_raw = (A + 1.0) - (A - 1.0) * cosW - 2.0 * std::sqrt(A) * alpha;
-
-            const double invA0 = 1.0 / a0_raw;
-
-            tone_b0_ = static_cast<float>(b0_raw * invA0);
-            tone_b1_ = static_cast<float>(b1_raw * invA0);
-            tone_b2_ = static_cast<float>(b2_raw * invA0);
-            tone_a1_ = static_cast<float>(a1_raw * invA0);
-            tone_a2_ = static_cast<float>(a2_raw * invA0);
+            tone_b0_ = static_cast<float>((beta0 + K * beta1) * invA0);
+            tone_b1_ = static_cast<float>((2.0 * beta0) * invA0);
+            tone_b2_ = static_cast<float>((beta0 - K * beta1) * invA0);
+            tone_a1_ = static_cast<float>((2.0 * alpha0 - 2.0 * K2 * alpha2) * invA0);
+            tone_a2_ = static_cast<float>((alpha0 - K * alpha1 + K2 * alpha2) * invA0);
         }
     }
 
@@ -226,29 +231,29 @@ private:
     float drive_ = 0.5f;
     float tone_ = 0.5f;
     float volume_ = 0.7f;
-    float stage2Gain_ = -2.0f;
 
-    wdf::DiodeClipper clipper_{2, 2}; // 2 forward, 2 reverse (1.2V threshold)
+    // Stage 1 parameters & companion states
+    float rFeedback1_ = 50000.0f;
+    float twoRC2_ = 2083.33f;
+    float invRzEq2_ = 2.93e-5f;
+    float twoRC3_ = 2083.33f;
+    float invRzEq3_ = 3.56e-5f;
+    float sC2_ = 0.0f;
+    float sC3_ = 0.0f;
 
-    // Highpass 1 coefficients & state
-    float hp1_b0_ = 0.0f;
-    float hp1_b1_ = 0.0f;
-    float hp1_a1_ = 0.0f;
-    float hp1_s1_ = 0.0f;
+    // Stage 2 parameters & companion states
+    float twoRC6_ = 208.33f;
+    float invReqIn2_ = 1.66e-5f;
+    float sC6_ = 0.0f;
+    float Rp_ = 50000.0f;
+    float invRCc_ = 9.6e-6f;
+    float invReff_ = 1.76e-5f;
+    float Ieq_Cc_ = 0.0f;
 
-    // Highpass 2 coefficients & state
-    float hp2_b0_ = 0.0f;
-    float hp2_b1_ = 0.0f;
-    float hp2_a1_ = 0.0f;
-    float hp2_s1_ = 0.0f;
+    // Symmetrical 4-diode clipper (2 forward, 2 reverse 1N4148 diodes)
+    wdf::DiodeClipper clipper_{2, 2};
 
-    // Interstage DC coupling coefficients & state
-    float dc1_b0_ = 1.0f;
-    float dc1_b1_ = -1.0f;
-    float dc1_a1_ = 0.0f;
-    float dc1_s1_ = 0.0f;
-
-    // Tone biquad coefficients & state
+    // Stage 3 Tone biquad coefficients & Direct Form II Transposed states
     float tone_b0_ = 1.0f;
     float tone_b1_ = 0.0f;
     float tone_b2_ = 0.0f;

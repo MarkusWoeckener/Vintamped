@@ -1,6 +1,6 @@
 # Issue 35: Physical Circuit Simulation of Marshall Bluesbreaker
 
-## Status: ready-for-agent
+## Status: resolved
 - Date: 2026-09-09
 - Priority: High
 - Blocked by: none
@@ -26,8 +26,16 @@ The Marshall Bluesbreaker (1991/1992) is currently modeled with separated digita
    - Authentic 100k audio taper volume pot and output impedance.
 
 ## Acceptance Criteria
-- [ ] No isolated, ad-hoc digital filter splittings in Stage 1 or Stage 2.
-- [ ] Physical companion integration of $C_7 = 100\text{ pF}$ and $C_2, C_3, C_6$.
-- [ ] Authentic 4-diode soft saturation threshold (~1.2V .. 1.45V peak ceiling).
-- [ ] Passive tone ladder accurately replicates vintage Bluesbreaker treble cut/boost.
-- [ ] All unit tests in `pedals_tests` pass.
+- [x] No isolated, ad-hoc digital filter splittings in Stage 1 or Stage 2.
+- [x] Physical companion integration of $C_7 = 100\text{ pF}$ and $C_2, C_3, C_6$.
+- [x] Authentic 4-diode soft saturation threshold (~1.2V .. 1.45V peak ceiling).
+- [x] Passive tone ladder accurately replicates vintage Bluesbreaker treble cut/boost.
+- [x] All unit tests in `pedals_tests` pass.
+
+## Answer
+- Refactored `MarshallBluesbreaker.h` to complete physical circuit simulation:
+  - Stage 1: Dual trapezoidal companion models for ground branches ($R_2+C_2$, $R_3+C_3$), calculating $i_z = i_2 + i_3$, dual-gang linear feedback $R_{fb1} = \text{drive} \cdot 100\text{k}\Omega$, and rail clamping.
+  - Stage 2: AC coupling companion ($C_6 = 0.1\,\mu\text{F}$) with series input $R_{in2} = (1-\text{drive})\cdot 100\text{k}\Omega + 10\text{k}\Omega$. Feedback loop with $R_9 = 220\text{k}\Omega \parallel C_7 = 100\text{pF}$ and series diode branch $R_{10} = 6.8\text{k}\Omega + 4\times\text{1N4148}$ solved via coupled Norton/Thevenin KCL using `wdf::DiodeClipper(2, 2)` Newton-Raphson solver and dynamic charge tracking on $C_7$.
+  - Stage 3: Exact analytical continuous transfer function $H(s)$ of the 4-component passive tone ladder ($25\text{k}\Omega$ pot, $R_{12}=6.8\text{k}\Omega$, $C_8=10\text{nF}$, $C_9=10\text{nF}$), discretized via Bilinear Transform into Direct Form II Transposed filter.
+  - Stage 4: Authentic 10A commercial audio logarithmic taper $v^2(0.2 + 0.8 v^2)$ and output impedance model.
+- 100% of test cases in `pedals_tests` and `rigs_tests` pass. Zero regressions.
