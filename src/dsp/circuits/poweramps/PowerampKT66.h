@@ -95,17 +95,17 @@ public:
         // 4. Instantaneous B+ voltage from Sag model
         const float vSupply = sag_.getSupplyVoltage();
 
-        // 5. 2x KT66 Push-Pull Anode Currents (Beam Tetrode transfer)
-        const float ip1 = computeKT66Current(drive.drivePos, vSupply);
-        const float ip2 = computeKT66Current(drive.driveNeg, vSupply);
+        // 5. 2x KT66 Push-Pull Anode & Cathode Currents (Kinkless Beam Tetrode transfer)
+        const auto tube1 = computeKT66Current(drive.drivePos, vSupply);
+        const auto tube2 = computeKT66Current(drive.driveNeg, vSupply);
 
-        // Current demand for GZ34 sag detector
-        constexpr float kQuiescentTotal = 0.065f;
-        const float currentDemand = std::max(0.0f, (ip1 + ip2 - kQuiescentTotal) / 0.075f);
+        // Current demand for GZ34 sag detector (total cathode current including screen grids)
+        constexpr float kQuiescentTotal = 0.069f;
+        const float currentDemand = std::max(0.0f, (tube1.iCathode + tube2.iCathode - kQuiescentTotal) / 0.100f);
         sag_.update(currentDemand);
 
         // 6. Output Transformer with core saturation
-        const float vThev = transformer_.processSample(ip1, ip2, vSupply);
+        const float vThev = transformer_.processSample(tube1.iPlate, tube2.iPlate, vSupply);
 
         // 7. Dynamic voice-coil impedance loading (Thévenin terminal voltage)
         // High impedance at resonance reduces coil current, lifting terminal voltage
@@ -125,27 +125,73 @@ public:
     [[nodiscard]] const NFBNetwork& getNFB() const noexcept { return nfb_; }
 
 private:
+    struct KT66Output {
+        float iPlate;
+        float iCathode;
+    };
+
     /**
-     * @brief KT66 Beam Tetrode Anode Current transfer function.
-     * Produces warm, smooth compression with musical even (k2) and odd harmonics.
+     * @brief Physical KT66 Kinkless Beam Tetrode Anode & Cathode Current equation.
+     * 
+     * Child-Langmuir 3/2-power space charge: Ik = G * (Vg + Vs/mu_g)^(3/2) calculated
+     * via E1 * sqrt(E1) with smooth Boltzmann thermal cutoff.
+     * Beam-confinement-plates knee saturation solved along Drake 784-103 load line:
+     *   f_knee(Va) = Va / sqrt(Va^2 + Vknee^2) with Vknee ~ 60V.
+     * Ia = Ik * f_knee(Va_eff) * (1 - screen_partition).
      */
-    [[nodiscard]] static inline float computeKT66Current(float vDrive, float vSupply) noexcept {
-        constexpr float V_bias = -38.0f;
-        constexpr float V_cutoff = 44.0f;
-        constexpr float I_max = 0.180f;
+    [[nodiscard]] static inline KT66Output computeKT66Current(float vDrive, float vSupply) noexcept {
+        constexpr float V_bias = -38.0f;          // JTM45 fixed bias voltage
+        constexpr float mu_g = 8.0f;              // Genalex KT66 screen grid amplification factor
+        constexpr float V_knee = 60.0f;           // 60V knee voltage (beam-forming plates)
+        constexpr float R_L_prime = 2000.0f;      // 8.0k primary / 4 for push-pull class AB
+        constexpr float screen_partition = 0.08f; // 8% screen grid current
 
+        // 1. Control grid voltage with physical grid conduction limiting at positive Vgk
         float vgk = vDrive + V_bias;
-
         if (vgk > 0.0f) {
             vgk = vgk / (1.0f + vgk * 0.10f);
         }
 
-        const float vNorm = (vgk + V_cutoff) / V_cutoff;
-        const float u = (vNorm > 0.0f) ? (vNorm + 0.05f * std::log1p(std::exp(-vNorm / 0.05f))) : (0.05f * std::exp(vNorm / 0.05f));
-        const float uPow = std::pow(u, 1.32f);
-        const float satScale = vSupply / 400.0f;
+        // 2. Effective space charge acceleration potential: Veff = Vg + Vs / mu_g
+        const float vEff = vgk + (vSupply / mu_g);
 
-        return 0.002f + I_max * satScale * (uPow / (1.0f + 0.22f * uPow));
+        // 3. Boltzmann thermal emission tail near cutoff for smooth C1 transition
+        constexpr float Vt = 1.8f;
+        float E1 = 0.0f;
+        if (vEff > 3.0f * Vt) {
+            E1 = vEff;
+        } else if (vEff < -3.0f * Vt) {
+            E1 = Vt * std::exp(vEff / Vt);
+        } else {
+            E1 = Vt * std::log1p(std::exp(vEff / Vt));
+        }
+
+        // 4. Child-Langmuir 3/2 space-charge law: Ik = G * E1 * sqrt(E1)
+        constexpr float G = 0.00080f;
+        const float iCathode = G * E1 * std::sqrt(E1);
+
+        // 5. Dynamic plate voltage along load line & Kinkless Tetrode Knee Saturation
+        // Va + Ia(Va) * R_L_prime = vSupply
+        const float iSat = iCathode * (1.0f - screen_partition);
+        float va = std::max(20.0f, vSupply - iSat * R_L_prime);
+        if (va < 150.0f) {
+            // Newton-Raphson refinement for high-drive knee region
+            for (int it = 0; it < 2; ++it) {
+                const float denom = std::sqrt(va * va + V_knee * V_knee);
+                const float fK = va / denom;
+                const float ia = iSat * fK;
+                const float F = va + ia * R_L_prime - vSupply;
+                const float dF = 1.0f + iSat * R_L_prime * (V_knee * V_knee) / (denom * denom * denom);
+                va = std::max(5.0f, va - F / dF);
+            }
+        }
+        const float fKnee = va / std::sqrt(va * va + V_knee * V_knee);
+
+        // 6. Plate current and total cathode current with soft high-current saturation
+        const float iPlate = 0.002f + (iSat * fKnee) / (1.0f + 0.12f * (iCathode / 0.250f));
+        const float iTotalCathode = 0.002f + iCathode / (1.0f + 0.12f * (iCathode / 0.250f));
+
+        return { iPlate, iTotalCathode };
     }
 
     double sampleRate_ = 48000.0;
