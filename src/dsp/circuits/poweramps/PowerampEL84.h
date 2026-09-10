@@ -222,8 +222,8 @@ private:
     float alphaCathode_ = 0.95f;
     float vkCathode_ = 10.0f;
 
-    // Authentic Vox AC30 LTP with ~12.5 gain and plate asymmetry
-    PhaseInverterLTP phaseInverter_{12.5f, 0.04f, 38.0f};
+    // Authentic Vox AC30 LTP OS/065 with symmetric 47k/47k plate loads
+    PhaseInverterLTP phaseInverter_{12.5f, 0.0f, 38.0f};
     PowerSupplySag sag_{320.0f, 0.15f, 0.015f, 0.100f};
     OutputTransformer transformer_{4000.0f, 8.0f, 280.0f};
     NFBNetwork nfb_{0.0f, 0.0f}; // Zero-NFB
