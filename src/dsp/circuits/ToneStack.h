@@ -167,21 +167,53 @@ private:
         const double R3 = static_cast<double>(rMid_);
         const double R4 = static_cast<double>(rTreble_);
 
-        // Continuous-time numerator polynomial: N(s) = B3*s^3 + B2*s^2 + B1*s + B0
-        const double B3 = C1 * C2 * C3 * l * (R1 * R3 * R4 * m + R1 * R2 * R4 * k + R2 * R3 * R4 * m);
-        const double B2 = C1 * C2 * (R1 * R4 * l + R2 * R4 * k)
-                        + C1 * C3 * (R1 * R4 * l + R3 * R4 * m * l + R1 * R3 * m)
-                        + C2 * C3 * (R1 * R3 * m + R2 * R3 * k * m);
-        const double B1 = C1 * R4 * l + C2 * (R1 + R2 * k) + C3 * (R1 + R3 * m);
-        const double B0 = 1.0;
+        double B3, B2, B1, B0;
+        double A3, A2, A1, A0;
 
-        // Continuous-time denominator polynomial: D(s) = A3*s^3 + A2*s^2 + A1*s + A0
-        const double A3 = C1 * C2 * C3 * (R1 * R2 * R3 * m + R1 * R2 * R4 + R1 * R3 * R4 * m + R2 * R3 * R4 * m);
-        const double A2 = C1 * C2 * (R1 * R2 + R1 * R4 + R2 * R4)
-                        + C1 * C3 * (R1 * R3 * m + R1 * R4 + R3 * R4 * m + R2 * R3 * m)
-                        + C2 * C3 * (R1 * R3 * m + R2 * R3 * m + R2 * R4);
-        const double A1 = C1 * (R1 + R4) + C2 * (R1 + R2 + R4) + C3 * (R1 + R2 + R3 * m + R4);
-        const double A0 = 1.0;
+        if (type_ == ToneStackType::Blackface) {
+            // Physical Fender AB763 circuit simulation:
+            // Driven by V1a plate output impedance (rp || Ra ~ 38.5k)
+            // Loaded by 1M Volume Potentiometer (RL = 1M)
+            constexpr double Rs = 38500.0;
+            constexpr double RL = 1000000.0;
+
+            const double t = l;  // treble control
+            const double l_b = k; // bass control
+            const double m_m = m; // middle control
+
+            const double t2 = t * t;
+            const double l2 = l_b * l_b;
+            const double R1_2 = R4 * R4; // rTreble_
+            const double R2_2 = R2 * R2; // rBass_
+
+            // Exact continuous-time numerator polynomial N(s) = B3*s^3 + B2*s^2 + B1*s
+            B3 = C1 * C2 * C3 * R2 * RL * (R4 * R3 * m_m + R4 * R1 * t - R2 * R3 * l2 * m_m + R2 * R3 * l_b * m_m - R2 * R1 * l2 + R2 * R1 * l_b + R3 * R1 * m_m);
+            B2 = -RL * (C1 * C2 * R4 * R2 * l_b * t - C1 * C2 * R4 * R2 * l_b - C1 * C2 * R4 * R2 * t - C1 * C2 * R4 * R3 * m_m - C1 * C2 * R4 * R1 * t + C1 * C2 * R2_2 * l2 - C1 * C2 * R2_2 * l_b + C1 * C2 * R2 * R3 * l_b * m_m - C1 * C2 * R2 * R3 * m_m - C1 * C2 * R2 * R1 * l_b - C1 * C2 * R3 * R1 * m_m - C1 * C3 * R4 * R3 * m_m - C1 * C3 * R4 * R1 * t - C1 * C3 * R2 * R3 * l_b * m_m - C1 * C3 * R2 * R1 * l_b - C1 * C3 * R3 * R1 * m_m - C2 * C3 * R2 * R3 * m_m);
+            B1 = RL * (C1 * R4 * t + C1 * R2 * l_b + C1 * R3 * m_m + C2 * R2 * l_b + C2 * R3 * m_m + C3 * R3 * m_m);
+            B0 = 0.0;
+
+            // Exact continuous-time denominator polynomial D(s) = A3*s^3 + A2*s^2 + A1*s + A0
+            A3 = -C1 * C2 * C3 * R2 * (R1_2 * R3 * m_m * t2 - R1_2 * R3 * m_m * t + R1_2 * R1 * t2 - R1_2 * R1 * t + R1_2 * Rs * t2 - R1_2 * Rs * t - R4 * R2 * R3 * l2 * m_m * t + R4 * R2 * R3 * l2 * m_m + R4 * R2 * R3 * l_b * m_m * t - R4 * R2 * R3 * l_b * m_m - R4 * R2 * R1 * l2 * t + R4 * R2 * R1 * l2 + R4 * R2 * R1 * l_b * t - R4 * R2 * R1 * l_b - R4 * R2 * Rs * l2 * t + R4 * R2 * Rs * l2 + R4 * R2 * Rs * l_b * t - R4 * R2 * Rs * l_b + R4 * R3 * R1 * m_m * t - R4 * R3 * R1 * m_m - R4 * R3 * RL * m_m - R4 * R3 * Rs * m_m - R4 * R1 * RL - R4 * R1 * Rs * t - R4 * RL * Rs + R2 * R3 * RL * l2 * m_m - R2 * R3 * RL * l_b * m_m + R2 * R3 * Rs * l2 * m_m - R2 * R3 * Rs * l_b * m_m + R2 * R1 * RL * l2 - R2 * R1 * RL * l_b + R2 * R1 * Rs * l2 - R2 * R1 * Rs * l_b + R2 * RL * Rs * l2 - R2 * RL * Rs * l_b - R3 * R1 * RL * m_m - R3 * R1 * Rs * m_m - R1 * RL * Rs);
+            A2 = -(C1 * C2 * R1_2 * R2 * t2 - C1 * C2 * R1_2 * R2 * t + C1 * C2 * R1_2 * R3 * m_m * t2 - C1 * C2 * R1_2 * R3 * m_m * t + C1 * C2 * R1_2 * R1 * t2 - C1 * C2 * R1_2 * R1 * t + C1 * C2 * R1_2 * Rs * t2 - C1 * C2 * R1_2 * Rs * t - C1 * C2 * R4 * R2_2 * l2 * t + C1 * C2 * R4 * R2_2 * l2 + C1 * C2 * R4 * R2_2 * l_b * t - C1 * C2 * R4 * R2_2 * l_b - C1 * C2 * R4 * R2 * R3 * l_b * m_m * t + C1 * C2 * R4 * R2 * R3 * l_b * m_m + C1 * C2 * R4 * R2 * R3 * m_m * t - C1 * C2 * R4 * R2 * R3 * m_m + C1 * C2 * R4 * R2 * R1 * l_b * t - C1 * C2 * R4 * R2 * R1 * l_b - C1 * C2 * R4 * R2 * RL + C1 * C2 * R4 * R2 * Rs * l_b * t - C1 * C2 * R4 * R2 * Rs * l_b - C1 * C2 * R4 * R2 * Rs * t + C1 * C2 * R4 * R3 * R1 * m_m * t - C1 * C2 * R4 * R3 * R1 * m_m - C1 * C2 * R4 * R3 * RL * m_m - C1 * C2 * R4 * R3 * Rs * m_m - C1 * C2 * R4 * R1 * RL - C1 * C2 * R4 * R1 * Rs * t - C1 * C2 * R4 * RL * Rs + C1 * C2 * R2_2 * RL * l2 - C1 * C2 * R2_2 * RL * l_b + C1 * C2 * R2_2 * Rs * l2 - C1 * C2 * R2_2 * Rs * l_b + C1 * C2 * R2 * R3 * RL * l_b * m_m - C1 * C2 * R2 * R3 * RL * m_m + C1 * C2 * R2 * R3 * Rs * l_b * m_m - C1 * C2 * R2 * R3 * Rs * m_m - C1 * C2 * R2 * R1 * RL * l_b - C1 * C2 * R2 * R1 * Rs * l_b + C1 * C2 * R2 * RL * Rs * l_b - C1 * C2 * R2 * RL * Rs - C1 * C2 * R3 * R1 * RL * m_m - C1 * C2 * R3 * R1 * Rs * m_m - C1 * C2 * R1 * RL * Rs + C1 * C3 * R1_2 * R3 * m_m * t2 - C1 * C3 * R1_2 * R3 * m_m * t + C1 * C3 * R1_2 * R1 * t2 - C1 * C3 * R1_2 * R1 * t + C1 * C3 * R1_2 * Rs * t2 - C1 * C3 * R1_2 * Rs * t + C1 * C3 * R4 * R2 * R3 * l_b * m_m * t - C1 * C3 * R4 * R2 * R3 * l_b * m_m + C1 * C3 * R4 * R2 * R1 * l_b * t - C1 * C3 * R4 * R2 * R1 * l_b + C1 * C3 * R4 * R2 * Rs * l_b * t - C1 * C3 * R4 * R2 * Rs * l_b + C1 * C3 * R4 * R3 * R1 * m_m * t - C1 * C3 * R4 * R3 * R1 * m_m - C1 * C3 * R4 * R3 * RL * m_m - C1 * C3 * R4 * R3 * Rs * m_m - C1 * C3 * R4 * R1 * RL - C1 * C3 * R4 * R1 * Rs * t - C1 * C3 * R4 * RL * Rs - C1 * C3 * R2 * R3 * RL * l_b * m_m - C1 * C3 * R2 * R3 * Rs * l_b * m_m - C1 * C3 * R2 * R1 * RL * l_b - C1 * C3 * R2 * R1 * Rs * l_b - C1 * C3 * R2 * RL * Rs * l_b - C1 * C3 * R3 * R1 * RL * m_m - C1 * C3 * R3 * R1 * Rs * m_m - C1 * C3 * R1 * RL * Rs - C2 * C3 * R4 * R2 * R3 * m_m * t - C2 * C3 * R4 * R2 * R1 * t - C2 * C3 * R4 * R2 * Rs * t + C2 * C3 * R2_2 * R3 * l2 * m_m - C2 * C3 * R2_2 * R3 * l_b * m_m + C2 * C3 * R2_2 * R1 * l2 - C2 * C3 * R2_2 * R1 * l_b + C2 * C3 * R2_2 * Rs * l2 - C2 * C3 * R2_2 * Rs * l_b - C2 * C3 * R2 * R3 * R1 * m_m - C2 * C3 * R2 * R3 * RL * m_m - C2 * C3 * R2 * R3 * Rs * m_m - C2 * C3 * R2 * R1 * RL - C2 * C3 * R2 * RL * Rs);
+            A1 = -(C1 * R1_2 * t2 - C1 * R1_2 * t + C1 * R4 * R2 * l_b * t - C1 * R4 * R2 * l_b + C1 * R4 * R3 * m_m * t - C1 * R4 * R3 * m_m - C1 * R4 * RL - C1 * R4 * Rs * t - C1 * R2 * RL * l_b - C1 * R2 * Rs * l_b - C1 * R3 * RL * m_m - C1 * R3 * Rs * m_m - C1 * RL * Rs - C2 * R4 * R2 * t - C2 * R4 * R3 * m_m * t - C2 * R4 * R1 * t - C2 * R4 * Rs * t + C2 * R2_2 * l2 - C2 * R2_2 * l_b + C2 * R2 * R3 * l_b * m_m - C2 * R2 * R3 * m_m - C2 * R2 * R1 * l_b - C2 * R2 * RL - C2 * R2 * Rs * l_b - C2 * R3 * R1 * m_m - C2 * R3 * RL * m_m - C2 * R3 * Rs * m_m - C2 * R1 * RL - C2 * RL * Rs - C3 * R4 * R3 * m_m * t - C3 * R4 * R1 * t - C3 * R4 * Rs * t - C3 * R2 * R3 * l_b * m_m - C3 * R2 * R1 * l_b - C3 * R2 * Rs * l_b - C3 * R3 * R1 * m_m - C3 * R3 * RL * m_m - C3 * R3 * Rs * m_m - C3 * R1 * RL - C3 * RL * Rs);
+            A0 = R4 * t + R2 * l_b + R3 * m_m + RL;
+        } else {
+            // Continuous-time numerator polynomial: N(s) = B3*s^3 + B2*s^2 + B1*s + B0
+            B3 = C1 * C2 * C3 * l * (R1 * R3 * R4 * m + R1 * R2 * R4 * k + R2 * R3 * R4 * m);
+            B2 = C1 * C2 * (R1 * R4 * l + R2 * R4 * k)
+               + C1 * C3 * (R1 * R4 * l + R3 * R4 * m * l + R1 * R3 * m)
+               + C2 * C3 * (R1 * R3 * m + R2 * R3 * k * m);
+            B1 = C1 * R4 * l + C2 * (R1 + R2 * k) + C3 * (R1 + R3 * m);
+            B0 = 1.0;
+
+            // Continuous-time denominator polynomial: D(s) = A3*s^3 + A2*s^2 + A1*s + A0
+            A3 = C1 * C2 * C3 * (R1 * R2 * R3 * m + R1 * R2 * R4 + R1 * R3 * R4 * m + R2 * R3 * R4 * m);
+            A2 = C1 * C2 * (R1 * R2 + R1 * R4 + R2 * R4)
+               + C1 * C3 * (R1 * R3 * m + R1 * R4 + R3 * R4 * m + R2 * R3 * m)
+               + C2 * C3 * (R1 * R3 * m + R2 * R3 * m + R2 * R4);
+            A1 = C1 * (R1 + R4) + C2 * (R1 + R2 + R4) + C3 * (R1 + R2 + R3 * m + R4);
+            A0 = 1.0;
+        }
 
         // Bilinear Transform: s <- K * (1 - z^-1) / (1 + z^-1), where K = 2 * fs
         const double K_val = 2.0 * sampleRate_;

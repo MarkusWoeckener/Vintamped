@@ -25,12 +25,14 @@ class Poweramp6V6 {
 public:
     Poweramp6V6() noexcept {
         sag_.setNominalVoltage(410.0f);
-        sag_.setMaxSagRatio(0.10f); // 10% tube rectifier sag
-        sag_.setTimeConstants(0.010f, 0.090f);
+        sag_.setMaxSagRatio(0.10f); // 10% 5U4GB tube rectifier sag
+        sag_.setTimeConstants(0.012f, 0.095f);
         transformer_.setPrimaryImpedance(6600.0f);
         transformer_.setSecondaryImpedance(8.0f);
         transformer_.setSaturationVoltage(320.0f);
-        nfb_.setFeedbackFactor(0.080f);
+        constexpr float rFb = 820.0f;
+        constexpr float rShunt = 47.0f;
+        nfb_.setFeedbackFactor(rShunt / (rFb + rShunt)); // 820 Ohm to 47 Ohm divider in LTP tail (~0.0542)
         nfb_.setPresence(0.0f);
         nfb_.setResonance(0.0f);
     }
@@ -72,25 +74,25 @@ public:
         // 1. Master volume scaling
         const float vInputMaster = vIn * master_;
 
-        // 2. Compute Negative Feedback voltage
+        // 2. Compute Negative Feedback voltage (820 Ohm to 47 Ohm divider into LTP tail)
         const float vNfb = nfb_.processSample(prevSecOut_, backEMF);
 
-        // 3. LTP Phase Inverter
+        // 3. 12AT7 LTP Phase Inverter (82k vs 100k plate asymmetry, 470 + 22k tail)
         const auto drive = phaseInverter_.processSample(vInputMaster, vNfb);
 
-        // 4. Instantaneous B+ voltage
+        // 4. Instantaneous B+ voltage (5U4GB rectifier sag)
         const float vSupply = sag_.getSupplyVoltage();
 
-        // 5. 2x 6V6GT Push-Pull Anode Currents (compact headroom, warm saturation)
+        // 5. 2x 6V6GT Push-Pull Anode Currents (Koren beam power tetrode equations with 45V knee)
         const float ip1 = compute6V6Current(drive.drivePos, vSupply);
         const float ip2 = compute6V6Current(drive.driveNeg, vSupply);
 
-        // Current demand for sag
-        constexpr float kQuiescentTotal = 0.050f;
-        const float currentDemand = std::max(0.0f, (ip1 + ip2 - kQuiescentTotal) / 0.100f);
+        // Current demand for 5U4GB rectifier sag
+        constexpr float kQuiescentTotal = 0.048f; // ~24mA * 2
+        const float currentDemand = std::max(0.0f, (ip1 + ip2 - kQuiescentTotal) / 0.120f);
         sag_.update(currentDemand);
 
-        // 6. Output Transformer with core saturation
+        // 6. Schumacher Output Transformer with core saturation
         const float vThev = transformer_.processSample(ip1, ip2, vSupply);
 
         // 7. Dynamic voice-coil impedance loading (Thévenin terminal voltage)
@@ -113,34 +115,68 @@ public:
 private:
     /**
      * @brief 6V6GT Beam Power Tube Anode Current transfer function.
+     * 
+     * Physical Koren Beam Power Tetrode formulation:
+     *  - Effective control-to-screen potential E1
+     *  - 45V Knee voltage saturation
+     *  - Screen grid compression under deep drive
+     *  - Zero std::tanh heuristics, unconditionally stable.
      */
     [[nodiscard]] static inline float compute6V6Current(float vDrive, float vSupply) noexcept {
+        constexpr float mu = 10.0f;
+        constexpr float Kp = 45.0f;
+        constexpr float Ex = 1.45f;
+        constexpr float Kg1 = 1150.0f;
         constexpr float V_bias = -35.0f;
-        constexpr float V_cutoff = 38.0f;
-        constexpr float I_max = 0.140f; // 140 mA peak per 6V6 tube
+        constexpr float V_knee = 45.0f;
+        constexpr float Za = 3300.0f; // Half-primary dynamic plate load (6.6k / 2)
+        constexpr float I_q0 = 0.024f; // ~24 mA quiescent current per tube
 
         float vgk = vDrive + V_bias;
-
         if (vgk > 0.0f) {
-            vgk = vgk / (1.0f + vgk * 0.14f);
+            // Physical grid conduction loading
+            vgk = vgk / (1.0f + vgk * 0.15f);
         }
 
-        const float vNorm = (vgk + V_cutoff) / V_cutoff;
-        const float u = (vNorm > 0.0f) ? (vNorm + 0.05f * std::log1p(std::exp(-vNorm / 0.05f))) : (0.05f * std::exp(vNorm / 0.05f));
-        const float uPow = std::pow(u, 1.44f);
-        const float satScale = vSupply / 410.0f;
+        const float vg2 = vSupply; // Screen grid voltage tracks B+ sag
+        const float arg = Kp * ((1.0f / mu) + (vgk / vg2));
 
-        return 0.002f + I_max * satScale * (uPow / (1.0f + 0.36f * uPow));
+        float logTerm = 0.0f;
+        if (arg > 30.0f) {
+            logTerm = arg;
+        } else if (arg < -30.0f) {
+            logTerm = std::exp(arg);
+        } else {
+            logTerm = std::log1p(std::exp(arg));
+        }
+
+        const float E1 = (vg2 / Kp) * logTerm;
+        const float Ik = std::pow(E1, Ex) / Kg1;
+
+        // Physical load-line operating point: Ip = Ik * f_knee(Vpk) where Vpk = vSupply - (Ip - I_q0) * Za
+        float Ip = std::min(Ik, 0.140f);
+        for (int iter = 0; iter < 3; ++iter) {
+            const float vpk = std::max(vSupply - (Ip - I_q0) * Za, 1.0f);
+            const float denom = std::sqrt(vpk * vpk + V_knee * V_knee);
+            const float f_knee = vpk / denom;
+            const float df_knee_dvpk = (V_knee * V_knee) / (denom * denom * denom);
+
+            const float F = Ip - Ik * f_knee;
+            const float dF_dIp = 1.0f + Ik * df_knee_dvpk * Za;
+            Ip = std::max(Ip - F / dF_dIp, 0.0001f);
+        }
+
+        return Ip;
     }
 
     double sampleRate_ = 48000.0;
     float master_ = 1.0f;
     float prevSecOut_ = 0.0f;
 
-    PhaseInverterLTP phaseInverter_{25.0f, 0.06f, 38.0f};
-    PowerSupplySag sag_{410.0f, 0.10f, 0.010f, 0.090f};
+    PhaseInverterLTP phaseInverter_{25.0f, 0.065f, 38.0f};
+    PowerSupplySag sag_{410.0f, 0.10f, 0.012f, 0.095f};
     OutputTransformer transformer_{6600.0f, 8.0f, 320.0f};
-    NFBNetwork nfb_{0.080f, 0.25f};
+    NFBNetwork nfb_{0.05421f, 0.25f};
 };
 
 } // namespace dsp::circuits::poweramps

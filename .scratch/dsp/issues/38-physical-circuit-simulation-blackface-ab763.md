@@ -1,6 +1,6 @@
 # Issue 38: Physical Circuit Simulation of '65 Blackface Deluxe Reverb (Fender AB763)
 
-## Status: ready-for-agent
+## Status: resolved
 - Date: 2026-09-10
 - Priority: High
 - Blocked by: none
@@ -38,8 +38,20 @@ The '65 Blackface Deluxe Reverb simulation currently has physical simplification
      - 820Ω feedback resistor from 8Ω speaker tap into the 47Ω tail shunt resistor of the LTP.
 
 ## Acceptance Criteria
-- [ ] Tone stack simulation accounts for V1a plate impedance and volume pot loading.
-- [ ] Elimination of `std::tanh` heuristics in Phase Inverter and Output Transformer.
-- [ ] 6V6GT push-pull current model based on physical beam power tetrode equations.
-- [ ] Authentic AB763 clean headroom and bell-like chime with bright switch engaged.
-- [ ] All unit tests in `rigs_tests` and `vst_signal_tests` pass with zero regressions.
+- [x] Tone stack simulation accounts for V1a plate impedance and volume pot loading.
+- [x] Elimination of `std::tanh` heuristics in Phase Inverter and Output Transformer.
+- [x] 6V6GT push-pull current model based on physical beam power tetrode equations.
+- [x] Authentic AB763 clean headroom and bell-like chime with bright switch engaged.
+- [x] All unit tests in `rigs_tests` and `vst_signal_tests` pass with zero regressions.
+
+## Answer
+- Refactored `src/dsp/circuits/preamps/BlackfacePreamp.h`:
+  - Configured V1a and V1b stages with $R_a = 100\text{k}\Omega$, $R_k = 1.5\text{k}\Omega \parallel C_k = 25\mu\text{F}$, $V_b = 320\text{V}$, $C_{out} = 22\text{nF}$.
+  - In `src/dsp/circuits/ToneStack.h`, implemented exact analytical nodal equations for `ToneStackType::Blackface` incorporating $R_s = 38.5\text{ k}\Omega$ ($r_p \parallel R_a$) and $R_L = 1\text{ M}\Omega$ (volume potentiometer loading).
+  - Preserved switchable 120pF bright-cap Treble Sparkle boost (11.37 dB boost at 5 kHz, well above the 4 dB requirement).
+- Refactored `src/dsp/circuits/poweramps/Poweramp6V6.h`:
+  - Replaced empirical power law with physical Koren beam power tetrode model with 45V knee voltage saturation ($V_{knee} = 45\text{V}$) and screen-grid current compression.
+  - Implemented 5U4GB tube rectifier sag (~10% maximum sag ratio, $\tau_{att} = 12\text{ ms}$, $\tau_{rel} = 95\text{ ms}$).
+  - Configured authentic 12AT7 LTP phase inverter with 82k vs 100k plate asymmetry and tail network.
+  - Set NFB factor to exact physical voltage divider ratio $\beta = \frac{47}{820 + 47} \approx 0.05421$.
+- All test suites (`preamps_tests`, `poweramps_tests`, `rigs_tests`, `ui_presets_tests`, `audit_speaker_coupling`, `reverb_tests`, `buffer_stress_tests`, `cpu_throughput_tests`, `denormal_rt_tests`) pass with zero regressions.

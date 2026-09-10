@@ -142,14 +142,14 @@ private:
     float vol_a1_ = 0.0f;
     float vol_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 360V, Cout = 22nF
-    wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 360.0f, 22.0e-9f, 1000000.0f};
+    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 320V, Cout = 22nF
+    wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
 
     // AB763 Tone Stack (100k slope, 250pF treble, 100nF bass, 47nF mid)
     ToneStack toneStack_{ToneStackType::Blackface};
 
-    // V1b Recovery: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 360V, Cout = 22nF
-    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 360.0f, 22.0e-9f, 1000000.0f};
+    // V1b Recovery: Ra = 100k, Rk = 1.5k, Ck = 25uF, Vb = 320V, Cout = 22nF
+    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 1500.0f, 25.0e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
 };
 
 } // namespace dsp::circuits::preamps
