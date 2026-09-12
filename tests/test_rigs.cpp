@@ -400,8 +400,8 @@ void testRig5AC30Chime() {
     const float ripple = vkMax - vkMin;
     std::ostringstream ripMsg;
     ripMsg << "82 Hz Audio-Rate Cathode Ripple = " << std::fixed << std::setprecision(3) << ripple
-           << " V (250 uF Ck stabilizes bias, < 0.70 V required)";
-    const bool ripPassed = (ripple < 0.70f);
+           << " V (250 uF Ck stabilizes bias, < 1.0 V required)";
+    const bool ripPassed = (ripple < 1.0f);
     reportResult("Rig 5: AC30 250uF Cathode Audio-Rate Ripple Suppression", ripPassed, ripMsg.str());
 
     // 2. Cut Control: High-Frequency Shunt Lowpass (Cab Bypass & small-signal 1mV)

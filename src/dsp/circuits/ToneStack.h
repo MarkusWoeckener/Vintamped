@@ -155,7 +155,8 @@ private:
      */
     void updateCoefficients() noexcept {
         const double l = static_cast<double>(std::clamp(treble_, 0.001f, 0.999f));
-        const double k = static_cast<double>(std::clamp(bass_, 0.001f, 0.999f));
+        // Authentic Audio Log Taper for Bass pot (~12.5% at 12 o'clock / 0.5)
+        const double k = static_cast<double>(std::clamp(bass_ * bass_ * bass_, 0.0001f, 0.9999f));
         const double m = static_cast<double>(std::clamp(middle_, 0.001f, 0.999f));
 
         const double C1 = static_cast<double>(cTreble_);
@@ -179,7 +180,7 @@ private:
 
             // Authentic 250k Audio Log Taper (~12.5% at 12 o'clock)
             const double t = std::clamp(l * l * l, 0.001, 0.999);   // 250k Audio treble control
-            const double l_b = std::clamp(k * k * k, 0.001, 0.999); // 250k Audio bass control
+            const double l_b = k;                                   // 250k Audio bass control
             const double m_m = 1.0;                                // Deluxe Reverb fixed 6.8k mid resistor to ground
 
             const double t2 = t * t;
@@ -210,7 +211,7 @@ private:
             // Authentic Vox Top Boost (OS/010 & Duncan TSC): Treble pot is linear (Lin B)
             // Bass pot is 1M Audio Log (~12.5% at 12 o'clock / 0.5)
             const double RotTreble = std::clamp(l, 0.001, 0.999);
-            const double RotBass = std::clamp(k * k * k, 0.0001, 0.9999);
+            const double RotBass = k;
 
             const double RT2 = R4 * RotTreble;
             const double RT1 = R4 * (1.0 - RotTreble);
@@ -269,12 +270,15 @@ private:
 
             A0 = RB2*RT2 + R2_vox*RT2 + RB2*RL + R2_vox*RL + RB1*RB2 + R2_vox*RB2 + R2_vox*RB1;
         } else {
+            // Authentic Audio Log Taper for FMV (1M Audio Bass ~12.5% at 12 o'clock / 0.5)
+            const double k_pot = k;
+
             // Continuous-time numerator polynomial: N(s) = B3*s^3 + B2*s^2 + B1*s + B0
-            B3 = C1 * C2 * C3 * l * (R1 * R3 * R4 * m + R1 * R2 * R4 * k + R2 * R3 * R4 * m);
-            B2 = C1 * C2 * (R1 * R4 * l + R2 * R4 * k)
+            B3 = C1 * C2 * C3 * l * (R1 * R3 * R4 * m + R1 * R2 * R4 * k_pot + R2 * R3 * R4 * m);
+            B2 = C1 * C2 * (R1 * R4 * l + R2 * R4 * k_pot)
                + C1 * C3 * (R1 * R4 * l + R3 * R4 * m * l + R1 * R3 * m)
-               + C2 * C3 * (R1 * R3 * m + R2 * R3 * k * m);
-            B1 = C1 * R4 * l + C2 * (R1 + R2 * k) + C3 * (R1 + R3 * m);
+               + C2 * C3 * (R1 * R3 * m + R2 * R3 * k_pot * m);
+            B1 = C1 * R4 * l + C2 * (R1 + R2 * k_pot) + C3 * (R1 + R3 * m);
             B0 = 0.0; // Series capacitors block DC (infinite DC rejection)
 
             // Continuous-time denominator polynomial: D(s) = A3*s^3 + A2*s^2 + A1*s + A0

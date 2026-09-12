@@ -32,7 +32,8 @@ public:
         transformer_.setPrimaryImpedance(1750.0f); // 100W 4x EL34 Dagnall/Drake primary (Zaa = 1750 Ohm)
         transformer_.setSecondaryImpedance(8.0f);
         transformer_.setSaturationVoltage(420.0f);
-        nfb_.setFeedbackFactor(0.045f); // Authentic 2203: 100k NFB into 4.7k Presence network (beta ~ 0.0449)
+        transformer_.setNominalSupplyVoltage(460.0f);
+        nfb_.setFeedbackFactor(0.0318f); // Authentic 2203: 100k NFB from 4-Ohm tap (0.0449 / sqrt(2) ~ 0.0318 referenced to 8-Ohm secondary)
         nfb_.setPresence(0.5f);
         nfb_.setResonance(0.0f); // Authentic stock 2203 has no Resonance / Depth control
     }
@@ -194,7 +195,7 @@ private:
     double sampleRate_ = 48000.0;
     float master_ = 1.0f;
     float presence_ = 0.5f;
-    float resonance_ = 0.5f;
+    float resonance_ = 0.0f; // Authentic stock 2203 has no Resonance / Depth control
     float prevSecOut_ = 0.0f;
 
     PhaseInverterLTP phaseInverter_{28.0f, 0.08f, 38.0f};

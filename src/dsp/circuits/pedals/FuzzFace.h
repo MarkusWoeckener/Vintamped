@@ -208,7 +208,7 @@ public:
         const float ic2 = alpha2_ * ied2 + Icbo2_;
 
         const float vc2_unsat = Vee_ + Rc2_ * ic2;
-        const float vc2_sat = x3 + 0.12f;
+        const float vc2_sat = x3 - 0.12f; // Authentic PNP Germanium saturation: Vc cannot exceed Ve - |Vce,sat|
         float vc2 = vc2_unsat;
         if (vc2_unsat > vc2_sat) {
             // Physical Germanium CB junction forward injection soft saturation
@@ -273,9 +273,9 @@ private:
         twoRcin_ = static_cast<float>(2.0 * Rcin);
         invReqIn_ = static_cast<float>(1.0 / (Rin + Rcin));
 
-        // Output DC blocking filter: fc = 15.0 Hz
+        // Output DC blocking filter: authentic Cout = 10 nF into 500k pot -> fc = 31.83 Hz
         {
-            constexpr double fc = 15.0;
+            constexpr double fc = 31.83;
             const double omega = 2.0 * std::numbers::pi * fc;
             const double K = 2.0 * sampleRate_;
             const double a0 = K + omega;

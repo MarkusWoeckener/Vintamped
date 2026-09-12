@@ -372,11 +372,11 @@ private:
     float interstage_a1_ = 0.0f;
     float interstage_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Vb = 350V, Cout = 22nF
+    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Rg = 68k (authentic 2203 R1 single input resistor), Vb = 350V, Cout = 22nF
     wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
 
-    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Vb = 350V, Cout = 22nF
-    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
+    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Rg = 0 (Gain wiper connects directly to pin 7), Vb = 350V, Cout = 22nF
+    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 0.0f, 350.0f, 22.0e-9f, 1000000.0f};
 
     // Shared 12AX7 2D LUT for V2a/V2b direct coupled solver
     wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};

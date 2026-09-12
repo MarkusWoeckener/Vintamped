@@ -103,9 +103,13 @@ public:
         vol_s1_ = vol_b1_ * vTone - vol_a1_ * vVol;
 
         // 4. V1b Recovery Gain Stage (AC coupled through 22nF Cout)
-        const float vOut = v1bRecoveryStage_.processSample(vVol);
+        const float v1bOut = v1bRecoveryStage_.processSample(vVol);
 
-        return vOut;
+        // 5. Authentic Fender AB763 Reverb Mixer Voltage Divider:
+        // In the AB763 Deluxe Reverb, V1b plate feeds a 3.3M resistor in series with a 470k resistor to ground
+        // before the phase inverter grid (attenuation factor = 470k / (3.3M + 470k) = 470 / 3770 ~ 0.12467 = -18.1 dB).
+        constexpr float kReverbMixerAttenuation = 470.0f / (3300.0f + 470.0f);
+        return v1bOut * kReverbMixerAttenuation;
     }
 
 private:

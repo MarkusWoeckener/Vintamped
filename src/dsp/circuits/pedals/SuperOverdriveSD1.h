@@ -56,7 +56,6 @@ public:
         Ieq_Cc_ = 0.0f;
         preLp_s1_ = 0.0f;
         tone_s1_ = 0.0f;
-        c6_s1_ = 0.0f;
     }
 
     /**
@@ -128,14 +127,10 @@ public:
         const float vTone = tone_b0_ * vPreTone + tone_s1_;
         tone_s1_ = tone_b1_ * vPreTone - tone_a1_ * vTone;
 
-        // --- 4. Active Tone Low-Pass Filter (R9 = 10k || C6 = 10nF -> fc = 1591.5 Hz) ---
-        const float vC6 = c6_b0_ * vTone + c6_s1_;
-        c6_s1_ = c6_b1_ * vTone - c6_a1_ * vC6;
-
-        // --- 5. Output Level & Buffer Stage ---
+        // --- 4. Output Level & Buffer Stage ---
         // Authentic audio log taper (unity gain ~ 12 o'clock, +10 dB boost at max)
         const float levelScale = level_ * (0.38f + 1.14f * level_);
-        return vC6 * levelScale;
+        return vTone * levelScale;
     }
 
 private:
@@ -182,7 +177,7 @@ private:
         {
             constexpr double P_tone = 20000.0;
             constexpr double R7 = 10000.0;
-            constexpr double R8 = 470.0;
+            constexpr double R8 = 4700.0; // Authentic Boss SD-1 R10 = 4.7k in series with 18 nF capacitor
             constexpr double R9 = 10000.0;
             constexpr double C5 = 18.0e-9; // Authentic 18 nF tone capacitor
 
@@ -204,18 +199,6 @@ private:
             tone_b0_ = static_cast<float>((1.0 + K * tauZ) * invA0);
             tone_b1_ = static_cast<float>((1.0 - K * tauZ) * invA0);
             tone_a1_ = static_cast<float>((1.0 - K * tauP) * invA0);
-        }
-
-        // --- 4. Active Tone Low-Pass Filter (R9 = 10k || C6 = 10nF -> fc = 1591.5 Hz) ---
-        {
-            constexpr double tauC6 = 10000.0 * 10.0e-9;
-            const double K = 2.0 * sampleRate_;
-            const double a0_c6 = 1.0 + K * tauC6;
-            const double invA0_c6 = 1.0 / a0_c6;
-
-            c6_b0_ = static_cast<float>(1.0 * invA0_c6);
-            c6_b1_ = static_cast<float>(1.0 * invA0_c6);
-            c6_a1_ = static_cast<float>((1.0 - K * tauC6) * invA0_c6);
         }
     }
 
@@ -247,12 +230,6 @@ private:
     float tone_b1_ = 0.0f;
     float tone_a1_ = 0.0f;
     float tone_s1_ = 0.0f;
-
-    // C6 Lowpass filter state (Direct Form II Transposed)
-    float c6_b0_ = 1.0f;
-    float c6_b1_ = 0.0f;
-    float c6_a1_ = 0.0f;
-    float c6_s1_ = 0.0f;
 };
 
 } // namespace dsp::circuits::pedals

@@ -115,12 +115,12 @@ public:
         const float i2 = (vIn - sC2_) * invRzEq2_;
         sC2_ += twoRC2_ * i2;
 
-        // Branch 3: R3 = 27k, C3 = 100nF (0.1 uF authentic vintage spec)
+        // Branch 3: R3 = 3.3k, C3 = 100nF (0.1 uF authentic vintage spec)
         const float i3 = (vIn - sC3_) * invRzEq3_;
         sC3_ += twoRC3_ * i3;
 
         const float iz = i2 + i3;
-        const float vStage1 = std::clamp(vIn + rFeedback1_ * iz, -4.0f, 4.0f);
+        const float vStage1 = std::clamp(vIn + rFeedback1_ * iz, -3.0f, 3.0f);
 
         // --- Stage 2: IC1B Inverting Soft-Clipper Stage ---
         // Interstage AC coupling (C6 = 0.1uF) and series input resistance (Rin2)
@@ -132,8 +132,8 @@ public:
         const float vThev = Rp_ * (iIn - Ieq_Cc_);
         const float vf = clipper_.solveVoltage(vThev);
 
-        // Inverting op-amp output with 9V rail saturation (+/- 4.0V)
-        const float vOpAmp = std::clamp(-vf, -4.0f, 4.0f);
+        // Inverting op-amp output with 9V rail saturation (+/- 3.0V headroom for TL072)
+        const float vOpAmp = std::clamp(-vf, -3.0f, 3.0f);
 
         // Charge tracking on Miller capacitor C7
         const float vfActual = -vOpAmp;
@@ -230,8 +230,8 @@ private:
     float rFeedback1_ = 50000.0f;
     float twoRC2_ = 2083.33f;
     float invRzEq2_ = 2.93e-5f;
-    float twoRC3_ = 2083.33f;
-    float invRzEq3_ = 3.56e-5f;
+    float twoRC3_ = 208.33f;
+    float invRzEq3_ = 2.85e-4f;
     float sC2_ = 0.0f;
     float sC3_ = 0.0f;
 
