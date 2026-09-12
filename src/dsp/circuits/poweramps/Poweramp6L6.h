@@ -189,10 +189,10 @@ private:
     }
 
     void updatePresenceFilter() noexcept {
-        // 27k feedback resistor feeding into 4.7k Presence pot network to ground
-        // Authentic 5F6-A NFB factor: beta0 = 4.7k / (27k + 4.7k) = 4.7 / 31.7 ~ 0.14826
-        constexpr double beta0 = 4700.0 / (27000.0 + 4700.0);
-        constexpr double Rtail = 4700.0;
+        // 27k feedback resistor feeding into 5k Presence pot network to ground
+        // Authentic 5F6-A NFB factor: beta0 = 5k / (27k + 5k) = 5.0 / 32.0 = 0.15625
+        constexpr double beta0 = 5000.0 / (27000.0 + 5000.0);
+        constexpr double Rtail = 5000.0;
         constexpr double Cpres = 0.1e-6; // 0.1 uF
 
         // Pole time constant: tau_p = presence * Rtail * Cpres

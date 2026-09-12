@@ -158,10 +158,10 @@ private:
         // Physical differential shunt filter:
         // Rcut = 250k reverse-audio pot.
         // Ccut = 4.7nF.
-        // Rloop = effective differential source resistance of LTP plates (2 * (Ra || rp) ~ 60k).
+        // Rloop = effective differential source resistance of LTP plates (2 * (Ra || rp) ~ 78.8k for 100k plate loads).
         const double taper = static_cast<double>(1.0f - cut_);
         const double Rcut = 250000.0 * (taper * taper) + 500.0;
-        constexpr double Rloop = 60000.0;
+        constexpr double Rloop = 78800.0;
         constexpr double Ccut = 4.7e-9;
 
         const double tauZ = Rcut * Ccut;
@@ -222,8 +222,8 @@ private:
     float alphaCathode_ = 0.95f;
     float vkCathode_ = 10.0f;
 
-    // Authentic Vox AC30 LTP OS/065 with symmetric 47k/47k plate loads
-    PhaseInverterLTP phaseInverter_{12.5f, 0.0f, 38.0f};
+    // Authentic Vox AC30 LTP OS/065 with symmetric 100k/100k plate loads (gain ~ 25.0)
+    PhaseInverterLTP phaseInverter_{25.0f, 0.0f, 38.0f};
     PowerSupplySag sag_{320.0f, 0.15f, 0.015f, 0.100f};
     OutputTransformer transformer_{4000.0f, 8.0f, 280.0f};
     NFBNetwork nfb_{0.0f, 0.0f}; // Zero-NFB

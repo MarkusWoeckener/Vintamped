@@ -105,7 +105,7 @@ public:
      * @brief Output impedance of TS9 active BJT emitter-follower buffer (Ohms).
      */
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
-        return 100.0f; // R14 (100 Ohm) series resistor + low Re
+        return 470.0f; // Authentic TS9 R15 series resistor (470 Ohm vs 100 Ohm in TS808)
     }
 
     /**
@@ -130,8 +130,8 @@ public:
         // Solve non-linear diode feedback voltage vFeedback = vOut - vIn
         const float vFeedback = clipper_.solveVoltage(vThev);
 
-        // Op-amp output with 9V rail saturation (+/- 4.0V headroom)
-        const float vOpAmp = std::clamp(vInBuf + vFeedback, -4.0f, 4.0f);
+        // Op-amp output with 9V rail saturation (+/- 3.0V headroom for JRC4558)
+        const float vOpAmp = std::clamp(vInBuf + vFeedback, -3.0f, 3.0f);
         const float vFeedbackActual = vOpAmp - vInBuf;
 
         // Update companion states (trapezoidal integration)

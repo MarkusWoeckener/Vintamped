@@ -111,8 +111,8 @@ public:
         // Solve non-linear asymmetric diode feedback voltage vFeedback = vOut - vIn
         const float vFeedback = clipper_.solveVoltage(vThev);
 
-        // Op-amp output with 9V rail saturation (+/- 4.0V headroom)
-        const float vOpAmp = std::clamp(vIn + vFeedback, -4.0f, 4.0f);
+        // Op-amp output with 9V rail saturation (+/- 3.0V headroom for JRC4558)
+        const float vOpAmp = std::clamp(vIn + vFeedback, -3.0f, 3.0f);
         const float vFeedbackActual = vOpAmp - vIn;
 
         // Update companion states (trapezoidal integration)

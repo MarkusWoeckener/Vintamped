@@ -52,7 +52,7 @@ public:
     }
 
     /**
-     * @brief Switch 120pF Bright Capacitor on/off.
+     * @brief Switch 47pF Bright Capacitor on/off (authentic AB763 Deluxe Reverb Vibrato channel).
      */
     inline void setBrightSwitch(bool bright) noexcept {
         brightSwitch_ = bright;
@@ -143,7 +143,8 @@ private:
     float vol_a1_ = 0.0f;
     float vol_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Rg = 34k (two 68k in parallel at Input 1), Vb = 270V (Node D), RL = 1M
+    // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Rg = 34k (two 68k in parallel at Input 1), Vb = 270V (Node D)
+    // Note: AB763 tone stack connects directly to V1a plate (bypassing Cout via getPlateVoltageAC())
     wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 34000.0f, 270.0f, 22.0e-9f, 1000000.0f};
 
     // AB763 Tone Stack (100k slope, 250pF treble, 100nF bass, 47nF mid)
