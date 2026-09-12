@@ -250,6 +250,10 @@ public:
         vSat_ = std::max(vSat, 10.0f);
     }
 
+    void setNominalSupplyVoltage(float vNom) noexcept {
+        vNominalSupply_ = std::max(vNom, 50.0f);
+    }
+
     /**
      * @brief Process push-pull currents through output transformer.
      * @param ip1 Upper tube anode current (Amps).
@@ -262,7 +266,7 @@ public:
         const float vPrimRaw = 0.5f * iDiff * zPrimary_;
 
         // Dynamic magnetic core saturation limit (Froehlich flux saturation model)
-        const float dynamicVsat = std::max(vSat_ * (vSupply / 450.0f), 20.0f);
+        const float dynamicVsat = std::max(vSat_ * (vSupply / vNominalSupply_), 20.0f);
         const float xPrim = vPrimRaw / dynamicVsat;
         const float vPrimSat = dynamicVsat * (xPrim / std::sqrt(1.0f + xPrim * xPrim));
 
@@ -286,6 +290,7 @@ private:
     float zPrimary_ = 3400.0f;
     float zSecondary_ = 8.0f;
     float vSat_ = 400.0f;
+    float vNominalSupply_ = 450.0f;
     float turnsRatio_ = 20.615f;
     float invTurnsRatio_ = 0.0485f;
     float lpCoeff_ = 0.75f;

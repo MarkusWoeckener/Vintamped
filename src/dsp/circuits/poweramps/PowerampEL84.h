@@ -36,6 +36,7 @@ public:
         transformer_.setPrimaryImpedance(4000.0f);
         transformer_.setSecondaryImpedance(8.0f);
         transformer_.setSaturationVoltage(280.0f);
+        transformer_.setNominalSupplyVoltage(320.0f);
         nfb_.setFeedbackFactor(0.0f); // Zero-NFB
         updateCutFilter();
     }

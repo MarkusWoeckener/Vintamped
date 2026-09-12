@@ -36,6 +36,7 @@ public:
         transformer_.setPrimaryImpedance(4000.0f);
         transformer_.setSecondaryImpedance(2.0f);
         transformer_.setSaturationVoltage(450.0f);
+        transformer_.setNominalSupplyVoltage(460.0f);
 
         updatePresenceFilter();
     }
@@ -164,8 +165,8 @@ private:
 
         // Dynamic plate voltage drop and Beam Tetrode Knee Saturation
         // Under high current, Va drops towards Vknee (~50V), where electrons divert to screen grid
-        const float vPlate = vSupply - iSpace * R_L_prime;
-        const float kneeFactor = std::tanh(std::max(0.0f, vPlate + 20.0f) / V_knee);
+        const float vPlate = std::max(vSupply - iSpace * R_L_prime, 1.0f);
+        const float kneeFactor = vPlate / std::sqrt(vPlate * vPlate + V_knee * V_knee);
 
         // Total physical anode current with soft high-drive saturation
         return 0.0015f + iSpace * kneeFactor / (1.0f + 0.12f * (iSpace / 0.220f));

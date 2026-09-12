@@ -606,8 +606,9 @@ public:
      * @brief Process a single sample through the non-linear amplifier core (Pedal, Preamp, Poweramp, DC-Blockers).
      */
     [[nodiscard]] inline float processAmpSample(float in, float backEMF) noexcept {
-        // 1. Pedal Stage (unattenuated physical guitar signal level)
-        const float vIn = in;
+        // 1. Pedal Stage (authentic guitar pickup voltage: 1.0 FS maps to 0.35V peak transient)
+        constexpr float kPickupVoltageScaling = 0.35f;
+        const float vIn = in * kPickupVoltageScaling;
         float vPedal = vIn;
         if (!pedalBypass_) {
             switch (pedalType_) {

@@ -175,7 +175,7 @@ private:
         constexpr float Ra = 100000.0f;
         constexpr float Rk2a = 820.0f;
         constexpr float Rk2b = 100000.0f;
-        constexpr float Vb = 300.0f;
+        constexpr float Vb = 320.0f;
         constexpr float Rg0 = 1000.0f;
 
         for (int iter = 0; iter < 16; ++iter) {
@@ -248,7 +248,7 @@ private:
         constexpr float Ra = 100000.0f;
         constexpr float Rk2a = 820.0f;
         constexpr float Rk2b = 100000.0f;
-        constexpr float Vb = 300.0f;
+        constexpr float Vb = 320.0f;
         constexpr float Rg0 = 1000.0f;
 
         float ig2bFinal = 0.0f;
@@ -324,8 +324,8 @@ private:
     float gain_a1_ = 0.0f;
     float gain_s1_ = 0.0f;
 
-    // V1: 100k plate, 320V B+, 22nF coupling cap, 1M load (shared 820 Ohm -> 1640 Ohm / 125 uF per half)
-    wdf::TriodeStage v1Stage_{100000.0f, 1640.0f, 125.0e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
+    // V1: 100k plate, 320V B+, 22nF coupling cap, 1M load, 34k grid stopper (68k || 68k High input)
+    wdf::TriodeStage v1Stage_{100000.0f, 1640.0f, 125.0e-6f, 34000.0f, 320.0f, 22.0e-9f, 1000000.0f};
 
     // 12AX7 2D-LUT for V2a/V2b solver
     wdf::Triode2DLUT lut_;

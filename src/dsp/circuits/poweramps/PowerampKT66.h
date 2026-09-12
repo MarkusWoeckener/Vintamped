@@ -32,6 +32,7 @@ public:
         transformer_.setPrimaryImpedance(8000.0f); // 8k:8 Ohm
         transformer_.setSecondaryImpedance(8.0f);
         transformer_.setSaturationVoltage(380.0f);
+        transformer_.setNominalSupplyVoltage(400.0f);
         nfb_.setFeedbackFactor(0.156f); // Authentic JTM45 27k into 5k Presence pot (beta = 5 / 32 = 0.15625)
         nfb_.setPresence(0.5f);
         nfb_.setResonance(0.0f);

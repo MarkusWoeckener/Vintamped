@@ -30,6 +30,7 @@ public:
         transformer_.setPrimaryImpedance(6600.0f);
         transformer_.setSecondaryImpedance(8.0f);
         transformer_.setSaturationVoltage(320.0f);
+        transformer_.setNominalSupplyVoltage(410.0f);
         constexpr float rFb = 820.0f;
         constexpr float rShunt = 47.0f;
         nfb_.setFeedbackFactor(rShunt / (rFb + rShunt)); // 820 Ohm to 47 Ohm divider in LTP tail (~0.0542)

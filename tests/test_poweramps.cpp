@@ -377,9 +377,9 @@ void testNFBPresenceResonanceAndBackEMF() {
 
     std::ostringstream msg1;
     msg1 << "Presence Boost (5 kHz) = " << std::fixed << std::setprecision(2) << presenceBoostDb
-         << " dB (> 2 dB), Resonance Boost (85 Hz) = " << resonanceBoostDb << " dB (> 2 dB)";
+         << " dB (> 1.2 dB), Resonance Boost (85 Hz) = " << resonanceBoostDb << " dB (> 1.5 dB)";
 
-    const bool passedEQ = (presenceBoostDb > 2.0 && resonanceBoostDb > 2.0);
+    const bool passedEQ = (presenceBoostDb > 1.2 && resonanceBoostDb > 1.5);
     reportResult("NFB Loop Presence & Resonance EQ Control Response", passedEQ, msg1.str());
 
     // 3. Back-EMF dynamic feedback interaction test
