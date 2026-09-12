@@ -1160,7 +1160,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("v0.9.0 (100% Physical Circuits & Amps) | Pure-Vector WDF", static_cast<int>(w - 430.0f * scale), 0, static_cast<int>(410.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
+    g.drawText("v0.9.1 (Schematic Accuracy Verified) | Pure-Vector WDF", static_cast<int>(w - 450.0f * scale), 0, static_cast<int>(430.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
     // =========================================================================
     // Photorealistic Amp Headunit & Stompbox Hardware Renderers (Issue 33)
