@@ -333,8 +333,8 @@ private:
     float cut_a1_ = 0.0f;
     float cut_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 3000 Ohm || Ck = 25uF (Vk ~ 3.0V), Rg = 0 Ohm, Vb = 245V, Cout = 47nF, RL = 500k
-    wdf::TriodeStage v1aStage_{100000.0f, 3000.0f, 25.0e-6f, 0.0f, 245.0f, 47.0e-9f, 500000.0f};
+    // V1a: Ra = 100k, Rk = 3000 Ohm || Ck = 25uF (Vk ~ 3.0V), Rg = 34k (2x 68k parallel High Input), Vb = 245V, Cout = 500pF (Brilliant Channel highpass), RL = 500k
+    wdf::TriodeStage v1aStage_{100000.0f, 3000.0f, 25.0e-6f, 34000.0f, 245.0f, 500.0e-12f, 500000.0f};
 
     // Shared 12AX7 2D LUT
     wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};

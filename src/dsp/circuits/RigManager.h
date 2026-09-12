@@ -1253,7 +1253,7 @@ private:
         preampBassman_.setMiddle(val);
         preampBlackface_.setMiddle(val);
         preampJCM800_.setMiddle(val);
-        preampAC30_.setCut(val);
+        // Note: Vox Top Boost has fixed 10k middle resistor, Cut control is handled by applyPresence
     }
 
     inline void applyTreble(float val) noexcept {

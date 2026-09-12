@@ -275,7 +275,7 @@ private:
                + C1 * C3 * (R1 * R4 * l + R3 * R4 * m * l + R1 * R3 * m)
                + C2 * C3 * (R1 * R3 * m + R2 * R3 * k * m);
             B1 = C1 * R4 * l + C2 * (R1 + R2 * k) + C3 * (R1 + R3 * m);
-            B0 = 1.0;
+            B0 = 0.0; // Series capacitors block DC (infinite DC rejection)
 
             // Continuous-time denominator polynomial: D(s) = A3*s^3 + A2*s^2 + A1*s + A0
             A3 = C1 * C2 * C3 * (R1 * R2 * R3 * m + R1 * R2 * R4 + R1 * R3 * R4 * m + R2 * R3 * R4 * m);

@@ -211,8 +211,10 @@ public:
         const float vc2_sat = x3 + 0.12f;
         float vc2 = vc2_unsat;
         if (vc2_unsat > vc2_sat) {
+            // Physical Germanium CB junction forward injection soft saturation
             const float diff = vc2_unsat - vc2_sat;
-            vc2 = vc2_sat - 0.05f / (1.0f + diff * 5.0f);
+            constexpr float vKnee = 0.050f;
+            vc2 = vc2_sat - vKnee / (1.0f + diff * 12.0f);
         } else if (vc2_unsat < Vee_ + 0.05f) {
             vc2 = Vee_;
         }
@@ -262,7 +264,9 @@ private:
         const float reTot = 330.0f + rPotS + b0_p_;
         invReTot_ = 1.0f / reTot;
 
-        // Input coupling branch: Cin = 2.2 uF, Rin = 8.2k
+        // Input coupling branch: Cin = 2.2 uF.
+        // In physical pedals, the input jack connects directly to Cin (Rin_pedal = 0).
+        // When driven by an ideal DAW voltage source, Rin models the Thévenin output impedance of a passive guitar pickup (~8.2k).
         constexpr double Cin = 2.2e-6;
         constexpr double Rin = 8200.0;
         const double Rcin = 1.0 / (2.0 * Cin * sampleRate_);

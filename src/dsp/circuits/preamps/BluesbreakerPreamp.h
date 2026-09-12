@@ -131,9 +131,9 @@ private:
         const double w = static_cast<double>(std::clamp(gain_ * gain_, 0.0f, 1.0f));
 
         if (brightChannel_) {
-            // Bright/Lead: Rk = 2.7k, Ck = 0.68uF (boosts treble, cuts sub-bass below 100Hz)
-            v1Stage_.setCathodeResistor(2700.0f);
-            v1Stage_.setCathodeCapacitor(0.68e-6f);
+            // Authentic JTM45 / 1962: Shared cathode 820 Ohm || 250uF -> effective 1640 Ohm || 125uF per triode half
+            v1Stage_.setCathodeResistor(1640.0f);
+            v1Stage_.setCathodeCapacitor(125.0e-6f);
 
             // Bright Cap 100pF across 1M Loudness Pot
             if (w > 0.0001 && w < 0.999) {
@@ -154,9 +154,9 @@ private:
                 gain_a1_ = 0.0f;
             }
         } else {
-            // Normal: Rk = 820 Ohm, Ck = 250uF (warm, fat, full-range)
-            v1Stage_.setCathodeResistor(820.0f);
-            v1Stage_.setCathodeCapacitor(250.0e-6f);
+            // Normal: Shared cathode 820 Ohm || 250uF -> effective 1640 Ohm || 125uF per triode half
+            v1Stage_.setCathodeResistor(1640.0f);
+            v1Stage_.setCathodeCapacitor(125.0e-6f);
 
             gain_b0_ = static_cast<float>(w);
             gain_b1_ = 0.0f;
@@ -324,8 +324,8 @@ private:
     float gain_a1_ = 0.0f;
     float gain_s1_ = 0.0f;
 
-    // V1: 100k plate, 320V B+, 22nF coupling cap, 1M load
-    wdf::TriodeStage v1Stage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
+    // V1: 100k plate, 320V B+, 22nF coupling cap, 1M load (shared 820 Ohm -> 1640 Ohm / 125 uF per half)
+    wdf::TriodeStage v1Stage_{100000.0f, 1640.0f, 125.0e-6f, 68000.0f, 320.0f, 22.0e-9f, 1000000.0f};
 
     // 12AX7 2D-LUT for V2a/V2b solver
     wdf::Triode2DLUT lut_;

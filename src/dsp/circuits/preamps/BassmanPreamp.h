@@ -300,8 +300,8 @@ private:
     float vol_a1_ = 0.0f;
     float vol_s1_ = 0.0f;
 
-    // V1: 12AY7 / 6072 (mu=45, rp~25k), Ra = 100k, Rk = 1640 Ohm (shared 820 Ohm), Ck = 250uF, Vb = 325V, Cout = 20nF
-    wdf::TriodeStage v1Stage_{100000.0f, 1640.0f, 250.0e-6f, 68000.0f, 325.0f, 20.0e-9f, 1000000.0f, wdf::make12AY7Params()};
+    // V1: 12AY7 / 6072 (mu=45, rp~25k), Ra = 100k, Rk = 1640 Ohm (shared 820 Ohm), Ck = 125uF (effective for single half of shared 250uF), Vb = 325V, Cout = 20nF
+    wdf::TriodeStage v1Stage_{100000.0f, 1640.0f, 125.0e-6f, 68000.0f, 325.0f, 20.0e-9f, 1000000.0f, wdf::make12AY7Params()};
 
     // Shared 12AX7 2D LUT
     wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};

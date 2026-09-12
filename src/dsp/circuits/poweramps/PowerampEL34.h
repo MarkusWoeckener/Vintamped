@@ -32,9 +32,9 @@ public:
         transformer_.setPrimaryImpedance(1750.0f); // 100W 4x EL34 Dagnall/Drake primary (Zaa = 1750 Ohm)
         transformer_.setSecondaryImpedance(8.0f);
         transformer_.setSaturationVoltage(420.0f);
-        nfb_.setFeedbackFactor(0.090f);
+        nfb_.setFeedbackFactor(0.045f); // Authentic 2203: 100k NFB into 4.7k Presence network (beta ~ 0.0449)
         nfb_.setPresence(0.5f);
-        nfb_.setResonance(0.5f);
+        nfb_.setResonance(0.0f); // Authentic stock 2203 has no Resonance / Depth control
     }
 
     void prepare(double sampleRate) noexcept {

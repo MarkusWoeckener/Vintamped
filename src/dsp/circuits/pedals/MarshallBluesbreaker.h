@@ -162,7 +162,7 @@ private:
         invRzEq2_ = static_cast<float>(1.0 / (R2 + RC2));
 
         constexpr double C3 = 100.0e-9; // Authentic 100 nF (0.1 uF) vintage Bluesbreaker specification
-        constexpr double R3 = 27000.0;
+        constexpr double R3 = 3300.0;  // Authentic BB-1 3.3k (3k3) resistor
         const double RC3 = 1.0 / (2.0 * C3 * sampleRate_);
         twoRC3_ = static_cast<float>(2.0 * RC3);
         invRzEq3_ = static_cast<float>(1.0 / (R3 + RC3));
