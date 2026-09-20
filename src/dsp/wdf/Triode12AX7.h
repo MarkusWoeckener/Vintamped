@@ -311,35 +311,17 @@ public:
         cathodeC_.reset();
         cathodeAdaptor_.reset();
 
-        // 1. Solve exact DC operating point (C_k and C_out open-circuit, v_in = 0, i_g = 0)
-        // Transformer primary / choke load has DC copper resistance Rdc != dynamic AC load Ra
-        const float Rdc = (Rdc_val_ > 0.0f) ? Rdc_val_ : Ra_val_;
-        float Ia = 0.001f;
-        for (int iter = 0; iter < 8; ++iter) {
-            const float Vgk = -Rk_val_ * Ia;
-            const float Vpk = Vb_ - (Rdc + Rk_val_) * Ia;
-            float Ia_eval = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
-            lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia_eval, dIa_dVgk, dIa_dVpk);
+        updateOperatingPoint();
 
-            const float F = Ia - Ia_eval;
-            const float dF = 1.0f + Rk_val_ * dIa_dVgk + (Rdc + Rk_val_) * dIa_dVpk;
-            const float step = (std::abs(dF) > 1.0e-6f) ? (F / dF) : 0.0f;
-            Ia -= std::clamp(step, -0.001f, 0.001f);
-            if (std::abs(step) < 1.0e-7f) break;
-        }
-
-        ia_ = Ia;
-        ia0_ = Ia;
+        ia_ = ia0_;
         vk_ = Rk_val_ * ia_;
-        vp_ = Vb_ - Rdc * ia_;
-        vp0_ = vp_;
-        ap_ = vp0_ + Ra_val_ * ia0_;
+        vp_ = vp0_;
         vgk_ = -vk_;
         vpk_ = vp_ - vk_;
         vg_ = 0.0f;
         ig_ = 0.0f;
 
-        // 2. Pre-charge cathode and AC coupling states to exact DC operating point equilibrium
+        // Pre-charge cathode and AC coupling states to exact DC operating point equilibrium
         cathodeC_.incident(vk_);
         hpS1_ = -hpB0_ * vp_;
     }
@@ -355,7 +337,7 @@ public:
         const float Rg = Rg_val_;
 
         // Plate incident wave (Resistive voltage source ap with AC plate resistance Ra)
-        const float ap = ap_;
+        const float ap = (Rdc_val_ > 0.0f) ? ap_ : Vb_;
         const float Ra = Ra_val_;
 
         // Cathode sub-tree incident wave (Parallel Rk || Ck)
@@ -427,6 +409,7 @@ public:
 
     void setSupplyVoltage(float Vb) noexcept {
         Vb_ = std::max(Vb, 10.0f);
+        updateCircuit();
     }
 
     void setPlateResistor(float Ra) noexcept {
@@ -481,7 +464,29 @@ private:
         cathodeAdaptor_.connect(cathodeR_, cathodeC_);
         cathodeAdaptor_.prepare(sampleRate_);
 
+        updateOperatingPoint();
         updateHighpassFilter();
+    }
+
+    inline void updateOperatingPoint() noexcept {
+        const float Rdc = (Rdc_val_ > 0.0f) ? Rdc_val_ : Ra_val_;
+        float Ia = 0.001f;
+        for (int iter = 0; iter < 8; ++iter) {
+            const float Vgk = -Rk_val_ * Ia;
+            const float Vpk = Vb_ - (Rdc + Rk_val_) * Ia;
+            float Ia_eval = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
+            lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia_eval, dIa_dVgk, dIa_dVpk);
+
+            const float F = Ia - Ia_eval;
+            const float dF = 1.0f + Rk_val_ * dIa_dVgk + (Rdc + Rk_val_) * dIa_dVpk;
+            const float step = (std::abs(dF) > 1.0e-6f) ? (F / dF) : 0.0f;
+            Ia -= std::clamp(step, -0.001f, 0.001f);
+            if (std::abs(step) < 1.0e-7f) break;
+        }
+
+        ia0_ = Ia;
+        vp0_ = Vb_ - Rdc * ia0_;
+        ap_ = (Rdc_val_ > 0.0f) ? (vp0_ + Ra_val_ * ia0_) : Vb_;
     }
 
     inline void updateHighpassFilter() noexcept {
