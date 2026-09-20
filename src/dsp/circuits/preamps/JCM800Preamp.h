@@ -51,8 +51,8 @@ public:
         v1aStage_.reset();
         v1bColdClipper_.reset();
         toneStack_.reset();
-        prePeaker_s1_ = 0.0f;
         gain_s1_ = 0.0f;
+        gain_s2_ = 0.0f;
         interstage_s1_ = 0.0f;
         computeV2OperatingPoint();
     }
@@ -115,13 +115,11 @@ public:
         // 1. V1a High-Gain Input Stage
         const float v1aOut = v1aStage_.processSample(vIn);
 
-        // 2. Fixed Pre-Gain Treble-Peaker (470k || 470pF in series with 1M Gain Pot)
-        const float vPeaker = prePeaker_b0_ * v1aOut + prePeaker_s1_;
-        prePeaker_s1_ = prePeaker_b1_ * v1aOut - prePeaker_a1_ * vPeaker;
-
-        // 3. Preamp Gain Potentiometer with 1000pF Bright-Cap
-        const float vGain = gain_b0_ * vPeaker + gain_s1_;
-        gain_s1_ = gain_b1_ * vPeaker - gain_a1_ * vGain;
+        // 2 & 3. Joint Input Treble-Peaker & Preamp Gain Network (470k || 470pF in series with 1M pot || 1000pF bright cap)
+        // Discretized jointly via Bilinear Transform to account for dynamic impedance loading
+        const float vGain = gain_b0_ * v1aOut + gain_s1_;
+        gain_s1_ = gain_b1_ * v1aOut - gain_a1_ * vGain + gain_s2_;
+        gain_s2_ = gain_b2_ * v1aOut - gain_a2_ * vGain;
 
         // 4. V1b "Cold Clipper" Stage (10 kOhm unbypassed cathode -> heavy asymmetrical clipping)
         const float v1bOut = v1bColdClipper_.processSample(vGain);
@@ -141,46 +139,46 @@ public:
     }
 
 private:
-    void updatePrePeakerFilter() noexcept {
-        constexpr double Rdiv1 = 470000.0;     // 470k Treble Peaker Resistor
-        constexpr double Cdiv = 470.0e-12;     // 470pF Treble Peaker Capacitor
-        constexpr double Rpot = 1000000.0;     // 1M Pre-Amp Gain Potentiometer (to ground)
-
-        constexpr double G0 = Rpot / (Rdiv1 + Rpot); // DC attenuation: ~0.68027 (-3.34 dB)
-        constexpr double tau_z = Rdiv1 * Cdiv;       // 220.9 us (zero: ~720.5 Hz)
-        constexpr double Rpole = (Rdiv1 * Rpot) / (Rdiv1 + Rpot); // ~319.73 kOhm
-        constexpr double tau_p = Rpole * Cdiv;       // 150.27 us (pole: ~1059 Hz)
-
-        const double K = 2.0 * sampleRate_;
-        const double a0 = 1.0 + K * tau_p;
-        const double invA0 = 1.0 / a0;
-
-        prePeaker_b0_ = static_cast<float>(G0 * (1.0 + K * tau_z) * invA0);
-        prePeaker_b1_ = static_cast<float>(G0 * (1.0 - K * tau_z) * invA0);
-        prePeaker_a1_ = static_cast<float>((1.0 - K * tau_p) * invA0);
-    }
+    void updatePrePeakerFilter() noexcept {}
 
     void updateGainFilter() noexcept {
         const double w = static_cast<double>(std::clamp(preampGain_ * preampGain_, 0.0f, 1.0f));
 
-        if (w > 0.0001 && w < 0.999) {
-            constexpr double Rp = 1000000.0;    // 1 MOhm Gain Pot
-            constexpr double Cb = 1000.0e-12;   // 1000 pF Bright Cap (1nF on 2203 Gain Pot)
+        if (w > 0.0001) {
+            constexpr double Rs = 470000.0;    // 470k Treble Peaker Resistor
+            constexpr double Cs = 470.0e-12;   // 470pF Treble Peaker Capacitor
+            constexpr double Rp = 1000000.0;   // 1M Pre-Amp Gain Potentiometer
+            constexpr double Cb = 1000.0e-12;  // 1000pF Bright Cap
 
-            const double tau_z = (1.0 - w) * Rp * Cb;
-            const double tau_p = w * (1.0 - w) * Rp * Cb;
+            const double tau_s = Rs * Cs;
+            const double tau_u = (1.0 - w) * Rp * Cb;
+
+            const double B2 = w * Rp * tau_s * tau_u;
+            const double B1 = w * Rp * (tau_s + tau_u);
+            const double B0 = w * Rp;
+
+            const double A2 = w * Rp * tau_s * tau_u;
+            const double A1 = Rs * tau_u + Rp * tau_s + w * Rp * tau_u;
+            const double A0 = Rs + Rp;
 
             const double K = 2.0 * sampleRate_;
-            const double a0 = 1.0 + K * tau_p;
-            const double invA0 = 1.0 / a0;
+            const double K2 = K * K;
 
-            gain_b0_ = static_cast<float>((w * (1.0 + K * tau_z)) * invA0);
-            gain_b1_ = static_cast<float>((w * (1.0 - K * tau_z)) * invA0);
-            gain_a1_ = static_cast<float>((1.0 - K * tau_p) * invA0);
+            const double a0_raw = A2 * K2 + A1 * K + A0;
+            const double invA0 = (std::abs(a0_raw) > 1.0e-15) ? (1.0 / a0_raw) : 1.0;
+
+            gain_b0_ = static_cast<float>((B2 * K2 + B1 * K + B0) * invA0);
+            gain_b1_ = static_cast<float>((-2.0 * B2 * K2 + 2.0 * B0) * invA0);
+            gain_b2_ = static_cast<float>((B2 * K2 - B1 * K + B0) * invA0);
+
+            gain_a1_ = static_cast<float>((-2.0 * A2 * K2 + 2.0 * A0) * invA0);
+            gain_a2_ = static_cast<float>((A2 * K2 - A1 * K + A0) * invA0);
         } else {
-            gain_b0_ = static_cast<float>(w);
+            gain_b0_ = 0.0f;
             gain_b1_ = 0.0f;
+            gain_b2_ = 0.0f;
             gain_a1_ = 0.0f;
+            gain_a2_ = 0.0f;
         }
     }
 
@@ -354,17 +352,14 @@ private:
     float preampGain_ = 0.7f;
     float masterVolume_ = 0.7f;
 
-    // Pre-Gain Treble Peaker bilinear filter state
-    float prePeaker_b0_ = 1.0f;
-    float prePeaker_b1_ = 0.0f;
-    float prePeaker_a1_ = 0.0f;
-    float prePeaker_s1_ = 0.0f;
-
-    // Gain filter biquad/1-pole state
+    // Joint Pre-Gain Treble Peaker & Gain Pot biquad filter state
     float gain_b0_ = 1.0f;
     float gain_b1_ = 0.0f;
+    float gain_b2_ = 0.0f;
     float gain_a1_ = 0.0f;
+    float gain_a2_ = 0.0f;
     float gain_s1_ = 0.0f;
+    float gain_s2_ = 0.0f;
 
     // Interstage Treble-Peaker bilinear filter state
     float interstage_b0_ = 0.5f;

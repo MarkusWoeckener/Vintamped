@@ -115,9 +115,12 @@ public:
         const float vGain = gain_b0_ * v1Out + gain_s1_;
         gain_s1_ = gain_b1_ * v1Out - gain_a1_ * vGain;
 
+        // 2b. Passive 270k Channel Mixer Network (270k || 270k divider = 0.5x / -6.02 dB)
+        const float vMix = vGain * 0.5f;
+
         // 3 & 4. Physical V2a Gain Stage + V2b DC-coupled Cathode Follower
         // Models authentic V2b grid current loading on V2a plate
-        const float vToneIn = processV2Pair(vGain);
+        const float vToneIn = processV2Pair(vMix);
 
         // 5. Interactive JTM45 Tone Stack (56k slope, 250pF treble, 22nF bass, 22nF mid, 25k mid pot)
         const float vTone = toneStack_.processSample(vToneIn);
