@@ -154,7 +154,10 @@ private:
      * @brief Compute discrete filter coefficients from exact Yeh & Smith continuous transfer function.
      */
     void updateCoefficients() noexcept {
-        const double l = static_cast<double>(std::clamp(treble_, 0.001f, 0.999f));
+        // Authentic Audio Log Taper for Vox 1M Treble pot, linear for FMV
+        const double l = (type_ == ToneStackType::Vox)
+            ? static_cast<double>(std::clamp(treble_ * treble_ * treble_, 0.001f, 0.999f))
+            : static_cast<double>(std::clamp(treble_, 0.001f, 0.999f));
         // Authentic Audio Log Taper for Bass pot (~12.5% at 12 o'clock / 0.5)
         const double k = static_cast<double>(std::clamp(bass_ * bass_ * bass_, 0.0001f, 0.9999f));
         const double m = static_cast<double>(std::clamp(middle_, 0.001f, 0.999f));
