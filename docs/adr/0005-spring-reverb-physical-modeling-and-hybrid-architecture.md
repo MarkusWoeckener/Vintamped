@@ -1,8 +1,8 @@
 # ADR 0005: Physical Spring Reverb Modeling & Hybrid Architecture for Tube Amplifiers
 
-* **Status:** Proposed (Research / Evaluation)
-* **Datum:** 2026-09-06
-* **Bezug:** Issue #21 (`.scratch/dsp/issues/21-research-spring-reverb-physical-model.md`)
+* **Status:** Accepted (Implemented in v0.9.4/v0.9.5)
+* **Datum:** 2026-09-06 (Aktualisiert: 2026-09-20)
+* **Bezug:** Issue #21, Issue #63, Issue #64
 
 ## Kontext
 Klassische Röhrenverstärker – allen voran der Fender AB763 Blackface (Deluxe Reverb, Twin Reverb, Super Reverb) – verdanken ihren legendären Klangcharakter zu einem wesentlichen Teil dem integrierten Federhall (Spring Reverb).
