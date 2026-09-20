@@ -95,19 +95,39 @@ public:
     }
 
     Triode2DLUT() noexcept
-        : pTable_(&getSharedTable12AX7())
+        : params_(make12AX7Params()),
+          pTable_(&getSharedTable12AX7())
     {
-        params_ = TriodeKorenParameters{};
         const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
         const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
         invDVgk_ = 1.0f / dVgk;
         invDVpk_ = 1.0f / dVpk;
     }
 
-    explicit Triode2DLUT(const TriodeKorenParameters& params) noexcept
-        : params_(params),
-          pTable_((params.mu < 60.0f) ? &getSharedTable12AY7() : &getSharedTable12AX7())
+    explicit Triode2DLUT(const TriodeKorenParameters& params)
+        : params_(params)
     {
+        const auto p12AX7 = make12AX7Params();
+        const auto p12AY7 = make12AY7Params();
+        auto isClose = [](const TriodeKorenParameters& a, const TriodeKorenParameters& b) noexcept {
+            return std::abs(a.mu - b.mu) < 1e-3f &&
+                   std::abs(a.Ex - b.Ex) < 1e-3f &&
+                   std::abs(a.Kg - b.Kg) < 1e-1f &&
+                   std::abs(a.Kp - b.Kp) < 1e-2f &&
+                   std::abs(a.Kvb - b.Kvb) < 1e-1f;
+        };
+
+        if (isClose(params, p12AX7)) {
+            pTable_ = &getSharedTable12AX7();
+        } else if (isClose(params, p12AY7)) {
+            pTable_ = &getSharedTable12AY7();
+        } else {
+            auto custom = std::make_shared<TableData>();
+            fillTable(*custom, params);
+            ownedTable_ = custom;
+            pTable_ = custom.get();
+        }
+
         const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
         const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
         invDVgk_ = 1.0f / dVgk;
@@ -140,7 +160,8 @@ public:
             return 0.0f;
         }
 
-        return std::pow(E0, p.Ex) / p.Kg;
+        // Norman Koren formulation: Ip = 2 * (E0^Ex) / Kg
+        return 2.0f * std::pow(E0, p.Ex) / p.Kg;
     }
 
     /**
@@ -229,6 +250,7 @@ public:
 
 private:
     TriodeKorenParameters params_{};
+    std::shared_ptr<const TableData> ownedTable_;
     const TableData* pTable_ = nullptr;
     float invDVgk_ = 1.0f;
     float invDVpk_ = 1.0f;

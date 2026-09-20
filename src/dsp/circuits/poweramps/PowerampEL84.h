@@ -195,19 +195,16 @@ private:
         }
 
         const float vAbove = vgk + V_cutoff;
-        if (vAbove <= 0.0f) {
-            return 0.002f; // Residual cutoff leakage current
-        }
 
-        // Child-Langmuir 3/2 power law with smooth cutoff transition
+        // Child-Langmuir 3/2 power law with smooth C1-continuous softplus cutoff transition
         const float vEff = 0.5f * (vAbove + std::sqrt(vAbove * vAbove + 0.16f));
         const float u = vEff / V_cutoff;
         const float u32 = u * std::sqrt(u);
         const float satScale = vSupply / 320.0f;
 
-        // Anode current with screen/knee saturation
+        // Anode current with screen/knee saturation and residual leakage
         const float current = I_max * satScale * (u32 / (1.0f + 0.40f * u32));
-        return 0.004f + current;
+        return 0.002f + current;
     }
 
     double sampleRate_ = 48000.0;

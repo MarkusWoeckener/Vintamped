@@ -70,8 +70,8 @@ public:
             const float y0 = processAllpassCascade(x, kCoeffsA0, upS1_A0_);
             const float y1 = processAllpassCascade(x, kCoeffsA1, upS1_A1_);
 
-            buf2x[2 * i]     = 2.0f * y0;
-            buf2x[2 * i + 1] = 2.0f * y1;
+            buf2x[2 * i]     = y0;
+            buf2x[2 * i + 1] = y1;
         }
 
         // --- Stage 2: 2x -> 4x ---
@@ -81,8 +81,8 @@ public:
             const float y0 = processAllpassCascade(x, kCoeffsA0, upS2_A0_);
             const float y1 = processAllpassCascade(x, kCoeffsA1, upS2_A1_);
 
-            out4x[2 * i]     = 2.0f * y0;
-            out4x[2 * i + 1] = 2.0f * y1;
+            out4x[2 * i]     = y0;
+            out4x[2 * i + 1] = y1;
         }
     }
 

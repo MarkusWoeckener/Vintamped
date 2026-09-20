@@ -400,9 +400,9 @@ private:
             const double a0 = 1.0 + K;
             const double invA0 = 1.0 / a0;
 
-            pres_b0_ = static_cast<float>((A + K) * invA0);
-            pres_b1_ = static_cast<float>((A - K) * invA0);
-            pres_a1_ = static_cast<float>((1.0 - K) * invA0);
+            pres_b0_ = static_cast<float>((K + A) * invA0);
+            pres_b1_ = static_cast<float>((K - A) * invA0);
+            pres_a1_ = static_cast<float>((K - 1.0) * invA0);
         }
 
         // Resonance filter: 2nd-order notch/low-shelf in NFB path around 85 Hz (speaker resonance)
