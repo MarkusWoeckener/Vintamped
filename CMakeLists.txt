@@ -211,7 +211,7 @@ if(BUILD_PLUGIN)
 
     # Plugin Target
     juce_add_plugin(WDFGuitarRig
-        VERSION 0.9.1
+        VERSION ${PROJECT_VERSION}
         COMPANY_NAME  MW-Guitars
         PLUGIN_MANUFACTURER_CODE MWGt
         PLUGIN_CODE Wdfg
