@@ -324,8 +324,8 @@ private:
     static constexpr float Vee_ = -9.0f;
     static constexpr float invRf_ = 1.0f / 100000.0f;
     static constexpr float invRc1_ = 1.0f / 33000.0f;
-    static constexpr float Rc2_top_ = 8200.0f;
-    static constexpr float Rc2_bot_ = 470.0f;
+    static constexpr float Rc2_top_ = 470.0f;  // 470 Ohm connected to Vee rail
+    static constexpr float Rc2_bot_ = 8200.0f; // 8.2k connected to Q2 collector
     static constexpr float Rc2_tot_ = Rc2_top_ + Rc2_bot_;
     static constexpr float tapRatio_ = Rc2_top_ / Rc2_tot_;
 

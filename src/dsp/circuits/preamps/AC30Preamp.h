@@ -49,7 +49,9 @@ public:
         vk2a_ = vk2a0_;
         vp2a_ = vp2a0_;
         vk2b_ = vk2b0_;
+        vk2a_sag_ = 0.0f;
         ig2b_ = 0.0f;
+        vol_s1_ = 0.0f;
         toneStack_.reset();
         cut_s1_ = 0.0f;
     }
@@ -126,8 +128,9 @@ public:
         // 1. V1a Brilliant Input Stage (Rg = 0, Cout = 47nF, Rk = 3k || 25uF, Vk ~ 3.0V)
         const float v1aOut = v1aStage_.processSample(vIn);
 
-        // 2. 500k Log Volume Potentiometer (no bright cap in authentic Brilliant channel)
-        const float vGain = gainFactor_ * v1aOut;
+        // 2. 500k Log Volume Potentiometer with 100pF Bright Cap (JMI OS/010 Issue 3)
+        const float vGain = vol_b0_ * v1aOut + vol_s1_;
+        vol_s1_ = vol_b1_ * v1aOut - vol_a1_ * vGain;
 
         // 3. V2a Anode direct DC-coupled to V2b Cathode Follower with grid conduction loading (Rk = 56k)
         const float vCfOut = processV2Pair(vGain);
@@ -149,8 +152,23 @@ public:
 
 private:
     void updateGain() noexcept {
-        // Authentic 500k Log Taper (~12.5% at 12 o'clock / 0.5)
-        gainFactor_ = gain_ * gain_ * gain_;
+        const float w = std::clamp(gain_, 0.001f, 1.0f);
+        const float wLog = w * w * w;
+
+        // 100pF Bright cap across top of volume pot (JMI OS/010 Issue 3)
+        constexpr double Cbright = 100.0e-12;
+        constexpr double Rpot = 500000.0;
+        const double wEff = static_cast<double>(wLog);
+        const double tauNum = Cbright * (1.0 - wEff) * Rpot;
+        const double tauDen = Cbright * wEff * (1.0 - wEff) * Rpot;
+
+        const double K = 2.0 * sampleRate_;
+        const double a0 = 1.0 + K * tauDen;
+        const double invA0 = 1.0 / a0;
+
+        vol_b0_ = static_cast<float>(wEff * (1.0 + K * tauNum) * invA0);
+        vol_b1_ = static_cast<float>(wEff * (1.0 - K * tauNum) * invA0);
+        vol_a1_ = static_cast<float>((1.0 - K * tauDen) * invA0);
     }
 
     void updateCutFilter() noexcept {
@@ -176,13 +194,13 @@ private:
      */
     void computeV2OperatingPoint() noexcept {
         float vk2a = 1.5f;
-        float vp2a = 200.0f;
-        float vk2b = 202.0f;
+        float vp2a = 180.0f;
+        float vk2b = 182.0f;
 
         constexpr float Ra = 100000.0f;
         constexpr float Rk2a = 1500.0f;
         constexpr float Rk2b = 56000.0f;
-        constexpr float Vb = 335.0f;
+        constexpr float Vb = 290.0f; // Authentic JMI OS/010 supply voltage
         constexpr float Rg0 = 1000.0f;
 
         for (int iter = 0; iter < 16; ++iter) {
@@ -241,13 +259,13 @@ private:
         vk2a0_ = vk2a;
         vp2a0_ = vp2a;
         vk2b0_ = vk2b;
+        ia2a0_ = vk2a0_ / 1500.0f;
         ig2b_ = 0.0f;
     }
 
     /**
      * @brief Process V2a Gain Stage direct-coupled to V2b Cathode Follower.
-     * Large positive V2a excursions cause V2b grid conduction (Ig > 0),
-     * pulling current through V2a Ra (100k) and organically compressing the positive peak.
+     * V2a has 25uF cathode bypass capacitor across 1.5k resistor (JMI OS/010 Issue 3).
      */
     [[nodiscard]] inline float processV2Pair(float vIn) noexcept {
         float vk2a = vk2a_;
@@ -257,8 +275,12 @@ private:
         constexpr float Ra = 100000.0f;
         constexpr float Rk2a = 1500.0f;
         constexpr float Rk2b = 56000.0f;
-        constexpr float Vb = 335.0f;
+        constexpr float Vb = 290.0f; // JMI OS/010 supply voltage
         constexpr float Rg0 = 1000.0f;
+
+        // V2a cathode AC impedance with 25uF bypass capacitor
+        const float Rck = static_cast<float>(1.0 / (2.0 * 25.0e-6 * sampleRate_));
+        const float Rk2a_ac = (Rk2a * Rck) / (Rk2a + Rck);
 
         float ig2bFinal = 0.0f;
 
@@ -278,12 +300,12 @@ private:
             const float gg2b = wdf::Triode2DLUT::computeGridConductance(vgk2b, Rg0);
             ig2bFinal = ig2b;
 
-            const float F1 = vk2a - Rk2a * (ia2a + ig2a);
+            const float F1 = vk2a - (vk2a0_ + vk2a_sag_ + Rk2a_ac * (ia2a + ig2a - ia2a0_));
             const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
             const float F3 = vk2b - Rk2b * (ia2b + ig2b);
 
-            const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
-            const float J12 = -Rk2a * gp2a;
+            const float J11 = 1.0f + Rk2a_ac * (gm2a + gp2a + gg2a);
+            const float J12 = -Rk2a_ac * gp2a;
             const float J21 = -Ra * (gm2a + gp2a);
             const float J22 = 1.0f + Ra * (gp2a + gg2b);
             const float J23 = -Ra * gg2b;
@@ -318,6 +340,10 @@ private:
         vk2b_ = vk2b;
         ig2b_ = ig2bFinal;
 
+        // Dynamic bias sag on 25uF cathode capacitor (tau ~ 37.5 ms)
+        constexpr float decay = 0.999f;
+        vk2a_sag_ = vk2a_sag_ * decay + (vk2a - vk2a0_) * 0.0001f;
+
         return vk2b - vk2b0_;
     }
 
@@ -336,16 +362,24 @@ private:
     // V1a: Ra = 100k, Rk = 3000 Ohm || Ck = 25uF (Vk ~ 3.0V), Rg = 34k (2x 68k parallel High Input), Vb = 245V, Cout = 500pF (Brilliant Channel highpass), RL = 500k
     wdf::TriodeStage v1aStage_{100000.0f, 3000.0f, 25.0e-6f, 34000.0f, 245.0f, 500.0e-12f, 500000.0f};
 
+    // Volume pot with 100pF bright cap filter state
+    float vol_b0_ = 1.0f;
+    float vol_b1_ = 0.0f;
+    float vol_a1_ = 0.0f;
+    float vol_s1_ = 0.0f;
+
     // Shared 12AX7 2D LUT
     wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};
 
     // Dynamic states for V2a-V2b pair
     float vk2a_ = 1.5f;
-    float vp2a_ = 200.0f;
-    float vk2b_ = 202.0f;
+    float vp2a_ = 180.0f;
+    float vk2b_ = 182.0f;
     float vk2a0_ = 1.5f;
-    float vp2a0_ = 200.0f;
-    float vk2b0_ = 202.0f;
+    float vp2a0_ = 180.0f;
+    float vk2b0_ = 182.0f;
+    float ia2a0_ = 0.001f;
+    float vk2a_sag_ = 0.0f;
     float ig2b_ = 0.0f;
 
     // Vox Top Boost Tone Stack (100k slope, 47pF treble, 22nF bass, 22nF mid, 10k fixed mid, 1M treble/bass audio log)

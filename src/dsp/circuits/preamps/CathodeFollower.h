@@ -100,7 +100,7 @@ public:
             const float a = (Rsource_ * scale * scale) / std::max(Rg0_, 10.0f);
             if (a > 1.0e-6f) {
                 const float sqrtDisc = std::sqrt(1.0f + 4.0f * a * vInAc);
-                vInEff = (sqrtDisc - 1.0f) / (2.0f * a);
+                vInEff = (2.0f * vInAc) / (sqrtDisc + 1.0f);
             }
         }
 

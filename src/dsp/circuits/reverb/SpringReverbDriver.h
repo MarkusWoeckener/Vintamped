@@ -73,9 +73,10 @@ public:
         constexpr float kFluxLeak = 0.965f; // Leaky integrator for core magnetizing flux
         coreFlux_ = coreFlux_ * kFluxLeak + vSecRaw * (1.0f - kFluxLeak);
         
-        // Soft saturation curve modeling magnetic B-H hysteresis compression
+        // Soft saturation curve modeling magnetic B-H hysteresis compression modulated by core flux
         constexpr float kSatLevel = 1.25f;
-        const float vSaturated = std::tanh(vSecRaw / kSatLevel) * kSatLevel;
+        const float vCombined = vSecRaw - 0.35f * coreFlux_;
+        const float vSaturated = std::tanh(vCombined / kSatLevel) * kSatLevel;
 
         // 5. Transformer 2nd-order Butterworth lowpass filter (fc = 6.5 kHz)
         const double x = static_cast<double>(vSaturated);
@@ -108,8 +109,9 @@ private:
     double sampleRate_ = 48000.0;
     float dwell_ = 0.50f;
 
-    // 12AT7 Stage: Ra = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 1M, Vb = 410V, Cout = 100nF, RL = 22.8k
-    wdf::TriodeStage driverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f};
+    // 12AT7 Twin-Triode Stage: Ra = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 1M, Vb = 410V, Cout = 100nF, RL = 22.8k
+    wdf::TriodeStage driverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
+                                  wdf::make12AT7ParallelParams()};
 
     float coreFlux_ = 0.0f;
 

@@ -40,6 +40,11 @@ inline TriodeKorenParameters make12AY7Params() noexcept {
     return TriodeKorenParameters{ 45.0f, 320.0f, 300.0f, 4180.0f, 1.4f, 1000.0f };
 }
 
+inline TriodeKorenParameters make12AT7ParallelParams() noexcept {
+    // 12AT7 / ECC81 twin-triode parallel (Fender AB763 reverb driver): mu ~ 60, rp ~ 5.5k parallel
+    return TriodeKorenParameters{ 60.0f, 400.0f, 300.0f, 425.0f, 1.35f, 500.0f };
+}
+
 /**
  * @brief 2D Look-Up Table (256x256) for Triode Anode Current Ia(Vgk, Vpk)
  * with Bilinear Interpolation & AVX2 / SIMD acceleration.
