@@ -274,6 +274,12 @@ private:
  *   vg = ag - Rg * Ig(Vgk)
  *   vp = ap - Ra * Ia(Vgk, Vpk)
  *   vk = ak + Rk * (Ia(Vgk, Vpk) + Ig(Vgk))
+ * 
+ * Model Boundary Notice:
+ *   - The next-stage load resistor RL is modeled in the linear output AC coupling filter
+ *     H(s) = s * RL * Cout / (1 + s * ((Ra || rp) + RL) * Cout).
+ *   - Anode non-linear solver operates with the internal plate load Ra; dynamic AC load loading
+ *     from RL is transferred through the output highpass rather than back-coupling into the 2D solver.
  */
 class TriodeStage {
 public:
