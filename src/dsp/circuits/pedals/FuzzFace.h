@@ -54,14 +54,27 @@ public:
         x1_ = Vb1_0_;
         x2_ = Vc1_0_;
         x3_ = Ve2_0_;
-        s_cin_ = 0.0f - Vb1_0_;
+        s_cin_ = -Vb1_0_;
         
         const float R_pot_p = fuzz_ * 1000.0f;
-        const float i_e_dc = -Ve2_0_ / (330.0f + 1000.0f);
+        const float i_e_dc = -Ve2_0_ / 1000.0f;
         const float vp_dc = R_pot_p * i_e_dc;
-        s_p_ = (1.0f - a1_p_) * vp_dc - b0_p_ * i_e_dc;
+        s_p_ = vp_dc - b0_p_ * i_e_dc;
 
         dc_s1_ = 0.0f;
+        lp_s1_ = 0.0f;
+
+        // Numerical warmup settling iterations
+        for (int i = 0; i < 256; ++i) {
+            (void)processSample(0.0f);
+        }
+
+        // Lock DC blocker and post-filter to converged steady state
+        const float e2 = std::exp(std::clamp((x3_ - x2_) * invVt_, -30.0f, 30.0f));
+        const float ic2 = alpha2_ * Is2_ * (e2 - 1.0f) + Icbo2_;
+        const float vc2_unsat = Vee_ + Rc2_tot_ * ic2;
+        const float vTap = Vee_ + (vc2_unsat - Vee_) * tapRatio_;
+        dc_s1_ = -dc_b0_ * vTap;
         lp_s1_ = 0.0f;
     }
 
@@ -207,7 +220,7 @@ public:
         const float ied2 = Is2_ * (e2 - 1.0f);
         const float ic2 = alpha2_ * ied2 + Icbo2_;
 
-        const float vc2_unsat = Vee_ + Rc2_ * ic2;
+        const float vc2_unsat = Vee_ + Rc2_tot_ * ic2;
         const float vc2_sat = x3 - 0.12f; // Authentic PNP Germanium saturation: Vc cannot exceed Ve - |Vce,sat|
         float vc2 = vc2_unsat;
         if (vc2_unsat > vc2_sat) {
@@ -219,6 +232,9 @@ public:
             vc2 = Vee_;
         }
 
+        // Authentic collector voltage divider tap between Rc2_top (8.2k) and Rc2_bot (470R)
+        const float vTap = Vee_ + (vc2 - Vee_) * tapRatio_;
+
         // 3. Companion state updates
         const float i_in = (vIn - s_cin_ - x1) * invReqIn_;
         s_cin_ += twoRcin_ * i_in;
@@ -229,24 +245,24 @@ public:
             s_p_ = b0_p_ * i_e_branch + a1_p_ * vp;
         }
 
-        // 4. Output AC coupling / DC blocking (Cout = 0.1 uF into 500k pot -> fc ~ 15 Hz)
-        const float vDc = dc_b0_ * vc2 + dc_s1_;
-        dc_s1_ = dc_b1_ * vc2 - dc_a1_ * vDc;
+        // 4. Output AC coupling / DC blocking (Cout = 10 nF into 500k pot -> fc ~ 31.8 Hz)
+        const float vDc = dc_b0_ * vTap + dc_s1_;
+        dc_s1_ = dc_b1_ * vTap - dc_a1_ * vDc;
 
         // 5. Output HF lowpass (collector capacitance & Miller effect fc ~ 15 kHz)
         const float vLp = lp_b0_ * vDc + lp_s1_;
         lp_s1_ = lp_b1_ * vDc - lp_a1_ * vLp;
 
-        // 6. Volume potentiometer (authentic vintage output swing ~1.22V peak at max)
+        // 6. Volume potentiometer
         const float volumeScale = volume_ * (0.574f + 0.426f * volume_);
-        return vLp * outScale_ * volumeScale;
+        return vLp * volumeScale;
     }
 
 private:
     void updateParameters() noexcept {
         // Emitter degeneration network:
-        // Re1 = 330 Ohm in series with Rfuzz (1k linear pot).
-        // Cfuzz = 20 uF bridges the bypassed portion of the pot.
+        // Rfuzz = 1k linear pot.
+        // Cfuzz = 20 uF bridges the wiper to ground.
         const float rPotP = fuzz_ * 1000.0f;
         const float rPotS = (1.0f - fuzz_) * 1000.0f;
 
@@ -261,7 +277,7 @@ private:
             a1_p_ = 0.0f;
         }
 
-        const float reTot = 330.0f + rPotS + b0_p_;
+        const float reTot = std::max(rPotS + b0_p_, 0.5f);
         invReTot_ = 1.0f / reTot;
 
         // Input coupling branch: Cin = 2.2 uF.
@@ -308,8 +324,10 @@ private:
     static constexpr float Vee_ = -9.0f;
     static constexpr float invRf_ = 1.0f / 100000.0f;
     static constexpr float invRc1_ = 1.0f / 33000.0f;
-    static constexpr float Rc2_ = 8200.0f;
-    static constexpr float outScale_ = 0.251f; // Calibrated for ~1.22V authentic peak output
+    static constexpr float Rc2_top_ = 8200.0f;
+    static constexpr float Rc2_bot_ = 470.0f;
+    static constexpr float Rc2_tot_ = Rc2_top_ + Rc2_bot_;
+    static constexpr float tapRatio_ = Rc2_top_ / Rc2_tot_;
 
     // Germanium Transistor Physical Constants (AC128 / NKT275)
     static constexpr float Is1_ = 2.0e-7f;
@@ -341,15 +359,15 @@ private:
     static constexpr float Icbo2_ = 1.0e-6f;
 
     // DC Operating point reference
-    static constexpr float Vb1_0_ = -0.194f;
-    static constexpr float Vc1_0_ = -0.937f;
-    static constexpr float Ve2_0_ = -0.731f;
+    static constexpr float Vb1_0_ = -0.1939710f;
+    static constexpr float Vc1_0_ = -0.9345059f;
+    static constexpr float Ve2_0_ = -0.7217476f;
 
     // Dynamic state
-    float x1_ = -0.194f;
-    float x2_ = -0.937f;
-    float x3_ = -0.731f;
-    float s_cin_ = 0.194f;
+    float x1_ = -0.1939710f;
+    float x2_ = -0.9345059f;
+    float x3_ = -0.7217476f;
+    float s_cin_ = 0.1939710f;
     float s_p_ = 0.0f;
     bool hasFuzzCap_ = true;
 
