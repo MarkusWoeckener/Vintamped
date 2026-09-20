@@ -59,8 +59,8 @@ public:
         inBuf_s1_ = 0.0f;
         sCz_ = 0.0f;
         Ieq_Cc_ = 0.0f;
-        preLp_s1_ = 0.0f;
         tone_s1_ = 0.0f;
+        tone_s2_ = 0.0f;
     }
 
     /**
@@ -138,14 +138,11 @@ public:
         Ieq_Cc_ = - (2.0f * vFeedbackActual * invRCc_ + Ieq_Cc_);
         sCz_ += twoRCz_ * iz;
 
-        // --- 2. Pre-Tone Passive Low-Pass (R5 = 1k, C4 = 220nF -> fc = 723.4 Hz) ---
-        const float vPreTone = preLp_b0_ * vOpAmp + preLp_s1_;
-        preLp_s1_ = preLp_b1_ * vOpAmp - preLp_a1_ * vPreTone;
-
-        // --- 3. Active Tone Filter Stage (IC1B) ---
-        // Authentic TS9 active op-amp topology (Direct Form II Transposed)
-        const float vTone = tone_b0_ * vPreTone + tone_s1_;
-        tone_s1_ = tone_b1_ * vPreTone - tone_a1_ * vTone;
+        // --- 2 & 3. Joint Pre-Tone Low-Pass & Active Tone Filter Stage (IC1B) ---
+        // Authentic TS9 coupled 2nd-order topology (Direct Form II Transposed)
+        const float vTone = tone_b0_ * vOpAmp + tone_s1_;
+        tone_s1_ = tone_b1_ * vOpAmp - tone_a1_ * vTone + tone_s2_;
+        tone_s2_ = tone_b2_ * vOpAmp - tone_a2_ * vTone;
 
         // --- 4. Output Level & Buffer Stage ---
         // Authentic passive 100k audio log potentiometer (level = 1.0 -> 1.0x / 0 dB, unity at 12 o'clock ~0.30x)
@@ -192,50 +189,42 @@ private:
         const double RzEq = R2 + RCz;
         invRzEq_ = static_cast<float>(1.0 / RzEq);
 
-        // --- 2. Pre-Tone Passive Low-Pass ---
-        // R5 = 1k, C4 = 220nF -> fc = 1 / (2 * pi * 1k * 220nF) = 723.43 Hz
-        {
-            constexpr double tauPre = 1000.0 * 220.0e-9;
-            const double K = 2.0 * sampleRate_;
-            const double a0 = 1.0 + K * tauPre;
-            const double invA0 = 1.0 / a0;
-
-            preLp_b0_ = static_cast<float>(1.0 * invA0);
-            preLp_b1_ = static_cast<float>(1.0 * invA0);
-            preLp_a1_ = static_cast<float>((1.0 - K * tauPre) * invA0);
-        }
-
-        // --- 3. Active Tone Stage ---
-        // Circuit analysis of IC1B with 20k W-taper pot:
-        // H(s) = (1 + s * tau_z) / (1 + s * tau_p)
-        // tau_z = C6 * [R8 + P1 * (P2 + R9) / P_tone]
-        // tau_p = C6 * [R8 + P2 * (P1 + R7) / P_tone]
+        // --- 2 & 3. Joint Pre-Tone Low-Pass & Active Tone Stage ---
+        // Derived from coupled nodal KCL analysis (accounting for tone network loading on R5/C4 node)
         {
             constexpr double P_tone = 20000.0;
-            constexpr double R7 = 1000.0;
+            constexpr double R5 = 1000.0;
+            constexpr double C4 = 220.0e-9;
             constexpr double R8 = 220.0;
-            constexpr double R9 = 1000.0;
             constexpr double C6 = 220.0e-9;
+            constexpr double R9 = 1000.0;
 
-            // W-taper mapping: centered at 0.5 with progressive sweep towards extremes
             const double delta = static_cast<double>(tone_) - 0.5;
             const double sign = (delta >= 0.0) ? 1.0 : -1.0;
             const double w = std::clamp(0.5 + 0.5 * sign * std::pow(std::abs(2.0 * delta), 1.6), 0.0001, 0.9999);
 
-            // Clockwise rotation (w -> 1) increases treble by moving wiper toward Pin 6
-            const double P1 = w * P_tone;
-            const double P2 = (1.0 - w) * P_tone;
+            const double p1 = w * P_tone;
+            const double p2 = (1.0 - w) * P_tone;
 
-            const double tauZ = C6 * (R8 + (P1 * (P2 + R9)) / P_tone);
-            const double tauP = C6 * (R8 + (P2 * (P1 + R7)) / P_tone);
+            const double B1 = P_tone * C6 * R8 + C6 * p1 * (p2 + R9);
+            const double B0 = P_tone;
+
+            const double A2 = R5 * C4 * (P_tone * C6 * R8 + C6 * p1 * p2);
+            const double A1 = P_tone * C6 * R8 + C6 * p1 * p2 + R5 * C4 * P_tone + R5 * C6 * p2;
+            const double A0 = P_tone;
 
             const double K = 2.0 * sampleRate_;
-            const double a0 = 1.0 + K * tauP;
-            const double invA0 = 1.0 / a0;
+            const double K2 = K * K;
 
-            tone_b0_ = static_cast<float>((1.0 + K * tauZ) * invA0);
-            tone_b1_ = static_cast<float>((1.0 - K * tauZ) * invA0);
-            tone_a1_ = static_cast<float>((1.0 - K * tauP) * invA0);
+            const double a0_raw = A2 * K2 + A1 * K + A0;
+            const double invA0 = (std::abs(a0_raw) > 1.0e-15) ? (1.0 / a0_raw) : 1.0;
+
+            tone_b0_ = static_cast<float>((B1 * K + B0) * invA0);
+            tone_b1_ = static_cast<float>((2.0 * B0) * invA0);
+            tone_b2_ = static_cast<float>((-B1 * K + B0) * invA0);
+
+            tone_a1_ = static_cast<float>((-2.0 * A2 * K2 + 2.0 * A0) * invA0);
+            tone_a2_ = static_cast<float>((A2 * K2 - A1 * K + A0) * invA0);
         }
     }
 
@@ -263,17 +252,14 @@ private:
     float sCz_ = 0.0f;
     float Ieq_Cc_ = 0.0f;
 
-    // Pre-Tone Lowpass state
-    float preLp_b0_ = 1.0f;
-    float preLp_b1_ = 0.0f;
-    float preLp_a1_ = 0.0f;
-    float preLp_s1_ = 0.0f;
-
-    // Active Tone filter state (Direct Form II Transposed)
+    // Active Tone filter state (Direct Form II Transposed Biquad)
     float tone_b0_ = 1.0f;
     float tone_b1_ = 0.0f;
+    float tone_b2_ = 0.0f;
     float tone_a1_ = 0.0f;
+    float tone_a2_ = 0.0f;
     float tone_s1_ = 0.0f;
+    float tone_s2_ = 0.0f;
 };
 
 } // namespace dsp::circuits::pedals

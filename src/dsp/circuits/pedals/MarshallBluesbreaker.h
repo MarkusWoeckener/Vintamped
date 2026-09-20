@@ -14,32 +14,24 @@ namespace dsp::circuits::pedals {
  * Authentic physical circuit simulation based on component-level nodal analysis:
  * 
  * 1. Stage 1 (IC1A Non-Inverting Pre-Gain):
- *    - Dual parallel reactive ground legs:
- *      - Branch 2: R2 (33k) in series with C2 (10nF)
- *      - Branch 3: R3 (27k) in series with C3 (10nF)
- *      Discretized via discrete companion branches with trapezoidal integration (states sC2, sC3)
- *      to compute the summated ground return current iz = i2 + i3.
- *    - Dual-gang Drive pot: Wiper connected to IC1A output -> Rfb1 = drive * 100k (0 .. 100k).
- *    - Op-amp output with 9V rail saturation (+/- 4.0V).
+ *    - Reactive ground network: R2 (4.7k) || [R3 (3.3k) + C2 (10nF)], in series with C3 (10nF) to VREF.
+ *    - Gain pot: R15 = 100k linear, wiper to IC1A output (Rfb1 = drive * 100k).
+ *    - Discretized via bilinear transform to an exact 2nd-order biquad with op-amp rail saturation (+/- 3.0V).
  * 
  * 2. Stage 2 (IC1B Inverting Soft-Clipper):
- *    - AC coupling C6 = 0.1uF and series input resistance Rin2 = (1 - drive) * 100k + R8 (10k).
- *      Trapezoidal companion model with state sC6 driving virtual ground node v- = 0.
- *    - Feedback loop:
- *      - Parallel resistor R9 = 220k
- *      - Miller capacitor C7 = 100pF (Norton companion RCc, Ieq_Cc)
- *      - Series diode branch: R10 = 6.8k in series with symmetrical 4-diode clipper (2+2 1N4148 antiparallel)
- *    - Coupled KCL equation system at IC1B virtual ground solved via Newton-Raphson.
- *    - Op-amp rail saturation (+/- 4.0V) with charge tracking on C7.
+ *    - Interstage coupling: C6 = 0.22uF, series resistance Rin2 = (1 - drive) * 100k + R8 (4.7k).
+ *    - Feedback network:
+ *      - R10 = 220k in parallel with series diode branch: R11 = 6.8k in series with 4x 1N4148 (2+2 antiparallel).
+ *      - Thevenin equivalent solved directly via WDF Diode Clipper.
+ *    - Op-amp rail saturation (+/- 3.0V).
  * 
- * 3. Stage 3 (Passive Tone Ladder):
- *    - Exact continuous transfer function H(s) derived directly from the physical 4-component ladder:
- *      Tone potentiometer P = 25k (linear), R12 = 6.8k, C8 = 10nF, C9 = 10nF.
- *    - Discretized via bilinear transform into Direct Form II Transposed filter.
+ * 3. Stage 3 (Tone Network):
+ *    - R9 (1k) from IC1B output into Tone pot R16 (25k lin), C8 (10nF) to VREF.
+ *    - Wiper drives R12 (6.8k), loaded by C9 (10nF) and Volume pot R17 (100k).
+ *    - Analytical continuous transfer function discretized via bilinear transform.
  * 
  * 4. Stage 4 (Volume & Output Buffer):
  *    - Commercial 100k audio log potentiometer (10A taper).
- *    - Authentic output impedance calculation.
  * 
  * Zero-Heap in audio path, unconditionally stable, noexcept, inline.
  */
@@ -59,10 +51,9 @@ public:
 
     void reset() noexcept {
         clipper_.reset();
-        sC2_ = 0.0f;
-        sC3_ = 0.0f;
+        st1_s1_ = 0.0f;
+        st1_s2_ = 0.0f;
         sC6_ = 0.0f;
-        Ieq_Cc_ = 0.0f;
         tone_s1_ = 0.0f;
         tone_s2_ = 0.0f;
     }
@@ -110,34 +101,28 @@ public:
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
         // --- Stage 1: IC1A Non-Inverting Variable Gain Stage ---
-        // Dual parallel reactive ground legs:
-        // Branch 2: R2 = 33k, C2 = 10nF
-        const float i2 = (vIn - sC2_) * invRzEq2_;
-        sC2_ += twoRC2_ * i2;
-
-        // Branch 3: R3 = 3.3k, C3 = 100nF (0.1 uF authentic vintage spec)
-        const float i3 = (vIn - sC3_) * invRzEq3_;
-        sC3_ += twoRC3_ * i3;
-
-        const float iz = i2 + i3;
-        const float vStage1 = std::clamp(vIn + rFeedback1_ * iz, -3.0f, 3.0f);
+        const float vSt1 = st1_b0_ * vIn + st1_s1_;
+        st1_s1_ = st1_b1_ * vIn - st1_a1_ * vSt1 + st1_s2_;
+        st1_s2_ = st1_b2_ * vIn - st1_a2_ * vSt1;
+        const float vStage1 = std::clamp(vSt1, -3.0f, 3.0f);
 
         // --- Stage 2: IC1B Inverting Soft-Clipper Stage ---
-        // Interstage AC coupling (C6 = 0.1uF) and series input resistance (Rin2)
+        // Interstage AC coupling (C6 = 0.22uF) and series input resistance (Rin2)
         const float iIn = (vStage1 - sC6_) * invReqIn2_;
         sC6_ += twoRC6_ * iIn;
 
-        // Coupled Norton/Thevenin feedback equivalent driving the diode branch:
-        // Real BB-1 has the 4 diodes directly in the feedback loop parallel to R9 || C7
-        const float vThev = Rp_ * (iIn - Ieq_Cc_);
-        const float vf = clipper_.solveVoltage(vThev);
+        // Feedback: R10 = 220k in parallel with (R11 = 6.8k in series with 4 diodes)
+        constexpr float R10 = 220000.0f;
+        constexpr float R11 = 6800.0f;
+        constexpr float Rth = R10 + R11; // 226.8k
+        constexpr float invRth = 1.0f / Rth;
+
+        const float vThev = R10 * iIn;
+        const float vDiode = clipper_.solveVoltage(vThev);
+        const float vf = (R10 * vDiode + R11 * vThev) * invRth;
 
         // Inverting op-amp output with 9V rail saturation (+/- 3.0V headroom for TL072)
         const float vOpAmp = std::clamp(-vf, -3.0f, 3.0f);
-
-        // Charge tracking on Miller capacitor C7
-        const float vfActual = -vOpAmp;
-        Ieq_Cc_ = - (2.0f * vfActual * invRCc_ + Ieq_Cc_);
 
         // --- Stage 3: Passive Tone Ladder (Direct Form II Transposed) ---
         const float vTone = tone_b0_ * vOpAmp + tone_s1_;
@@ -152,66 +137,76 @@ public:
 
 private:
     void updateParameters() noexcept {
-        // --- Stage 1: IC1A Ground Branches & Dual-Gang Drive Potentiometer ---
-        rFeedback1_ = drive_ * 100000.0f;
+        const double K = 2.0 * sampleRate_;
+        const double K2 = K * K;
 
-        constexpr double C2 = 10.0e-9;
-        constexpr double R2 = 33000.0;
-        const double RC2 = 1.0 / (2.0 * C2 * sampleRate_);
-        twoRC2_ = static_cast<float>(2.0 * RC2);
-        invRzEq2_ = static_cast<float>(1.0 / (R2 + RC2));
+        // --- Stage 1: IC1A Reactive Ground Network Biquad ---
+        {
+            constexpr double R2 = 4700.0;
+            constexpr double R3 = 3300.0;
+            constexpr double C2 = 10.0e-9;
+            constexpr double C3 = 10.0e-9;
+            const double Rfb1 = static_cast<double>(drive_) * 100000.0;
 
-        constexpr double C3 = 100.0e-9; // Authentic 100 nF (0.1 uF) vintage Bluesbreaker specification
-        constexpr double R3 = 3300.0;  // Authentic BB-1 3.3k (3k3) resistor
-        const double RC3 = 1.0 / (2.0 * C3 * sampleRate_);
-        twoRC3_ = static_cast<float>(2.0 * RC3);
-        invRzEq3_ = static_cast<float>(1.0 / (R3 + RC3));
+            const double c2 = R2 * R3 * C2 * C3;
+            const double c1 = R2 * C3 + (R2 + R3) * C2;
+            const double d2 = (R2 + R3) * C2 * C3;
+            const double d1 = C3;
+
+            const double N2 = c2 + Rfb1 * d2;
+            const double N1 = c1 + Rfb1 * d1;
+            const double N0 = 1.0;
+
+            const double D2 = c2;
+            const double D1 = c1;
+            const double D0 = 1.0;
+
+            const double A0 = D0 + K * D1 + K2 * D2;
+            const double invA0 = 1.0 / A0;
+
+            st1_b0_ = static_cast<float>((N0 + K * N1 + K2 * N2) * invA0);
+            st1_b1_ = static_cast<float>((2.0 * N0 - 2.0 * K2 * N2) * invA0);
+            st1_b2_ = static_cast<float>((N0 - K * N1 + K2 * N2) * invA0);
+            st1_a1_ = static_cast<float>((2.0 * D0 - 2.0 * K2 * D2) * invA0);
+            st1_a2_ = static_cast<float>((D0 - K * D1 + K2 * D2) * invA0);
+        }
 
         // --- Stage 2: IC1B Input & Feedback Components ---
-        // Series input resistance: (1 - drive) * 100k + R8 (10k)
-        const double rSeries2 = static_cast<double>(1.0f - drive_) * 100000.0;
-        const double rIn2 = rSeries2 + 10000.0;
-        constexpr double C6 = 0.1e-6;
-        const double RC6 = 1.0 / (2.0 * C6 * sampleRate_);
-        twoRC6_ = static_cast<float>(2.0 * RC6);
-        invReqIn2_ = static_cast<float>(1.0 / (rIn2 + RC6));
+        {
+            const double rSeries2 = static_cast<double>(1.0f - drive_) * 100000.0;
+            const double rIn2 = rSeries2 + 4700.0;
+            constexpr double C6 = 0.22e-6;
+            const double RC6 = 1.0 / (2.0 * C6 * sampleRate_);
+            twoRC6_ = static_cast<float>(2.0 * RC6);
+            invReqIn2_ = static_cast<float>(1.0 / (rIn2 + RC6));
 
-        // Feedback: R9 = 220k, C7 = 100pF in parallel with symmetrical 4-diode clipper
-        constexpr double R9 = 220000.0;
-        constexpr double C7 = 100.0e-12;
-        const double RCc = 1.0 / (2.0 * C7 * sampleRate_);
-        invRCc_ = static_cast<float>(1.0 / RCc);
-
-        const double Rp = (R9 * RCc) / (R9 + RCc);
-        Rp_ = static_cast<float>(Rp);
-        clipper_.setPortResistance(Rp_);
+            constexpr float Rth = 220000.0f + 6800.0f;
+            clipper_.setPortResistance(Rth);
+        }
 
         // --- Stage 3: Passive Tone Ladder ---
-        // 4-component ladder: Tone pot P = 25k, R12 = 6.8k, C8 = 10nF, C9 = 10nF
-        // Analytical transfer function:
-        // H(s) = (1 + s * P2 * C8) / (1 + s * ((R12 + P1) * C9 + P * C8) + s^2 * ((R12 * P + P1 * P2) * C8 * C9))
+        // Circuit: R9 = 1k, Tone Pot P = 25k (w in [0, 1]), R12 = 6.8k, C8 = 10nF, C9 = 10nF, Rvol = 100k
         {
+            constexpr double R9 = 1000.0;
             constexpr double P = 25000.0;
             constexpr double R12 = 6800.0;
             constexpr double C8 = 10.0e-9;
             constexpr double C9 = 10.0e-9;
+            constexpr double Rvol = 100000.0;
 
             const double w = static_cast<double>(tone_);
-            const double P1 = (1.0 - w) * P;
-            const double P2 = w * P;
+            const double wDiff = w - w * w;
 
-            const double beta0 = 1.0;
-            const double beta1 = P2 * C8;
+            const double beta1 = C8 * P * Rvol * w;
+            const double beta0 = Rvol;
 
-            const double alpha0 = 1.0;
-            const double alpha1 = (R12 + P1) * C9 + P * C8;
-            const double alpha2 = (R12 * P + P1 * P2) * C8 * C9;
+            const double alpha2 = C8 * C9 * Rvol * (P * P * wDiff + P * R12 + P * R9 * w + R12 * R9);
+            const double alpha1 = C8 * (P * P * wDiff + P * R12 + P * R9 * w + P * Rvol + R12 * R9 + R9 * Rvol)
+                                + C9 * Rvol * (P * (1.0 - w) + R12 + R9);
+            const double alpha0 = P * (1.0 - w) + R12 + R9 + Rvol;
 
-            const double K = 2.0 * sampleRate_;
-            const double K2 = K * K;
-
-            const double a0Raw = alpha0 + K * alpha1 + K2 * alpha2;
-            const double invA0 = 1.0 / a0Raw;
+            const double A0 = alpha0 + K * alpha1 + K2 * alpha2;
+            const double invA0 = 1.0 / A0;
 
             tone_b0_ = static_cast<float>((beta0 + K * beta1) * invA0);
             tone_b1_ = static_cast<float>((2.0 * beta0) * invA0);
@@ -226,22 +221,19 @@ private:
     float tone_ = 0.5f;
     float volume_ = 0.7f;
 
-    // Stage 1 parameters & companion states
-    float rFeedback1_ = 50000.0f;
-    float twoRC2_ = 2083.33f;
-    float invRzEq2_ = 2.93e-5f;
-    float twoRC3_ = 208.33f;
-    float invRzEq3_ = 2.85e-4f;
-    float sC2_ = 0.0f;
-    float sC3_ = 0.0f;
+    // Stage 1 Biquad coefficients & states
+    float st1_b0_ = 1.0f;
+    float st1_b1_ = 0.0f;
+    float st1_b2_ = 0.0f;
+    float st1_a1_ = 0.0f;
+    float st1_a2_ = 0.0f;
+    float st1_s1_ = 0.0f;
+    float st1_s2_ = 0.0f;
 
     // Stage 2 parameters & companion states
     float twoRC6_ = 208.33f;
     float invReqIn2_ = 1.66e-5f;
     float sC6_ = 0.0f;
-    float Rp_ = 50000.0f;
-    float invRCc_ = 9.6e-6f;
-    float Ieq_Cc_ = 0.0f;
 
     // Symmetrical 4-diode clipper (2 forward, 2 reverse 1N4148 diodes)
     wdf::DiodeClipper clipper_{2, 2};

@@ -90,7 +90,11 @@ public:
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
         const float w = getWiper();
         const float r = std::clamp(w * (0.40f + 0.60f * w), 0.0f, 1.0f);
-        return 10000.0f * r * (1.0f - r);
+        constexpr float Rpot = 10000.0f;
+        constexpr float Rcoll = 10000.0f; // BJT collector impedance
+        const float rTop = (1.0f - r) * Rpot + Rcoll;
+        const float rBot = r * Rpot;
+        return (rTop + rBot > 0.0f) ? (rTop * rBot) / (rTop + rBot) : 0.0f;
     }
 
     /**
