@@ -42,6 +42,15 @@ void testDriverHarmonicSaturation() {
     dsp::circuits::reverb::SpringReverbDriver driver;
     driver.prepare(sampleRate);
 
+    // Verify DC Operating Point (Rdc = 1.5k vs Rac = 22.8k):
+    // In Fender AB763: Vb = 410V, Rdc = 1.5k, Rk = 1.1k -> Vp0 ~ 400V, Ia0 ~ 6.5mA (total twin-triode)
+    const float vp0 = driver.getDriverStage().getDCPlateVoltage();
+    const float ia0 = driver.getDriverStage().getDCAnodeCurrent();
+    const bool dcBiasValid = (vp0 > 390.0f && vp0 < 410.0f) && (ia0 > 0.004f && ia0 < 0.009f);
+    reportResult("12AT7 Reverb Driver DC Bias (Rdc=1.5k, Vb=410V -> Vp0 ~ 400V, Ia0 ~ 6.5mA)",
+                 dcBiasValid,
+                 "Vp0 = " + std::to_string(vp0) + " V, Ia0 = " + std::to_string(ia0 * 1000.0f) + " mA");
+
     // 1. Moderate dwell (0.25): Clean, dynamic transfer
     driver.setDwell(0.25f);
     constexpr int kWarmup = 4800;

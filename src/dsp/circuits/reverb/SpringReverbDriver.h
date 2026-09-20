@@ -52,10 +52,10 @@ public:
      */
     inline void setDwell(float dwell) noexcept {
         dwell_ = std::clamp(dwell, 0.0f, 1.0f);
-        updateDwellFilter();
     }
 
     [[nodiscard]] inline float getDwell() const noexcept { return dwell_; }
+    [[nodiscard]] inline const wdf::TriodeStage& getDriverStage() const noexcept { return driverStage_; }
 
     /**
      * @brief Process a single input voltage sample from preamp.
@@ -63,10 +63,11 @@ public:
      * @return Secondary coil drive voltage in Volts (scaled to 8-Ohm tank input).
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. Dwell Potentiometer & 500pF Coupling Cap Input Highpass:
-        // C_in = 500pF, R_dwell = dwell * 1M.
-        const float gridDrive = hp_b0_ * vIn + hp_s1_;
-        hp_s1_ = hp_b1_ * vIn - hp_a1_ * gridDrive;
+        // 1. Dwell 500pF / 1M Input Highpass (fc ~ 318 Hz) + Dwell Potentiometer Attenuation:
+        // Fixed 500pF into 1M pot track, wiper scales grid drive proportionally without altering cutoff
+        const float vHp = hp_b0_ * vIn + hp_s1_;
+        hp_s1_ = hp_b1_ * vIn - hp_a1_ * vHp;
+        const float gridDrive = vHp * (dwell_ * 0.15f);
 
         // 2. 12AT7 Twin-Triode Driver Stage (Non-linear WDF Triode Stage)
         const float vPlateAc = driverStage_.processSample(gridDrive);
@@ -95,18 +96,18 @@ public:
 
 private:
     void updateDwellFilter() noexcept {
-        // 500pF input coupling capacitor feeding 1M Dwell potentiometer
-        // Nominal attenuation scale ~0.15 at max dwell
-        const double R = static_cast<double>(std::max(dwell_ * 1000000.0f, 1000.0f));
+        // Physical Fender AB763 input network:
+        // Fixed 500pF coupling capacitor into 1M Dwell potentiometer track (fc ~ 318.3 Hz).
+        // The Dwell pot wiper acts as a linear voltage divider without shifting cutoff frequency.
+        constexpr double R = 1000000.0;
         constexpr double C = 500.0e-12;
-        const double tau = R * C;
+        constexpr double tau = R * C;
         const double K = 2.0 * sampleRate_;
         const double a0 = 1.0 + K * tau;
         const double invA0 = (std::abs(a0) > 1.0e-12) ? (1.0 / a0) : 1.0;
-        const double gainScale = static_cast<double>(dwell_ * 0.15f);
 
-        hp_b0_ = static_cast<float>((gainScale * K * tau) * invA0);
-        hp_b1_ = static_cast<float>((-gainScale * K * tau) * invA0);
+        hp_b0_ = static_cast<float>((K * tau) * invA0);
+        hp_b1_ = static_cast<float>((-K * tau) * invA0);
         hp_a1_ = static_cast<float>((1.0 - K * tau) * invA0);
     }
 
@@ -134,10 +135,11 @@ private:
     double sampleRate_ = 48000.0;
     float dwell_ = 0.50f;
 
-    // 12AT7 Twin-Triode Stage: Ra = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 1M, Vb = 410V, Cout = 100nF, RL = 22.8k
-    // Note: Transformer primary has DC copper resistance Rdc ~ 1.5k; dynamic plate load is Rac = 22.8k
+    // 12AT7 Twin-Triode Stage:
+    // Ra (dynamic AC load) = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 1M, Vb = 410V, Cout = 100nF, RL = 22.8k,
+    // Rdc (transformer primary DC copper resistance) = 1500 Ohm (Vp0 ~ 400V, Ia0 ~ 6.5mA).
     wdf::TriodeStage driverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
-                                  wdf::make12AT7ParallelParams()};
+                                  wdf::make12AT7ParallelParams(), 1500.0f};
 
     float coreFlux_ = 0.0f;
     float kFluxLeak_ = 0.9806f;

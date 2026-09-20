@@ -290,11 +290,13 @@ public:
                 float Vb = 250.0f,        // 250 V plate supply (B+)
                 float Cout = 22.0e-9f,    // 22 nF output coupling capacitor
                 float RL = 1000000.0f,    // 1 MOhm next stage load
-                const TriodeKorenParameters& params = TriodeKorenParameters{})
+                const TriodeKorenParameters& params = TriodeKorenParameters{},
+                float Rdc = -1.0f)        // Optional DC plate load resistance (e.g. transformer primary Rdc ~ 1.5k)
         : Ra_val_(Ra), Rk_val_(Rk), Ck_val_(Ck), Rg_val_(Rg), Vb_(Vb),
           Cout_val_(Cout), RL_val_(RL),
           params_(params),
-          lut_(params)
+          lut_(params),
+          Rdc_val_(Rdc)
     {
         updateCircuit();
     }
@@ -310,24 +312,28 @@ public:
         cathodeAdaptor_.reset();
 
         // 1. Solve exact DC operating point (C_k and C_out open-circuit, v_in = 0, i_g = 0)
+        // Transformer primary / choke load has DC copper resistance Rdc != dynamic AC load Ra
+        const float Rdc = (Rdc_val_ > 0.0f) ? Rdc_val_ : Ra_val_;
         float Ia = 0.001f;
         for (int iter = 0; iter < 8; ++iter) {
             const float Vgk = -Rk_val_ * Ia;
-            const float Vpk = Vb_ - (Ra_val_ + Rk_val_) * Ia;
+            const float Vpk = Vb_ - (Rdc + Rk_val_) * Ia;
             float Ia_eval = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
             lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia_eval, dIa_dVgk, dIa_dVpk);
 
             const float F = Ia - Ia_eval;
-            const float dF = 1.0f + Rk_val_ * dIa_dVgk + (Ra_val_ + Rk_val_) * dIa_dVpk;
+            const float dF = 1.0f + Rk_val_ * dIa_dVgk + (Rdc + Rk_val_) * dIa_dVpk;
             const float step = (std::abs(dF) > 1.0e-6f) ? (F / dF) : 0.0f;
             Ia -= std::clamp(step, -0.001f, 0.001f);
             if (std::abs(step) < 1.0e-7f) break;
         }
 
         ia_ = Ia;
+        ia0_ = Ia;
         vk_ = Rk_val_ * ia_;
-        vp_ = Vb_ - Ra_val_ * ia_;
+        vp_ = Vb_ - Rdc * ia_;
         vp0_ = vp_;
+        ap_ = vp0_ + Ra_val_ * ia0_;
         vgk_ = -vk_;
         vpk_ = vp_ - vk_;
         vg_ = 0.0f;
@@ -348,8 +354,8 @@ public:
         const float ag = vin;
         const float Rg = Rg_val_;
 
-        // Plate incident wave (Resistive voltage source Vb with resistance Ra)
-        const float ap = Vb_;
+        // Plate incident wave (Resistive voltage source ap with AC plate resistance Ra)
+        const float ap = ap_;
         const float Ra = Ra_val_;
 
         // Cathode sub-tree incident wave (Parallel Rk || Ck)
@@ -448,12 +454,19 @@ public:
         updateCircuit();
     }
 
+    void setDCPlateResistor(float Rdc) noexcept {
+        Rdc_val_ = Rdc;
+        updateCircuit();
+    }
+
     // --- State & Diagnostic Accessors ---
 
     [[nodiscard]] inline float getVgk() const noexcept { return vgk_; }
     [[nodiscard]] inline float getVpk() const noexcept { return vpk_; }
     [[nodiscard]] inline float getPlateVoltage() const noexcept { return vp_; }
     [[nodiscard]] inline float getDCPlateVoltage() const noexcept { return vp0_; }
+    [[nodiscard]] inline float getDCAnodeCurrent() const noexcept { return ia0_; }
+    [[nodiscard]] inline float getDCPlateResistor() const noexcept { return Rdc_val_; }
     [[nodiscard]] inline float getPlateVoltageAC() const noexcept { return vp_ - vp0_; }
     [[nodiscard]] inline float getCathodeVoltage() const noexcept { return vk_; }
     [[nodiscard]] inline float getGridVoltage() const noexcept { return vg_; }
@@ -516,7 +529,10 @@ private:
     float vp0_ = 151.5f;
     float vg_ = 0.0f;
     float ia_ = 0.001f;
+    float ia0_ = 0.001f;
     float ig_ = 0.0f;
+    float ap_ = 250.0f;
+    float Rdc_val_ = -1.0f;
 };
 
 } // namespace dsp::wdf
