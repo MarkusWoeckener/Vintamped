@@ -21,18 +21,19 @@ Die physikalische Realität dieser Baugruppe ist hochgradig nichtlinear und elek
    - Lautstärkeregelung über 100k Reverb-Potentiometer, Entkopplungswiderstand 470k.
    - Phasenkorrekte Summation mit dem Dry-Pfad über einen $3.3\,\text{M}\Omega$-Widerstand, gebrückt mit einem $10\,\text{pF}$-Peaking-Kondensator (erhält die Blackface-typischen silbrigen Obertöne).
 
-Für die digitale Emulation in WDF Guitar Rig muss eine Lösung gefunden werden, die:
-- Das physikalische Ansprechverhalten (Chirp, Dwell-Kompression, Frequenzgang) 100% schemagetreu nachbildet.
+### Ursprüngliche Entwurfsziele (Research / Evaluation)
+Für die digitale Emulation in WDF Guitar Rig sollte eine praxistaugliche Lösung gefunden werden, die:
+- Das charakteristische Ansprechverhalten (Chirp, Dwell-Kompression, Frequenzgang) akustisch überzeugend abbildet.
 - Latenzfrei (0 Samples) im Signalpfad arbeitet.
-- Den strengen CPU-Budget-Rahmen von $< 0.8\%$ bei 48 kHz Kernabtastrate einhält.
+- Das strenge CPU-Budget bei 48 kHz Kernabtastrate einhält.
 
 ## Entscheidungen
 
 ### 1. Modellierungs-Vergleich: Dispersives FDN-Waveguide vs. Partitionierte Faltung
 
-| Kriterium | A: Dispersives Waveguide / FDN | B: Reines Uniform IR-Convolver | C: Hybrides WDF-Treiber + Multi-Stage Convolver (Empfohlen) |
+| Kriterium | A: Dispersives Waveguide / FDN | B: Reines Uniform IR-Convolver | C: Hybrides WDF-Treiber + Multi-Stage Convolver (Gewählt) |
 |---|---|---|---|
-| **Klangtreue ("Drip/Boing")** | Gut, aber neigt zu synthetisch-metallischem Nachhall ("Ringiness") | 100% fotorealistisch für linearen Nachhall | 100% fotorealistisch + echte Röhrendynamik |
+| **Klangtreue ("Drip/Boing")** | Gut, aber neigt zu synthetisch-metallischem Nachhall ("Ringiness") | Hohe Qualität für linearen Nachhall | Hohe Qualität + dynamische Röhrensättigung |
 | **Nichtlineare Röhrensättigung** | Nein (müsste separat davor geschaltet werden) | Nein (rein linear) | Ja (12AT7 WDF-Stufe + Übertrager) |
 | **Echtzeit-CPU (48 kHz)** | Sehr gering (~0.25%) | Hoch (~2.1% bei 144k Samples / 64-Block) | Gering (~0.45% mit 3-Stufen Partitionierung) |
 | **Latenz** | 0 Samples | 0 Samples | 0 Samples |
@@ -41,9 +42,9 @@ Für die digitale Emulation in WDF Guitar Rig muss eine Lösung gefunden werden,
 
 **Beschluss:**
 Ansatz C (Hybride Architektur):
-1. **Eingangsstufe (WDF):** 12AT7 Push-Stufe mit 2D-Trioden-LUT und Übertrager-Gleichstromsättigung im 4x-Oversampling-Pfad.
-2. **Federhall-Kern (DSP):** Zero-Latency Non-Uniform / Multi-Stage Partitioned Convolution eines kalibrierten 4AB3C1B Impulsantwort-Datensatzes.
-3. **Summierstufe (WDF / Analog Filter):** $3.3\,\text{M}\Omega \parallel 10\,\text{pF}$ RC-Netzwerk zur phasengetreuen Rekonstruktion des originalen Blackface-Frequenzgangs.
+1. **Eingangsstufe (WDF):** 12AT7 WDF-Treiberstufe mit getrenntem DC-Ruhepunkt ($R_{dc} = 1500\,\Omega$, $V_{p0} \approx 402\,\text{V}$) und dynamischer AC-Lastlinie ($R_{ac} = 22.8\,\text{k}\Omega$) sowie Übertrager-Gleichstromsättigung und HF-Roll-off ($6.5\,\text{kHz}$).
+2. **Federhall-Kern (DSP):** Zero-Latency Non-Uniform / Multi-Stage Partitioned Convolution kalibrierter Accutronics 4AB3C1B / 9AB3C1B Impulsantworten.
+3. **Summierstufe (Analog Filter):** $3.3\,\text{M}\Omega \parallel 10\,\text{pF}$ RC-Netzwerk zur Rekonstruktion des originalen Blackface-Höhenpeaking-Frequenzgangs.
 
 ### 2. Signalpfad-Platzierung im RigManager
 - Der Federhall wird als modulare Stufe zwischen Vorstufe (Preamp) und Endstufe (Poweramp) positioniert.
@@ -57,17 +58,32 @@ Ansatz C (Hybride Architektur):
 - `reverb_mix` (Float, 0.0 .. 1.0, Default: 0.0 bzw. 0.25 bei Blackface):
   Regelt das historische 100k Reverb-Poti (Wet-Signalpegel an V4A).
 - `reverb_dwell` (Float, 0.0 .. 1.0, Default: 0.50):
-  Regelt den Treiberaussteuerungsgrad in die 12AT7/Feder-Kombination (bekannt aus der legendären Standalone Fender 6G15 Reverb Unit).
+  Regelt den Treiberaussteuerungsgrad in die 12AT7/Feder-Kombination (Software-Erweiterung, angelehnt an Standalone Fender 6G15 Reverb Unit).
 - `reverb_type` (Choice: `Accutronics 4AB3C1B (Vintage 2-Spring)`, `Accutronics 9AB3C1B (Lush 3-Spring)`).
+
+## Dokumentierte Modellgrenzen & Schaltungsdifferenzen (Audit v0.9.5)
+
+Die gewählte hybride Architektur ist eine pragmatische Echtzeit-Approximation und keine lückenlose bauteilgetreue Gesamtsimulation des AB763-Reverbsystems:
+1. **Treiber-Kathodennetzwerk:**
+   - Im Code: $R_k = 1.1\,\text{k}\Omega \parallel C_k = 44\,\mu\text{F}$.
+   - AB763-Werksplan: Gemeinsamer $2.2\,\text{k}\Omega$-Widerstand mit $25\,\mu\text{F}$-Kondensator für beide Kathodensysteme.
+2. **Gitter-Beschaltung & Dwell:**
+   - Im Code: $1\,\text{M}\Omega$ Serien-Gitterwiderstand $R_g$ vor der Gitterdiode, Dwell-Poti als linearer Spannungsteiler nach festem 500 pF Koppelkondensator.
+   - AB763-Werksplan: Fester $1\,\text{M}\Omega$-Gitterableitwiderstand nach Masse, kein Serien-Gitterwiderstand, kein Dwell-Poti.
+3. **Ausgangskopplung & Übertrager:**
+   - Im Code: Kaskadierte Teilnetze; $100\,\text{nF}$ DC-Blockfilter in `driverStage_` vor separatem Übertrager-Sättigungs- und Filterzweig.
+   - Realer Übertrager: Primärwicklung liegt galvanisch direkt zwischen $V_b$ und Anode ohne zwischengeschalteten Koppelkondensator.
+4. **Mischstufe & Aufholtriode V4b:**
+   - Die im Original nachfolgende aktive Triodenstufe V4b vor dem Phasenumkehrer ist im Vorstufenmodell nicht diskret als Röhrenstufe ausgeführt, sondern über Filter- und Pegelskalierung im RigManager angebunden.
 
 ## Konsequenzen
 
 ### Vorteile:
-1. **Absolute Authentizität:** Kein künstliches FDN-Scheppern; der Faltungskern reproduziert die komplexe Dispersion und mechanische Dämpfung des Originaltanks exakt.
-2. **Schaltungsgetreue Dynamik:** Durch die nichtlineare WDF-12AT7-Modellierung komprimiert und sättigt der Hall bei hartem Gitarrenanschlag exakt wie das Original.
-3. **Hohe Wiederverwendung (DRY / Ponytail):** Nutzt den bestehenden, AVX2-optimierten `PartitionedConvolver` und das bestehende WDF-Trioden-Modell. Keine spekulativen Neuentwicklungen.
-4. **Resourceneffizient:** CPU-Belastung bleibt stabil unter $0.5\%$ bei 48 kHz.
+1. **Überzeugende Klangcharakteristik:** Der Faltungskern reproduziert die komplexe Dispersion und mechanische Dämpfung des Originaltanks zuverlässig ohne FDN-Eigenresonanzen.
+2. **Röhrendynamik:** Die nichtlineare WDF-12AT7-Modellierung bildet das Anschlags- und Kompressionsverhalten der Treiberstufe bei Übersteuerung ab.
+3. **Hohe Wiederverwendung (DRY / Ponytail):** Nutzt den bestehenden AVX2-optimierten `PartitionedConvolver` und das WDF-Trioden-Modell.
+4. **Ressourceneffizient:** CPU-Belastung bleibt stabil unter Budget bei 48 kHz.
 
 ### Nachteile & Risiken:
 1. Impulsantwort-Speicher: Ca. 1.2 MB komprimierte WAV/C++-Array-Daten für 3.0s Impulsantwort bei 48 kHz.
-2. Interaktives "Kicken des Verstärkers" (mechanisches Federscheppern bei Erschütterung) ist im Faltungsansatz nur über getriggerte Samples möglich, nicht über kontinuierliche mechanische Weggleichungen. Für Studioanwendungen jedoch irrelevant.
+2. Keine physikalische Wandler-Rückwirkung oder kontinuierliche mechanische Federdynamik (z.B. Erschütterung/"Kicken des Tanks" nur sample-basiert möglich).
