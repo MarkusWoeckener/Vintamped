@@ -107,8 +107,11 @@ public:
         const float vVol = vol_b0_ * v1Out + vol_s1_;
         vol_s1_ = vol_b1_ * v1Out - vol_a1_ * vVol;
 
+        // 2b. Passive 270k Channel Mixer Network (270k || 270k divider = 0.5x / -6.02 dB)
+        const float vMix = vVol * 0.5f;
+
         // 3. V2a Gain Stage + V2b DC-coupled Cathode Follower with grid conduction compression
-        const float vToneIn = processV2Pair(vVol);
+        const float vToneIn = processV2Pair(vMix);
 
         // 4. Classic 5F6-A Fender Tone Stack (56k slope, 250pF treble, 20nF bass, 20nF mid, 25k mid pot)
         const float vTone = toneStack_.processSample(vToneIn);

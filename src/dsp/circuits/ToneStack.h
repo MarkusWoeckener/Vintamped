@@ -270,23 +270,34 @@ private:
 
             A0 = RB2*RT2 + R2_vox*RT2 + RB2*RL + R2_vox*RL + RB1*RB2 + R2_vox*RB2 + R2_vox*RB1;
         } else {
-            // Authentic Audio Log Taper for FMV (1M Audio Bass ~12.5% at 12 o'clock / 0.5)
-            const double k_pot = k;
+            // Authentic Yeh & Smith (DAFx-06) Analytical MNA Transfer Function for FMV Tone Stacks
+            // (Marshall, Fender, Bluesbreaker). Exactly matches 5-node nodal circuit analysis.
+            const double slope = R1;
+            const double ct = C1;
+            const double cb = C2;
+            const double cm = C3;
+            const double Rt = R4;
+            const double Rb = R2;
+            const double Rm = R3;
+
+            const double t = l;
+            const double b = k; // Authentic audio log taper (k^3)
 
             // Continuous-time numerator polynomial: N(s) = B3*s^3 + B2*s^2 + B1*s + B0
-            B3 = C1 * C2 * C3 * l * (R1 * R3 * R4 * m + R1 * R2 * R4 * k_pot + R2 * R3 * R4 * m);
-            B2 = C1 * C2 * (R1 * R4 * l + R2 * R4 * k_pot)
-               + C1 * C3 * (R1 * R4 * l + R3 * R4 * m * l + R1 * R3 * m)
-               + C2 * C3 * (R1 * R3 * m + R2 * R3 * k_pot * m);
-            B1 = C1 * R4 * l + C2 * (R1 + R2 * k_pot) + C3 * (R1 + R3 * m);
-            B0 = 0.0; // Series capacitors block DC (infinite DC rejection)
+            B3 = cb * cm * ct * (Rb * b - Rm * m + Rm) * (Rm * Rt * m + Rm * m * slope + Rt * slope * t);
+            B2 = (Rb * Rm * b * cb * cm * m + Rb * Rm * b * cm * ct * m + Rb * Rt * b * cb * ct + Rb * b * cb * ct * slope + Rb * b * cm * ct * slope
+                  - Rm * Rm * cb * cm * m * m + Rm * Rm * cb * cm * m - Rm * Rm * cm * ct * m * m + Rm * Rm * cm * ct * m + Rm * Rt * cb * ct
+                  + Rm * Rt * cm * ct * m + Rm * cb * ct * slope + Rm * cm * ct * slope + Rt * cb * ct * slope * t + Rt * cm * ct * slope * t);
+            B1 = Rb * b * cb + Rb * b * ct + Rm * cb + Rm * cm * m + Rm * ct + Rt * ct * t;
+            B0 = 0.0;
 
             // Continuous-time denominator polynomial: D(s) = A3*s^3 + A2*s^2 + A1*s + A0
-            A3 = C1 * C2 * C3 * (R1 * R2 * R3 * m + R1 * R2 * R4 + R1 * R3 * R4 * m + R2 * R3 * R4 * m);
-            A2 = C1 * C2 * (R1 * R2 + R1 * R4 + R2 * R4)
-               + C1 * C3 * (R1 * R3 * m + R1 * R4 + R3 * R4 * m + R2 * R3 * m)
-               + C2 * C3 * (R1 * R3 * m + R2 * R3 * m + R2 * R4);
-            A1 = C1 * (R1 + R4) + C2 * (R1 + R2 + R4) + C3 * (R1 + R2 + R3 * m + R4);
+            A3 = cb * cm * ct * (Rb * b - Rm * m + Rm) * (Rm * Rt * m + Rm * m * slope + Rt * slope);
+            A2 = (Rb * Rm * b * cb * cm * m + Rb * Rm * b * cm * ct * m + Rb * Rt * b * cb * ct + Rb * b * cb * cm * slope + Rb * b * cb * ct * slope
+                  + Rb * b * cm * ct * slope - Rm * Rm * cb * cm * m * m + Rm * Rm * cb * cm * m - Rm * Rm * cm * ct * m * m + Rm * Rm * cm * ct * m
+                  + Rm * Rt * cb * ct + Rm * Rt * cm * ct * m - Rm * cb * cm * m * slope + Rm * cb * cm * slope + Rm * cb * ct * slope
+                  + Rm * cm * ct * slope + Rt * cb * ct * slope + Rt * cm * ct * slope);
+            A1 = Rb * b * cb + Rb * b * ct + Rm * cb + Rm * cm * m + Rm * ct + Rt * ct + cb * slope + cm * slope;
             A0 = 1.0;
         }
 
