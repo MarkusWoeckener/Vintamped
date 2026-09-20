@@ -25,13 +25,17 @@ class SpringReverbDriver {
 public:
     SpringReverbDriver() noexcept {
         updateTransformerFilter();
+        updateDwellFilter();
     }
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
-        // 12AT7 twin-triode stage: Ra = 22.8k, Rk = 1100, Ck = 44uF, Rg = 1M, Vb = 410V, Cout = 100nF, RL = 22.8k
+        // 12AT7 twin-triode stage:
+        // Transformer primary: DC copper resistance Rdc ~ 1.5k, reflected AC impedance Rac = 22.8k.
+        // We configure driverStage_ with Rac = 22.8k, Rk = 1100, Ck = 44uF, Rg = 1M, Vb = 410V, Cout = 100nF, RL = 22.8k.
         driverStage_.prepare(sampleRate_);
         updateTransformerFilter();
+        updateDwellFilter();
         reset();
     }
 
@@ -39,6 +43,7 @@ public:
         driverStage_.reset();
         lp_s1_ = 0.0;
         lp_s2_ = 0.0;
+        hp_s1_ = 0.0f;
         coreFlux_ = 0.0f;
     }
 
@@ -47,6 +52,7 @@ public:
      */
     inline void setDwell(float dwell) noexcept {
         dwell_ = std::clamp(dwell, 0.0f, 1.0f);
+        updateDwellFilter();
     }
 
     [[nodiscard]] inline float getDwell() const noexcept { return dwell_; }
@@ -57,9 +63,10 @@ public:
      * @return Secondary coil drive voltage in Volts (scaled to 8-Ohm tank input).
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. Dwell Potentiometer Scaling:
-        // Nominal input level into 12AT7 grid is attenuated via 500pF cap & dwell pot
-        const float gridDrive = vIn * (dwell_ * 0.15f);
+        // 1. Dwell Potentiometer & 500pF Coupling Cap Input Highpass:
+        // C_in = 500pF, R_dwell = dwell * 1M.
+        const float gridDrive = hp_b0_ * vIn + hp_s1_;
+        hp_s1_ = hp_b1_ * vIn - hp_a1_ * gridDrive;
 
         // 2. 12AT7 Twin-Triode Driver Stage (Non-linear WDF Triode Stage)
         const float vPlateAc = driverStage_.processSample(gridDrive);
@@ -69,9 +76,8 @@ public:
         const float vSecRaw = vPlateAc / kTurnsRatio;
 
         // 4. Low-frequency core saturation (< 150 Hz):
-        // Flux accumulation saturates the small laminated iron core on high-energy transients
-        constexpr float kFluxLeak = 0.965f; // Leaky integrator for core magnetizing flux
-        coreFlux_ = coreFlux_ * kFluxLeak + vSecRaw * (1.0f - kFluxLeak);
+        // Leaky integrator for core magnetizing flux with sampling-rate invariant time constant
+        coreFlux_ = coreFlux_ * kFluxLeak_ + vSecRaw * (1.0f - kFluxLeak_);
         
         // Soft saturation curve modeling magnetic B-H hysteresis compression modulated by core flux
         constexpr float kSatLevel = 1.25f;
@@ -88,6 +94,22 @@ public:
     }
 
 private:
+    void updateDwellFilter() noexcept {
+        // 500pF input coupling capacitor feeding 1M Dwell potentiometer
+        // Nominal attenuation scale ~0.15 at max dwell
+        const double R = static_cast<double>(std::max(dwell_ * 1000000.0f, 1000.0f));
+        constexpr double C = 500.0e-12;
+        const double tau = R * C;
+        const double K = 2.0 * sampleRate_;
+        const double a0 = 1.0 + K * tau;
+        const double invA0 = (std::abs(a0) > 1.0e-12) ? (1.0 / a0) : 1.0;
+        const double gainScale = static_cast<double>(dwell_ * 0.15f);
+
+        hp_b0_ = static_cast<float>((gainScale * K * tau) * invA0);
+        hp_b1_ = static_cast<float>((-gainScale * K * tau) * invA0);
+        hp_a1_ = static_cast<float>((1.0 - K * tau) * invA0);
+    }
+
     void updateTransformerFilter() noexcept {
         constexpr double fc = 6500.0;
         const double w0 = 2.0 * std::numbers::pi * fc / sampleRate_;
@@ -104,16 +126,24 @@ private:
         lp_b2_ = ((1.0 - cosw0) * 0.5) * invA0;
         lp_a1_ = (-2.0 * cosw0) * invA0;
         lp_a2_ = (1.0 - alpha) * invA0;
+
+        // Sampling-rate invariant leaky integrator factor for ~150 Hz magnetizing cutoff
+        kFluxLeak_ = static_cast<float>(std::exp(-2.0 * std::numbers::pi * 150.0 / sampleRate_));
     }
 
     double sampleRate_ = 48000.0;
     float dwell_ = 0.50f;
 
     // 12AT7 Twin-Triode Stage: Ra = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 1M, Vb = 410V, Cout = 100nF, RL = 22.8k
+    // Note: Transformer primary has DC copper resistance Rdc ~ 1.5k; dynamic plate load is Rac = 22.8k
     wdf::TriodeStage driverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
                                   wdf::make12AT7ParallelParams()};
 
     float coreFlux_ = 0.0f;
+    float kFluxLeak_ = 0.9806f;
+
+    // Dwell 500pF / 1M input highpass filter state & coefficients
+    float hp_b0_ = 1.0f, hp_b1_ = -1.0f, hp_a1_ = 0.0f, hp_s1_ = 0.0f;
 
     // 2nd-order lowpass filter state & coefficients
     double lp_b0_ = 1.0, lp_b1_ = 0.0, lp_b2_ = 0.0;

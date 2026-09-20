@@ -49,7 +49,7 @@ public:
         vk2a_ = vk2a0_;
         vp2a_ = vp2a0_;
         vk2b_ = vk2b0_;
-        vk2a_sag_ = 0.0f;
+        s_ck2a_ = vk2a0_;
         ig2b_ = 0.0f;
         vol_s1_ = 0.0f;
         toneStack_.reset();
@@ -278,9 +278,15 @@ private:
         constexpr float Vb = 290.0f; // JMI OS/010 supply voltage
         constexpr float Rg0 = 1000.0f;
 
-        // V2a cathode AC impedance with 25uF bypass capacitor
+        // V2a cathode trapezoidal companion model: Ck = 25uF || Rk = 1500 Ohm
+        // Port resistance of capacitor under trapezoidal integration: Rck = 1 / (2 * Ck * fs)
         const float Rck = static_cast<float>(1.0 / (2.0 * 25.0e-6 * sampleRate_));
-        const float Rk2a_ac = (Rk2a * Rck) / (Rk2a + Rck);
+        const float invRck = 1.0f / Rck;
+        // Parallel combination of Rk and Rck
+        const float Rk2a_eq = (Rk2a * Rck) / (Rk2a + Rck);
+
+        // State current injected into cathode node: i_eq = s_ck / Rck
+        const float i_eq = s_ck2a_ * invRck;
 
         float ig2bFinal = 0.0f;
 
@@ -300,12 +306,16 @@ private:
             const float gg2b = wdf::Triode2DLUT::computeGridConductance(vgk2b, Rg0);
             ig2bFinal = ig2b;
 
-            const float F1 = vk2a - (vk2a0_ + vk2a_sag_ + Rk2a_ac * (ia2a + ig2a - ia2a0_));
+            // KCL at cathode 2a: (vk2a / Rk2a) + (vk2a - s_ck2a_) / Rck - (ia2a + ig2a) = 0
+            // <=> vk2a * (1/Rk2a + 1/Rck) - (ia2a + ig2a + s_ck2a_ / Rck) = 0
+            // <=> vk2a / Rk2a_eq - (ia2a + ig2a + i_eq) = 0
+            // Residual F1 = vk2a - Rk2a_eq * (ia2a + ig2a + i_eq)
+            const float F1 = vk2a - Rk2a_eq * (ia2a + ig2a + i_eq);
             const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
             const float F3 = vk2b - Rk2b * (ia2b + ig2b);
 
-            const float J11 = 1.0f + Rk2a_ac * (gm2a + gp2a + gg2a);
-            const float J12 = -Rk2a_ac * gp2a;
+            const float J11 = 1.0f + Rk2a_eq * (gm2a + gp2a + gg2a);
+            const float J12 = -Rk2a_eq * gp2a;
             const float J21 = -Ra * (gm2a + gp2a);
             const float J22 = 1.0f + Ra * (gp2a + gg2b);
             const float J23 = -Ra * gg2b;
@@ -340,9 +350,9 @@ private:
         vk2b_ = vk2b;
         ig2b_ = ig2bFinal;
 
-        // Dynamic bias sag on 25uF cathode capacitor (tau ~ 37.5 ms)
-        constexpr float decay = 0.999f;
-        vk2a_sag_ = vk2a_sag_ * decay + (vk2a - vk2a0_) * 0.0001f;
+        // Trapezoidal companion state update:
+        // s_ck[n+1] = 2 * vk2a[n] - s_ck[n]
+        s_ck2a_ = 2.0f * vk2a - s_ck2a_;
 
         return vk2b - vk2b0_;
     }
@@ -379,7 +389,7 @@ private:
     float vp2a0_ = 180.0f;
     float vk2b0_ = 182.0f;
     float ia2a0_ = 0.001f;
-    float vk2a_sag_ = 0.0f;
+    float s_ck2a_ = 1.5f; // Trapezoidal companion state for 25uF bypass capacitor
     float ig2b_ = 0.0f;
 
     // Vox Top Boost Tone Stack (100k slope, 47pF treble, 22nF bass, 22nF mid, 10k fixed mid, 1M treble/bass audio log)

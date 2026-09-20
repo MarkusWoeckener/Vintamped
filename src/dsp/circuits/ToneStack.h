@@ -209,9 +209,8 @@ private:
             constexpr double RIN = 736.0;
             constexpr double R1_vox = 100000.0; // Slope resistor (100k)
             constexpr double R2_vox = 10000.0;  // Fixed tail resistor (10k)
-            constexpr double RL = 1000000.0;
-
-            // Authentic Vox Top Boost (OS/010 & Duncan TSC): Treble pot is linear (Lin B)
+            constexpr double RL = 1000000.0;    // Next stage grid leak (1M Ohm)
+            // Authentic Vox Top Boost (OS/010 Issue 3 & JMI): Treble pot is 1M Audio Log (Log A)
             // Bass pot is 1M Audio Log (~12.5% at 12 o'clock / 0.5)
             const double RotTreble = std::clamp(l, 0.001, 0.999);
             const double RotBass = k;

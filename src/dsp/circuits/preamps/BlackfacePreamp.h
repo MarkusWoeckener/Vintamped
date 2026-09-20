@@ -12,10 +12,15 @@ namespace dsp::circuits::preamps {
  * @brief Fender AB763 Deluxe Reverb / Twin Reverb Clean Preamp (1964/1965).
  * 
  * Physical topology:
- *  - V1a Input Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 320V.
+ *  - V1a Input Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 270V (Node D).
  *  - AB763 Tone Stack: 100k slope resistor, 250pF treble, 100nF bass, 47nF mid.
- *  - Volume Potentiometer (1M) with switchable 120pF Bright-Cap.
- *  - V1b Recovery Gain Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 320V, Cout = 22nF.
+ *  - Volume Potentiometer (1M) with switchable 47pF Bright-Cap (Deluxe Reverb Vibrato channel).
+ *  - V1b Recovery Gain Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 270V, Cout = 22nF.
+ * 
+ * Model Boundary Notice:
+ *  - In full AB763 schematic, V4b serves as an active reverb mixer triode before the phase inverter.
+ *  - Here, the passive 3.3M/470k mixing attenuation is modeled directly without an additional non-linear
+ *    V4b stage, and reverb send is tapped at preamp output rather than internal V1b plate.
  * 
  * Zero-Heap in audio path, noexcept, inline.
  */
