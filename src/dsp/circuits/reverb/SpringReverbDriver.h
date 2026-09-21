@@ -32,8 +32,18 @@ public:
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
-        // 12AT7 twin-triode stage:
-        // Transformer primary: DC copper resistance Rdc ~ 1.5k, reflected AC impedance Rac = 22.8k.
+        const double dt = 1.0 / sampleRate_;
+
+        // TR4 Transformer parameters (Fender 125A20B / 022921):
+        constexpr double Lm = 25.0;            // 25 H magnetizing inductance (air-gapped core)
+        R_dc_ = 1500.0;                        // Primary DC copper resistance
+        R_th_ = 22800.0;                       // Nominal 1 kHz primary reflected impedance
+        R_ac_ = R_th_ - R_dc_;                 // Reflected dynamic AC load: 21300 Ohm
+        G_ac_ = 1.0 / R_ac_;
+        gm_ = dt / (2.0 * Lm);
+        g_tank_prime_ = G_ac_ - gm_;
+        Vb_ = 410.0;
+
         driverStage_.prepare(sampleRate_);
         genericDriverStage_.prepare(sampleRate_);
         updateTransformerFilter();
@@ -44,10 +54,58 @@ public:
     void reset() noexcept {
         driverStage_.reset();
         genericDriverStage_.reset();
+
+        const float ia0 = driverStage_.getDCAnodeCurrent();
+        im_ = ia0;
+        Ihist_m_ = ia0;
+
         lp_s1_ = 0.0;
         lp_s2_ = 0.0;
+        tr4_lp_s1_ = 0.0;
+        tr4_lp_s2_ = 0.0;
         hp_s1_ = 0.0f;
         coreFlux_ = 0.0f;
+
+        updateTheveninSource();
+    }
+
+    inline void updateTheveninSource() noexcept {
+        driverStage_.setDynamicPlateLoad(static_cast<float>(Vb_ + R_ac_ * Ihist_m_), static_cast<float>(R_th_));
+    }
+
+    /**
+     * @brief Commits converged operating point for direct-coupled TR4 transformer and advances magnetizing state.
+     * @return Stepped-down secondary drive voltage (Volts) feeding the 8-Ohm reverb tank transducer.
+     */
+    [[nodiscard]] inline float commitHistoricalTransformerStep() noexcept {
+        const float vp = driverStage_.getPlateVoltage();
+        const float ia = driverStage_.getAnodeCurrent();
+
+        // Primary induced voltage vL = (Vb - Rdc * Ia) - Vp
+        const double vL_raw = (Vb_ - R_dc_ * ia) - vp;
+
+        // Core saturation at ~66.7 V prim (~1.25 V sec peak drive limit)
+        constexpr double Vsat_prim = 66.73125; // 53.385 * 1.25 V
+        const double x = vL_raw / Vsat_prim;
+        const double vL = Vsat_prim * std::tanh(x);
+
+        // Trapezoidal integration for magnetizing current
+        im_ = gm_ * vL + Ihist_m_;
+        Ihist_m_ = im_ + gm_ * vL;
+
+        // Advance Thévenin equivalent plate source for next time step
+        updateTheveninSource();
+
+        // Stepped-down secondary voltage (N = 53.385)
+        constexpr double invN = 1.0 / 53.385;
+        const double vSecRaw = vL * invN;
+
+        // Butterworth 6.5 kHz leakage inductance roll-off
+        const double y = lp_b0_ * vSecRaw + tr4_lp_s1_;
+        tr4_lp_s1_ = lp_b1_ * vSecRaw - lp_a1_ * y + tr4_lp_s2_;
+        tr4_lp_s2_ = lp_b2_ * vSecRaw - lp_a2_ * y;
+
+        return static_cast<float>(y);
     }
 
     /**
@@ -106,10 +164,10 @@ public:
      * @return Secondary coil drive voltage in Volts.
      */
     [[nodiscard]] inline float processDriverSample(float vSend) noexcept {
-        // Authentic AB763: Direct grid coupling with Rg = 0.0
+        // Authentic AB763: Direct grid coupling with Rg = 0.0 and direct-coupled TR4 transformer
         const auto op = driverStage_.solveOperatingPointForGridVoltage(vSend, 0.0f);
-        const float vPlateAc = driverStage_.commitOperatingPoint(op, vSend, 0.0f);
-        return finishDriverSampleFromPlateVoltage(vPlateAc);
+        driverStage_.commitOperatingPoint(op, vSend, 0.0f);
+        return commitHistoricalTransformerStep();
     }
 
     [[nodiscard]] inline wdf::TriodeStage& getDriverStageMutable() noexcept { return driverStage_; }
@@ -176,6 +234,20 @@ private:
     double lp_b0_ = 1.0, lp_b1_ = 0.0, lp_b2_ = 0.0;
     double lp_a1_ = 0.0, lp_a2_ = 0.0;
     double lp_s1_ = 0.0, lp_s2_ = 0.0;
+
+    // TR4 Physical Transformer Parameters & State
+    double Vb_ = 410.0;
+    double R_dc_ = 1500.0;
+    double R_th_ = 22800.0;
+    double R_ac_ = 21300.0;
+    double G_ac_ = 0.0;
+    double gm_ = 0.0;
+    double g_tank_prime_ = 0.0;
+
+    double im_ = 0.003002448;
+    double Ihist_m_ = 0.003002448;
+
+    double tr4_lp_s1_ = 0.0, tr4_lp_s2_ = 0.0;
 };
 
 } // namespace dsp::circuits::reverb

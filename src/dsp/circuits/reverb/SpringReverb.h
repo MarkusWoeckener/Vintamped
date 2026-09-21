@@ -141,8 +141,8 @@ public:
             // Solves dynamic V3 Reverb Driver stage simultaneously with Send port (Vs)
             const auto out = coupledSystem_.processSample(0.0f, vIn, vTankGrid, driver_.getDriverStageMutable());
 
-            // 3. 12AT7 Reverb Driver transformer & core saturation
-            prevDrive_ = driver_.finishDriverSampleFromPlateVoltage(driver_.getDriverStage().getLastPlateAC());
+            // 3. Fender 125A20B Transformer (TR4) direct-coupled anode port & core saturation
+            prevDrive_ = driver_.commitHistoricalTransformerStep();
 
             return out.vPI;
         }

@@ -131,6 +131,7 @@ public:
         setReverbPot(reverbPot_);
         findDCEquilibrium();
         defaultDriverStage_.prepare(sampleRate_);
+        defaultDriverStage_.setDynamicPlateLoad(473.95214f, 22800.0f);
         reset();
     }
 
@@ -188,6 +189,7 @@ public:
         vOutPI_ = 0.0f;
         vOutSend_ = 0.0f;
         defaultDriverStage_.reset();
+        defaultDriverStage_.setDynamicPlateLoad(473.95214f, 22800.0f);
     }
 
     struct OutputSample {
@@ -508,12 +510,6 @@ public:
     [[nodiscard]] double getAD2G() const noexcept { return a_D2_g_; }
     [[nodiscard]] double getGD2() const noexcept { return G_D2_; }
     [[nodiscard]] double getGCsend() const noexcept { return g_Csend_; }
-    [[nodiscard]] double getSendCapCurrent() const noexcept {
-        const double dVp2 = Vp2_ - vp0_;
-        const double v_D2_hist = (-Ihist_C20n_ + Ihist_Csend_ + Ihist_Cdry_) / G_D2_;
-        const double vD2 = a_D2_p2_ * dVp2 + a_D2_s_ * Vs_ + a_D2_g_ * Vg_ + v_D2_hist;
-        return g_Csend_ * (vD2 - Vs_) - Ihist_Csend_;
-    }
     [[nodiscard]] const wdf::TriodeStage& getDefaultDriverStage() const noexcept { return defaultDriverStage_; }
     [[nodiscard]] wdf::TriodeStage& getDefaultDriverStageMutable() noexcept { return defaultDriverStage_; }
 

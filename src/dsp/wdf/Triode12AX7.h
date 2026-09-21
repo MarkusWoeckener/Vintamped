@@ -543,6 +543,11 @@ public:
         updateCircuit();
     }
 
+    inline void setDynamicPlateLoad(float ap, float Ra) noexcept {
+        ap_ = ap;
+        Ra_val_ = Ra;
+    }
+
     // --- State & Diagnostic Accessors ---
 
     [[nodiscard]] inline float getVgk() const noexcept { return vgk_; }

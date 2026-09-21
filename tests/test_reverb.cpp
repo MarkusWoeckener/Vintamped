@@ -390,7 +390,7 @@ void testV3DriverGridCoupling() {
 
         const auto out = reverb.getCoupledSystem().processSample(0.0f, in, 0.0f, driver.getDriverStageMutable());
         const float vSend = out.vSend;
-        (void)driver.finishDriverSampleFromPlateVoltage(driver.getDriverStage().getLastPlateAC());
+        (void)driver.commitHistoricalTransformerStep();
 
         const auto& tStage = driver.getDriverStage();
         const float ig3 = tStage.getGridCurrent();
