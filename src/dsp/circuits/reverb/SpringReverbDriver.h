@@ -9,17 +9,25 @@
 namespace dsp::circuits::reverb {
 
 /**
- * @brief Fender AB763 12AT7 (ECC81) Reverb Driver Stage & 125A20B Transformer Model.
+ * @brief Fender AB763 12AT7 (ECC81) Reverb Driver Stage & TR4 (125A20B) Linear Transformer Port.
  * 
- * Physical topology:
+ * Physical circuit topology:
  *  - Both triode sections of 12AT7 wired in parallel:
- *      Authentic AB763: Shared cathode Rk = 2.2k, Ck = 25uF (both triode sections modeled in parallel via make12AT7ParallelParams()),
- *      Vb = 410V, Ra = 22.8k (transformer primary impedance), Rdc = 1.5k (primary DC copper resistance).
- *  - Generic fallback path: Preserves legacy driver stage (Rk = 1.1k, Ck = 44uF) for non-Blackface software-hall.
- *  - Reverb Dwell potentiometer: Attenuates/boosts signal feeding the 12AT7 grid.
- *  - Fender 125A20B Step-down Transformer (22.8k : 8 Ohm, turns ratio ~53.39):
- *      - Low-frequency magnetic core saturation below 150 Hz.
- *      - High-frequency leakage inductance roll-off above 6.5 kHz (2nd-order Butterworth lowpass).
+ *      Authentic AB763: Shared cathode Rk = 2.2k, Ck = 25uF (modeled in parallel via make12AT7ParallelParams()),
+ *      Vb = 410V (Node B on AB763 schematic), Rdc = 1500 Ohm (primary DC copper resistance).
+ *  - TR4 Transformer Port (Fender 125A20B / 022921, turns ratio N = 53.385:1):
+ *      - Connected directly to 12AT7 plate (no coupling cap).
+ *      - Reflected 8-Ohm secondary nominal load: Rref = N^2 * 8 = 22799.9 Ohm (~22.8k).
+ *      - Linear magnetizing inductance companion: gm = dt / (2*Lm), Lm = 25.0 H.
+ *      - Dynamic AC load: Rac = 1 / (1/Rref + gm) (~22.6k - 22.7k depending on fs).
+ *      - Dynamic plate Thevenin resistance: Rth = Rdc + Rac (~24.1k - 24.2k, distinct from nominal 22.8k Rref).
+ *      - Thevenin voltage: Vth[n] = Vb + Rac * Ihist_m[n].
+ *  - Model Boundaries & Replacement Parameters:
+ *      - Rdc = 1.5k and Lm = 25H are engineering replacement parameters (no verified historical Schumacher lab measurement).
+ *      - Secondary load is modeled as nominal 8 Ohm purely resistive (transducer reactive impedance Z(f) left as open boundary).
+ *      - Non-linear B-H magnetic core saturation is currently omitted (linear conservative port).
+ *      - 6.5 kHz 2nd-order Butterworth lowpass is a post-secondary acoustic bandwidth approximation (one-way, no electrical feedback to primary).
+ *  - Generic fallback path: Preserves legacy driver stage (Rk = 1.1k, Ck = 44uF) for non-Blackface software reverb.
  * 
  * Hard real-time safe, zero heap allocations, noexcept, inline.
  */
@@ -167,6 +175,17 @@ public:
 
     [[nodiscard]] inline wdf::TriodeStage& getDriverStageMutable() noexcept { return driverStage_; }
 
+    // Read-only TR4 diagnostic accessors
+    [[nodiscard]] inline double getVb() const noexcept { return Vb_; }
+    [[nodiscard]] inline double getRdc() const noexcept { return R_dc_; }
+    [[nodiscard]] inline double getRref() const noexcept { return R_ref_; }
+    [[nodiscard]] inline double getRth() const noexcept { return R_th_; }
+    [[nodiscard]] inline double getRac() const noexcept { return R_ac_; }
+    [[nodiscard]] inline double getGac() const noexcept { return G_ac_; }
+    [[nodiscard]] inline double getGm() const noexcept { return gm_; }
+    [[nodiscard]] inline double getIm() const noexcept { return im_; }
+    [[nodiscard]] inline double getIhistM() const noexcept { return Ihist_m_; }
+
 private:
     void updateDwellFilter() noexcept {
         // Physical Fender AB763 input network:
@@ -230,7 +249,6 @@ private:
     double lp_a1_ = 0.0, lp_a2_ = 0.0;
     double lp_s1_ = 0.0, lp_s2_ = 0.0;
 
-public:
     // TR4 Physical Transformer Parameters & State
     double Vb_ = 410.0;
     double R_dc_ = 1500.0;
