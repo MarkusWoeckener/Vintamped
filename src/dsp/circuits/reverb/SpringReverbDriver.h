@@ -72,38 +72,12 @@ public:
         // 2. 12AT7 Twin-Triode Driver Stage (Non-linear WDF Triode Stage)
         const float vPlateAc = driverStage_.processSample(gridDrive);
 
-        // 3. Fender 125A20B Step-down Transformer (turns ratio N = sqrt(22800 / 8) ~ 53.39)
-        constexpr float kTurnsRatio = 53.385f;
-        const float vSecRaw = vPlateAc / kTurnsRatio;
-
-        // 4. Low-frequency core saturation (< 150 Hz):
-        // Leaky integrator for core magnetizing flux with sampling-rate invariant time constant
-        coreFlux_ = coreFlux_ * kFluxLeak_ + vSecRaw * (1.0f - kFluxLeak_);
-        
-        // Soft saturation curve modeling magnetic B-H hysteresis compression modulated by core flux
-        constexpr float kSatLevel = 1.25f;
-        const float vCombined = vSecRaw - 0.35f * coreFlux_;
-        const float vSaturated = std::tanh(vCombined / kSatLevel) * kSatLevel;
-
-        // 5. Transformer 2nd-order Butterworth lowpass filter (fc = 6.5 kHz)
-        const double x = static_cast<double>(vSaturated);
-        const double y = lp_b0_ * x + lp_s1_;
-        lp_s1_ = lp_b1_ * x - lp_a1_ * y + lp_s2_;
-        lp_s2_ = lp_b2_ * x - lp_a2_ * y;
-
-        return static_cast<float>(y);
+        // 3. Fender 125A20B Step-down Transformer + Saturation + Lowpass
+        return finishDriverSampleFromPlateVoltage(vPlateAc);
     }
 
-    /**
-     * @brief Process driver from coupled AB763 Send port (voltage across 1M post-500pF cap).
-     * @param vSend Send port voltage in Volts (already incorporates authentic 500pF/1M network).
-     * @return Secondary coil drive voltage in Volts.
-     */
-    [[nodiscard]] inline float processDriverSample(float vSend) noexcept {
-        // Authentic AB763: Send port voltage directly drives 12AT7 grids (Vgrid / Vsend = 1.0, Rg = 0)
-        const float vPlateAc = driverStage_.processSample(vSend);
-
-        // Fender 125A20B Step-down Transformer
+    [[nodiscard]] inline float finishDriverSampleFromPlateVoltage(float vPlateAc) noexcept {
+        // Fender 125A20B Step-down Transformer (turns ratio N ~ 53.39)
         constexpr float kTurnsRatio = 53.385f;
         const float vSecRaw = vPlateAc / kTurnsRatio;
 
@@ -121,6 +95,20 @@ public:
 
         return static_cast<float>(y);
     }
+
+    /**
+     * @brief Process driver from coupled AB763 Send port (voltage across 1M post-500pF cap).
+     * @param vSend Send port voltage in Volts (already incorporates authentic 500pF/1M network).
+     * @return Secondary coil drive voltage in Volts.
+     */
+    [[nodiscard]] inline float processDriverSample(float vSend) noexcept {
+        // Authentic AB763: Direct grid coupling with Rg = 0.0
+        const auto op = driverStage_.solveOperatingPointForGridVoltage(vSend, 0.0f);
+        const float vPlateAc = driverStage_.commitOperatingPoint(op, vSend, 0.0f);
+        return finishDriverSampleFromPlateVoltage(vPlateAc);
+    }
+
+    [[nodiscard]] inline wdf::TriodeStage& getDriverStageMutable() noexcept { return driverStage_; }
 
 private:
     void updateDwellFilter() noexcept {
@@ -164,10 +152,10 @@ private:
     float dwell_ = 0.50f;
 
     // 12AT7 Twin-Triode Stage:
-    // Ra (dynamic AC load) = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 0.0f (direct grid drive, 1M grid leak is in AB763CoupledSystem),
+    // Ra (dynamic AC load) = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 1M (for generic path; coupled path overrides with customRg = 0),
     // Vb = 410V, Cout = 100nF, RL = 22.8k,
     // Rdc (transformer primary DC copper resistance) = 1500 Ohm (Vp0 ~ 402V, Ia0 ~ 5.36mA).
-    wdf::TriodeStage driverStage_{22800.0f, 1100.0f, 44.0e-6f, 0.0f, 410.0f, 100.0e-9f, 22800.0f,
+    wdf::TriodeStage driverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
                                   wdf::make12AT7ParallelParams(), 1500.0f};
 
     float coreFlux_ = 0.0f;

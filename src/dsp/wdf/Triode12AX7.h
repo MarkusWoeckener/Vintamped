@@ -324,6 +324,7 @@ public:
         // Pre-charge cathode and AC coupling states to exact DC operating point equilibrium
         cathodeC_.incident(vk_);
         hpS1_ = -hpB0_ * vp_;
+        lastPlateAC_ = 0.0f;
     }
 
     /**
@@ -401,7 +402,107 @@ public:
         // H(s) = s * RL * Cout / (1 + s * (Ra_parallel_rp + RL) * Cout)
         const float vOut = hpB0_ * vp_ + hpS1_;
         hpS1_ = -hpB0_ * vp_ - hpA1_ * vOut;
+        lastPlateAC_ = vOut;
 
+        return vOut;
+    }
+
+    struct OperatingPoint {
+        float Vgk = 0.0f;
+        float Vpk = 0.0f;
+        float vk = 0.0f;
+        float vp = 0.0f;
+        float Ia = 0.0f;
+        float Ig = 0.0f;
+        float dIg_dVs = 0.0f;
+    };
+
+    /**
+     * @brief Solves non-linear triode port response for a candidate grid voltage without advancing state.
+     * Evaluates exact simultaneous cathode & plate equilibrium for Newton-Raphson outer loop.
+     */
+    [[nodiscard]] inline OperatingPoint solveOperatingPointForGridVoltage(float vin, float customRg = 0.0f) noexcept {
+        const float ag = vin;
+        const float Rg = customRg;
+
+        const float ap = (Rdc_val_ > 0.0f) ? ap_ : Vb_;
+        const float Ra = Ra_val_;
+
+        const float ak = cathodeAdaptor_.reflected();
+        const float Rk = cathodeAdaptor_.getR();
+
+        float Vgk = vgk_;
+        float Vpk = vpk_;
+
+        float dIg_dVgk_final = 0.0f;
+        float J22_final = 1.0f;
+        float invDet_final = 1.0f;
+
+        for (int iter = 0; iter < 10; ++iter) {
+            float Ia = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
+            lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia, dIa_dVgk, dIa_dVpk);
+
+            const float Ig = Triode2DLUT::computeGridCurrent(Vgk, params_.Rg0);
+            const float dIg_dVgk = Triode2DLUT::computeGridConductance(Vgk, params_.Rg0);
+
+            const float F1 = Vgk + (Rg + Rk) * Ig + Rk * Ia - (ag - ak);
+            const float F2 = Vpk + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
+
+            const float J11 = 1.0f + (Rg + Rk) * dIg_dVgk + Rk * dIa_dVgk;
+            const float J12 = Rk * dIa_dVpk;
+            const float J21 = (Ra + Rk) * dIa_dVgk + Rk * dIg_dVgk;
+            const float J22 = 1.0f + (Ra + Rk) * dIa_dVpk;
+
+            const float det = J11 * J22 - J12 * J21;
+            const float invDet = (std::abs(det) > 1.0e-12f) ? (1.0f / det) : 1.0f;
+
+            dIg_dVgk_final = dIg_dVgk;
+            J22_final = J22;
+            invDet_final = invDet;
+
+            if (std::abs(F1) < 1.0e-8f && std::abs(F2) < 1.0e-6f) {
+                break;
+            }
+
+            const float dVgk = -(J22 * F1 - J12 * F2) * invDet;
+            const float dVpk = -(-J21 * F1 + J11 * F2) * invDet;
+
+            Vgk += std::clamp(dVgk, -5.0f, 5.0f);
+            Vpk += std::clamp(dVpk, -20.0f, 20.0f);
+
+            if (std::abs(dVgk) < 1.0e-8f && std::abs(dVpk) < 1.0e-7f) {
+                break;
+            }
+        }
+
+        const float Ia = lut_.lookupIa(Vgk, Vpk);
+        const float Ig = Triode2DLUT::computeGridCurrent(Vgk, params_.Rg0);
+        const float vp = ap - Ra * Ia;
+        const float vk = (customRg <= 0.0f) ? (vin - Vgk) : (ak + Rk * (Ia + Ig));
+        const float dIg_dVs = dIg_dVgk_final * J22_final * invDet_final;
+
+        return OperatingPoint{ Vgk, Vpk, vk, vp, Ia, Ig, dIg_dVs };
+    }
+
+    /**
+     * @brief Commits converged operating point and advances internal WDF filter states exactly once.
+     */
+    inline float commitOperatingPoint(const OperatingPoint& op, float vin, float customRg = 0.0f) noexcept {
+        vgk_ = op.Vgk;
+        vpk_ = op.Vpk;
+        ia_  = op.Ia;
+        ig_  = op.Ig;
+        vg_  = vin - customRg * op.Ig;
+        vp_  = op.vp;
+        vk_  = op.vk;
+
+        const float ak = cathodeAdaptor_.reflected();
+        const float bk = 2.0f * vk_ - ak;
+        cathodeAdaptor_.incident(bk);
+
+        const float vOut = hpB0_ * vp_ + hpS1_;
+        hpS1_ = -hpB0_ * vp_ - hpA1_ * vOut;
+        lastPlateAC_ = vOut;
         return vOut;
     }
 
@@ -455,6 +556,7 @@ public:
     [[nodiscard]] inline float getGridVoltage() const noexcept { return vg_; }
     [[nodiscard]] inline float getAnodeCurrent() const noexcept { return ia_; }
     [[nodiscard]] inline float getGridCurrent() const noexcept { return ig_; }
+    [[nodiscard]] inline float getLastPlateAC() const noexcept { return lastPlateAC_; }
 
 private:
     inline void updateCircuit() noexcept {
@@ -538,6 +640,7 @@ private:
     float ig_ = 0.0f;
     float ap_ = 250.0f;
     float Rdc_val_ = -1.0f;
+    float lastPlateAC_ = 0.0f;
 };
 
 } // namespace dsp::wdf

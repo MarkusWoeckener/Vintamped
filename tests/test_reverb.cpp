@@ -377,25 +377,41 @@ void testV3DriverGridCoupling() {
     driver.reset();
     float maxIg3 = 0.0f;
     float maxSendVoltageLarge = 0.0f;
+    double maxActualKCL = 0.0;
+    double maxGridError = 0.0;
     for (int i = 0; i < 4800; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(sampleRate);
         const float in = 2.0f * std::sin(2.0f * std::numbers::pi_v<float> * 250.0f * t);
 
-        const float vk3 = driver.getDriverStage().getCathodeVoltage();
-        const auto out = reverb.getCoupledSystem().processSample(0.0f, in, 0.0f, vk3);
+        const double hs = reverb.getCoupledSystem().Ihist_Csend_;
+        const double h20 = reverb.getCoupledSystem().Ihist_C20n_;
+        const double hd = reverb.getCoupledSystem().Ihist_Cdry_;
+
+        const auto out = reverb.getCoupledSystem().processSample(0.0f, in, 0.0f, driver.getDriverStageMutable());
         const float vSend = out.vSend;
-        (void)driver.processDriverSample(vSend);
+        (void)driver.finishDriverSampleFromPlateVoltage(driver.getDriverStage().getLastPlateAC());
 
-        const float vgk3 = vSend - vk3;
-        const float ig3 = 2.0f * dsp::wdf::Triode2DLUT::computeGridCurrent(vgk3, 1000.0f);
+        const auto& tStage = driver.getDriverStage();
+        const float ig3 = tStage.getGridCurrent();
 
+        const double s = reverb.getCoupledSystem().getVs();
+        const double d = reverb.getCoupledSystem().a_D2_p2_ * (reverb.getCoupledSystem().getVp2() - reverb.getCoupledSystem().vp0_)
+                       + reverb.getCoupledSystem().a_D2_s_ * s
+                       + reverb.getCoupledSystem().a_D2_g_ * reverb.getCoupledSystem().getVg()
+                       + (-h20 + hs + hd) / reverb.getCoupledSystem().G_D2_;
+        const double capCurrent = reverb.getCoupledSystem().g_Csend_ * (d - s) - hs;
+        const double actualKCL = std::abs(-capCurrent + s / 1e6 + ig3);
+        const double gridError = std::abs(s - tStage.getCathodeVoltage() - tStage.getVgk());
+
+        maxActualKCL = std::max(maxActualKCL, actualKCL);
+        maxGridError = std::max(maxGridError, gridError);
         maxSendVoltageLarge = std::max(maxSendVoltageLarge, vSend);
         maxIg3 = std::max(maxIg3, ig3);
     }
 
-    reportResult("V3 Driver Non-Linear Grid Conduction & Port Clamping (Ig3 > 0)",
-                 (maxIg3 > 1.0e-5f && maxSendVoltageLarge > 5.9f),
-                 "Max Peak Send = " + std::to_string(maxSendVoltageLarge) + " V, Peak Ig3 = " + std::to_string(maxIg3 * 1000.0f) + " mA");
+    reportResult("V3 Driver Non-Linear Grid Conduction & Exact Simultaneous KCL (KCL < 1e-7 A, gridError < 1e-5 V)",
+                 (maxIg3 > 1.0e-5f && maxSendVoltageLarge > 5.9f && maxActualKCL < 1e-7 && maxGridError < 1e-5),
+                 "Max Peak Send = " + std::to_string(maxSendVoltageLarge) + " V, Peak Ig3 = " + std::to_string(maxIg3 * 1000.0f) + " mA, KCL error = " + std::to_string(maxActualKCL) + " A, Grid error = " + std::to_string(maxGridError) + " V");
 }
 
 } // namespace

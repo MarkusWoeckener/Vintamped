@@ -138,12 +138,11 @@ public:
             const float vTankGrid = vTankRaw * kTransducerScale;
 
             // 2. Fully coupled AB763 network (V1b, V2b, V4a, V4b, Send, Dry, Output network)
-            // Passes dynamic V3 cathode voltage to compute exact non-linear grid conduction
-            const float vk3 = driver_.getDriverStage().getCathodeVoltage();
-            const auto out = coupledSystem_.processSample(0.0f, vIn, vTankGrid, vk3);
+            // Solves dynamic V3 Reverb Driver stage simultaneously with Send port (Vs)
+            const auto out = coupledSystem_.processSample(0.0f, vIn, vTankGrid, driver_.getDriverStageMutable());
 
-            // 3. 12AT7 Reverb Driver fed by physical Send port voltage (direct 1:1 grid coupling)
-            prevDrive_ = driver_.processDriverSample(out.vSend);
+            // 3. 12AT7 Reverb Driver transformer & core saturation
+            prevDrive_ = driver_.finishDriverSampleFromPlateVoltage(driver_.getDriverStage().getLastPlateAC());
 
             return out.vPI;
         }
@@ -190,7 +189,12 @@ public:
     }
 
     [[nodiscard]] inline const SpringReverbDriver& getDriver() const noexcept { return driver_; }
+    [[nodiscard]] inline SpringReverbDriver& getDriverMutable() noexcept { return driver_; }
     [[nodiscard]] inline const SpringTankConvolver& getTank() const noexcept { return tank_; }
+
+    SpringReverbDriver driver_;
+    SpringTankConvolver tank_;
+    preamps::AB763CoupledSystem coupledSystem_;
 
 private:
     double sampleRate_ = 48000.0;
@@ -204,10 +208,6 @@ private:
 
     float mix_ = 0.0f;
     float dwell_ = 0.50f;
-
-    SpringReverbDriver driver_;
-    SpringTankConvolver tank_;
-    preamps::AB763CoupledSystem coupledSystem_;
 };
 
 } // namespace dsp::circuits::reverb

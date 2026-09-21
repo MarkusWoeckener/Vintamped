@@ -129,6 +129,7 @@ public:
 
         setReverbPot(reverbPot_);
         findDCEquilibrium();
+        defaultDriverStage_.prepare(sampleRate_);
         reset();
     }
 
@@ -185,6 +186,7 @@ public:
 
         vOutPI_ = 0.0f;
         vOutSend_ = 0.0f;
+        defaultDriverStage_.reset();
     }
 
     struct OutputSample {
@@ -197,10 +199,8 @@ public:
      * @param vNormIn Input voltage at Normal channel V1b grid (0.0 V when unused).
      * @param vVibIn  Input voltage at Vibrato channel V2b grid (from Volume pot).
      * @param vTankIn Reverb tank transducer voltage at V4a grid.
-     * @param vk3     Dynamic cathode voltage of V3 Reverb Driver stage (~5.9 V).
-     * @return Output voltages for Phase Inverter (vPI) and Reverb Driver grid (vSend).
      */
-    [[nodiscard]] inline OutputSample processSample(float vNormIn, float vVibIn, float vTankIn, float vk3 = 5.900366f) noexcept {
+    [[nodiscard]] inline OutputSample processSample(float vNormIn, float vVibIn, float vTankIn, wdf::TriodeStage& driverStage) noexcept {
         constexpr double Ga = 1.0 / 100.0e3;
 
         // Cathode history currents
@@ -289,9 +289,10 @@ public:
             const float dIgb = wdf::Triode2DLUT::computeGridConductance(Vgkb, 1000.0f);
 
             // V3 (12AT7 Reverb Driver, 2 triode sections in parallel):
-            const float Vgk3 = static_cast<float>(Vs - vk3);
-            const float Ig3 = 2.0f * wdf::Triode2DLUT::computeGridCurrent(Vgk3, 1000.0f);
-            const float dIg3 = 2.0f * wdf::Triode2DLUT::computeGridConductance(Vgk3, 1000.0f);
+            // Solves simultaneous internal cathode & plate operating point for current candidate Vs
+            const auto op3 = driverStage.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
+            const double Ig3 = op3.Ig;
+            const double dIg3 = op3.dIg_dVs;
 
             const double IkA_tot = Ia1 + Ig1 + Ia2 + Ig2;
             const double IkE_tot = Iaa + Iga + Iab + Igb;
@@ -393,12 +394,16 @@ public:
             Vpb += std::clamp(dX[7], -25.0, 25.0);
             Vs  += std::clamp(dX[8], -25.0, 25.0);
 
-            if (std::abs(dX[0]) < 1e-5 && std::abs(dX[1]) < 1e-5 && std::abs(dX[2]) < 1e-5 &&
-                std::abs(dX[3]) < 1e-5 && std::abs(dX[4]) < 1e-5 && std::abs(dX[5]) < 1e-5 &&
-                std::abs(dX[6]) < 1e-5 && std::abs(dX[7]) < 1e-5 && std::abs(dX[8]) < 1e-5) {
+            if (std::abs(dX[0]) < 1e-6 && std::abs(dX[1]) < 1e-6 && std::abs(dX[2]) < 1e-6 &&
+                std::abs(dX[3]) < 1e-6 && std::abs(dX[4]) < 1e-6 && std::abs(dX[5]) < 1e-6 &&
+                std::abs(dX[6]) < 1e-6 && std::abs(dX[7]) < 1e-6 && std::abs(dX[8]) < 1e-6) {
                 break;
             }
         }
+
+        // Re-evaluate driver operating point at final converged Vs to eliminate residual Newton delta
+        const auto op3_final = driverStage.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
+        driverStage.commitOperatingPoint(op3_final, static_cast<float>(Vs), 0.0f);
 
         // Final AC states:
         const double dVp1 = Vp1 - vp0_;
@@ -477,6 +482,15 @@ public:
         return OutputSample{ vOutPI_, vOutSend_ };
     }
 
+    [[nodiscard]] inline OutputSample processSample(float vNormIn, float vVibIn, float vTankIn) noexcept {
+        return processSample(vNormIn, vVibIn, vTankIn, defaultDriverStage_);
+    }
+
+    [[nodiscard]] inline OutputSample processSample(float vNormIn, float vVibIn, float vTankIn, float vk3) noexcept {
+        (void)vk3;
+        return processSample(vNormIn, vVibIn, vTankIn, defaultDriverStage_);
+    }
+
     [[nodiscard]] double getDCPlateVoltage() const noexcept { return vp0_; }
     [[nodiscard]] double getDCCathodeVoltage() const noexcept { return vk0_; }
     [[nodiscard]] double getDCAnodeCurrent() const noexcept { return ia0_; }
@@ -489,7 +503,7 @@ public:
     [[nodiscard]] double getVg() const noexcept { return Vg_; }
     [[nodiscard]] double getVs() const noexcept { return Vs_; }
 
-private:
+public:
     void findDCEquilibrium() noexcept {
         constexpr double Ra = 100.0e3;
         constexpr double Rk = 820.0;
@@ -595,6 +609,8 @@ private:
     float vOutSend_ = 0.0f;
 
     wdf::Triode2DLUT lut_{wdf::make12AX7Params()};
+    wdf::TriodeStage defaultDriverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
+                                         wdf::make12AT7ParallelParams(), 1500.0f};
 };
 
 } // namespace dsp::circuits::preamps
