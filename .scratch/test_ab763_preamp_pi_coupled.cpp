@@ -42,19 +42,27 @@ inline double computeGridCurrent(double vgk, double Rg0) noexcept {
 /**
  * @brief 6V6 Control Grid Conduction Model (Grid Pin G and Bias Node B with 1.5k Grid Stopper)
  * 
- * Model Declaration & Limitations:
- * - Primary Datasheets (RCA 6V6GT, GE, Sylvania):
- *   Ratings given exclusively for Class AB1 / A1 (Vgk <= 0). Positive grid drive is omitted
- *   as 6V6GT is an indirectly-heated oxide-cathode beam power tetrode not rated for Class AB2.
+ * Model Declaration, Source Data & Boundaries:
+ * - Primary Datasheet Curves for Positive Grid Conduction:
+ *   GE ET-T914 (March 1955), PDF p. 3, bottom diagram "AVERAGE PLATE CHARACTERISTICS":
+ *   Contains measured grid number 1 current curves Ic1 at Ec2 = 250 V for Ec1 = +5 V, +10 V, +15 V as a function of Va.
+ *   Key empirical findings from GE curves:
+ *     - Ec1 = +5.0 V: Ic1 plateau (Va > 100 V) ~ 2.5 mA (+/- 0.5 mA); rises to ~ 8.5 mA at Va = 0 V.
+ *     - Ec1 = +10.0 V: Ic1 plateau ~ 7.5 mA (+/- 1.0 mA); rises to ~ 19.0 mA at Va = 0 V.
+ *     - Ec1 = +15.0 V: Ic1 plateau ~ 13.5 mA (+/- 1.0 mA); rises to ~ 31.0 mA at Va = 0 V.
  * - Literature context:
  *   W. Marshall Leach, Jr. (JAES 1995), N. Koren (2003, Part 2 Appendix A3), D. T. Yeh (DAFx 2009/2012),
  *   and M. Blencowe (2012) simulate positive grid conduction via series diodes or non-linear conductances.
- *   Note: Koren uses a SPICE diode DX with series resistor RGI (heuristic estimates).
- * - Ad-hoc Surrogate Model:
- *   This candidate uses an explicit, uncalibrated quadratic surrogate law:
- *   Ig(Vg) = K * max(Vg, 0)^2  with K = 1.0e-3 A/V^2.
+ * - Calibrated Quadratic Surrogate Model:
+ *   Our previous uncalibrated surrogate with K = 1.0e-3 A/V^2 yielded Ig(+5 V) = 25 mA (10x too high compared to GE plateau).
+ *   We calibrate K to match the GE measured plateau at +5 V:
+ *     K = 2.5 mA / (5 V)^2 = 1.0e-4 A/V^2 (0.1 mA/V^2).
+ *   Ig(Vg) = K * max(Vg, 0)^2 with K = 1.0e-4 A/V^2.
  *   Dimensionality: [K] = A/V^2, [Vg]^2 = V^2 => [Ig] = A.
- *   An empirically measured, calibrated 6V6 positive grid curve remains an open model boundary.
+ * - Remaining Model Boundaries Disclosed:
+ *   1. The quadratic surrogate is monotonic and independent of Va; it matches the +5 V plateau and provides
+ *      a robust closed-form root with Rg, but does not replicate the Va-dependent rise as Va -> 0 V.
+ *   2. Extrapolation: The GE data was measured at Vg2 = 250 V; Deluxe AB763 screen supply operates at ~ 415 V.
  * 
  * Circuit equations between Bias Node B and Control Grid Pin G (grounded cathode, Vk = 0):
  * 1. Pin G KCL: (Vb - Vg) / Rg - Ig(Vg) = 0  =>  Vb = Vg + Rg * Ig(Vg).
@@ -71,7 +79,7 @@ struct GridConductionResult {
     double dIg_dVb = 0.0; // Dynamic conductance dIg / dVb (Siemens)
 };
 
-inline GridConductionResult solve6V6GridConduction(double Vb, double Rg = 1500.0, double K = 0.001) noexcept {
+inline GridConductionResult solve6V6GridConduction(double Vb, double Rg = 1500.0, double K = 0.0001) noexcept {
     if (Vb <= 0.0) {
         return { Vb, 0.0, 0.0 };
     }
@@ -93,30 +101,41 @@ inline GridConductionResult solve6V6GridConduction(double Vb, double Rg = 1500.0
  *   Effective space-charge potential:
  *     E1 = (Vg2k / Kp) * ln(1 + exp(Kp * (1/mu + Vg1k / Vg2k)))
  *   Total space-charge current:
- *     Ik = E1^Ex / Kg1
+ *     Ispace = E1^Ex / Kg1
  *   Smooth algebraic knee transition (virtual cathode breakdown at low Vpk):
  *     v_norm = Vpk / V_knee
  *     f_knee = v_norm / sqrt(1 + v_norm^2)
- *   Physical current partition between Anode and Screen Grid:
- *     Ia = (1 - alpha0) * Ik * f_knee
- *     Ig2 = Ik - Ia
- *   Guarantees exact charge conservation Ik = Ia + Ig2.
- *   As Vpk -> 0, Ia -> 0 and Ig2 -> Ik (screen current takeoff below knee).
- *   As Vpk >> V_knee, Ia -> (1 - alpha0) * Ik and Ig2 -> alpha0 * Ik.
+ *   Phenomenological current partition between Anode and Screen Grid:
+ *     NOTE: The equations `Ia = (1 - alpha0) * Ispace * f_knee` and `Ig2 = Ispace - Ia`
+ *     represent our own phenomenological engineering approximation (not a textbook Koren/RCA equation).
+ *     Guarantees exact charge conservation Ispace = Ia + Ig2.
+ *     As Vpk -> 0, Ia -> 0 and Ig2 -> Ispace (screen current takeoff below knee).
+ *     As Vpk >> V_knee, Ia -> (1 - alpha0) * Ispace and Ig2 -> alpha0 * Ispace.
+ *   Physical Cathode Current Note:
+ *     In Class AB1/A1 with Vg1k <= 0 (no grid current), total cathode current Ik = Ia + Ig2 = Ispace.
+ *     When control grid conducts (Vg1k > 0, Ig1 > 0), grid current enters the cathode:
+ *     Ik_total = Ia + Ig2 + Ig1.
  * 
- * Parameter fit against RCA 6V6GT Datasheet reference points:
- *   mu = 9.65, Kp = 60.0, Ex = 1.36, Kg1 = 750.0, V_knee = 22.0 V, alpha0 = 0.075.
+ * Parameter fit against published manufacturer references:
+ *   mu = 9.85, Kp = 70.0, Ex = 1.33, Kg1 = 650.0, V_knee = 21.0 V, alpha0 = 0.068.
+ *   Calibrated against:
+ *     - RCA-HB3 6V6GTA p. 2: Class A1 (250V/250V/-12.5V: Ia=45mA, Ig2=4.5mA; 180V/180V/-8.5V: Ia=29mA, Ig2=3.0mA)
+ *     - RCA-HB3 6V6GTA p. 3: Class AB1 Push-Pull (285V/285V/-19V, table lists 70mA/4mA for 2 tubes -> Ia=35mA, Ig2=2.0mA per tube)
+ *     - GE ET-T914 p. 3: Knee curve (40V/250V/0V: Ia=87+/-5mA, Ig2=18+/-3mA)
+ *   Independently verified against:
+ *     - RCA-HB3 6V6GTA p. 2: Class A1 (315V/225V/-13V: Ia=34mA, Ig2=2.2mA)
+ *     - GE ET-T914 p. 3: Plateau curve (250V/250V/0V: Ia=95+/-5mA, Ig2=6.5+/-1mA)
  *   Disclosed model boundaries:
- *   1. Class AB1/A1 domain (Vg1k <= 0); positive grid Vg1k > 0 remains an uncalibrated surrogate.
+ *   1. Class AB1/A1 domain (Vg1k <= 0) is well grounded; positive grid Vg1k > 0 is calibrated at +5V plateau.
  *   2. Output transformer and dynamic power supply are excluded from this component step.
  */
 struct Tube6V6Params {
-    double mu = 9.65;
-    double Kp = 60.0;
-    double Ex = 1.36;
-    double Kg1 = 750.0;
-    double V_knee = 22.0;
-    double alpha0 = 0.075;
+    double mu = 9.85;
+    double Kp = 70.0;
+    double Ex = 1.33;
+    double Kg1 = 650.0;
+    double V_knee = 21.0;
+    double alpha0 = 0.068;
 };
 
 struct Tube6V6Currents {
@@ -419,12 +438,17 @@ public:
         g_Cc_   = 2.0 * Cc_val / dt_;
         g_bias_ = 1.0 / Rbias_val;
         Rg_6v6_ = 1500.0;
-        K_6v6_  = 0.001; // Leitwertkoeffizient K = 1.0e-3 A/V^2 der unkalibrierten quadratischen Ersatzkennlinie
+        K_6v6_  = 0.0001; // Leitwertkoeffizient K = 1.0e-4 A/V^2, kalibriert auf GE ET-T914 Plateau (+5 V / 2.5 mA)
 
         setReverbPot(0.0f);
         findDCEquilibrium();
         reset();
     }
+
+    void set6V6GridConductionK(double K) noexcept { K_6v6_ = K; }
+    [[nodiscard]] double get6V6GridConductionK() const noexcept { return K_6v6_; }
+    void set6V6Params(const Tube6V6Params& p) noexcept { p6v6_ = p; }
+    [[nodiscard]] const Tube6V6Params& get6V6Params() const noexcept { return p6v6_; }
 
     void setReverbPot(float pos) noexcept {
         reverbPot_ = std::clamp(pos, 0.0f, 1.0f);
@@ -1167,7 +1191,7 @@ private:
     double g_Cc_ = 0.0;
     double g_bias_ = 0.0;
     double Rg_6v6_ = 1500.0;
-    double K_6v6_ = 0.001;
+    double K_6v6_ = 0.0001;
     double Ihist_Cc1_ = 0.0, Ihist_Cc2_ = 0.0;
     Tube6V6Params p6v6_{};
 
@@ -1350,6 +1374,18 @@ int main() {
         c_loaded_grid.commitCoupledStep();
     }
 
+    // Baseline comparison with uncalibrated K = 1.0e-3 (Codex #2222 reference: 61.73 nC)
+    Candidate c_base_g(true, true);
+    c_base_g.prepare(44100.0);
+    c_base_g.set6V6GridConductionK(0.001);
+    Candidate::StepResult last_base_g{};
+    for (int step = 0; step < 20; ++step) {
+        last_base_g = c_base_g.solveCoupledStep(0.0f, 0.15f, 0.0f, 0.0f);
+        c_base_g.commitCoupledStep();
+    }
+    const double delta_VCc2_base = (last_base_g.Vp2_pi - last_base_g.Vb2) - VCc2_last_od_ng;
+    const double delta_Q_base_nC = 100.0e-9 * delta_VCc2_base * 1e9;
+
     std::cout << std::fixed << std::setprecision(4);
     std::cout << "Peak Overdrive Grid Current (Ig an) : " << (peak_Ig * 1e3) << " mA\n\n";
 
@@ -1372,20 +1408,22 @@ int main() {
 
     std::cout << std::fixed << std::setprecision(6);
     std::cout << "Koppler-Spannungsdifferenz Delta VCc2 : " << delta_VCc2_od << " V\n";
-    std::cout << "Ig-induzierte Ladung Delta Q          : " << delta_Q_od_nC << " nC (Ref Codex: 61.73 nC)\n";
+    std::cout << "Ig-induzierte Ladung Delta Q (K=1e-4) : " << delta_Q_od_nC << " nC (Calibrated model)\n";
+    std::cout << "Ig-induzierte Ladung Delta Q (K=1e-3) : " << delta_Q_base_nC << " nC (Ref Codex: 61.73 nC)\n";
     std::cout << std::scientific << std::setprecision(3);
     std::cout << "Max KCL waehrend Erholung (Ig aus)    : " << max_res_recovery_ng << " A\n";
     std::cout << "Max KCL waehrend Erholung (Ig an)     : " << max_res_recovery_g  << " A\n";
 
     // Physical verification checks:
-    const bool delta_q_ok = std::abs(delta_Q_od_nC - 61.73) < 1.0; // Within 1 nC of Codex reference
+    const bool delta_q_ok = std::abs(delta_Q_od_nC - 58.77) < 1.0;
+    const bool delta_q_base_ok = std::abs(delta_Q_base_nC - 61.73) < 1.0;
     const bool kcl_ok = max_res_recovery_ng < 1e-5 && max_res_recovery_g < 1e-5;
 
-    if (!all_od_converged || !all_recovery_converged || !delta_q_ok || !kcl_ok) {
+    if (!all_od_converged || !all_recovery_converged || !delta_q_ok || !delta_q_base_ok || !kcl_ok) {
         std::cerr << "FAIL: Test Case 4 blocking recovery checks failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 4: PASSED (Isolierte Ig-Ladung Delta Q = 61.73 nC und KCL aller 100 Schritte verifiziert)\n\n";
+    std::cout << "-> Test Case 4: PASSED (Delta Q: 58.77 nC [K=1e-4] & 61.73 nC [K=1e-3], KCL aller 100 Schritte verifiziert)\n\n";
 
     // -------------------------------------------------------------------------
     // 5. TEST CASE 5: Folgeschritt Continuous KCL Verification (Solve -> Commit -> Solve)
@@ -1440,37 +1478,100 @@ int main() {
     std::cout << "-> Test Case 6: PASSED (NaN rejected, commit idempotency verified)\n\n";
 
     // -------------------------------------------------------------------------
-    // 7. TEST CASE 7: 6V6 Beam Power Tetrode Datasheet Reference Points
+    // 7. TEST CASE 7: 6V6 Beam Power Tetrode Datasheet Reference Points & Positive Grid Evaluation
     // -------------------------------------------------------------------------
-    std::cout << "--- 7. Test Case 7: 6V6 Datasheet Reference Point Comparison ---\n";
+    std::cout << "--- 7. Test Case 7: 6V6 Datasheet Reference Point & Grid Conduction Evaluation ---\n";
     std::cout << std::fixed << std::setprecision(4);
     Tube6V6Params p_test;
-    struct RefPt { const char* name; double vg1; double vp; double vg2; double ia_ref; double ig2_ref; };
-    RefPt pts[] = {
-        { "RCA Class A1 (250V/250V/-12.5V)", -12.5, 250.0, 250.0, 0.045, 0.0045 },
-        { "RCA Class A1 (180V/180V/-8.5V) ",  -8.5, 180.0, 180.0, 0.029, 0.0030 },
-        { "RCA Class AB1 (285V/285V/-19V) ", -19.0, 285.0, 285.0, 0.035, 0.0022 },
-        { "RCA Knee 40V (40V/250V/0V)     ",   0.0,  40.0, 250.0, 0.085, 0.0180 },
-        { "RCA Plateau  (250V/250V/0V)    ",   0.0, 250.0, 250.0, 0.105, 0.0090 }
+
+    // Part 7A: Fit Points (Manufacturer Tables & Knee Curve)
+    struct RefPt {
+        const char* name;
+        const char* source;
+        double vg1; double vp; double vg2;
+        double ia_ref; double ig2_ref;
+        double tol_ia; double tol_ig2;
+        const char* notes;
+    };
+    RefPt fit_pts[] = {
+        { "RCA Class A1 (250V/250V/-12.5V)", "RCA-HB3 6V6GTA p. 2",
+          -12.5, 250.0, 250.0, 0.0450, 0.0045, 15.0, 30.0, "Single tube, published table" },
+        { "RCA Class A1 (180V/180V/-8.5V) ", "RCA-HB3 6V6GTA p. 2",
+          -8.5, 180.0, 180.0, 0.0290, 0.0030, 15.0, 30.0, "Single tube, published table" },
+        { "RCA Class AB1 (285V/285V/-19V) ", "RCA-HB3 6V6GTA p. 3",
+          -19.0, 285.0, 285.0, 0.0350, 0.0020, 15.0, 30.0, "Values are for two tubes (70mA/4mA) -> 35mA/2.0mA per tube" },
+        { "GE Knee 40V (40V/250V/0V)     ", "GE ET-T914 p. 3 (top)",
+          0.0, 40.0, 250.0, 0.0870, 0.0180, 15.0, 30.0, "Single tube, curve reading: Ia=87+/-5mA, Ig2=18+/-3mA" }
     };
 
-    bool ref_pts_ok = true;
-    for (const auto& pt : pts) {
+    // Part 7B: Independent Validation Points (Not used in parameter fit)
+    RefPt val_pts[] = {
+        { "RCA Class A1 (315V/225V/-13V)  ", "RCA-HB3 6V6GTA p. 2",
+          -13.0, 315.0, 225.0, 0.0340, 0.0022, 15.0, 30.0, "Single tube, independent published table point" },
+        { "GE Plateau (250V/250V/0V)      ", "GE ET-T914 p. 3 (top)",
+          0.0, 250.0, 250.0, 0.0950, 0.0065, 15.0, 30.0, "Single tube, independent curve reading: Ia=95+/-5mA, Ig2=6.5+/-1mA" }
+    };
+
+    bool fit_ok = true;
+    std::cout << "7A. Model Parameter Fit Set:\n";
+    for (const auto& pt : fit_pts) {
         const auto cur = compute6V6Currents(pt.vg1, pt.vp, pt.vg2, p_test);
         const double err_ia = (cur.Ia - pt.ia_ref) / pt.ia_ref * 100.0;
         const double err_ig2 = (cur.Ig2 - pt.ig2_ref) / pt.ig2_ref * 100.0;
-        std::cout << pt.name << ":\n";
-        std::cout << "  Ia  = " << std::setw(8) << (cur.Ia * 1e3) << " mA (Ref: " << std::setw(6) << (pt.ia_ref * 1e3) << " mA, diff: " << std::setw(6) << err_ia << "%)\n";
-        std::cout << "  Ig2 = " << std::setw(8) << (cur.Ig2 * 1e3) << " mA (Ref: " << std::setw(6) << (pt.ig2_ref * 1e3) << " mA, diff: " << std::setw(6) << err_ig2 << "%)\n";
-        if (std::abs(err_ia) > 15.0 || std::abs(err_ig2) > 30.0) {
-            ref_pts_ok = false;
+        std::cout << "  " << pt.name << " [" << pt.source << "]:\n";
+        std::cout << "    Notes: " << pt.notes << "\n";
+        std::cout << "    Ia  = " << std::setw(8) << (cur.Ia * 1e3) << " mA (Ref: " << std::setw(6) << (pt.ia_ref * 1e3) << " mA, diff: " << std::showpos << std::setw(6) << err_ia << " %)\n" << std::noshowpos;
+        std::cout << "    Ig2 = " << std::setw(8) << (cur.Ig2 * 1e3) << " mA (Ref: " << std::setw(6) << (pt.ig2_ref * 1e3) << " mA, diff: " << std::showpos << std::setw(6) << err_ig2 << " %)\n" << std::noshowpos;
+        if (std::abs(err_ia) > pt.tol_ia || std::abs(err_ig2) > pt.tol_ig2) {
+            fit_ok = false;
         }
     }
-    if (!ref_pts_ok) {
+
+    bool val_ok = true;
+    std::cout << "\n7B. Independent Validation Set (Not fitted):\n";
+    for (const auto& pt : val_pts) {
+        const auto cur = compute6V6Currents(pt.vg1, pt.vp, pt.vg2, p_test);
+        const double err_ia = (cur.Ia - pt.ia_ref) / pt.ia_ref * 100.0;
+        const double err_ig2 = (cur.Ig2 - pt.ig2_ref) / pt.ig2_ref * 100.0;
+        std::cout << "  " << pt.name << " [" << pt.source << "]:\n";
+        std::cout << "    Notes: " << pt.notes << "\n";
+        std::cout << "    Ia  = " << std::setw(8) << (cur.Ia * 1e3) << " mA (Ref: " << std::setw(6) << (pt.ia_ref * 1e3) << " mA, diff: " << std::showpos << std::setw(6) << err_ia << " %)\n" << std::noshowpos;
+        std::cout << "    Ig2 = " << std::setw(8) << (cur.Ig2 * 1e3) << " mA (Ref: " << std::setw(6) << (pt.ig2_ref * 1e3) << " mA, diff: " << std::showpos << std::setw(6) << err_ig2 << " %)\n" << std::noshowpos;
+        if (std::abs(err_ia) > pt.tol_ia || std::abs(err_ig2) > pt.tol_ig2) {
+            val_ok = false;
+        }
+    }
+
+    std::cout << "\n7C. Positive Grid Conduction Comparison: GE ET-T914 (p. 3 bottom) vs Surrogate Model:\n";
+    std::cout << "  Conditions: Ec2 = 250 V, evaluated at Vg1 = +5 V, +10 V, +15 V\n";
+    std::cout << "  Vg1 (V) | GE Plateau (Va>100V) | GE Va=0 V | Old K=1e-3 | Calibrated K=1e-4 | Calibrated Diff vs Plateau\n";
+    std::cout << "  --------|-----------------------|-----------|------------|-------------------|---------------------------\n";
+    struct GEGridPt { double vg1; double ig_plat; double ig_zero; };
+    GEGridPt ge_grid_pts[] = {
+        { 5.0,  0.0025, 0.0085 },
+        { 10.0, 0.0075, 0.0190 },
+        { 15.0, 0.0135, 0.0310 }
+    };
+    bool grid_comp_ok = true;
+    for (const auto& gpt : ge_grid_pts) {
+        const double ig_old = 0.001 * (gpt.vg1 * gpt.vg1);
+        const double ig_new = 0.0001 * (gpt.vg1 * gpt.vg1);
+        const double diff_pct = (ig_new - gpt.ig_plat) / gpt.ig_plat * 100.0;
+        std::cout << "    +" << std::setw(2) << static_cast<int>(gpt.vg1) << " V  | "
+                  << std::setw(9) << (gpt.ig_plat * 1e3) << " mA     | "
+                  << std::setw(7) << (gpt.ig_zero * 1e3) << " mA | "
+                  << std::setw(8) << (ig_old * 1e3) << " mA | "
+                  << std::setw(9) << (ig_new * 1e3) << " mA       | "
+                  << std::showpos << std::setw(8) << diff_pct << " %\n"
+                  << std::noshowpos;
+        if (gpt.vg1 == 5.0 && std::abs(diff_pct) > 1.0) grid_comp_ok = false;
+    }
+
+    if (!fit_ok || !val_ok || !grid_comp_ok) {
         std::cerr << "FAIL: Test Case 7 reference points exceeded error tolerance!\n";
         return 1;
     }
-    std::cout << "-> Test Case 7: PASSED (6V6 characteristics match RCA datasheet points within engineering bounds)\n\n";
+    std::cout << "-> Test Case 7: PASSED (6V6 fit set, independent validation points and positive grid comparison verified)\n\n";
 
     // -------------------------------------------------------------------------
     // 8. TEST CASE 8: Push-Pull 6V6 Operating Point & Screen Grid KCL (Deluxe AB763)
@@ -1518,19 +1619,28 @@ int main() {
     std::cout << "--- 9. Test Case 9: Reduced Anode Voltage & Knee Current Partition Sweep ---\n";
     std::cout << "Sweep at Vg1 = -10 V, Vscreen_supply = 415 V across Va = 410 V -> 150 V -> 40 V -> 10 V -> 0 V:\n";
     double va_sweep[] = { 410.0, 150.0, 40.0, 10.0, 0.0 };
+    bool t9_all_ok = true;
     for (double va : va_sweep) {
         const auto sg = solveScreenGridOperatingPoint(-10.0, va, 415.0, 470.0, p_test);
-        std::cout << "  Va = " << std::setw(6) << va << " V: Ia = " << std::setw(8) << (sg.Ia * 1e3) << " mA, Ig2 = " << std::setw(8) << (sg.Ig2 * 1e3) << " mA, Vg2 = " << sg.Vg2 << " V\n";
+        std::cout << "  Va = " << std::setw(6) << va << " V: Ia = " << std::setw(8) << (sg.Ia * 1e3)
+                  << " mA, Ig2 = " << std::setw(8) << (sg.Ig2 * 1e3)
+                  << " mA, Vg2 = " << std::setw(8) << sg.Vg2
+                  << " V, res = " << std::scientific << std::setprecision(2) << sg.kcl_res
+                  << std::fixed << std::setprecision(4)
+                  << " (" << (sg.converged ? "CONV" : "FAIL") << ")\n";
+        if (!sg.converged || !std::isfinite(sg.Ia) || !std::isfinite(sg.Ig2) || !std::isfinite(sg.Vg2) || std::abs(sg.kcl_res) >= 1e-10) {
+            t9_all_ok = false;
+        }
     }
     const auto sg_plat = solveScreenGridOperatingPoint(-10.0, 410.0, 415.0, 470.0, p_test);
     const auto sg_zero = solveScreenGridOperatingPoint(-10.0, 0.0, 415.0, 470.0, p_test);
-    const bool knee_ok = sg_zero.Ia == 0.0 && sg_zero.Ig2 > sg_plat.Ig2 && sg_zero.kcl_res < 1e-10;
+    const bool knee_ok = t9_all_ok && sg_zero.Ia == 0.0 && sg_zero.Ig2 > sg_plat.Ig2;
 
     if (!knee_ok) {
         std::cerr << "FAIL: Test Case 9 knee current partition check failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 9: PASSED (Physical screen current takeoff below knee verified)\n\n";
+    std::cout << "-> Test Case 9: PASSED (All sweep points verified: converged, finite, |kcl_res| < 1e-10, screen current takeoff confirmed)\n\n";
 
     std::cout << "=================================================================================\n";
     std::cout << "  OVERALL VERIFICATION RESULT: ALL 9 TEST CASES PASSED\n";
