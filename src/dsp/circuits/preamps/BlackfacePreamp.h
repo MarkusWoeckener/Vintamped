@@ -2,6 +2,7 @@
 
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
+#include "dsp/circuits/preamps/AB763CoupledCathodeA.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -15,12 +16,8 @@ namespace dsp::circuits::preamps {
  *  - V1a Input Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 270V (Node D).
  *  - AB763 Tone Stack: 100k slope resistor, 250pF treble, 100nF bass, 47nF mid.
  *  - Volume Potentiometer (1M) with switchable 47pF Bright-Cap (Deluxe Reverb Vibrato channel).
- *  - V1b Recovery Gain Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 270V, Cout = 22nF.
- * 
- * Model Boundary Notice:
- *  - In full AB763 schematic, V4b serves as an active reverb mixer triode before the phase inverter.
- *  - Here, the passive 3.3M/470k mixing attenuation is modeled directly without an additional non-linear
- *    V4b stage, and reverb send is tapped at preamp output rather than internal V1b plate.
+ *  - Coupled V1b/V2b Recovery Stage (Node A): Ra1 = Ra2 = 100k, Rk = 820 Ohm || Ck = 25uF,
+ *    Vb = 270V, Cout = 20nF into Vibrato mixer load.
  * 
  * Zero-Heap in audio path, noexcept, inline.
  */
@@ -33,7 +30,7 @@ public:
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         v1aStage_.prepare(sampleRate_);
-        v1bRecoveryStage_.prepare(sampleRate_);
+        coupledCathodeAStage_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
         updateVolumeFilter();
         reset();
@@ -41,7 +38,7 @@ public:
 
     void reset() noexcept {
         v1aStage_.reset();
-        v1bRecoveryStage_.reset();
+        coupledCathodeAStage_.reset();
         toneStack_.reset();
         vol_s1_ = 0.0f;
     }
@@ -107,13 +104,22 @@ public:
         const float vVol = vol_b0_ * vTone + vol_s1_;
         vol_s1_ = vol_b1_ * vTone - vol_a1_ * vVol;
 
-        // 4. V2b Recovery Gain Stage (AC coupled through 20nF Cout)
-        const float v2bOut = v1bRecoveryStage_.processSample(vVol);
+        // 4. Coupled V1b/V2b Recovery Stage at Node A:
+        // V1b (Normal channel) is inactive (Vg1 = 0V) but actively biases shared Node A (820 Ohm || 25uF).
+        // V2b (Vibrato channel) grid is driven by Volume output (vVol), AC-coupled via 20nF Cout.
+        const float v2bOut = coupledCathodeAStage_.processSample(vVol);
 
         // 5. Authentic Fender AB763 Signal Port:
         // Returns the signal directly post-20nF coupling cap, feeding both
         // the 500pF Reverb Send and the 3.3M || 10pF Dry Mixer branch.
         return v2bOut;
+    }
+
+    [[nodiscard]] inline const AB763CoupledCathodeA& getCoupledCathodeA() const noexcept {
+        return coupledCathodeAStage_;
+    }
+    [[nodiscard]] inline AB763CoupledCathodeA& getCoupledCathodeA() noexcept {
+        return coupledCathodeAStage_;
     }
 
 private:
@@ -158,10 +164,9 @@ private:
     // AB763 Tone Stack (100k slope, 250pF treble, 100nF bass, 47nF mid)
     ToneStack toneStack_{ToneStackType::Blackface};
 
-    // V2b Recovery Stage: Ra = 100k, Rk = 1.5k || 25uF, Rg = 0 Ohm, Vb = 270V (Node D), Cout = 20nF (0.02uF)
-    // NOTE: Schematic shows 820 Ohm shared with V1b (Node A). In this single-channel model, 1.5k is retained
-    // as a simplified single-triode baseline; a coupled 2-triode A-cathode remains an open audit item.
-    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 1500.0f, 25.0e-6f, 0.0f, 270.0f, 20.0e-9f, 1000000.0f};
+    // Coupled V1b/V2b Recovery Stage at Node A: Ra1 = Ra2 = 100k, Rk = 820 Ohm || 25uF, Vb = 270V (Node D),
+    // Cout1 = 47nF (Normal RL = 220k), Cout2 = 20nF (Vibrato RL = 1M).
+    AB763CoupledCathodeA coupledCathodeAStage_{};
 };
 
 } // namespace dsp::circuits::preamps
