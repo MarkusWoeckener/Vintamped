@@ -85,6 +85,120 @@ inline GridConductionResult solve6V6GridConduction(double Vb, double Rg = 1500.0
     return { Vg, Ig, dIg_dVb };
 }
 
+/**
+ * @brief 6V6GT Beam Power Tetrode Anode and Screen Grid Characteristic Model.
+ * 
+ * Model Formulation & Origin:
+ * - Phenomenological Beam Tetrode space-charge formulation based on Koren (2003) / Reefman (2012):
+ *   Effective space-charge potential:
+ *     E1 = (Vg2k / Kp) * ln(1 + exp(Kp * (1/mu + Vg1k / Vg2k)))
+ *   Total space-charge current:
+ *     Ik = E1^Ex / Kg1
+ *   Smooth algebraic knee transition (virtual cathode breakdown at low Vpk):
+ *     v_norm = Vpk / V_knee
+ *     f_knee = v_norm / sqrt(1 + v_norm^2)
+ *   Physical current partition between Anode and Screen Grid:
+ *     Ia = (1 - alpha0) * Ik * f_knee
+ *     Ig2 = Ik - Ia
+ *   Guarantees exact charge conservation Ik = Ia + Ig2.
+ *   As Vpk -> 0, Ia -> 0 and Ig2 -> Ik (screen current takeoff below knee).
+ *   As Vpk >> V_knee, Ia -> (1 - alpha0) * Ik and Ig2 -> alpha0 * Ik.
+ * 
+ * Parameter fit against RCA 6V6GT Datasheet reference points:
+ *   mu = 9.65, Kp = 60.0, Ex = 1.36, Kg1 = 750.0, V_knee = 22.0 V, alpha0 = 0.075.
+ *   Disclosed model boundaries:
+ *   1. Class AB1/A1 domain (Vg1k <= 0); positive grid Vg1k > 0 remains an uncalibrated surrogate.
+ *   2. Output transformer and dynamic power supply are excluded from this component step.
+ */
+struct Tube6V6Params {
+    double mu = 9.65;
+    double Kp = 60.0;
+    double Ex = 1.36;
+    double Kg1 = 750.0;
+    double V_knee = 22.0;
+    double alpha0 = 0.075;
+};
+
+struct Tube6V6Currents {
+    double Ia = 0.0;
+    double Ig2 = 0.0;
+    double Ik = 0.0;
+    double dIg2_dVg2 = 0.0;
+};
+
+inline Tube6V6Currents compute6V6Currents(double Vg1k, double Vpk, double Vg2k, const Tube6V6Params& p = Tube6V6Params{}) noexcept {
+    if (Vg2k <= 0.0) {
+        return { 0.0, 0.0, 0.0, 0.0 };
+    }
+    Vpk = std::max(Vpk, 0.0);
+
+    const double arg = p.Kp * ((1.0 / p.mu) + (Vg1k / Vg2k));
+    double logTerm = 0.0;
+    double dlogTerm_darg = 0.0;
+
+    if (arg > 35.0) {
+        logTerm = arg;
+        dlogTerm_darg = 1.0;
+    } else if (arg < -35.0) {
+        logTerm = std::exp(arg);
+        dlogTerm_darg = logTerm;
+    } else {
+        const double exp_arg = std::exp(arg);
+        logTerm = std::log1p(exp_arg);
+        dlogTerm_darg = exp_arg / (1.0 + exp_arg);
+    }
+
+    const double E1 = (Vg2k / p.Kp) * logTerm;
+    if (E1 <= 0.0) {
+        return { 0.0, 0.0, 0.0, 0.0 };
+    }
+
+    const double Ik = std::pow(E1, p.Ex) / p.Kg1;
+
+    // Knee function: smooth algebraic transition f_knee = Vpk / sqrt(Vpk^2 + V_knee^2)
+    const double v_norm = Vpk / p.V_knee;
+    const double f_knee = v_norm / std::sqrt(1.0 + v_norm * v_norm);
+
+    // Current division
+    const double Ia = (1.0 - p.alpha0) * Ik * f_knee;
+    const double Ig2 = Ik - Ia;
+
+    // Derivative dIk/dVg2 for Newton solver
+    const double dE1_dVg2 = (logTerm / p.Kp) + (Vg2k / p.Kp) * dlogTerm_darg * (p.Kp * (-Vg1k / (Vg2k * Vg2k)));
+    const double dIk_dVg2 = (p.Ex * std::pow(E1, p.Ex - 1.0) / p.Kg1) * dE1_dVg2;
+    const double dIg2_dVg2 = dIk_dVg2 * (1.0 - (1.0 - p.alpha0) * f_knee);
+
+    return { Ia, Ig2, Ik, dIg2_dVg2 };
+}
+
+struct ScreenGridResult {
+    double Vg2 = 0.0;
+    double Ig2 = 0.0;
+    double Ia = 0.0;
+    double drop_470 = 0.0;
+    double kcl_res = 0.0;
+    bool converged = false;
+};
+
+inline ScreenGridResult solveScreenGridOperatingPoint(double Vg1k, double Vpk, double Vsupply, double Rg2 = 470.0, const Tube6V6Params& p = Tube6V6Params{}) noexcept {
+    double Vg2 = Vsupply;
+    bool conv = false;
+    for (int iter = 0; iter < 10; ++iter) {
+        const auto cur = compute6V6Currents(Vg1k, Vpk, Vg2, p);
+        const double F = (Vsupply - Vg2) / Rg2 - cur.Ig2;
+        if (std::abs(F) < 1e-12) {
+            conv = true;
+            break;
+        }
+        const double dF = -1.0 / Rg2 - cur.dIg2_dVg2;
+        Vg2 -= F / dF;
+    }
+    const auto final_cur = compute6V6Currents(Vg1k, Vpk, Vg2, p);
+    const double drop = Vsupply - Vg2;
+    const double res = drop / Rg2 - final_cur.Ig2;
+    return { Vg2, final_cur.Ig2, final_cur.Ia, drop, res, conv };
+}
+
 // 7-Node PI State Index
 enum PINodeIdx {
     PI_Z = 0,
@@ -175,6 +289,12 @@ public:
         double Vg1_6v6 = -35.0, Vg2_6v6 = -35.0;   // 6V6 control grid pin voltages (Volts)
         double i_Cc1 = 0.0, i_Cc2 = 0.0;           // Currents from PI plates into 100nF caps (Amperes)
         double Ig1_6v6 = 0.0, Ig2_6v6 = 0.0;       // 6V6 control grid conduction currents (Amperes)
+        // 6V6 Push-Pull Power Stage Currents & Screen Voltages (Deluxe AB763)
+        double Vg2_6v6_1 = 415.0, Vg2_6v6_2 = 415.0; // Screen grid pin voltages (Volts)
+        double Ia_6v6_1  = 0.0,   Ia_6v6_2  = 0.0;   // Anode currents (Amperes)
+        double Ig2_6v6_1 = 0.0,   Ig2_6v6_2 = 0.0;   // Screen grid currents (Amperes)
+        double drop_Rg2_1 = 0.0,  drop_Rg2_2 = 0.0;  // 470 Ohm screen resistor drops (Volts)
+        double screen_res_1 = 0.0, screen_res_2 = 0.0; // Screen KCL residuals (Amperes)
         // Currents & residuals
         double delta_bZ = 0;
         double i_port = 0;
@@ -841,8 +961,29 @@ public:
         res.max_bias_res = std::max(std::abs(rB1), std::abs(rB2));
         res.max_grid_res = std::max(std::abs(rG1), std::abs(rG2));
 
+        // 6V6 Push-Pull Power Stage Operating Points (Deluxe AB763: grounded cathodes)
+        constexpr double Va_ext = 410.0;
+        constexpr double Vscreen_supply = 415.0;
+        constexpr double Rg2_val = 470.0;
+
+        const auto sg1 = solveScreenGridOperatingPoint(res.Vg1_6v6, Va_ext, Vscreen_supply, Rg2_val, p6v6_);
+        res.Vg2_6v6_1 = sg1.Vg2;
+        res.Ia_6v6_1  = sg1.Ia;
+        res.Ig2_6v6_1 = sg1.Ig2;
+        res.drop_Rg2_1 = sg1.drop_470;
+        res.screen_res_1 = sg1.kcl_res;
+
+        const auto sg2 = solveScreenGridOperatingPoint(res.Vg2_6v6, Va_ext, Vscreen_supply, Rg2_val, p6v6_);
+        res.Vg2_6v6_2 = sg2.Vg2;
+        res.Ia_6v6_2  = sg2.Ia;
+        res.Ig2_6v6_2 = sg2.Ig2;
+        res.drop_Rg2_2 = sg2.drop_470;
+        res.screen_res_2 = sg2.kcl_res;
+
+        const double max_screen_res = std::max(std::abs(res.screen_res_1), std::abs(res.screen_res_2));
+
         res.max_overall_res = std::max({ res.max_preamp_res, std::abs(res.rY), res.interface_res,
-                                         res.max_pi_res, res.max_bias_res, res.max_grid_res });
+                                         res.max_pi_res, res.max_bias_res, res.max_grid_res, max_screen_res });
 
         // Overall convergence decision evaluated directly from final state
         res.converged = converged && (res.max_overall_res < 1e-5);
@@ -1028,6 +1169,7 @@ private:
     double Rg_6v6_ = 1500.0;
     double K_6v6_ = 0.001;
     double Ihist_Cc1_ = 0.0, Ihist_Cc2_ = 0.0;
+    Tube6V6Params p6v6_{};
 
     StepResult lastResult_{};
 };
@@ -1039,7 +1181,8 @@ int main() {
     std::cout << "  AB763 Preamp + PI + 6V6 Control Grid Conduction Candidate Verification\n";
     std::cout << "=================================================================================\n\n";
 
-    using Candidate = dsp::circuits::coupled_candidate::AB763PreampPICoupledCandidate;
+    using namespace dsp::circuits::coupled_candidate;
+    using Candidate = AB763PreampPICoupledCandidate;
 
     // -------------------------------------------------------------------------
     // 1. TEST CASE 1: DC Equilibrium & Zero-Transient Baseline
@@ -1296,8 +1439,101 @@ int main() {
     }
     std::cout << "-> Test Case 6: PASSED (NaN rejected, commit idempotency verified)\n\n";
 
+    // -------------------------------------------------------------------------
+    // 7. TEST CASE 7: 6V6 Beam Power Tetrode Datasheet Reference Points
+    // -------------------------------------------------------------------------
+    std::cout << "--- 7. Test Case 7: 6V6 Datasheet Reference Point Comparison ---\n";
+    std::cout << std::fixed << std::setprecision(4);
+    Tube6V6Params p_test;
+    struct RefPt { const char* name; double vg1; double vp; double vg2; double ia_ref; double ig2_ref; };
+    RefPt pts[] = {
+        { "RCA Class A1 (250V/250V/-12.5V)", -12.5, 250.0, 250.0, 0.045, 0.0045 },
+        { "RCA Class A1 (180V/180V/-8.5V) ",  -8.5, 180.0, 180.0, 0.029, 0.0030 },
+        { "RCA Class AB1 (285V/285V/-19V) ", -19.0, 285.0, 285.0, 0.035, 0.0022 },
+        { "RCA Knee 40V (40V/250V/0V)     ",   0.0,  40.0, 250.0, 0.085, 0.0180 },
+        { "RCA Plateau  (250V/250V/0V)    ",   0.0, 250.0, 250.0, 0.105, 0.0090 }
+    };
+
+    bool ref_pts_ok = true;
+    for (const auto& pt : pts) {
+        const auto cur = compute6V6Currents(pt.vg1, pt.vp, pt.vg2, p_test);
+        const double err_ia = (cur.Ia - pt.ia_ref) / pt.ia_ref * 100.0;
+        const double err_ig2 = (cur.Ig2 - pt.ig2_ref) / pt.ig2_ref * 100.0;
+        std::cout << pt.name << ":\n";
+        std::cout << "  Ia  = " << std::setw(8) << (cur.Ia * 1e3) << " mA (Ref: " << std::setw(6) << (pt.ia_ref * 1e3) << " mA, diff: " << std::setw(6) << err_ia << "%)\n";
+        std::cout << "  Ig2 = " << std::setw(8) << (cur.Ig2 * 1e3) << " mA (Ref: " << std::setw(6) << (pt.ig2_ref * 1e3) << " mA, diff: " << std::setw(6) << err_ig2 << "%)\n";
+        if (std::abs(err_ia) > 15.0 || std::abs(err_ig2) > 30.0) {
+            ref_pts_ok = false;
+        }
+    }
+    if (!ref_pts_ok) {
+        std::cerr << "FAIL: Test Case 7 reference points exceeded error tolerance!\n";
+        return 1;
+    }
+    std::cout << "-> Test Case 7: PASSED (6V6 characteristics match RCA datasheet points within engineering bounds)\n\n";
+
+    // -------------------------------------------------------------------------
+    // 8. TEST CASE 8: Push-Pull 6V6 Operating Point & Screen Grid KCL (Deluxe AB763)
+    // -------------------------------------------------------------------------
+    std::cout << "--- 8. Test Case 8: Push-Pull 6V6 Operating Point & Screen Grid KCL (Deluxe AB763) ---\n";
+    c_loaded_grid.reset();
+    auto r_pp_dc = c_loaded_grid.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+
+    std::cout << "A. Quiescent DC Operating Point (vVibIn = 0 V, Va = 410 V, Vscreen = 415 V):\n";
+    std::cout << "  Tube 1: Vg1 = " << r_pp_dc.Vg1_6v6 << " V, Vg2 = " << r_pp_dc.Vg2_6v6_1 << " V (Drop: " << r_pp_dc.drop_Rg2_1 << " V)\n";
+    std::cout << "          Ia1 = " << (r_pp_dc.Ia_6v6_1 * 1e3) << " mA, Ig2_1 = " << (r_pp_dc.Ig2_6v6_1 * 1e3) << " mA\n";
+    std::cout << "  Tube 2: Vg1 = " << r_pp_dc.Vg2_6v6 << " V, Vg2 = " << r_pp_dc.Vg2_6v6_2 << " V (Drop: " << r_pp_dc.drop_Rg2_2 << " V)\n";
+    std::cout << "          Ia2 = " << (r_pp_dc.Ia_6v6_2 * 1e3) << " mA, Ig2_2 = " << (r_pp_dc.Ig2_6v6_2 * 1e3) << " mA\n";
+    std::cout << std::scientific << std::setprecision(3);
+    std::cout << "  Screen KCL Residuals: Tube 1 = " << r_pp_dc.screen_res_1 << " A, Tube 2 = " << r_pp_dc.screen_res_2 << " A\n";
+    std::cout << std::fixed << std::setprecision(4);
+
+    c_loaded_grid.reset();
+    auto r_pp_sig = c_loaded_grid.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
+    std::cout << "\nB. Driven Signal Step (vVibIn = 0.1 V):\n";
+    std::cout << "  Tube 1 (Cutoff side): Vg1 = " << r_pp_sig.Vg1_6v6 << " V, Vg2 = " << r_pp_sig.Vg2_6v6_1 << " V\n";
+    std::cout << "          Ia1 = " << (r_pp_sig.Ia_6v6_1 * 1e3) << " mA, Ig2_1 = " << (r_pp_sig.Ig2_6v6_1 * 1e3) << " mA (Cutoff confirmed)\n";
+    std::cout << "  Tube 2 (Conduction) : Vg1 = " << r_pp_sig.Vg2_6v6 << " V, Vg2 = " << r_pp_sig.Vg2_6v6_2 << " V (Drop: " << r_pp_sig.drop_Rg2_2 << " V)\n";
+    std::cout << "          Ia2 = " << (r_pp_sig.Ia_6v6_2 * 1e3) << " mA, Ig2_2 = " << (r_pp_sig.Ig2_6v6_2 * 1e3) << " mA\n";
+    std::cout << std::scientific << std::setprecision(3);
+    std::cout << "  Screen KCL Residuals: Tube 1 = " << r_pp_sig.screen_res_1 << " A, Tube 2 = " << r_pp_sig.screen_res_2 << " A\n";
+    std::cout << std::fixed << std::setprecision(4);
+
+    const bool pp_dc_ok = r_pp_dc.converged &&
+                          std::abs(r_pp_dc.screen_res_1) < 1e-10 && std::abs(r_pp_dc.screen_res_2) < 1e-10 &&
+                          r_pp_dc.Ia_6v6_1 > 0.015 && r_pp_dc.Ia_6v6_1 < 0.035;
+    const bool pp_sig_ok = r_pp_sig.converged &&
+                           std::abs(r_pp_sig.screen_res_1) < 1e-10 && std::abs(r_pp_sig.screen_res_2) < 1e-10 &&
+                           r_pp_sig.Ia_6v6_1 < 1e-6 && r_pp_sig.Ia_6v6_2 > 0.100;
+
+    if (!pp_dc_ok || !pp_sig_ok) {
+        std::cerr << "FAIL: Test Case 8 push-pull operating point check failed!\n";
+        return 1;
+    }
+    std::cout << "-> Test Case 8: PASSED (Quiescent and driven push-pull operating points and screen KCL verified)\n\n";
+
+    // -------------------------------------------------------------------------
+    // 9. TEST CASE 9: Reduced Anode Voltage & Knee Current Partition Sweep
+    // -------------------------------------------------------------------------
+    std::cout << "--- 9. Test Case 9: Reduced Anode Voltage & Knee Current Partition Sweep ---\n";
+    std::cout << "Sweep at Vg1 = -10 V, Vscreen_supply = 415 V across Va = 410 V -> 150 V -> 40 V -> 10 V -> 0 V:\n";
+    double va_sweep[] = { 410.0, 150.0, 40.0, 10.0, 0.0 };
+    for (double va : va_sweep) {
+        const auto sg = solveScreenGridOperatingPoint(-10.0, va, 415.0, 470.0, p_test);
+        std::cout << "  Va = " << std::setw(6) << va << " V: Ia = " << std::setw(8) << (sg.Ia * 1e3) << " mA, Ig2 = " << std::setw(8) << (sg.Ig2 * 1e3) << " mA, Vg2 = " << sg.Vg2 << " V\n";
+    }
+    const auto sg_plat = solveScreenGridOperatingPoint(-10.0, 410.0, 415.0, 470.0, p_test);
+    const auto sg_zero = solveScreenGridOperatingPoint(-10.0, 0.0, 415.0, 470.0, p_test);
+    const bool knee_ok = sg_zero.Ia == 0.0 && sg_zero.Ig2 > sg_plat.Ig2 && sg_zero.kcl_res < 1e-10;
+
+    if (!knee_ok) {
+        std::cerr << "FAIL: Test Case 9 knee current partition check failed!\n";
+        return 1;
+    }
+    std::cout << "-> Test Case 9: PASSED (Physical screen current takeoff below knee verified)\n\n";
+
     std::cout << "=================================================================================\n";
-    std::cout << "  OVERALL VERIFICATION RESULT: ALL 6 TEST CASES PASSED\n";
+    std::cout << "  OVERALL VERIFICATION RESULT: ALL 9 TEST CASES PASSED\n";
     std::cout << "=================================================================================\n";
 
     return 0;
