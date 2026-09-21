@@ -191,12 +191,13 @@ public:
     [[nodiscard]] inline const SpringReverbDriver& getDriver() const noexcept { return driver_; }
     [[nodiscard]] inline SpringReverbDriver& getDriverMutable() noexcept { return driver_; }
     [[nodiscard]] inline const SpringTankConvolver& getTank() const noexcept { return tank_; }
+    [[nodiscard]] inline SpringTankConvolver& getTankMutable() noexcept { return tank_; }
 
+private:
     SpringReverbDriver driver_;
     SpringTankConvolver tank_;
     preamps::AB763CoupledSystem coupledSystem_;
 
-private:
     double sampleRate_ = 48000.0;
     double tankSampleRate_ = 48000.0;
     size_t decimationFactor_ = 1;

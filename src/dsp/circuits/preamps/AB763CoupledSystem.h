@@ -29,10 +29,11 @@ namespace dsp::circuits::preamps {
  *      - Node Y: Channel Mixing Bus.
  *      - Node Z: Phase Inverter grid post-1nF Cpi, 1 MOhm grid leak to ground.
  * 
- * Exact Port-Coupling & Modified Nodal Analysis (MNA):
- *  - Zero approximations, zero dummy loads to ground.
+ * Simultaneous Port-Coupling & Modified Nodal Analysis (MNA):
+ *  - Exact simultaneous solution of the active core sub-network; zero dummy loads to ground.
  *  - Normal channel and Vibrato channel bus currents fully bi-directionally coupled to V1b and V4b.
  *  - V3 Reverb Driver grid (Send port) fully coupled with non-linear grid conduction and 1M grid leak.
+ *  - Known outer model boundaries: external termination at PI grid (Cpi/Rpi) and spring tank transducer recovery coil.
  *  - AC-formulation around exact DC equilibrium prevents numerical cancellation.
  *  - Newton-Raphson solver capped at 8 iterations; typically converges in 2-4 iterations for small signals and up to 6-8 iterations under heavy grid conduction. Zero-heap in audio path, noexcept.
  */
@@ -486,11 +487,6 @@ public:
         return processSample(vNormIn, vVibIn, vTankIn, defaultDriverStage_);
     }
 
-    [[nodiscard]] inline OutputSample processSample(float vNormIn, float vVibIn, float vTankIn, float vk3) noexcept {
-        (void)vk3;
-        return processSample(vNormIn, vVibIn, vTankIn, defaultDriverStage_);
-    }
-
     [[nodiscard]] double getDCPlateVoltage() const noexcept { return vp0_; }
     [[nodiscard]] double getDCCathodeVoltage() const noexcept { return vk0_; }
     [[nodiscard]] double getDCAnodeCurrent() const noexcept { return ia0_; }
@@ -503,7 +499,24 @@ public:
     [[nodiscard]] double getVg() const noexcept { return Vg_; }
     [[nodiscard]] double getVs() const noexcept { return Vs_; }
 
-public:
+    // Test & audit inspection accessors
+    [[nodiscard]] double getIhistCsend() const noexcept { return Ihist_Csend_; }
+    [[nodiscard]] double getIhistC20n() const noexcept { return Ihist_C20n_; }
+    [[nodiscard]] double getIhistCdry() const noexcept { return Ihist_Cdry_; }
+    [[nodiscard]] double getAD2P2() const noexcept { return a_D2_p2_; }
+    [[nodiscard]] double getAD2S() const noexcept { return a_D2_s_; }
+    [[nodiscard]] double getAD2G() const noexcept { return a_D2_g_; }
+    [[nodiscard]] double getGD2() const noexcept { return G_D2_; }
+    [[nodiscard]] double getGCsend() const noexcept { return g_Csend_; }
+    [[nodiscard]] double getSendCapCurrent() const noexcept {
+        const double dVp2 = Vp2_ - vp0_;
+        const double v_D2_hist = (-Ihist_C20n_ + Ihist_Csend_ + Ihist_Cdry_) / G_D2_;
+        const double vD2 = a_D2_p2_ * dVp2 + a_D2_s_ * Vs_ + a_D2_g_ * Vg_ + v_D2_hist;
+        return g_Csend_ * (vD2 - Vs_) - Ihist_Csend_;
+    }
+    [[nodiscard]] const wdf::TriodeStage& getDefaultDriverStage() const noexcept { return defaultDriverStage_; }
+    [[nodiscard]] wdf::TriodeStage& getDefaultDriverStageMutable() noexcept { return defaultDriverStage_; }
+
     void findDCEquilibrium() noexcept {
         constexpr double Ra = 100.0e3;
         constexpr double Rk = 820.0;
@@ -540,6 +553,8 @@ public:
         vk0_ = vk;
         ia0_ = lut_.lookupIa(static_cast<float>(-vk0_), static_cast<float>(vp0_ - vk0_));
     }
+
+private:
 
     double sampleRate_ = 48000.0;
     double dt_ = 1.0 / 48000.0;
@@ -609,7 +624,7 @@ public:
     float vOutSend_ = 0.0f;
 
     wdf::Triode2DLUT lut_{wdf::make12AX7Params()};
-    wdf::TriodeStage defaultDriverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
+    wdf::TriodeStage defaultDriverStage_{22800.0f, 2200.0f, 25.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
                                          wdf::make12AT7ParallelParams(), 1500.0f};
 };
 

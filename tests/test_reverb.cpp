@@ -43,13 +43,14 @@ void testDriverHarmonicSaturation() {
     driver.prepare(sampleRate);
 
     // Verify DC Operating Point (Rdc = 1.5k vs Rac = 22.8k):
-    // In Fender AB763: Vb = 410V, Rdc = 1.5k, Rk = 1.1k -> Vp0 ~ 400V, Ia0 ~ 6.5mA (total twin-triode)
+    // In Fender AB763: Vb = 410V, Rdc = 1.5k, Rk = 2.2k -> Vp0 ~ 405.5V, Ia0 ~ 3.0mA, Vk0 ~ 6.61V (total twin-triode)
     const float vp0 = driver.getDriverStage().getDCPlateVoltage();
     const float ia0 = driver.getDriverStage().getDCAnodeCurrent();
-    const bool dcBiasValid = (vp0 > 390.0f && vp0 < 410.0f) && (ia0 > 0.004f && ia0 < 0.009f);
-    reportResult("12AT7 Reverb Driver DC Bias (Rdc=1.5k, Vb=410V -> Vp0 ~ 400V, Ia0 ~ 6.5mA)",
+    const float vk0 = driver.getDriverStage().getCathodeVoltage();
+    const bool dcBiasValid = (vp0 > 395.0f && vp0 < 415.0f) && (ia0 > 0.002f && ia0 < 0.0045f) && (vk0 > 6.0f && vk0 < 7.2f);
+    reportResult("12AT7 Reverb Driver DC Bias (Rdc=1.5k, Rk=2.2k, Vb=410V -> Vp0 ~ 405.5V, Ia0 ~ 3.0mA, Vk0 ~ 6.61V)",
                  dcBiasValid,
-                 "Vp0 = " + std::to_string(vp0) + " V, Ia0 = " + std::to_string(ia0 * 1000.0f) + " mA");
+                 "Vp0 = " + std::to_string(vp0) + " V, Ia0 = " + std::to_string(ia0 * 1000.0f) + " mA, Vk0 = " + std::to_string(vk0) + " V");
 
     // TriodeStage setter consistency check (setSupplyVoltage 250V -> 350V after prepare)
     dsp::wdf::TriodeStage stageOrig, stageChanged;
@@ -383,9 +384,9 @@ void testV3DriverGridCoupling() {
         const float t = static_cast<float>(i) / static_cast<float>(sampleRate);
         const float in = 2.0f * std::sin(2.0f * std::numbers::pi_v<float> * 250.0f * t);
 
-        const double hs = reverb.getCoupledSystem().Ihist_Csend_;
-        const double h20 = reverb.getCoupledSystem().Ihist_C20n_;
-        const double hd = reverb.getCoupledSystem().Ihist_Cdry_;
+        const double hs = reverb.getCoupledSystem().getIhistCsend();
+        const double h20 = reverb.getCoupledSystem().getIhistC20n();
+        const double hd = reverb.getCoupledSystem().getIhistCdry();
 
         const auto out = reverb.getCoupledSystem().processSample(0.0f, in, 0.0f, driver.getDriverStageMutable());
         const float vSend = out.vSend;
@@ -395,11 +396,11 @@ void testV3DriverGridCoupling() {
         const float ig3 = tStage.getGridCurrent();
 
         const double s = reverb.getCoupledSystem().getVs();
-        const double d = reverb.getCoupledSystem().a_D2_p2_ * (reverb.getCoupledSystem().getVp2() - reverb.getCoupledSystem().vp0_)
-                       + reverb.getCoupledSystem().a_D2_s_ * s
-                       + reverb.getCoupledSystem().a_D2_g_ * reverb.getCoupledSystem().getVg()
-                       + (-h20 + hs + hd) / reverb.getCoupledSystem().G_D2_;
-        const double capCurrent = reverb.getCoupledSystem().g_Csend_ * (d - s) - hs;
+        const double d = reverb.getCoupledSystem().getAD2P2() * (reverb.getCoupledSystem().getVp2() - reverb.getCoupledSystem().getDCPlateVoltage())
+                       + reverb.getCoupledSystem().getAD2S() * s
+                       + reverb.getCoupledSystem().getAD2G() * reverb.getCoupledSystem().getVg()
+                       + (-h20 + hs + hd) / reverb.getCoupledSystem().getGD2();
+        const double capCurrent = reverb.getCoupledSystem().getGCsend() * (d - s) - hs;
         const double actualKCL = std::abs(-capCurrent + s / 1e6 + ig3);
         const double gridError = std::abs(s - tStage.getCathodeVoltage() - tStage.getVgk());
 

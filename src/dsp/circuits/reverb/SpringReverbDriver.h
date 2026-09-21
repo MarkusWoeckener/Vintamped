@@ -13,7 +13,9 @@ namespace dsp::circuits::reverb {
  * 
  * Physical topology:
  *  - Both triode sections of 12AT7 wired in parallel:
- *      Rk = 1.1k (2.2k || 2.2k), Ck = 44uF (22uF || 22uF), Vb = 410V, Ra = 22.8k (transformer primary impedance).
+ *      Authentic AB763: Shared cathode Rk = 2.2k, Ck = 25uF (both triode sections modeled in parallel via make12AT7ParallelParams()),
+ *      Vb = 410V, Ra = 22.8k (transformer primary impedance), Rdc = 1.5k (primary DC copper resistance).
+ *  - Generic fallback path: Preserves legacy driver stage (Rk = 1.1k, Ck = 44uF) for non-Blackface software-hall.
  *  - Reverb Dwell potentiometer: Attenuates/boosts signal feeding the 12AT7 grid.
  *  - Fender 125A20B Step-down Transformer (22.8k : 8 Ohm, turns ratio ~53.39):
  *      - Low-frequency magnetic core saturation below 150 Hz.
@@ -32,8 +34,8 @@ public:
         sampleRate_ = std::max(sampleRate, 1000.0);
         // 12AT7 twin-triode stage:
         // Transformer primary: DC copper resistance Rdc ~ 1.5k, reflected AC impedance Rac = 22.8k.
-        // We configure driverStage_ with Rac = 22.8k, Rk = 1100, Ck = 44uF, Rg = 1M, Vb = 410V, Cout = 100nF, RL = 22.8k.
         driverStage_.prepare(sampleRate_);
+        genericDriverStage_.prepare(sampleRate_);
         updateTransformerFilter();
         updateDwellFilter();
         reset();
@@ -41,6 +43,7 @@ public:
 
     void reset() noexcept {
         driverStage_.reset();
+        genericDriverStage_.reset();
         lp_s1_ = 0.0;
         lp_s2_ = 0.0;
         hp_s1_ = 0.0f;
@@ -56,6 +59,7 @@ public:
 
     [[nodiscard]] inline float getDwell() const noexcept { return dwell_; }
     [[nodiscard]] inline const wdf::TriodeStage& getDriverStage() const noexcept { return driverStage_; }
+    [[nodiscard]] inline const wdf::TriodeStage& getGenericDriverStage() const noexcept { return genericDriverStage_; }
 
     /**
      * @brief Process a single input voltage sample from preamp.
@@ -69,8 +73,8 @@ public:
         hp_s1_ = hp_b1_ * vIn - hp_a1_ * vHp;
         const float gridDrive = vHp * (dwell_ * 0.15f);
 
-        // 2. 12AT7 Twin-Triode Driver Stage (Non-linear WDF Triode Stage)
-        const float vPlateAc = driverStage_.processSample(gridDrive);
+        // 2. Generic 12AT7 Software-Hall Driver Stage (Non-linear WDF Triode Stage, Rk=1.1k, Ck=44uF)
+        const float vPlateAc = genericDriverStage_.processSample(gridDrive);
 
         // 3. Fender 125A20B Step-down Transformer + Saturation + Lowpass
         return finishDriverSampleFromPlateVoltage(vPlateAc);
@@ -151,12 +155,16 @@ private:
     double sampleRate_ = 48000.0;
     float dwell_ = 0.50f;
 
-    // 12AT7 Twin-Triode Stage:
-    // Ra (dynamic AC load) = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 1M (for generic path; coupled path overrides with customRg = 0),
+    // Authentic AB763 12AT7 Twin-Triode Stage:
+    // Ra (dynamic AC load) = 22.8k, Rk = 2200 Ohm, Ck = 25uF, Rg = 1M (coupled path overrides with customRg = 0),
     // Vb = 410V, Cout = 100nF, RL = 22.8k,
-    // Rdc (transformer primary DC copper resistance) = 1500 Ohm (Vp0 ~ 402V, Ia0 ~ 5.36mA).
-    wdf::TriodeStage driverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
+    // Rdc (transformer primary DC copper resistance) = 1500 Ohm (Vp0 ~ 405.5V, Vk0 ~ 6.61V, Ia0 ~ 3.00mA).
+    wdf::TriodeStage driverStage_{22800.0f, 2200.0f, 25.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
                                   wdf::make12AT7ParallelParams(), 1500.0f};
+
+    // Generic software-hall driver stage (unaffected by historical AB763 component correction):
+    wdf::TriodeStage genericDriverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
+                                         wdf::make12AT7ParallelParams(), 1500.0f};
 
     float coreFlux_ = 0.0f;
     float kFluxLeak_ = 0.9806f;
