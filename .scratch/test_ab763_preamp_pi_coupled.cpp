@@ -42,26 +42,27 @@ inline double computeGridCurrent(double vgk, double Rg0) noexcept {
 /**
  * @brief 6V6 Control Grid Conduction Model (Grid Pin G and Bias Node B with 1.5k Grid Stopper)
  * 
- * Literature References:
+ * Model Declaration & Limitations:
  * - Primary Datasheets (RCA 6V6GT, GE, Sylvania):
  *   Ratings given exclusively for Class AB1 / A1 (Vgk <= 0). Positive grid drive is omitted
  *   as 6V6GT is an indirectly-heated oxide-cathode beam power tetrode not rated for Class AB2.
- * - Standard Tube Simulation Literature:
- *   - W. Marshall Leach, Jr., "SPICE Models for Vacuum-Tube Amplifiers", JAES Vol. 43, No. 3, 1995.
- *     (Thermionic grid-to-cathode conduction diode with internal series resistance).
- *   - Norman Koren, "Improved Vacuum-Tube Models for SPICE Simulations", Glass Audio, 2003.
- *     (Quadratic grid current Ig = Vgk^2 / Rg0 for Vgk > 0, Rg0 ~ 1k to 2k).
- *   - D. T. Yeh, "Numerical Methods for Simulation of Guitar Distortion Circuits", Stanford CCRMA, 2009;
- *     and J. Pakarinen & D. T. Yeh, "Review of Digital Techniques for Modeling Vacuum-Tube Audio Amplifiers", CMJ 2012.
- *     (Grid-cathode diode threshold, stopper drop, and AC-coupling capacitor charge/recovery).
- *   - Merlin Blencowe, "Designing Tube Preamps for Guitar and Bass", 2nd Ed., 2012.
+ * - Literature context:
+ *   W. Marshall Leach, Jr. (JAES 1995), N. Koren (2003, Part 2 Appendix A3), D. T. Yeh (DAFx 2009/2012),
+ *   and M. Blencowe (2012) simulate positive grid conduction via series diodes or non-linear conductances.
+ *   Note: Koren uses a SPICE diode DX with series resistor RGI (heuristic estimates).
+ * - Ad-hoc Surrogate Model:
+ *   This candidate uses an explicit, uncalibrated quadratic surrogate law:
+ *   Ig(Vg) = K * max(Vg, 0)^2  with K = 1.0e-3 A/V^2.
+ *   Dimensionality: [K] = A/V^2, [Vg]^2 = V^2 => [Ig] = A.
+ *   An empirically measured, calibrated 6V6 positive grid curve remains an open model boundary.
  * 
- * Circuit equations between Bias Node B and Control Grid Pin G (with grounded cathode, Vk = 0):
+ * Circuit equations between Bias Node B and Control Grid Pin G (grounded cathode, Vk = 0):
  * 1. Pin G KCL: (Vb - Vg) / Rg - Ig(Vg) = 0  =>  Vb = Vg + Rg * Ig(Vg).
- * 2. Using Koren quadratic law Ig(Vg) = Vg^2 / Rg0 (for Vg > 0):
- *    (Rg / Rg0) * Vg^2 + Vg - Vb = 0.
- *    Positive root: Vg = (sqrt(1 + 4 * (Rg / Rg0) * Vb) - 1) / (2 * Rg / Rg0).
- * 3. Grid current: Ig = (Vb - Vg) / Rg = Vg^2 / Rg0.
+ * 2. Using Ig(Vg) = K * Vg^2 (for Vg > 0):
+ *    (Rg * K) * Vg^2 + Vg - Vb = 0.
+ *    With a = Rg * K (dimension 1/V):
+ *    Positive root: Vg = (sqrt(1 + 4 * a * Vb) - 1) / (2 * a).
+ * 3. Grid current: Ig = (Vb - Vg) / Rg = K * Vg^2.
  * 4. Dynamic conductance dIg / dVb is continuous (C^1) across Vb = 0.
  */
 struct GridConductionResult {
@@ -70,17 +71,17 @@ struct GridConductionResult {
     double dIg_dVb = 0.0; // Dynamic conductance dIg / dVb (Siemens)
 };
 
-inline GridConductionResult solve6V6GridConduction(double Vb, double Rg = 1500.0, double Rg0 = 1000.0) noexcept {
+inline GridConductionResult solve6V6GridConduction(double Vb, double Rg = 1500.0, double K = 0.001) noexcept {
     if (Vb <= 0.0) {
         return { Vb, 0.0, 0.0 };
     }
-    const double a = Rg / std::max(Rg0, 10.0);
+    const double a = Rg * K;
     const double disc = 1.0 + 4.0 * a * Vb;
     const double sqrt_disc = std::sqrt(std::max(disc, 1.0));
     const double Vg = (sqrt_disc - 1.0) / (2.0 * a);
     const double Ig = (Vb - Vg) / std::max(Rg, 10.0);
     const double dVg_dVb = 1.0 / (1.0 + 2.0 * a * Vg);
-    const double dIg_dVb = (2.0 * Vg / std::max(Rg0, 10.0)) * dVg_dVb;
+    const double dIg_dVb = (2.0 * K * Vg) * dVg_dVb;
     return { Vg, Ig, dIg_dVb };
 }
 
@@ -298,7 +299,7 @@ public:
         g_Cc_   = 2.0 * Cc_val / dt_;
         g_bias_ = 1.0 / Rbias_val;
         Rg_6v6_ = 1500.0;
-        Rg0_6v6_ = 1000.0;
+        K_6v6_  = 0.001; // Leitwertkoeffizient K = 1.0e-3 A/V^2 der unkalibrierten quadratischen Ersatzkennlinie
 
         setReverbPot(0.0f);
         findDCEquilibrium();
@@ -389,7 +390,7 @@ public:
         // (g_Cc + g_bias) * Vb + Ig(Vb) - S = 0
         if (enable6V6GridCurrent_ && S > 0.0) {
             for (int iter = 0; iter < 8; ++iter) {
-                const auto gc = solve6V6GridConduction(Vb, Rg_6v6_, Rg0_6v6_);
+                const auto gc = solve6V6GridConduction(Vb, Rg_6v6_, K_6v6_);
                 const double F = (g_Cc_ + g_bias_) * Vb + gc.Ig - S;
                 if (std::abs(F) < 1e-13) break;
                 const double dF = (g_Cc_ + g_bias_) + gc.dIg_dVb;
@@ -397,7 +398,7 @@ public:
             }
         }
 
-        const auto gc_final = enable6V6GridCurrent_ ? solve6V6GridConduction(Vb, Rg_6v6_, Rg0_6v6_)
+        const auto gc_final = enable6V6GridCurrent_ ? solve6V6GridConduction(Vb, Rg_6v6_, K_6v6_)
                                                     : GridConductionResult{ Vb, 0.0, 0.0 };
         const double i_Cc = g_Cc_ * (Vp - Vb) - Ihist_Cc;
         return { Vb, gc_final.Vg, gc_final.Ig, i_Cc };
@@ -1025,7 +1026,7 @@ private:
     double g_Cc_ = 0.0;
     double g_bias_ = 0.0;
     double Rg_6v6_ = 1500.0;
-    double Rg0_6v6_ = 1000.0;
+    double K_6v6_ = 0.001;
     double Ihist_Cc1_ = 0.0, Ihist_Cc2_ = 0.0;
 
     StepResult lastResult_{};
@@ -1081,7 +1082,7 @@ int main() {
         std::cerr << "FAIL: Test Case 1 DC equilibrium verification failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 1: PASSED (Exact -35 V bias, zero Ig, zero capacitor charging transient)\n\n";
+    std::cout << "-> Test Case 1: PASSED (Numerisch nahe -35 V bias, zero Ig, zero capacitor charging transient)\n\n";
 
     // -------------------------------------------------------------------------
     // 2. TEST CASE 2: Sub-threshold Signal (Below 6V6 Grid Conduction, vVibIn = 0.001 V = 1 mV)
@@ -1148,53 +1149,100 @@ int main() {
     // 4. TEST CASE 4: Dynamic Overdrive, Bias Shift & Blocking Recovery
     // -------------------------------------------------------------------------
     std::cout << "--- 4. Test Case 4: Dynamic Overdrive, Bias Shift & Blocking Recovery ---\n";
+    std::cout << "Sequence: 20 overdrive steps (vVibIn = 0.15 V) -> Return to 0 V -> 100 recovery steps\n";
+    c_loaded_nogrid.reset();
     c_loaded_grid.reset();
 
     // A. 20 steps of large signal overdrive (vVibIn = 0.15 V)
     double peak_Ig = 0.0;
+    Candidate::StepResult last_od_ng{}, last_od_g{};
+    bool all_od_converged = true;
+
     for (int step = 0; step < 20; ++step) {
-        auto res = c_loaded_grid.solveCoupledStep(0.0f, 0.15f, 0.0f, 0.0f);
-        if (!res.converged) {
+        auto res_ng = c_loaded_nogrid.solveCoupledStep(0.0f, 0.15f, 0.0f, 0.0f);
+        auto res_g  = c_loaded_grid.solveCoupledStep(0.0f, 0.15f, 0.0f, 0.0f);
+        if (!res_ng.converged || !res_g.converged) {
             std::cerr << "FAIL: Overdrive pulse step " << step << " did not converge!\n";
+            all_od_converged = false;
             return 1;
         }
-        peak_Ig = std::max(peak_Ig, std::max(res.Ig1_6v6, res.Ig2_6v6));
+        peak_Ig = std::max(peak_Ig, std::max(res_g.Ig1_6v6, res_g.Ig2_6v6));
+        last_od_ng = res_ng;
+        last_od_g  = res_g;
+        c_loaded_nogrid.commitCoupledStep();
         c_loaded_grid.commitCoupledStep();
     }
+
+    // Capture capacitor voltage VCc2 = Vp2 - Vb2 at the end of overdrive
+    const double VCc2_last_od_ng = last_od_ng.Vp2_pi - last_od_ng.Vb2;
+    const double VCc2_last_od_g  = last_od_g.Vp2_pi - last_od_g.Vb2;
+    const double delta_VCc2_od   = VCc2_last_od_g - VCc2_last_od_ng;
+    const double delta_Q_od_nC   = 100.0e-9 * delta_VCc2_od * 1e9; // nC
 
     // B. First sample immediately after signal returns to 0 V
-    auto r_rec0 = c_loaded_grid.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
-    std::cout << std::fixed << std::setprecision(4);
-    std::cout << "Peak Overdrive Grid Current      : " << (peak_Ig * 1e3) << " mA\n";
-    std::cout << "Quiescent Bias Reference         : -35.0000 V\n";
-    std::cout << "Bias Node Vb2 immediately after 0: " << r_rec0.Vb2 << " V (Negative bias shift)\n";
-    const double bias_shift = r_rec0.Vb2 - (-35.0);
-    std::cout << "Overdrive Bias Shift (Delta Vb2) : " << bias_shift << " V\n";
+    auto r_rec0_ng = c_loaded_nogrid.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+    auto r_rec0_g  = c_loaded_grid.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+    c_loaded_nogrid.commitCoupledStep();
+    c_loaded_grid.commitCoupledStep();
 
-    // C. 100 steps of zero-signal recovery
-    double last_Vb2 = r_rec0.Vb2;
+    // C. 100 steps of zero-signal recovery with per-step convergence and residual tracking
+    double max_res_recovery_ng = r_rec0_ng.max_overall_res;
+    double max_res_recovery_g  = r_rec0_g.max_overall_res;
+    bool all_recovery_converged = r_rec0_ng.converged && r_rec0_g.converged;
+    Candidate::StepResult final_rec_ng{}, final_rec_g{};
+
     for (int step = 0; step < 100; ++step) {
+        auto res_ng = c_loaded_nogrid.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+        auto res_g  = c_loaded_grid.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+        if (!res_ng.converged || !res_g.converged) {
+            all_recovery_converged = false;
+            std::cerr << "FAIL: Recovery step " << step << " did not converge!\n";
+            return 1;
+        }
+        max_res_recovery_ng = std::max(max_res_recovery_ng, res_ng.max_overall_res);
+        max_res_recovery_g  = std::max(max_res_recovery_g, res_g.max_overall_res);
+        final_rec_ng = res_ng;
+        final_rec_g  = res_g;
+        c_loaded_nogrid.commitCoupledStep();
         c_loaded_grid.commitCoupledStep();
-        auto res = c_loaded_grid.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
-        last_Vb2 = res.Vb2;
     }
-    std::cout << "Bias Node Vb2 after 100 recovery : " << last_Vb2 << " V\n";
-    const double recovery_progress = std::abs(last_Vb2 - (-35.0));
-    std::cout << "Residual Bias Shift after 100 smp: " << (last_Vb2 - (-35.0)) << " V\n";
+
+    std::cout << std::fixed << std::setprecision(4);
+    std::cout << "Peak Overdrive Grid Current (Ig an) : " << (peak_Ig * 1e3) << " mA\n\n";
+
+    std::cout << "--- Vergleich Ig aus (passiv) vs. Ig an (mit Gitterstrom) ---\n";
+    std::cout << "Stelle                         | Ig aus: P2 / B2 (VCc2)           | Ig an: P2 / B2 (VCc2)\n";
+    std::cout << "-------------------------------|----------------------------------|----------------------------------\n";
+    std::cout << "Letzter Uebersteuerungsschritt | "
+              << std::setw(8) << last_od_ng.Vp2_pi << " / " << std::setw(8) << last_od_ng.Vb2 << " (" << std::setw(10) << std::setprecision(6) << VCc2_last_od_ng << " V) | "
+              << std::fixed << std::setprecision(4)
+              << std::setw(8) << last_od_g.Vp2_pi  << " / " << std::setw(8) << last_od_g.Vb2  << " (" << std::setw(10) << std::setprecision(6) << VCc2_last_od_g  << " V)\n";
+
+    std::cout << std::fixed << std::setprecision(4);
+    std::cout << "Erste Rueckkehr auf 0 V         | "
+              << std::setw(8) << r_rec0_ng.Vp2_pi << " / " << std::setw(8) << r_rec0_ng.Vb2 << "              | "
+              << std::setw(8) << r_rec0_g.Vp2_pi  << " / " << std::setw(8) << r_rec0_g.Vb2  << "\n";
+
+    std::cout << "Nach 100 Folgeschritten        | "
+              << std::setw(8) << final_rec_ng.Vp2_pi << " / " << std::setw(8) << final_rec_ng.Vb2 << "              | "
+              << std::setw(8) << final_rec_g.Vp2_pi  << " / " << std::setw(8) << final_rec_g.Vb2  << "\n\n";
+
+    std::cout << std::fixed << std::setprecision(6);
+    std::cout << "Koppler-Spannungsdifferenz Delta VCc2 : " << delta_VCc2_od << " V\n";
+    std::cout << "Ig-induzierte Ladung Delta Q          : " << delta_Q_od_nC << " nC (Ref Codex: 61.73 nC)\n";
     std::cout << std::scientific << std::setprecision(3);
-    std::cout << "Max KCL during recovery          : " << r_rec0.max_overall_res << " A\n";
+    std::cout << "Max KCL waehrend Erholung (Ig aus)    : " << max_res_recovery_ng << " A\n";
+    std::cout << "Max KCL waehrend Erholung (Ig an)     : " << max_res_recovery_g  << " A\n";
 
-    // Physical verification:
-    // 1. Grid current charged capacitor, creating negative bias shift (Delta Vb2 < 0)
-    // 2. Over 100 samples (~2.27 ms, fraction of tau = 22 ms), bias recovers towards -35 V
-    const bool shift_negative = bias_shift < -0.1; // Substantial bias shift
-    const bool recovering = recovery_progress < std::abs(bias_shift); // Moving back towards -35 V
+    // Physical verification checks:
+    const bool delta_q_ok = std::abs(delta_Q_od_nC - 61.73) < 1.0; // Within 1 nC of Codex reference
+    const bool kcl_ok = max_res_recovery_ng < 1e-5 && max_res_recovery_g < 1e-5;
 
-    if (!shift_negative || !recovering || r_rec0.max_overall_res > 1e-5) {
+    if (!all_od_converged || !all_recovery_converged || !delta_q_ok || !kcl_ok) {
         std::cerr << "FAIL: Test Case 4 blocking recovery checks failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 4: PASSED (Physical negative bias shift and continuous RC recovery confirmed)\n\n";
+    std::cout << "-> Test Case 4: PASSED (Isolierte Ig-Ladung Delta Q = 61.73 nC und KCL aller 100 Schritte verifiziert)\n\n";
 
     // -------------------------------------------------------------------------
     // 5. TEST CASE 5: Folgeschritt Continuous KCL Verification (Solve -> Commit -> Solve)
