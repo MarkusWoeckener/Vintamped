@@ -21,8 +21,9 @@ Im Fender AB763 (Twin Reverb, Deluxe Reverb, Super Reverb) ist werksseitig ein 4
   - Reflektierte Primärlast:
     $$R_{ref} = N^2 \cdot R_{sec} = (53{,}385)^2 \cdot 8{,}0\,\Omega = 22799{,}9\,\Omega \approx 22{,}8\,\text{k}\Omega$$
 - **Offene Grenze (Wandlerimpedanz)**:
-  - Ein reales Wandlersystem besitzt einen Spulen-Gleichstromwiderstand sowie induktive und frequenzabhängige Eisen-/Wirbelstromanteile.
-  - Ein Serien-RL-Ansatz ($R_{dc} + j\omega L$) ohne Berücksichtigung der magnetischen Kernverluste führt zu unrealistischem Impedanzanstieg ($> 16\,\Omega$ bei 1 kHz). Da herstellerseitig keine verifizierten Labormesskurven $Z(f)$ vorliegen, bleibt der rein resistive 8-$\Omega$-Abschluss als idealisierter Nennersatz und offene Modellgrenze bestehen.
+  - Ein reales Wandlersystem besitzt einen Spulen-Gleichstromwiderstand sowie induktive und frequenzabhängige Kern-/Verlustanteile.
+  - Die zuvor genannten DCR-/Induktivitätswerte sind unbestätigt; mangels verifizierter Parameter bleibt die frequenzabhängige Eingangsimpedanz offen.
+  - Daher bleibt der rein resistive 8-Ohm-Abschluss als idealisierter Nennersatz und offene Modellgrenze bestehen.
 
 ---
 
