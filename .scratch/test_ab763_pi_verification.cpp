@@ -5,6 +5,7 @@
 #include <array>
 #include <string>
 #include <algorithm>
+#include <limits>
 
 // Norman Koren Triode Model (single 12AT7 section)
 struct TriodeKorenParameters {
@@ -272,6 +273,16 @@ bool solveDynamicStep(Vector7& V,
                       double tol = 1e-12) {
     if (maxIter <= 0) return false; // Explicit disabled-solver guard
 
+    // Strict finiteness check for all inputs and initial state
+    if (!std::isfinite(Vy) || !std::isfinite(Vspk) ||
+        !std::isfinite(g_Cpi) || !std::isfinite(h_pi) ||
+        !std::isfinite(g_Cg2) || !std::isfinite(h_g2)) {
+        return false;
+    }
+    for (int i = 0; i < NUM_NODES; ++i) {
+        if (!std::isfinite(V[i])) return false;
+    }
+
     double dummy_Ia1 = 0, dummy_Ia2 = 0, dummy_Ig1 = 0, dummy_Ig2 = 0, dummy_iCpi = 0, dummy_iCg2 = 0;
 
     for (int iter = 0; iter < maxIter; ++iter) {
@@ -280,9 +291,13 @@ bool solveDynamicStep(Vector7& V,
 
         double maxR = 0.0;
         for (int i = 0; i < NUM_NODES; ++i) {
+            if (!std::isfinite(r[i])) return false;
             maxR = std::max(maxR, std::abs(r[i]));
         }
         if (maxR < tol) {
+            for (int i = 0; i < NUM_NODES; ++i) {
+                if (!std::isfinite(V[i])) return false;
+            }
             return true; // Converged
         }
 
@@ -295,7 +310,9 @@ bool solveDynamicStep(Vector7& V,
             Vector7 r_pert = evaluatePIResiduals(V_pert, Vy, Vspk, g_Cpi, h_pi, g_Cg2, h_g2, p,
                                                 dummy_Ia1, dummy_Ia2, dummy_Ig1, dummy_Ig2, dummy_iCpi, dummy_iCg2);
             for (int row = 0; row < NUM_NODES; ++row) {
-                J[row][col] = (r_pert[row] - r[row]) / dV;
+                const double deriv = (r_pert[row] - r[row]) / dV;
+                if (!std::isfinite(deriv)) return false;
+                J[row][col] = deriv;
             }
         }
 
@@ -305,7 +322,9 @@ bool solveDynamicStep(Vector7& V,
         }
 
         for (int i = 0; i < NUM_NODES; ++i) {
+            if (!std::isfinite(deltaV[i])) return false;
             V[i] -= deltaV[i];
+            if (!std::isfinite(V[i])) return false;
         }
     }
 
@@ -314,6 +333,7 @@ bool solveDynamicStep(Vector7& V,
                                    dummy_Ia1, dummy_Ia2, dummy_Ig1, dummy_Ig2, dummy_iCpi, dummy_iCg2);
     double maxR = 0.0;
     for (int i = 0; i < NUM_NODES; ++i) {
+        if (!std::isfinite(r[i]) || !std::isfinite(V[i])) return false;
         maxR = std::max(maxR, std::abs(r[i]));
     }
     return (maxR < tol);
@@ -488,16 +508,25 @@ int main() {
     }
     std::cout << "-> Test Case 2: PASSED (Authentic LTP phase-splitting demonstrated)\n";
 
-    // TEST CASE 3: Negative check (disabled solver must fail)
-    std::cout << "\n--- 5. Test Case 3: Negative Check (Disabled solver guard) ---\n";
+    // TEST CASE 3: Negative checks (disabled solver, NaN, +Inf guards)
+    std::cout << "\n--- 5. Test Case 3: Negative Checks (Disabled solver, NaN, +Inf guards) ---\n";
     Vector7 V_bogus = V_state;
-    bool ok_neg = solveDynamicStep(V_bogus, Vy_pert, Vspk_dc, g_Cpi, h_pi, g_Cg2, h_g2, params, 0 /* disabled */);
-    std::cout << "Disabled solver returned: " << (ok_neg ? "TRUE (BAD)" : "FALSE (EXPECTED)") << "\n";
-    if (ok_neg) {
-        std::cerr << "FAIL: Negative check did not fail when solver was disabled!\n";
+    bool ok_neg_disabled = solveDynamicStep(V_bogus, Vy_pert, Vspk_dc, g_Cpi, h_pi, g_Cg2, h_g2, params, 0 /* disabled */);
+    std::cout << "Disabled solver (maxIter=0) returned : " << (ok_neg_disabled ? "TRUE (BAD)" : "FALSE (EXPECTED)") << "\n";
+
+    constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
+    bool ok_neg_nan = solveDynamicStep(V_bogus, qnan, Vspk_dc, g_Cpi, h_pi, g_Cg2, h_g2, params, 25);
+    std::cout << "NaN input solver (Vy=NaN) returned   : " << (ok_neg_nan ? "TRUE (BAD)" : "FALSE (EXPECTED)") << "\n";
+
+    constexpr double pos_inf = std::numeric_limits<double>::infinity();
+    bool ok_neg_inf = solveDynamicStep(V_bogus, pos_inf, Vspk_dc, g_Cpi, h_pi, g_Cg2, h_g2, params, 25);
+    std::cout << "Inf input solver (Vy=+Inf) returned  : " << (ok_neg_inf ? "TRUE (BAD)" : "FALSE (EXPECTED)") << "\n";
+
+    if (ok_neg_disabled || ok_neg_nan || ok_neg_inf) {
+        std::cerr << "FAIL: Negative checks failed to reject invalid/disabled inputs!\n";
         return 1;
     }
-    std::cout << "-> Test Case 3: PASSED (Disabled solver correctly rejected)\n";
+    std::cout << "-> Test Case 3: PASSED (Disabled, NaN, and +Inf correctly rejected)\n";
 
     std::cout << "\n=================================================================\n";
     std::cout << "  OVERALL VERIFICATION RESULT: ALL 3 TEST CASES PASSED\n";
