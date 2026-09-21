@@ -130,8 +130,18 @@ public:
 
         setReverbPot(reverbPot_);
         findDCEquilibrium();
+
+        const double dt = 1.0 / sampleRate_;
+        constexpr double Lm = 25.0;
+        default_R_dc_ = 1500.0;
+        default_R_ref_ = 53.385 * 53.385 * 8.0;
+        default_gm_ = dt / (2.0 * Lm);
+        default_G_ac_ = (1.0 / default_R_ref_) + default_gm_;
+        default_R_ac_ = 1.0 / default_G_ac_;
+        default_R_th_ = default_R_dc_ + default_R_ac_;
+        default_Vb_ = 410.0;
+
         defaultDriverStage_.prepare(sampleRate_);
-        defaultDriverStage_.setDynamicPlateLoad(473.95214f, 22800.0f);
         reset();
     }
 
@@ -189,7 +199,11 @@ public:
         vOutPI_ = 0.0f;
         vOutSend_ = 0.0f;
         defaultDriverStage_.reset();
-        defaultDriverStage_.setDynamicPlateLoad(473.95214f, 22800.0f);
+
+        const float ia0 = defaultDriverStage_.getDCAnodeCurrent();
+        default_im_ = ia0;
+        default_Ihist_m_ = ia0;
+        updateDefaultDriverTheveninSource();
     }
 
     struct OutputSample {
@@ -485,8 +499,23 @@ public:
         return OutputSample{ vOutPI_, vOutSend_ };
     }
 
+    inline void updateDefaultDriverTheveninSource() noexcept {
+        defaultDriverStage_.setDynamicPlateLoad(static_cast<float>(default_Vb_ + default_R_ac_ * default_Ihist_m_), static_cast<float>(default_R_th_));
+    }
+
+    inline void commitDefaultDriverTransformerStep() noexcept {
+        const float vp = defaultDriverStage_.getPlateVoltage();
+        const float ia = defaultDriverStage_.getAnodeCurrent();
+        const double vL = (default_Vb_ - default_R_dc_ * ia) - vp;
+        default_im_ = default_gm_ * vL + default_Ihist_m_;
+        default_Ihist_m_ = default_im_ + default_gm_ * vL;
+        updateDefaultDriverTheveninSource();
+    }
+
     [[nodiscard]] inline OutputSample processSample(float vNormIn, float vVibIn, float vTankIn) noexcept {
-        return processSample(vNormIn, vVibIn, vTankIn, defaultDriverStage_);
+        const auto out = processSample(vNormIn, vVibIn, vTankIn, defaultDriverStage_);
+        commitDefaultDriverTransformerStep();
+        return out;
     }
 
     [[nodiscard]] double getDCPlateVoltage() const noexcept { return vp0_; }
@@ -622,6 +651,17 @@ private:
     wdf::Triode2DLUT lut_{wdf::make12AX7Params()};
     wdf::TriodeStage defaultDriverStage_{22800.0f, 2200.0f, 25.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
                                          wdf::make12AT7ParallelParams(), 1500.0f};
+
+    // TR4 Transformer parameters & state for defaultDriverStage_
+    double default_Vb_ = 410.0;
+    double default_R_dc_ = 1500.0;
+    double default_R_ref_ = 53.385 * 53.385 * 8.0;
+    double default_R_th_ = 24200.0;
+    double default_R_ac_ = 22700.0;
+    double default_G_ac_ = 0.0;
+    double default_gm_ = 0.0;
+    double default_im_ = 0.003002448;
+    double default_Ihist_m_ = 0.003002448;
 };
 
 } // namespace dsp::circuits::preamps

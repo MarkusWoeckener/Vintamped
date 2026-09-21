@@ -37,11 +37,11 @@ public:
         // TR4 Transformer parameters (Fender 125A20B / 022921):
         constexpr double Lm = 25.0;            // 25 H magnetizing inductance (air-gapped core)
         R_dc_ = 1500.0;                        // Primary DC copper resistance
-        R_th_ = 22800.0;                       // Nominal 1 kHz primary reflected impedance
-        R_ac_ = R_th_ - R_dc_;                 // Reflected dynamic AC load: 21300 Ohm
-        G_ac_ = 1.0 / R_ac_;
+        R_ref_ = 53.385 * 53.385 * 8.0;        // Reflected 8-Ohm secondary load: ~22799.9058 Ohm
         gm_ = dt / (2.0 * Lm);
-        g_tank_prime_ = G_ac_ - gm_;
+        G_ac_ = (1.0 / R_ref_) + gm_;
+        R_ac_ = 1.0 / G_ac_;
+        R_th_ = R_dc_ + R_ac_;
         Vb_ = 410.0;
 
         driverStage_.prepare(sampleRate_);
@@ -81,15 +81,10 @@ public:
         const float vp = driverStage_.getPlateVoltage();
         const float ia = driverStage_.getAnodeCurrent();
 
-        // Primary induced voltage vL = (Vb - Rdc * Ia) - Vp
-        const double vL_raw = (Vb_ - R_dc_ * ia) - vp;
+        // Primary induced winding voltage vL = (Vb - Rdc * Ia) - Vp
+        const double vL = (Vb_ - R_dc_ * ia) - vp;
 
-        // Core saturation at ~66.7 V prim (~1.25 V sec peak drive limit)
-        constexpr double Vsat_prim = 66.73125; // 53.385 * 1.25 V
-        const double x = vL_raw / Vsat_prim;
-        const double vL = Vsat_prim * std::tanh(x);
-
-        // Trapezoidal integration for magnetizing current
+        // Magnetizing companion trapezoidal update
         im_ = gm_ * vL + Ihist_m_;
         Ihist_m_ = im_ + gm_ * vL;
 
@@ -100,7 +95,7 @@ public:
         constexpr double invN = 1.0 / 53.385;
         const double vSecRaw = vL * invN;
 
-        // Butterworth 6.5 kHz leakage inductance roll-off
+        // Butterworth 6.5 kHz roll-off
         const double y = lp_b0_ * vSecRaw + tr4_lp_s1_;
         tr4_lp_s1_ = lp_b1_ * vSecRaw - lp_a1_ * y + tr4_lp_s2_;
         tr4_lp_s2_ = lp_b2_ * vSecRaw - lp_a2_ * y;
@@ -235,14 +230,15 @@ private:
     double lp_a1_ = 0.0, lp_a2_ = 0.0;
     double lp_s1_ = 0.0, lp_s2_ = 0.0;
 
+public:
     // TR4 Physical Transformer Parameters & State
     double Vb_ = 410.0;
     double R_dc_ = 1500.0;
-    double R_th_ = 22800.0;
-    double R_ac_ = 21300.0;
+    double R_ref_ = 53.385 * 53.385 * 8.0;
+    double R_th_ = 24200.0;
+    double R_ac_ = 22700.0;
     double G_ac_ = 0.0;
     double gm_ = 0.0;
-    double g_tank_prime_ = 0.0;
 
     double im_ = 0.003002448;
     double Ihist_m_ = 0.003002448;

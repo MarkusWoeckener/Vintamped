@@ -192,6 +192,7 @@ public:
     [[nodiscard]] inline SpringReverbDriver& getDriverMutable() noexcept { return driver_; }
     [[nodiscard]] inline const SpringTankConvolver& getTank() const noexcept { return tank_; }
     [[nodiscard]] inline SpringTankConvolver& getTankMutable() noexcept { return tank_; }
+    [[nodiscard]] inline float getPrevDrive() const noexcept { return prevDrive_; }
 
 private:
     SpringReverbDriver driver_;
