@@ -133,10 +133,9 @@ public:
                 vTankRaw = prevTankOut_ + frac * (currTankOut_ - prevTankOut_);
             }
 
-            // Model boundary: Accutronics 4AB3C1B electromechanical transducer insertion loss (~ -46 dB to -50 dB).
-            // Convolver IR is internally peak-normalized to 1.0; kTransducerScale translates ~1-3V secondary drive
-            // into realistic ~5-15mV recovery coil signal feeding the V4a (12AX7) grid.
-            // Absolute mechanical transfer function without lab measurements remains an explicit model boundary.
+            // Model boundary: Uncalibrated heuristic scaling factor (0.005) from convolver output to V4a grid.
+            // Convolver IR is internally peak-normalized to 1.0. Absolute electromechanical insertion loss and
+            // transducer transfer function are not verified by lab measurements and remain an explicit uncalibrated model boundary.
             constexpr float kTransducerScale = 0.005f;
             const float vTankGrid = vTankRaw * kTransducerScale;
 

@@ -24,9 +24,9 @@ namespace dsp::circuits::reverb {
  *      - Thevenin voltage: Vth[n] = Vb + Rac * Ihist_m[n].
  *  - Model Boundaries & Replacement Parameters:
  *      - Rdc = 1.5k and Lm = 25H are engineering replacement parameters (no verified historical Schumacher lab measurement).
- *      - Secondary load is modeled as nominal 8 Ohm purely resistive (transducer reactive impedance Z(f) left as open boundary).
+ *      - Secondary load is modeled as an idealized nominal 8 Ohm resistive replacement (transducer reactive impedance Z(f) left as open boundary).
  *      - Non-linear B-H magnetic core saturation is currently omitted (linear conservative port).
- *      - 6.5 kHz 2nd-order Butterworth lowpass is a post-secondary acoustic bandwidth approximation (one-way, no electrical feedback to primary).
+ *      - 6.5 kHz 2nd-order Butterworth lowpass is an unverified heuristic model filter (one-way, no electrical feedback to primary).
  *  - Generic fallback path: Preserves legacy driver stage (Rk = 1.1k, Ck = 44uF) for non-Blackface software reverb.
  * 
  * Hard real-time safe, zero heap allocations, noexcept, inline.
