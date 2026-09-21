@@ -266,7 +266,7 @@ void testDrySummingFilterFrequencyResponse() {
     reverb.reset();
     for (int i = 0; i < kWarmup + kMeasure; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(sampleRate);
-        const float out = reverb.processSample(std::sin(2.0f * std::numbers::pi_v<float> * 1000.0f * t));
+        const float out = reverb.processSample(0.05f * std::sin(2.0f * std::numbers::pi_v<float> * 1000.0f * t));
         if (i >= kWarmup) peak1k = std::max(peak1k, std::abs(out));
     }
 
@@ -274,7 +274,7 @@ void testDrySummingFilterFrequencyResponse() {
     reverb.reset();
     for (int i = 0; i < kWarmup + kMeasure; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(sampleRate);
-        const float out = reverb.processSample(std::sin(2.0f * std::numbers::pi_v<float> * 10000.0f * t));
+        const float out = reverb.processSample(0.05f * std::sin(2.0f * std::numbers::pi_v<float> * 10000.0f * t));
         if (i >= kWarmup) peak10k = std::max(peak10k, std::abs(out));
     }
 

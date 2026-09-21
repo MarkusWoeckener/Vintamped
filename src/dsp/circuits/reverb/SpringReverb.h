@@ -3,7 +3,7 @@
 #include "SpringReverbDriver.h"
 #include "SpringTankConvolver.h"
 #include "dsp/circuits/RigEnums.h"
-#include "dsp/circuits/preamps/AB763CoupledV4Exact.h"
+#include "dsp/circuits/preamps/AB763CoupledSystem.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,18 +12,19 @@
 namespace dsp::circuits::reverb {
 
 /**
- * @brief Complete Fender AB763 Physical Spring Reverb & V4 Mixer Module.
+ * @brief Complete Fender AB763 Physical Spring Reverb & Coupled Preamp/Mixer Core.
  * 
  * Circuit stages:
  *  1. Fender 12AT7 Twin-Triode WDF Driver & 125A20B Transformer (SpringReverbDriver).
  *  2. Accutronics Zero-Latency Partitioned Convolver Tank (SpringTankConvolver).
- *  3. Physically-exact fully-coupled V4a Reverb Recovery & V4b Active Mixer System
- *     (AB763CoupledV4Exact):
- *     - Shared 820 Ohm || 25 uF cathode
+ *  3. Physically-exact fully-coupled AB763 Core System (AB763CoupledSystem):
+ *     - Shared cathode Node A (V1b/V2b): 820 Ohm || 25 uF
+ *     - Shared cathode Node E (V4a/V4b): 820 Ohm || 25 uF
+ *     - Common B+ Supply Node D: 270.0 V
  *     - 100k-L Reverb pot + 470k mixing branch
  *     - 3.3M || 10pF dry branch
- *     - Loaded output network (100nF, 50k tremolo, 220k mix, 258k normal, 1nF/1M PI)
- *     - 5x5 MNA simultaneous solution without 1-sample delays.
+ *     - Loaded output network (Nodes X, Y, N1, Z)
+ *     - 8x8 MNA simultaneous solution without split approximations or 1-sample delays.
  * 
  * Features:
  *  - Deterministic 0 Samples Latency.
@@ -52,14 +53,15 @@ public:
 
         driver_.prepare(sampleRate_);
         tank_.prepare(tankSampleRate_, maxBlockSize);
-        coupledMixer_.prepare(sampleRate_);
+        coupledSystem_.prepare(sampleRate_);
         reset();
     }
 
     void reset() noexcept {
         driver_.reset();
         tank_.reset();
-        coupledMixer_.reset();
+        coupledSystem_.reset();
+        prevDrive_ = 0.0f;
         downsampleAccum_ = 0.0f;
         downsampleCount_ = 0;
         prevTankOut_ = 0.0f;
@@ -73,7 +75,7 @@ public:
      */
     inline void setMix(float mix) noexcept {
         mix_ = std::clamp(mix, 0.0f, 1.0f);
-        coupledMixer_.setReverbPot(mix_);
+        coupledSystem_.setReverbPot(mix_);
     }
 
     /**
@@ -94,27 +96,28 @@ public:
     [[nodiscard]] inline float getMix() const noexcept { return mix_; }
     [[nodiscard]] inline float getDwell() const noexcept { return dwell_; }
     [[nodiscard]] inline ReverbType getTankType() const noexcept { return tank_.getTankType(); }
-    [[nodiscard]] inline preamps::AB763CoupledV4Exact& getCoupledMixer() noexcept { return coupledMixer_; }
-    [[nodiscard]] inline const preamps::AB763CoupledV4Exact& getCoupledMixer() const noexcept { return coupledMixer_; }
+    [[nodiscard]] inline preamps::AB763CoupledSystem& getCoupledSystem() noexcept { return coupledSystem_; }
+    [[nodiscard]] inline const preamps::AB763CoupledSystem& getCoupledSystem() const noexcept { return coupledSystem_; }
+
+    // Backward-compatibility alias
+    [[nodiscard]] inline preamps::AB763CoupledSystem& getCoupledMixer() noexcept { return coupledSystem_; }
+    [[nodiscard]] inline const preamps::AB763CoupledSystem& getCoupledMixer() const noexcept { return coupledSystem_; }
 
     /**
      * @brief Process a single sample through the spring reverb (0 samples latency).
-     * @param vIn Preamp output voltage in Volts (post-20nF coupling capacitor).
-     * @param isBlackface When true, solves the fully-coupled AB763 V4a/V4b mixer stage.
+     * @param vIn Preamp output voltage in Volts (Vibrato channel volume pot feeding V2b grid).
+     * @param isBlackface When true, solves the fully-coupled AB763 system (V1b, V2b, V4a, V4b, Send, Dry, Output).
      * @return Summed Dry/Wet output voltage in Volts at Phase Inverter grid.
      */
     [[nodiscard]] inline float processSample(float vIn, bool isBlackface = true) noexcept {
         if (isBlackface) {
-            // 1. Reverb Driver: 12AT7 driver tapped post-20nF cap through 500pF coupling cap
-            const float vDrive = driver_.processSample(vIn);
-
-            // 2. Spring Tank Convolver: Accutronics multi-reflection dispersive convolution (0 latency)
+            // 1. Spring Tank Convolver: Accutronics multi-reflection dispersive convolution (0 latency)
             // Continues processing at all times so tank state evolves naturally even when mix is 0
             float vTankRaw = 0.0f;
             if (decimationFactor_ == 1) {
-                vTankRaw = tank_.processSample(vDrive);
+                vTankRaw = tank_.processSample(prevDrive_);
             } else {
-                downsampleAccum_ += vDrive;
+                downsampleAccum_ += prevDrive_;
                 ++downsampleCount_;
                 if (downsampleCount_ >= decimationFactor_) {
                     downsampleCount_ = 0;
@@ -127,13 +130,16 @@ public:
                 vTankRaw = prevTankOut_ + frac * (currTankOut_ - prevTankOut_);
             }
 
-            // 3. Vorläufige Tank-Pegelkalibrierung mit noch unbelegter physikalischer Skalierung
-            // (nicht abgeleiteter Bauteilwert; skaliert normierte Convolver-Spitze auf ~2-5mV V4a-Gitterhub)
             constexpr float kTransducerScale = 0.005f;
             const float vTankGrid = vTankRaw * kTransducerScale;
 
-            // 4. Vollständig gekoppeltes V4a/V4b-System: V4b bleibt auch bei Poti=0 als Aufholstufe aktiv
-            return coupledMixer_.processSample(vIn, vTankGrid);
+            // 2. Fully coupled AB763 network (V1b, V2b, V4a, V4b, Send, Dry, Output network)
+            const auto out = coupledSystem_.processSample(0.0f, vIn, vTankGrid);
+
+            // 3. 12AT7 Reverb Driver fed by physical Send port voltage
+            prevDrive_ = driver_.processDriverSample(out.vSend);
+
+            return out.vPI;
         }
 
         // Fallback for non-Blackface preamps: preserve original bypass and mix^2 * 0.38 gain staging
@@ -188,13 +194,14 @@ private:
     float downsampleAccum_ = 0.0f;
     float prevTankOut_ = 0.0f;
     float currTankOut_ = 0.0f;
+    float prevDrive_ = 0.0f;
 
     float mix_ = 0.0f;
     float dwell_ = 0.50f;
 
     SpringReverbDriver driver_;
     SpringTankConvolver tank_;
-    preamps::AB763CoupledV4Exact coupledMixer_;
+    preamps::AB763CoupledSystem coupledSystem_;
 };
 
 } // namespace dsp::circuits::reverb

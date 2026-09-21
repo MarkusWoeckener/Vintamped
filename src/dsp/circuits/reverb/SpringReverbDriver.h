@@ -94,6 +94,36 @@ public:
         return static_cast<float>(y);
     }
 
+    /**
+     * @brief Process driver from coupled AB763 Send port (voltage across 1M post-500pF cap).
+     * @param vSend Send port voltage in Volts (already incorporates authentic 500pF/1M network).
+     * @return Secondary coil drive voltage in Volts.
+     */
+    [[nodiscard]] inline float processDriverSample(float vSend) noexcept {
+        const float gridDrive = vSend * (dwell_ * 0.15f);
+
+        // 12AT7 Twin-Triode Driver Stage
+        const float vPlateAc = driverStage_.processSample(gridDrive);
+
+        // Fender 125A20B Step-down Transformer
+        constexpr float kTurnsRatio = 53.385f;
+        const float vSecRaw = vPlateAc / kTurnsRatio;
+
+        // Core saturation
+        coreFlux_ = coreFlux_ * kFluxLeak_ + vSecRaw * (1.0f - kFluxLeak_);
+        constexpr float kSatLevel = 1.25f;
+        const float vCombined = vSecRaw - 0.35f * coreFlux_;
+        const float vSaturated = std::tanh(vCombined / kSatLevel) * kSatLevel;
+
+        // Butterworth 6.5 kHz lowpass
+        const double x = static_cast<double>(vSaturated);
+        const double y = lp_b0_ * x + lp_s1_;
+        lp_s1_ = lp_b1_ * x - lp_a1_ * y + lp_s2_;
+        lp_s2_ = lp_b2_ * x - lp_a2_ * y;
+
+        return static_cast<float>(y);
+    }
+
 private:
     void updateDwellFilter() noexcept {
         // Physical Fender AB763 input network:

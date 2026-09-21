@@ -2,7 +2,6 @@
 
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
-#include "dsp/circuits/preamps/AB763CoupledCathodeA.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -10,14 +9,13 @@
 namespace dsp::circuits::preamps {
 
 /**
- * @brief Fender AB763 Deluxe Reverb / Twin Reverb Clean Preamp (1964/1965).
+ * @brief Fender AB763 Deluxe Reverb / Twin Reverb Clean Preamp Front-End (1964/1965).
  * 
  * Physical topology:
  *  - V1a Input Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 270V (Node D).
  *  - AB763 Tone Stack: 100k slope resistor, 250pF treble, 100nF bass, 47nF mid.
  *  - Volume Potentiometer (1M) with switchable 47pF Bright-Cap (Deluxe Reverb Vibrato channel).
- *  - Coupled V1b/V2b Recovery Stage (Node A): Ra1 = Ra2 = 100k, Rk = 820 Ohm || Ck = 25uF,
- *    Vb = 270V, Cout = 20nF into Vibrato mixer load.
+ *  - Feeds V2b grid in the fully-coupled AB763 system (V1b, V2b, V4a, V4b, Mixer).
  * 
  * Zero-Heap in audio path, noexcept, inline.
  */
@@ -30,7 +28,6 @@ public:
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         v1aStage_.prepare(sampleRate_);
-        coupledCathodeAStage_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
         updateVolumeFilter();
         reset();
@@ -38,7 +35,6 @@ public:
 
     void reset() noexcept {
         v1aStage_.reset();
-        coupledCathodeAStage_.reset();
         toneStack_.reset();
         vol_s1_ = 0.0f;
     }
@@ -90,9 +86,9 @@ public:
 
     /**
      * @brief Process a single input sample (Vin in Volts).
-     * @return Preamp output voltage in Volts.
+     * @return Output voltage at V2b grid in Volts (feeds coupled AB763 network).
      */
-    [[nodiscard]] inline float processSample(float vIn) noexcept {
+     [[nodiscard]] inline float processSample(float vIn) noexcept {
         // 1. V1a Clean Input Stage: Tone stack connects directly to V1a plate (no coupling cap in AB763)
         (void)v1aStage_.processSample(vIn);
         const float v1aAcOut = v1aStage_.getPlateVoltageAC();
@@ -104,22 +100,8 @@ public:
         const float vVol = vol_b0_ * vTone + vol_s1_;
         vol_s1_ = vol_b1_ * vTone - vol_a1_ * vVol;
 
-        // 4. Coupled V1b/V2b Recovery Stage at Node A:
-        // V1b (Normal channel) is inactive (Vg1 = 0V) but actively biases shared Node A (820 Ohm || 25uF).
-        // V2b (Vibrato channel) grid is driven by Volume output (vVol), AC-coupled via 20nF Cout.
-        const float v2bOut = coupledCathodeAStage_.processSample(vVol);
-
-        // 5. Authentic Fender AB763 Signal Port:
-        // Returns the signal directly post-20nF coupling cap, feeding both
-        // the 500pF Reverb Send and the 3.3M || 10pF Dry Mixer branch.
-        return v2bOut;
-    }
-
-    [[nodiscard]] inline const AB763CoupledCathodeA& getCoupledCathodeA() const noexcept {
-        return coupledCathodeAStage_;
-    }
-    [[nodiscard]] inline AB763CoupledCathodeA& getCoupledCathodeA() noexcept {
-        return coupledCathodeAStage_;
+        // Returns signal feeding V2b grid in the coupled AB763 network
+        return vVol;
     }
 
 private:
@@ -163,10 +145,6 @@ private:
 
     // AB763 Tone Stack (100k slope, 250pF treble, 100nF bass, 47nF mid)
     ToneStack toneStack_{ToneStackType::Blackface};
-
-    // Coupled V1b/V2b Recovery Stage at Node A: Ra1 = Ra2 = 100k, Rk = 820 Ohm || 25uF, Vb = 270V (Node D),
-    // Cout1 = 47nF (Normal RL = 220k), Cout2 = 20nF (Vibrato RL = 1M).
-    AB763CoupledCathodeA coupledCathodeAStage_{};
 };
 
 } // namespace dsp::circuits::preamps
