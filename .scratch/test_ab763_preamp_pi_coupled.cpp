@@ -348,8 +348,14 @@ inline bool solveLinear7x7(Matrix7x7 A, Vector7 b, Vector7& x) {
  */
 class AB763PreampPICoupledCandidate {
 public:
-    explicit AB763PreampPICoupledCandidate(bool enable6V6Load = false, bool enable6V6GridCurrent = true, bool enableOT = false) noexcept
-        : enable6V6Load_(enable6V6Load), enable6V6GridCurrent_(enable6V6GridCurrent), enableOT_(enableOT) {}
+    explicit AB763PreampPICoupledCandidate(bool enable6V6Load = false,
+                                           bool enable6V6GridCurrent = true,
+                                           bool enableOT = false,
+                                           bool enableNFB = false) noexcept
+        : enable6V6Load_(enable6V6Load),
+          enable6V6GridCurrent_(enable6V6GridCurrent),
+          enableOT_(enableOT),
+          enableNFB_(enableNFB) {}
 
     void setEnable6V6Load(bool enable) noexcept { enable6V6Load_ = enable; }
     [[nodiscard]] bool is6V6LoadEnabled() const noexcept { return enable6V6Load_; }
@@ -359,6 +365,9 @@ public:
 
     void setEnableOT(bool enable) noexcept { enableOT_ = enable; }
     [[nodiscard]] bool isOTEnabled() const noexcept { return enableOT_; }
+
+    void setEnableNFB(bool enable) noexcept { enableNFB_ = enable; }
+    [[nodiscard]] bool isNFBEnabled() const noexcept { return enableNFB_; }
 
     struct StepResult {
         bool converged = false;
@@ -379,14 +388,18 @@ public:
         double Ig2_6v6_1 = 0.0,   Ig2_6v6_2 = 0.0;   // Screen grid currents (Amperes)
         double drop_Rg2_1 = 0.0,  drop_Rg2_2 = 0.0;  // 470 Ohm screen resistor drops (Volts)
         double screen_res_1 = 0.0, screen_res_2 = 0.0; // Screen KCL residuals (Amperes)
-        // 6V6 Push-Pull Output Transformer Port (Deluxe AB763: Center-Tapped with resistive load)
+        // 6V6 Push-Pull Output Transformer Port (Deluxe AB763: Center-Tapped with resistive load & NFB)
         double Va1_6v6 = 420.0, Va2_6v6 = 420.0;     // Anode voltages (Volts)
-        double v_ot = 0.0;                           // Differential primary signal voltage v = (Raa/4)*(Ia1 - Ia2) (Volts)
+        double v_ot = 0.0;                           // Differential primary signal voltage v (Volts)
         double Vsek_ot = 0.0;                        // Secondary output voltage across Rload (Volts)
-        double Psek_ot = 0.0;                        // Power delivered to secondary load (Watts)
+        double Psek_ot = 0.0;                        // Total secondary power delivered Pload + Pfb (Watts)
         double Pprim_ot = 0.0;                       // Primary AC power v*(Ia1 - Ia2) (Watts)
-        double ot_power_res = 0.0;                   // Energy balance residual Psek - Pprim (Watts)
-        double ot_kcl_res = 0.0;                     // Port KCL residual v - (Raa/4)*(Ia1 - Ia2) (Volts)
+        double Pload_ot = 0.0;                       // Power delivered to 8 Ohm speaker load (Watts)
+        double Pfb_ot = 0.0;                         // Power delivered to feedback loop (Watts)
+        double Ifb_ot = 0.0;                         // Feedback current (Vsek - Vf) / Rfb (Amperes)
+        double Isek_ot = 0.0;                        // Total secondary current Iload + Ifb (Amperes)
+        double ot_power_res = 0.0;                   // Energy balance residual |Psek - Pprim| (Watts)
+        double ot_kcl_res = 0.0;                     // Port KCL residual (Volts)
         // Currents & residuals
         double delta_bZ = 0;
         double i_port = 0;
@@ -401,6 +414,7 @@ public:
         double interface_res = 0;
         double max_bias_res = 0;
         double max_grid_res = 0;
+        double max_electrical_kcl_A = 0;
         double max_overall_res = 0;
     };
 
@@ -716,7 +730,15 @@ public:
         int totalIter = 0;
         double final_Vx = 0.0, final_Vy = 0.0, final_VN1 = 0.0;
         double delta_bZ_prev = 0.0, err_prev = 0.0;
+        const double pol_ot = (enableOT_ && enableNFB_) ? -1.0 : 1.0;
+        const double G_load = 1.0 / Rload_;
+        const double G_fb = (enableOT_ && enableNFB_) ? (1.0 / pi_Rfb_) : 0.0;
+        const double G_tot = G_load + G_fb;
+        const double factor_Ia = (n_ot_ * n_ot_) / (4.0 * G_tot);
+        const double factor_Vf = (enableOT_ && enableNFB_) ? (pol_ot * n_ot_ / (2.0 * G_tot * pi_Rfb_)) : 0.0;
+
         double v_ot_curr = v_ot_prev_;
+        double Vsek_curr = enableOT_ ? (pol_ot * 2.0 * v_ot_curr / n_ot_) : 0.0;
 
         for (int iter = 0; iter < MAX_COUPLED_ITER; ++iter) {
             totalIter = iter + 1;
@@ -843,6 +865,7 @@ public:
             final_Vy  = H_out_[1][0] * g_C100n_ * curr_dVpb + H_out_[1][2] * g_C47n_ * curr_dVp1 + (v_hist[1] + H_out_[1][3] * delta_bZ);
 
             // 4. Solve PI 7-node step with input Vy and non-linear 6V6 plate loading:
+            const double v_fb_k = (enableOT_ && enableNFB_) ? Vsek_curr : vFeedbackIn;
             double max_pi_res = 0.0;
             for (int pi_iter = 0; pi_iter < 14; ++pi_iter) {
                 const double Vz_k  = V_pi[PI_Z];
@@ -869,7 +892,7 @@ public:
                 Vector7 r_pi{};
                 r_pi[PI_Z]  = (Vt_k - Vz_k) / pi_Rpi_ + iCpi_k - Ig1_k;
                 r_pi[PI_G2] = (Vt_k - Vg2_k) / pi_Rg2_ - iCg2_k - Ig2_k;
-                r_pi[PI_F]  = (Vt_k - Vf_k) / pi_Rtail_ + (vFeedbackIn - Vf_k) / pi_Rfb_ - Vf_k / pi_Rshunt_ + iCg2_k;
+                r_pi[PI_F]  = (Vt_k - Vf_k) / pi_Rtail_ + (v_fb_k - Vf_k) / pi_Rfb_ - Vf_k / pi_Rshunt_ + iCg2_k;
                 r_pi[PI_K]  = (Ia1_k + Ig1_k + Ia2_k + Ig2_k) - (Vk_k - Vt_k) / pi_Rk_;
                 r_pi[PI_T]  = (Vk_k - Vt_k) / pi_Rk_ + (Vz_k - Vt_k) / pi_Rpi_ + (Vg2_k - Vt_k) / pi_Rg2_ - (Vt_k - Vf_k) / pi_Rtail_;
                 r_pi[PI_P1] = (pi_Vc_ - Vp1_k) / pi_Ra1_ - Ia1_k - load1_k.i_Cc;
@@ -909,7 +932,7 @@ public:
                     Vector7 r_pert{};
                     r_pert[PI_Z]  = (p_Vt - p_Vz) / pi_Rpi_ + p_iCpi - p_Ig1;
                     r_pert[PI_G2] = (p_Vt - p_Vg2) / pi_Rg2_ - p_iCg2 - p_Ig2;
-                    r_pert[PI_F]  = (p_Vt - p_Vf) / pi_Rtail_ + (vFeedbackIn - p_Vf) / pi_Rfb_ - p_Vf / pi_Rshunt_ + p_iCg2;
+                    r_pert[PI_F]  = (p_Vt - p_Vf) / pi_Rtail_ + (v_fb_k - p_Vf) / pi_Rfb_ - p_Vf / pi_Rshunt_ + p_iCg2;
                     r_pert[PI_K]  = (p_Ia1 + p_Ig1 + p_Ia2 + p_Ig2) - (p_Vk - p_Vt) / pi_Rk_;
                     r_pert[PI_T]  = (p_Vk - p_Vt) / pi_Rk_ + (p_Vz - p_Vt) / pi_Rpi_ + (p_Vg2 - p_Vt) / pi_Rg2_ - (p_Vt - p_Vf) / pi_Rtail_;
                     r_pert[PI_P1] = (pi_Vc_ - p_Vp1) / pi_Ra1_ - p_Ia1 - p_load1.i_Cc;
@@ -923,9 +946,37 @@ public:
                 Vector7 dV_sol{};
                 if (!solveLinear7x7(J_pi, r_pi, dV_sol)) { res.converged = false; return res; }
                 for (int c = 0; c < PI_NUM_NODES; ++c) V_pi[c] -= dV_sol[c];
+
+                // Re-evaluate residual directly on updated candidate V_pi
+                const auto re_load1 = solveBiasBranch(V_pi[PI_P1], Ihist_Cc1_, Va1_k);
+                const auto re_load2 = solveBiasBranch(V_pi[PI_P2], Ihist_Cc2_, Va2_k);
+                const double re_iCpi = g_Cpi_ * (final_Vy - V_pi[PI_Z]) - Ihist_Cpi_;
+                const double re_iCg2 = g_Cg2_ * (V_pi[PI_G2] - V_pi[PI_F]) - Ihist_Cg2_;
+                const double re_Ia1 = computeAnalyticalIa(V_pi[PI_Z] - V_pi[PI_K], V_pi[PI_P1] - V_pi[PI_K], pi_tube_);
+                const double re_Ig1 = computeGridCurrent(V_pi[PI_Z] - V_pi[PI_K], pi_tube_.Rg0);
+                const double re_Ia2 = computeAnalyticalIa(V_pi[PI_G2] - V_pi[PI_K], V_pi[PI_P2] - V_pi[PI_K], pi_tube_);
+                const double re_Ig2 = computeGridCurrent(V_pi[PI_G2] - V_pi[PI_K], pi_tube_.Rg0);
+
+                r_pi[PI_Z]  = (V_pi[PI_T] - V_pi[PI_Z]) / pi_Rpi_ + re_iCpi - re_Ig1;
+                r_pi[PI_G2] = (V_pi[PI_T] - V_pi[PI_G2]) / pi_Rg2_ - re_iCg2 - re_Ig2;
+                r_pi[PI_F]  = (V_pi[PI_T] - V_pi[PI_F]) / pi_Rtail_ + (v_fb_k - V_pi[PI_F]) / pi_Rfb_ - V_pi[PI_F] / pi_Rshunt_ + re_iCg2;
+                r_pi[PI_K]  = (re_Ia1 + re_Ig1 + re_Ia2 + re_Ig2) - (V_pi[PI_K] - V_pi[PI_T]) / pi_Rk_;
+                r_pi[PI_T]  = (V_pi[PI_K] - V_pi[PI_T]) / pi_Rk_ + (V_pi[PI_Z] - V_pi[PI_T]) / pi_Rpi_ + (V_pi[PI_G2] - V_pi[PI_T]) / pi_Rg2_ - (V_pi[PI_T] - V_pi[PI_F]) / pi_Rtail_;
+                r_pi[PI_P1] = (pi_Vc_ - V_pi[PI_P1]) / pi_Ra1_ - re_Ia1 - re_load1.i_Cc;
+                r_pi[PI_P2] = (pi_Vc_ - V_pi[PI_P2]) / pi_Ra2_ - re_Ia2 - re_load2.i_Cc;
+
+                max_pi_res = 0.0;
+                for (int i = 0; i < PI_NUM_NODES; ++i) max_pi_res = std::max(max_pi_res, std::abs(r_pi[i]));
+                if (iter > 50 && max_pi_res > 1e-7) {
+                    std::cout << "r_pi elements: ";
+                    for (int i = 0; i < 7; ++i) std::cout << "r[" << i << "]=" << r_pi[i] << " ";
+                    std::cout << "\n";
+                }
+                if (max_pi_res < 1e-11) break;
             }
 
-            // Update coupled OT primary voltage given freshly updated PI plate voltages
+            // Update coupled OT primary voltage given freshly updated PI plate & tail voltages
+            double ot_nfb_mismatch = 0.0;
             if (enableOT_) {
                 for (int ot_iter = 0; ot_iter < 15; ++ot_iter) {
                     const double curr_Va1 = Vct_ - v_ot_curr;
@@ -935,7 +986,7 @@ public:
                     const auto sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_);
                     const auto sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_);
 
-                    const double F = v_ot_curr - 0.25 * Raa_ * (sg1.Ia - sg2.Ia);
+                    const double F = v_ot_curr - factor_Ia * (sg1.Ia - sg2.Ia) - factor_Vf * V_pi[PI_F];
                     if (std::abs(F) < 1e-12) break;
 
                     constexpr double dv = 1e-6;
@@ -944,7 +995,7 @@ public:
                     const auto b2_p = solveBiasBranch(V_pi[PI_P2], Ihist_Cc2_, Vct_ + v_p);
                     const auto sg1_p = solveScreenGridOperatingPoint(b1_p.Vg, Vct_ - v_p, Vscreen_supply_, Rg2_6v6_, p6v6_);
                     const auto sg2_p = solveScreenGridOperatingPoint(b2_p.Vg, Vct_ + v_p, Vscreen_supply_, Rg2_6v6_, p6v6_);
-                    const double F_p = v_p - 0.25 * Raa_ * (sg1_p.Ia - sg2_p.Ia);
+                    const double F_p = v_p - factor_Ia * (sg1_p.Ia - sg2_p.Ia) - factor_Vf * V_pi[PI_F];
                     const double dF = (F_p - F) / dv;
 
                     const double step = -F / dF;
@@ -955,6 +1006,9 @@ public:
                     if (next_v < v_min) next_v = 0.5 * (v_ot_curr + v_min);
                     v_ot_curr = next_v;
                 }
+                const double Vsek_solved = pol_ot * (2.0 * v_ot_curr) / n_ot_;
+                ot_nfb_mismatch = (enableOT_ && enableNFB_) ? std::abs(Vsek_solved - v_fb_k) : 0.0;
+                Vsek_curr = (enableOT_ && enableNFB_) ? 0.5 * (v_fb_k + Vsek_solved) : Vsek_solved;
             }
 
             // 5. Target excitation at Node Z from newly solved PI state:
@@ -962,7 +1016,7 @@ public:
             const double err = target_delta_bZ - delta_bZ;
             const double mismatch = std::abs(err);
 
-            if (maxF_pre < TOL && max_pi_res < TOL && mismatch < TOL) {
+            if (maxF_pre < TOL && max_pi_res < TOL && mismatch < TOL && ot_nfb_mismatch < 5e-4) {
                 converged = true;
                 break;
             }
@@ -1016,7 +1070,7 @@ public:
             auto b2 = solveBiasBranch(res.Vp2_pi, Ihist_Cc2_, Va2);
             ScreenGridResult sg1{}, sg2{};
 
-            // Joint solve of transformer port equation F(v) = v - (Raa/4)*(Ia1 - Ia2) = 0
+            // Joint solve of transformer port equation F(v) = v - factor_Ia*(Ia1 - Ia2) - factor_Vf*Vf = 0
             // coupled with Va-dependent grid/screen currents
             for (int ot_outer = 0; ot_outer < 10; ++ot_outer) {
                 for (int iter = 0; iter < 15; ++iter) {
@@ -1025,7 +1079,7 @@ public:
                     sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_);
                     sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_);
 
-                    const double F = v - 0.25 * Raa_ * (sg1.Ia - sg2.Ia);
+                    const double F = v - factor_Ia * (sg1.Ia - sg2.Ia) - factor_Vf * res.Vf;
                     res.ot_kcl_res = F;
                     if (std::abs(F) < 1e-12) break;
 
@@ -1033,7 +1087,7 @@ public:
                     const double v_p = v + dv;
                     const auto sg1_p = solveScreenGridOperatingPoint(b1.Vg, Vct_ - v_p, Vscreen_supply_, Rg2_6v6_, p6v6_);
                     const auto sg2_p = solveScreenGridOperatingPoint(b2.Vg, Vct_ + v_p, Vscreen_supply_, Rg2_6v6_, p6v6_);
-                    const double F_p = v_p - 0.25 * Raa_ * (sg1_p.Ia - sg2_p.Ia);
+                    const double F_p = v_p - factor_Ia * (sg1_p.Ia - sg2_p.Ia) - factor_Vf * res.Vf;
                     const double dF = (F_p - F) / dv;
 
                     const double step = -F / dF;
@@ -1074,9 +1128,18 @@ public:
             res.drop_Rg2_2 = sg2.drop_470;
             res.screen_res_2 = sg2.kcl_res;
 
-            res.Vsek_ot = (2.0 * v) / n_ot_;
+            res.Vsek_ot = pol_ot * (2.0 * v) / n_ot_;
             res.Pprim_ot = v * (sg1.Ia - sg2.Ia);
-            res.Psek_ot = (res.Vsek_ot * res.Vsek_ot) / Rload_;
+            res.Pload_ot = (res.Vsek_ot * res.Vsek_ot) / Rload_;
+            if (enableNFB_) {
+                res.Ifb_ot = (res.Vsek_ot - res.Vf) / pi_Rfb_;
+                res.Pfb_ot = res.Vsek_ot * res.Ifb_ot;
+            } else {
+                res.Ifb_ot = 0.0;
+                res.Pfb_ot = 0.0;
+            }
+            res.Isek_ot = (res.Vsek_ot / Rload_) + res.Ifb_ot;
+            res.Psek_ot = res.Pload_ot + res.Pfb_ot;
             res.ot_power_res = std::abs(res.Psek_ot - res.Pprim_ot);
         } else {
             const double Va_ext = Va_6v6_;
@@ -1114,6 +1177,10 @@ public:
             res.v_ot = 0.0;
             res.Vsek_ot = 0.0;
             res.Pprim_ot = 0.0;
+            res.Pload_ot = 0.0;
+            res.Pfb_ot = 0.0;
+            res.Ifb_ot = 0.0;
+            res.Isek_ot = 0.0;
             res.Psek_ot = 0.0;
             res.ot_power_res = 0.0;
             res.ot_kcl_res = 0.0;
@@ -1190,10 +1257,12 @@ public:
         res.Ia2_pi = computeAnalyticalIa(res.Vg2 - res.Vk, res.Vp2_pi - res.Vk, pi_tube_);
         res.Ig2_pi = computeGridCurrent(res.Vg2 - res.Vk, pi_tube_.Rg0);
 
+        const double v_fb_eval = (enableOT_ && enableNFB_) ? res.Vsek_ot : vFeedbackIn;
+
         Vector7 r_pi_eval{};
         r_pi_eval[PI_Z]  = (res.Vt_pi - res.Vz) / pi_Rpi_ + res.i_Cpi - res.Ig1_pi;
         r_pi_eval[PI_G2] = (res.Vt_pi - res.Vg2) / pi_Rg2_ - res.i_Cg2 - res.Ig2_pi;
-        r_pi_eval[PI_F]  = (res.Vt_pi - res.Vf) / pi_Rtail_ + (vFeedbackIn - res.Vf) / pi_Rfb_ - res.Vf / pi_Rshunt_ + res.i_Cg2;
+        r_pi_eval[PI_F]  = (res.Vt_pi - res.Vf) / pi_Rtail_ + (v_fb_eval - res.Vf) / pi_Rfb_ - res.Vf / pi_Rshunt_ + res.i_Cg2;
         r_pi_eval[PI_K]  = (res.Ia1_pi + res.Ig1_pi + res.Ia2_pi + res.Ig2_pi) - (res.Vk - res.Vt_pi) / pi_Rk_;
         r_pi_eval[PI_T]  = (res.Vk - res.Vt_pi) / pi_Rk_ + (res.Vz - res.Vt_pi) / pi_Rpi_ + (res.Vg2 - res.Vt_pi) / pi_Rg2_ - (res.Vt_pi - res.Vf) / pi_Rtail_;
         r_pi_eval[PI_P1] = (pi_Vc_ - res.Vp1_pi) / pi_Ra1_ - res.Ia1_pi - res.i_Cc1;
@@ -1224,13 +1293,17 @@ public:
         res.max_grid_res = std::max(std::abs(rG1), std::abs(rG2));
 
         const double max_screen_res = std::max(std::abs(res.screen_res_1), std::abs(res.screen_res_2));
+        res.max_electrical_kcl_A = std::max({ res.max_preamp_res, std::abs(res.rY), res.interface_res,
+                                              res.max_pi_res, res.max_bias_res, res.max_grid_res, max_screen_res });
         const double max_ot_res = enableOT_ ? std::max(std::abs(res.ot_kcl_res), res.ot_power_res) : 0.0;
 
-        res.max_overall_res = std::max({ res.max_preamp_res, std::abs(res.rY), res.interface_res,
-                                         res.max_pi_res, res.max_bias_res, res.max_grid_res, max_screen_res, max_ot_res });
+        res.max_overall_res = std::max(res.max_electrical_kcl_A, max_ot_res);
 
         // Overall convergence decision evaluated directly from final state
-        res.converged = converged && (res.max_overall_res < 1e-5);
+        res.converged = converged && (res.max_electrical_kcl_A < 1e-5);
+        if (enableOT_) {
+            res.converged = res.converged && (std::abs(res.ot_kcl_res) < 1e-5) && (res.ot_power_res < 1e-5);
+        }
 
         lastResult_ = res;
         return res;
@@ -1423,6 +1496,7 @@ private:
 
     // 6V6 Push-Pull Output Transformer Port (Deluxe AB763)
     bool enableOT_ = false;
+    bool enableNFB_ = false;
     double Vct_ = 420.0;
     double Vscreen_supply_ = 415.0;
     double Rg2_6v6_ = 470.0;
@@ -1962,7 +2036,7 @@ int main() {
     std::cout << "  Tube 2: Va2 = " << r_ot_dc.Va2_6v6 << " V, Ia2 = " << (r_ot_dc.Ia_6v6_2 * 1e3) << " mA, Vg1 = " << r_ot_dc.Vg2_6v6 << " V\n";
     std::cout << "  OT Port: v = " << r_ot_dc.v_ot << " V, Vsek = " << r_ot_dc.Vsek_ot << " V\n";
     std::cout << "  Powers : Pprim = " << r_ot_dc.Pprim_ot << " W, Psek = " << r_ot_dc.Psek_ot << " W, balance err = " << r_ot_dc.ot_power_res << " W\n";
-    std::cout << "  Residuals: port KCL = " << r_ot_dc.ot_kcl_res << " V, max overall = " << r_ot_dc.max_overall_res << " A\n";
+    std::cout << "  Residuals: port KCL = " << r_ot_dc.ot_kcl_res << " V, max elec KCL = " << r_ot_dc.max_electrical_kcl_A << " A\n";
 
     const bool t10a_ok = r_ot_dc.converged &&
                          std::abs(r_ot_dc.Va1_6v6 - 420.0) < 0.01 &&
@@ -1988,7 +2062,7 @@ int main() {
     std::cout << "  Tube 2: Va2 = " << r_ot_sig.Va2_6v6 << " V, Ia2 = " << (r_ot_sig.Ia_6v6_2 * 1e3) << " mA\n";
     std::cout << "  OT Port: v = " << r_ot_sig.v_ot << " V, Vsek = " << r_ot_sig.Vsek_ot << " V\n";
     std::cout << "  Powers : Pprim = " << r_ot_sig.Pprim_ot << " W, Psek = " << r_ot_sig.Psek_ot << " W, balance err = " << r_ot_sig.ot_power_res << " W\n";
-    std::cout << "  Residuals: port KCL = " << r_ot_sig.ot_kcl_res << " V, max overall = " << r_ot_sig.max_overall_res << " A\n";
+    std::cout << "  Residuals: port KCL = " << r_ot_sig.ot_kcl_res << " V, max elec KCL = " << r_ot_sig.max_electrical_kcl_A << " A\n";
 
     const double expected_vsek_sig = (2.0 * r_ot_sig.v_ot) / c_ot.getTurnsRatio();
     const double expected_P_sig = (expected_vsek_sig * expected_vsek_sig) / 8.0;
@@ -2017,7 +2091,7 @@ int main() {
               << " mA, Vg2 = " << r_ot_ov.Vg2_6v6 << " V, Ig2 = " << (r_ot_ov.Ig2_6v6 * 1e3) << " mA\n";
     std::cout << "  OT Port: v = " << r_ot_ov.v_ot << " V, Vsek = " << r_ot_ov.Vsek_ot << " V\n";
     std::cout << "  Powers : Pprim = " << r_ot_ov.Pprim_ot << " W, Psek = " << r_ot_ov.Psek_ot << " W, balance err = " << r_ot_ov.ot_power_res << " W\n";
-    std::cout << "  Residuals: port KCL = " << r_ot_ov.ot_kcl_res << " V, max overall = " << r_ot_ov.max_overall_res << " A\n";
+    std::cout << "  Residuals: port KCL = " << r_ot_ov.ot_kcl_res << " V, max elec KCL = " << r_ot_ov.max_electrical_kcl_A << " A\n";
 
     const double expected_vsek_ov = (2.0 * r_ot_ov.v_ot) / c_ot.getTurnsRatio();
     const bool t10c_ok = r_ot_ov.converged &&
@@ -2044,21 +2118,21 @@ int main() {
     for (int step = 0; step < 20; ++step) {
         auto r = c_ot.solveCoupledStep(0.0f, 0.15f, 0.0f, 0.0f);
         if (!r.converged) all_steps_conv = false;
-        max_res_seq = std::max(max_res_seq, r.max_overall_res);
+        max_res_seq = std::max(max_res_seq, r.max_electrical_kcl_A);
         max_power_err_seq = std::max(max_power_err_seq, r.ot_power_res);
         c_ot.commitCoupledStep();
     }
     for (int step = 0; step < 100; ++step) {
         auto r = c_ot.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
         if (!r.converged) all_steps_conv = false;
-        max_res_seq = std::max(max_res_seq, r.max_overall_res);
+        max_res_seq = std::max(max_res_seq, r.max_electrical_kcl_A);
         max_power_err_seq = std::max(max_power_err_seq, r.ot_power_res);
         c_ot.commitCoupledStep();
     }
 
     auto r_end = c_ot.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
     std::cout << "  Sequence result: all 120 steps converged = " << (all_steps_conv ? "YES" : "NO") << "\n";
-    std::cout << "  Max overall residual across sequence = " << max_res_seq << " A\n";
+    std::cout << "  Max electrical KCL residual across sequence = " << max_res_seq << " A\n";
     std::cout << "  Max power balance error across sequence = " << max_power_err_seq << " W\n";
     std::cout << "  Post-recovery state: v = " << r_end.v_ot << " V, Vsek = " << r_end.Vsek_ot
               << " V, Va1 = " << r_end.Va1_6v6 << " V, Va2 = " << r_end.Va2_6v6 << " V\n";
@@ -2072,8 +2146,167 @@ int main() {
 
     std::cout << "-> Test Case 10: PASSED (Coupled 6V6/OT stage: DC, small-signal, overdrive and state commit verified)\n\n";
 
+    // -------------------------------------------------------------------------
+    // 11. TEST CASE 11: Closed Negative Feedback (NFB) Loop Verification
+    // -------------------------------------------------------------------------
+    std::cout << "--- 11. Test Case 11: Closed Negative Feedback (NFB) Loop Verification ---\n";
+    std::cout << "Fender AB763 Degenerative Feedback Topology:\n";
+    std::cout << "  Secondary to PI Node F via Rfb = 820 Ohm, shunt Rshunt = 47 Ohm\n";
+    std::cout << "  Secondary total load: G_tot = 1/Rload + 1/Rfb, Isek = Vsek/Rload + Ifb\n";
+    std::cout << "  Coupled port equation: v = (n^2 / (4*G_tot))*(Ia1 - Ia2) - (n / (2*G_tot*Rfb))*Vf\n";
+    std::cout << "  Energy conservation: Pprim = v*(Ia1 - Ia2) = Psek = Pload + Pfb\n\n";
+
+    Candidate c_nfb(true, true, true, true);
+    c_nfb.prepare(44100.0);
+    c_nfb.setOTParameters(420.0, 6600.0, 8.0, 415.0, 470.0);
+
+    // 11A. Quiescent DC Operating Point (Zero Signal)
+    std::cout << "11A. Quiescent DC Operating Point (vVibIn = 0 V):\n";
+    auto r_nfb_dc = c_nfb.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+    std::cout << "  Tube 1: Va1 = " << r_nfb_dc.Va1_6v6 << " V, Ia1 = " << (r_nfb_dc.Ia_6v6_1 * 1e3) << " mA\n";
+    std::cout << "  Tube 2: Va2 = " << r_nfb_dc.Va2_6v6 << " V, Ia2 = " << (r_nfb_dc.Ia_6v6_2 * 1e3) << " mA\n";
+    std::cout << "  OT Port: v = " << r_nfb_dc.v_ot << " V, Vsek = " << r_nfb_dc.Vsek_ot << " V\n";
+    std::cout << "  PI Node F: Vf = " << r_nfb_dc.Vf << " V, Ifb = " << std::scientific << r_nfb_dc.Ifb_ot << " A\n";
+    std::cout << std::fixed << std::setprecision(4);
+    std::cout << "  Powers : Pprim = " << r_nfb_dc.Pprim_ot << " W, Psek = " << r_nfb_dc.Psek_ot
+              << " W (Pload = " << r_nfb_dc.Pload_ot << " W, Pfb = " << r_nfb_dc.Pfb_ot << " W)\n";
+    std::cout << std::scientific << std::setprecision(3);
+    std::cout << "  Residuals (Units Separated):\n";
+    std::cout << "    Max electrical KCL = " << r_nfb_dc.max_electrical_kcl_A << " A (< 1e-5 A limit)\n";
+    std::cout << "    OT port KCL residual = " << r_nfb_dc.ot_kcl_res << " V\n";
+    std::cout << "    Energy balance residual = " << r_nfb_dc.ot_power_res << " W\n";
+    std::cout << std::fixed << std::setprecision(4);
+
+
+    const bool t11a_ok = r_nfb_dc.converged &&
+                         std::abs(r_nfb_dc.Va1_6v6 - 420.0) < 0.05 &&
+                         std::abs(r_nfb_dc.Va2_6v6 - 420.0) < 0.05 &&
+                         std::abs(r_nfb_dc.v_ot) < 0.05 &&
+                         std::abs(r_nfb_dc.Vsek_ot) < 0.005 &&
+                         r_nfb_dc.ot_power_res < 1e-12 &&
+                         std::abs(r_nfb_dc.ot_kcl_res) < 1e-11 &&
+                         r_nfb_dc.max_electrical_kcl_A < 1e-5;
+
+    if (!t11a_ok) {
+        std::cerr << "FAIL: Test Case 11A quiescent DC check failed!\n";
+        return 1;
+    }
+    std::cout << "  -> 11A: PASSED (Quiescent DC equilibrium preserved with NFB active)\n\n";
+
+    // 11B. Small-Signal Comparison: NFB OFF vs NFB ON (vVibIn = 1.0 mV)
+    std::cout << "11B. Small-Signal Comparison (NFB OFF vs NFB ON, vVibIn = 0.001 V):\n";
+    Candidate c_open(true, true, true, false); // NFB OFF
+    c_open.prepare(44100.0);
+    c_open.setOTParameters(420.0, 6600.0, 8.0, 415.0, 470.0);
+    auto r_open_sig = c_open.solveCoupledStep(0.0f, 0.001f, 0.0f, 0.0f);
+
+    c_nfb.reset();
+    auto r_nfb_sig = c_nfb.solveCoupledStep(0.0f, 0.001f, 0.0f, 0.0f);
+
+    std::cout << "  NFB OFF: v = " << r_open_sig.v_ot << " V, |Vsek| = " << std::abs(r_open_sig.Vsek_ot)
+              << " V, Pload = " << r_open_sig.Psek_ot << " W\n";
+    std::cout << "  NFB ON : v = " << r_nfb_sig.v_ot << " V, |Vsek| = " << std::abs(r_nfb_sig.Vsek_ot)
+              << " V, Pload = " << r_nfb_sig.Pload_ot << " W, Pfb = " << r_nfb_sig.Pfb_ot
+              << " W, Psek = " << r_nfb_sig.Psek_ot << " W\n";
+    std::cout << "  Gain ratio (|Vsek_nfb| / |Vsek_open|) = " << (std::abs(r_nfb_sig.Vsek_ot) / std::abs(r_open_sig.Vsek_ot)) << "\n";
+    std::cout << std::scientific << std::setprecision(3);
+    std::cout << "  Energy balance residual = " << r_nfb_sig.ot_power_res << " W\n";
+    std::cout << "  Max electrical KCL = " << r_nfb_sig.max_electrical_kcl_A << " A\n";
+    std::cout << std::fixed << std::setprecision(4);
+
+    const bool gain_reduced = std::abs(r_nfb_sig.Vsek_ot) < std::abs(r_open_sig.Vsek_ot);
+    const bool power_reduced = r_nfb_sig.Pload_ot < r_open_sig.Psek_ot;
+    const bool t11b_ok = r_nfb_sig.converged && gain_reduced && power_reduced &&
+                         r_nfb_sig.ot_power_res < 1e-12 &&
+                         std::abs(r_nfb_sig.ot_kcl_res) < 1e-11 &&
+                         r_nfb_sig.max_electrical_kcl_A < 1e-5;
+
+    if (!t11b_ok) {
+        std::cerr << "FAIL: Test Case 11B small-signal gain reduction check failed!\n";
+        return 1;
+    }
+    std::cout << "  -> 11B: PASSED (Degenerative gain reduction verified: |Vsek| " << std::abs(r_open_sig.Vsek_ot)
+              << " V -> " << std::abs(r_nfb_sig.Vsek_ot) << " V, energy balance < 1e-12 W)\n\n";
+
+    // 11C. Large-Signal Overdrive in Both Polarities (+150 mV and -150 mV)
+    std::cout << "11C. Large-Signal Overdrive in Both Polarities (+150 mV and -150 mV):\n";
+    c_nfb.reset();
+    auto r_pos = c_nfb.solveCoupledStep(0.0f, 0.15f, 0.0f, 0.0f);
+    c_nfb.reset();
+    auto r_neg = c_nfb.solveCoupledStep(0.0f, -0.15f, 0.0f, 0.0f);
+
+    std::cout << "  Positive Overdrive (+150 mV):\n";
+    std::cout << "    Va1 = " << r_pos.Va1_6v6 << " V, Va2 = " << r_pos.Va2_6v6 << " V, v = " << r_pos.v_ot << " V, Vsek = " << r_pos.Vsek_ot << " V\n";
+    std::cout << "    Ia1 = " << (r_pos.Ia_6v6_1*1e3) << " mA, Ia2 = " << (r_pos.Ia_6v6_2*1e3) << " mA\n";
+    std::cout << "    Pload = " << r_pos.Pload_ot << " W, Pfb = " << r_pos.Pfb_ot << " W, Pprim = " << r_pos.Pprim_ot << " W\n";
+    std::cout << std::scientific << std::setprecision(3);
+    std::cout << "    Max electrical KCL = " << r_pos.max_electrical_kcl_A << " A, power balance err = " << r_pos.ot_power_res << " W\n";
+    std::cout << std::fixed << std::setprecision(4);
+
+    std::cout << "  Negative Overdrive (-150 mV):\n";
+    std::cout << "    Va1 = " << r_neg.Va1_6v6 << " V, Va2 = " << r_neg.Va2_6v6 << " V, v = " << r_neg.v_ot << " V, Vsek = " << r_neg.Vsek_ot << " V\n";
+    std::cout << "    Ia1 = " << (r_neg.Ia_6v6_1*1e3) << " mA, Ia2 = " << (r_neg.Ia_6v6_2*1e3) << " mA\n";
+    std::cout << "    Pload = " << r_neg.Pload_ot << " W, Pfb = " << r_neg.Pfb_ot << " W, Pprim = " << r_neg.Pprim_ot << " W\n";
+    std::cout << std::scientific << std::setprecision(3);
+    std::cout << "    Max electrical KCL = " << r_neg.max_electrical_kcl_A << " A, power balance err = " << r_neg.ot_power_res << " W\n";
+    std::cout << std::fixed << std::setprecision(4);
+
+    const bool t11c_ok = r_pos.converged && r_neg.converged &&
+                         r_pos.ot_power_res < 1e-12 && r_neg.ot_power_res < 1e-12 &&
+                         std::abs(r_pos.ot_kcl_res) < 1e-11 && std::abs(r_neg.ot_kcl_res) < 1e-11 &&
+                         r_pos.max_electrical_kcl_A < 1e-5 && r_neg.max_electrical_kcl_A < 1e-5 &&
+                         r_pos.Va1_6v6 > 700.0 && r_pos.Va2_6v6 < 120.0 &&
+                         r_neg.Va2_6v6 > 700.0 && r_neg.Va1_6v6 < 120.0;
+
+    if (!t11c_ok) {
+        std::cerr << "FAIL: Test Case 11C large-signal overdrive check failed!\n";
+        return 1;
+    }
+    std::cout << "  -> 11C: PASSED (Bilateral overdrive converged, knee & flyback verified, exact power balance < 1e-12 W)\n\n";
+
+    // 11D. Multi-Step Dynamic Advance & State Commit (20 Overdrive + 100 Recovery Steps)
+    std::cout << "11D. Multi-Step Dynamic Advance & State Commit with NFB (20 overdrive + 100 recovery steps):\n";
+    c_nfb.reset();
+    bool all_nfb_conv = true;
+    double max_elec_kcl_seq = 0.0;
+    double max_power_err_nfb_seq = 0.0;
+
+    for (int step = 0; step < 20; ++step) {
+        const float in_sig = (step % 2 == 0) ? 0.15f : -0.15f; // Alternating large overdrive
+        auto r = c_nfb.solveCoupledStep(0.0f, in_sig, 0.0f, 0.0f);
+        if (!r.converged) all_nfb_conv = false;
+        max_elec_kcl_seq = std::max(max_elec_kcl_seq, r.max_electrical_kcl_A);
+        max_power_err_nfb_seq = std::max(max_power_err_nfb_seq, r.ot_power_res);
+        c_nfb.commitCoupledStep();
+    }
+    for (int step = 0; step < 100; ++step) {
+        auto r = c_nfb.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+        if (!r.converged) all_nfb_conv = false;
+        max_elec_kcl_seq = std::max(max_elec_kcl_seq, r.max_electrical_kcl_A);
+        max_power_err_nfb_seq = std::max(max_power_err_nfb_seq, r.ot_power_res);
+        c_nfb.commitCoupledStep();
+    }
+
+    auto r_nfb_end = c_nfb.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+    std::cout << "  Sequence result: all 120 steps converged = " << (all_nfb_conv ? "YES" : "NO") << "\n";
+    std::cout << std::scientific << std::setprecision(3);
+    std::cout << "  Max electrical KCL across sequence = " << max_elec_kcl_seq << " A (< 1e-5 A limit)\n";
+    std::cout << "  Max power balance error across sequence = " << max_power_err_nfb_seq << " W\n";
+    std::cout << std::fixed << std::setprecision(4);
+    std::cout << "  Post-recovery state: v = " << r_nfb_end.v_ot << " V, Vsek = " << r_nfb_end.Vsek_ot
+              << " V, Va1 = " << r_nfb_end.Va1_6v6 << " V, Va2 = " << r_nfb_end.Va2_6v6 << " V\n";
+
+    const bool t11d_ok = all_nfb_conv && max_elec_kcl_seq < 1e-5 && max_power_err_nfb_seq < 1e-12;
+    if (!t11d_ok) {
+        std::cerr << "FAIL: Test Case 11D multi-step sequence check failed!\n";
+        return 1;
+    }
+    std::cout << "  -> 11D: PASSED (All 120 dynamic steps converged, single commit verified, exact power balance)\n\n";
+
+    std::cout << "-> Test Case 11: PASSED (Closed AB763 NFB loop: DC, gain reduction, bilateral overdrive, sequence)\n\n";
+
     std::cout << "=================================================================================\n";
-    std::cout << "  OVERALL VERIFICATION RESULT: ALL 10 TEST CASES PASSED\n";
+    std::cout << "  OVERALL VERIFICATION RESULT: ALL 11 TEST CASES PASSED\n";
     std::cout << "=================================================================================\n";
 
     return 0;
