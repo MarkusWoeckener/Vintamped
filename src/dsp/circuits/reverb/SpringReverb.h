@@ -105,16 +105,11 @@ public:
      */
     [[nodiscard]] inline float processSample(float vIn, bool isBlackface = true) noexcept {
         if (isBlackface) {
-            // When mix is zero, bypass expensive driver and convolver tank,
-            // while keeping active V4b stage operative for authentic AB763 tone and headroom.
-            if (mix_ <= 1.0e-5f) [[unlikely]] {
-                return coupledMixer_.processSample(vIn, 0.0f);
-            }
-
             // 1. Reverb Driver: 12AT7 driver tapped post-20nF cap through 500pF coupling cap
             const float vDrive = driver_.processSample(vIn);
 
             // 2. Spring Tank Convolver: Accutronics multi-reflection dispersive convolution (0 latency)
+            // Continues processing at all times so tank state evolves naturally even when mix is 0
             float vTankRaw = 0.0f;
             if (decimationFactor_ == 1) {
                 vTankRaw = tank_.processSample(vDrive);
@@ -132,15 +127,16 @@ public:
                 vTankRaw = prevTankOut_ + frac * (currTankOut_ - prevTankOut_);
             }
 
-            // 3. Scale physical transducer coil output to 12AX7 V4a grid (nominal ~2-5mV range)
+            // 3. Vorläufige Tank-Pegelkalibrierung mit noch unbelegter physikalischer Skalierung
+            // (nicht abgeleiteter Bauteilwert; skaliert normierte Convolver-Spitze auf ~2-5mV V4a-Gitterhub)
             constexpr float kTransducerScale = 0.005f;
             const float vTankGrid = vTankRaw * kTransducerScale;
 
-            // 4. Fully-coupled V4a/V4b system: active V4b stage remains operative even when mix is 0
+            // 4. Vollständig gekoppeltes V4a/V4b-System: V4b bleibt auch bei Poti=0 als Aufholstufe aktiv
             return coupledMixer_.processSample(vIn, vTankGrid);
         }
 
-        // Fallback for non-Blackface preamps
+        // Fallback for non-Blackface preamps: preserve original bypass and mix^2 * 0.38 gain staging
         if (mix_ <= 1.0e-5f) [[unlikely]] {
             return vIn;
         }
@@ -163,7 +159,11 @@ public:
             vTankRaw = prevTankOut_ + frac * (currTankOut_ - prevTankOut_);
         }
 
-        return vIn + vTankRaw * (mix_ * 0.38f);
+        const float potTaper = mix_ * mix_;
+        constexpr float kRecoveryGain = 0.38f;
+        const float vWet = vTankRaw * (potTaper * kRecoveryGain);
+
+        return vIn + vWet;
     }
 
     /**

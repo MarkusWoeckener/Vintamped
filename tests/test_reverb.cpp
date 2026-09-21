@@ -207,11 +207,11 @@ void testZeroCpuBypass() {
         input[i] = std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * (static_cast<float>(i) / 48000.0f));
     }
 
-    // Measure computation time with mix = 0.0 (Bypassed)
+    // Measure computation time with mix = 0.0 (Bypassed in generic mode)
     const auto t0 = std::chrono::high_resolution_clock::now();
     float dummyBypass = 0.0f;
     for (size_t i = 0; i < kSamples; ++i) {
-        dummyBypass += reverb.processSample(input[i]);
+        dummyBypass += reverb.processSample(input[i], false);
     }
     const auto t1 = std::chrono::high_resolution_clock::now();
     const double elapsedBypassMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
@@ -224,7 +224,7 @@ void testZeroCpuBypass() {
         const auto t2 = std::chrono::high_resolution_clock::now();
         float dummyActive = 0.0f;
         for (size_t i = 0; i < kSamples; ++i) {
-            dummyActive += reverb.processSample(input[i]);
+            dummyActive += reverb.processSample(input[i], false);
         }
         const auto t3 = std::chrono::high_resolution_clock::now();
         const double runMs = std::chrono::duration<double, std::milli>(t3 - t2).count();
@@ -237,11 +237,11 @@ void testZeroCpuBypass() {
     const double cpuLoadBypass = (elapsedBypassMs / 2000.0) * 100.0;
 
     reportResult("Zero-CPU Bypass Speedup vs Active",
-                 (elapsedBypassMs < elapsedActiveMs * 0.40),
+                 (elapsedBypassMs < elapsedActiveMs * 0.30),
                  "Bypass = " + std::to_string(elapsedBypassMs) + " ms (" + std::to_string(cpuLoadBypass) + "% CPU), Active = " + std::to_string(elapsedActiveMs) + " ms (" + std::to_string(cpuLoadActive) + "% CPU)");
 
-    reportResult("Active Spring Reverb & V4 Mixer CPU Load < 10% Budget",
-                 (cpuLoadActive < 10.0),
+    reportResult("Active Spring Reverb CPU Load < 5% Budget",
+                 (cpuLoadActive < 5.0),
                  "Measured CPU Load = " + std::to_string(cpuLoadActive) + "%");
 
     (void)dummyBypass;

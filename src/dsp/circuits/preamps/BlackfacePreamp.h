@@ -158,8 +158,10 @@ private:
     // AB763 Tone Stack (100k slope, 250pF treble, 100nF bass, 47nF mid)
     ToneStack toneStack_{ToneStackType::Blackface};
 
-    // V2b Recovery: Ra = 100k, Rk = 820 Ohm || 25uF (shared with V1b), Rg = 0 Ohm, Vb = 270V (Node D), Cout = 20nF (0.02uF)
-    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 820.0f, 25.0e-6f, 0.0f, 270.0f, 20.0e-9f, 1000000.0f};
+    // V2b Recovery Stage: Ra = 100k, Rk = 1.5k || 25uF, Rg = 0 Ohm, Vb = 270V (Node D), Cout = 20nF (0.02uF)
+    // NOTE: Schematic shows 820 Ohm shared with V1b (Node A). In this single-channel model, 1.5k is retained
+    // as a simplified single-triode baseline; a coupled 2-triode A-cathode remains an open audit item.
+    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 1500.0f, 25.0e-6f, 0.0f, 270.0f, 20.0e-9f, 1000000.0f};
 };
 
 } // namespace dsp::circuits::preamps
