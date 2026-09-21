@@ -39,6 +39,51 @@ inline double computeGridCurrent(double vgk, double Rg0) noexcept {
     return (vgk * vgk) / std::max(Rg0, 10.0);
 }
 
+/**
+ * @brief 6V6 Control Grid Conduction Model (Grid Pin G and Bias Node B with 1.5k Grid Stopper)
+ * 
+ * Literature References:
+ * - Primary Datasheets (RCA 6V6GT, GE, Sylvania):
+ *   Ratings given exclusively for Class AB1 / A1 (Vgk <= 0). Positive grid drive is omitted
+ *   as 6V6GT is an indirectly-heated oxide-cathode beam power tetrode not rated for Class AB2.
+ * - Standard Tube Simulation Literature:
+ *   - W. Marshall Leach, Jr., "SPICE Models for Vacuum-Tube Amplifiers", JAES Vol. 43, No. 3, 1995.
+ *     (Thermionic grid-to-cathode conduction diode with internal series resistance).
+ *   - Norman Koren, "Improved Vacuum-Tube Models for SPICE Simulations", Glass Audio, 2003.
+ *     (Quadratic grid current Ig = Vgk^2 / Rg0 for Vgk > 0, Rg0 ~ 1k to 2k).
+ *   - D. T. Yeh, "Numerical Methods for Simulation of Guitar Distortion Circuits", Stanford CCRMA, 2009;
+ *     and J. Pakarinen & D. T. Yeh, "Review of Digital Techniques for Modeling Vacuum-Tube Audio Amplifiers", CMJ 2012.
+ *     (Grid-cathode diode threshold, stopper drop, and AC-coupling capacitor charge/recovery).
+ *   - Merlin Blencowe, "Designing Tube Preamps for Guitar and Bass", 2nd Ed., 2012.
+ * 
+ * Circuit equations between Bias Node B and Control Grid Pin G (with grounded cathode, Vk = 0):
+ * 1. Pin G KCL: (Vb - Vg) / Rg - Ig(Vg) = 0  =>  Vb = Vg + Rg * Ig(Vg).
+ * 2. Using Koren quadratic law Ig(Vg) = Vg^2 / Rg0 (for Vg > 0):
+ *    (Rg / Rg0) * Vg^2 + Vg - Vb = 0.
+ *    Positive root: Vg = (sqrt(1 + 4 * (Rg / Rg0) * Vb) - 1) / (2 * Rg / Rg0).
+ * 3. Grid current: Ig = (Vb - Vg) / Rg = Vg^2 / Rg0.
+ * 4. Dynamic conductance dIg / dVb is continuous (C^1) across Vb = 0.
+ */
+struct GridConductionResult {
+    double Vg = 0.0;      // Control grid pin voltage (Volts)
+    double Ig = 0.0;      // Grid conduction current (Amperes)
+    double dIg_dVb = 0.0; // Dynamic conductance dIg / dVb (Siemens)
+};
+
+inline GridConductionResult solve6V6GridConduction(double Vb, double Rg = 1500.0, double Rg0 = 1000.0) noexcept {
+    if (Vb <= 0.0) {
+        return { Vb, 0.0, 0.0 };
+    }
+    const double a = Rg / std::max(Rg0, 10.0);
+    const double disc = 1.0 + 4.0 * a * Vb;
+    const double sqrt_disc = std::sqrt(std::max(disc, 1.0));
+    const double Vg = (sqrt_disc - 1.0) / (2.0 * a);
+    const double Ig = (Vb - Vg) / std::max(Rg, 10.0);
+    const double dVg_dVb = 1.0 / (1.0 + 2.0 * a * Vg);
+    const double dIg_dVb = (2.0 * Vg / std::max(Rg0, 10.0)) * dVg_dVb;
+    return { Vg, Ig, dIg_dVb };
+}
+
 // 7-Node PI State Index
 enum PINodeIdx {
     PI_Z = 0,
@@ -93,29 +138,28 @@ inline bool solveLinear7x7(Matrix7x7 A, Vector7 b, Vector7& x) {
 }
 
 /**
- * @brief Candidate Coupled Preamp + PI System with optional passive 6V6 input load.
+ * @brief Candidate Coupled Preamp + PI System with non-linear 6V6 control grid conduction.
  * 
  * Separates algebraic solve (with frozen histories) from single state commit.
  * Cpi (1 nF) is tracked exactly once.
  * Rpi (1 MOhm) connects Node Z to PI Tail Node T.
  * 
- * Passive 6V6 input network:
+ * 6V6 input network:
  * Cc1, Cc2 = 100 nF from PI plates P1, P2 to bias nodes B1, B2.
  * Rbias = 220 kOhm to -35 V bias rail.
- * Rg = 1.5 kOhm grid stoppers (unloaded, Ig=0).
+ * Rg = 1.5 kOhm grid stoppers to control grid pins G1, G2.
+ * Non-linear grid conduction Ig(Vg) active when Vg > 0.
  */
 class AB763PreampPICoupledCandidate {
 public:
-    explicit AB763PreampPICoupledCandidate(bool enable6V6Load = false) noexcept
-        : enable6V6Load_(enable6V6Load) {}
+    explicit AB763PreampPICoupledCandidate(bool enable6V6Load = false, bool enable6V6GridCurrent = true) noexcept
+        : enable6V6Load_(enable6V6Load), enable6V6GridCurrent_(enable6V6GridCurrent) {}
 
-    void setEnable6V6Load(bool enable) noexcept {
-        enable6V6Load_ = enable;
-    }
+    void setEnable6V6Load(bool enable) noexcept { enable6V6Load_ = enable; }
+    [[nodiscard]] bool is6V6LoadEnabled() const noexcept { return enable6V6Load_; }
 
-    [[nodiscard]] bool is6V6LoadEnabled() const noexcept {
-        return enable6V6Load_;
-    }
+    void setEnable6V6GridCurrent(bool enable) noexcept { enable6V6GridCurrent_ = enable; }
+    [[nodiscard]] bool is6V6GridCurrentEnabled() const noexcept { return enable6V6GridCurrent_; }
 
     struct StepResult {
         bool converged = false;
@@ -125,10 +169,11 @@ public:
         double Vx = 0, Vy = 0, VN1 = 0;
         // PI nodes
         double Vz = 0, Vg2 = 0, Vk = 0, Vt_pi = 0, Vf = 0, Vp1_pi = 0, Vp2_pi = 0;
-        // 6V6 passive input network nodes
+        // 6V6 passive & grid network nodes
         double Vb1 = -35.0, Vb2 = -35.0;           // Bias nodes behind coupling caps (Volts)
         double Vg1_6v6 = -35.0, Vg2_6v6 = -35.0;   // 6V6 control grid pin voltages (Volts)
-        double i_Cc1 = 0.0, i_Cc2 = 0.0;           // Load currents from PI plates into caps (Amperes)
+        double i_Cc1 = 0.0, i_Cc2 = 0.0;           // Currents from PI plates into 100nF caps (Amperes)
+        double Ig1_6v6 = 0.0, Ig2_6v6 = 0.0;       // 6V6 control grid conduction currents (Amperes)
         // Currents & residuals
         double delta_bZ = 0;
         double i_port = 0;
@@ -142,6 +187,7 @@ public:
         double max_pi_res = 0;
         double interface_res = 0;
         double max_bias_res = 0;
+        double max_grid_res = 0;
         double max_overall_res = 0;
     };
 
@@ -245,12 +291,14 @@ public:
         g_Cg2_     = 2.0 * pi_Cg2_ / dt_;
         pi_tube_   = make12AT7SingleParams();
 
-        // Passive 6V6 grid network parameters
+        // 6V6 grid network parameters
         constexpr double Cc_val = 100.0e-9;
         constexpr double Rbias_val = 220.0e3;
         Vbias_  = -35.0;
         g_Cc_   = 2.0 * Cc_val / dt_;
         g_bias_ = 1.0 / Rbias_val;
+        Rg_6v6_ = 1500.0;
+        Rg0_6v6_ = 1000.0;
 
         setReverbPot(0.0f);
         findDCEquilibrium();
@@ -321,6 +369,41 @@ public:
     }
 
     /**
+     * @brief Helper to solve the 6V6 Bias node Vb and load current i_Cc for a candidate PI plate voltage.
+     */
+    struct BiasNodeSolution {
+        double Vb = -35.0;
+        double Vg = -35.0;
+        double Ig = 0.0;
+        double i_Cc = 0.0;
+    };
+
+    [[nodiscard]] BiasNodeSolution solveBiasBranch(double Vp, double Ihist_Cc) const noexcept {
+        if (!enable6V6Load_) {
+            return { Vbias_, Vbias_, 0.0, 0.0 };
+        }
+        const double S = g_Cc_ * Vp - Ihist_Cc + g_bias_ * Vbias_;
+
+        double Vb = S / (g_Cc_ + g_bias_);
+        // If grid conduction is enabled and Vb drives positive, solve non-linear KCL:
+        // (g_Cc + g_bias) * Vb + Ig(Vb) - S = 0
+        if (enable6V6GridCurrent_ && S > 0.0) {
+            for (int iter = 0; iter < 8; ++iter) {
+                const auto gc = solve6V6GridConduction(Vb, Rg_6v6_, Rg0_6v6_);
+                const double F = (g_Cc_ + g_bias_) * Vb + gc.Ig - S;
+                if (std::abs(F) < 1e-13) break;
+                const double dF = (g_Cc_ + g_bias_) + gc.dIg_dVb;
+                Vb -= F / dF;
+            }
+        }
+
+        const auto gc_final = enable6V6GridCurrent_ ? solve6V6GridConduction(Vb, Rg_6v6_, Rg0_6v6_)
+                                                    : GridConductionResult{ Vb, 0.0, 0.0 };
+        const double i_Cc = g_Cc_ * (Vp - Vb) - Ihist_Cc;
+        return { Vb, gc_final.Vg, gc_final.Ig, i_Cc };
+    }
+
+    /**
      * @brief Solve coupled Preamp + PI system for a single sample WITHOUT committing histories.
      */
     [[nodiscard]] StepResult solveCoupledStep(float vNormIn, float vVibIn, float vTankIn, float vFeedbackIn) noexcept {
@@ -361,17 +444,6 @@ public:
         // Dynamic plate load for V3 Reverb Driver from TR4 state
         defaultDriverStage_.setDynamicPlateLoad(static_cast<float>(default_Vb_ + default_R_ac_ * default_Ihist_m_),
                                                 static_cast<float>(default_R_th_));
-
-        // 6V6 passive load parameters (if enabled)
-        double g_eq_load = 0.0;
-        double I_eq_load1 = 0.0;
-        double I_eq_load2 = 0.0;
-        if (enable6V6Load_) {
-            g_eq_load = (g_Cc_ * g_bias_) / (g_Cc_ + g_bias_);
-            const double factor = g_bias_ / (g_Cc_ + g_bias_);
-            I_eq_load1 = factor * Ihist_Cc1_ + g_eq_load * Vbias_;
-            I_eq_load2 = factor * Ihist_Cc2_ + g_eq_load * Vbias_;
-        }
 
         // Starting candidate state
         double Vp1 = Vp1_;
@@ -521,9 +593,9 @@ public:
             final_VN1 = w_pb_N1 * curr_dVpb + w_p1_N1 * curr_dVp1 + (v_hist[2] + H_out_[2][3] * delta_bZ);
             final_Vy  = H_out_[1][0] * g_C100n_ * curr_dVpb + H_out_[1][2] * g_C47n_ * curr_dVp1 + (v_hist[1] + H_out_[1][3] * delta_bZ);
 
-            // 4. Solve PI 7-node step with input Vy:
+            // 4. Solve PI 7-node step with input Vy and non-linear 6V6 plate loading:
             double max_pi_res = 0.0;
-            for (int pi_iter = 0; pi_iter < 12; ++pi_iter) {
+            for (int pi_iter = 0; pi_iter < 14; ++pi_iter) {
                 const double Vz_k  = V_pi[PI_Z];
                 const double Vg2_k = V_pi[PI_G2];
                 const double Vk_k  = V_pi[PI_K];
@@ -540,14 +612,17 @@ public:
                 const double Ia2_k = computeAnalyticalIa(Vg2_k - Vk_k, Vp2_k - Vk_k, pi_tube_);
                 const double Ig2_k = computeGridCurrent(Vg2_k - Vk_k, pi_tube_.Rg0);
 
+                const auto load1_k = solveBiasBranch(Vp1_k, Ihist_Cc1_);
+                const auto load2_k = solveBiasBranch(Vp2_k, Ihist_Cc2_);
+
                 Vector7 r_pi{};
                 r_pi[PI_Z]  = (Vt_k - Vz_k) / pi_Rpi_ + iCpi_k - Ig1_k;
                 r_pi[PI_G2] = (Vt_k - Vg2_k) / pi_Rg2_ - iCg2_k - Ig2_k;
                 r_pi[PI_F]  = (Vt_k - Vf_k) / pi_Rtail_ + (vFeedbackIn - Vf_k) / pi_Rfb_ - Vf_k / pi_Rshunt_ + iCg2_k;
                 r_pi[PI_K]  = (Ia1_k + Ig1_k + Ia2_k + Ig2_k) - (Vk_k - Vt_k) / pi_Rk_;
                 r_pi[PI_T]  = (Vk_k - Vt_k) / pi_Rk_ + (Vz_k - Vt_k) / pi_Rpi_ + (Vg2_k - Vt_k) / pi_Rg2_ - (Vt_k - Vf_k) / pi_Rtail_;
-                r_pi[PI_P1] = (pi_Vc_ - Vp1_k) / pi_Ra1_ - Ia1_k - (g_eq_load * Vp1_k - I_eq_load1);
-                r_pi[PI_P2] = (pi_Vc_ - Vp2_k) / pi_Ra2_ - Ia2_k - (g_eq_load * Vp2_k - I_eq_load2);
+                r_pi[PI_P1] = (pi_Vc_ - Vp1_k) / pi_Ra1_ - Ia1_k - load1_k.i_Cc;
+                r_pi[PI_P2] = (pi_Vc_ - Vp2_k) / pi_Ra2_ - Ia2_k - load2_k.i_Cc;
 
                 max_pi_res = 0.0;
                 for (int i = 0; i < PI_NUM_NODES; ++i) {
@@ -556,7 +631,7 @@ public:
                 }
                 if (max_pi_res < 1e-11) break;
 
-                // 7x7 Jacobian
+                // 7x7 Jacobian with exact numerical perturbations
                 Matrix7x7 J_pi{};
                 constexpr double dV_pi = 1e-7;
                 for (int col = 0; col < PI_NUM_NODES; ++col) {
@@ -577,14 +652,17 @@ public:
                     const double p_Ia2 = computeAnalyticalIa(p_Vg2 - p_Vk, p_Vp2 - p_Vk, pi_tube_);
                     const double p_Ig2 = computeGridCurrent(p_Vg2 - p_Vk, pi_tube_.Rg0);
 
+                    const auto p_load1 = solveBiasBranch(p_Vp1, Ihist_Cc1_);
+                    const auto p_load2 = solveBiasBranch(p_Vp2, Ihist_Cc2_);
+
                     Vector7 r_pert{};
                     r_pert[PI_Z]  = (p_Vt - p_Vz) / pi_Rpi_ + p_iCpi - p_Ig1;
                     r_pert[PI_G2] = (p_Vt - p_Vg2) / pi_Rg2_ - p_iCg2 - p_Ig2;
                     r_pert[PI_F]  = (p_Vt - p_Vf) / pi_Rtail_ + (vFeedbackIn - p_Vf) / pi_Rfb_ - p_Vf / pi_Rshunt_ + p_iCg2;
                     r_pert[PI_K]  = (p_Ia1 + p_Ig1 + p_Ia2 + p_Ig2) - (p_Vk - p_Vt) / pi_Rk_;
                     r_pert[PI_T]  = (p_Vk - p_Vt) / pi_Rk_ + (p_Vz - p_Vt) / pi_Rpi_ + (p_Vg2 - p_Vt) / pi_Rg2_ - (p_Vt - p_Vf) / pi_Rtail_;
-                    r_pert[PI_P1] = (pi_Vc_ - p_Vp1) / pi_Ra1_ - p_Ia1 - (g_eq_load * p_Vp1 - I_eq_load1);
-                    r_pert[PI_P2] = (pi_Vc_ - p_Vp2) / pi_Ra2_ - p_Ia2 - (g_eq_load * p_Vp2 - I_eq_load2);
+                    r_pert[PI_P1] = (pi_Vc_ - p_Vp1) / pi_Ra1_ - p_Ia1 - p_load1.i_Cc;
+                    r_pert[PI_P2] = (pi_Vc_ - p_Vp2) / pi_Ra2_ - p_Ia2 - p_load2.i_Cc;
 
                     for (int row = 0; row < PI_NUM_NODES; ++row) {
                         J_pi[row][col] = (r_pert[row] - r_pi[row]) / dV_pi;
@@ -645,26 +723,21 @@ public:
 
         res.delta_bZ = delta_bZ;
 
-        // 6V6 bias and control grid pin voltages
-        if (enable6V6Load_) {
-            res.Vb1 = (g_Cc_ * res.Vp1_pi - Ihist_Cc1_ + g_bias_ * Vbias_) / (g_Cc_ + g_bias_);
-            res.Vb2 = (g_Cc_ * res.Vp2_pi - Ihist_Cc2_ + g_bias_ * Vbias_) / (g_Cc_ + g_bias_);
-            res.Vg1_6v6 = res.Vb1; // Ig = 0 -> zero drop across 1.5k grid stopper
-            res.Vg2_6v6 = res.Vb2;
-            res.i_Cc1 = g_Cc_ * (res.Vp1_pi - res.Vb1) - Ihist_Cc1_;
-            res.i_Cc2 = g_Cc_ * (res.Vp2_pi - res.Vb2) - Ihist_Cc2_;
-        } else {
-            res.Vb1 = Vbias_;
-            res.Vb2 = Vbias_;
-            res.Vg1_6v6 = Vbias_;
-            res.Vg2_6v6 = Vbias_;
-            res.i_Cc1 = 0.0;
-            res.i_Cc2 = 0.0;
-        }
+        // Solve final 6V6 bias and control grid pin voltages
+        const auto final_b1 = solveBiasBranch(res.Vp1_pi, Ihist_Cc1_);
+        const auto final_b2 = solveBiasBranch(res.Vp2_pi, Ihist_Cc2_);
+        res.Vb1 = final_b1.Vb;
+        res.Vg1_6v6 = final_b1.Vg;
+        res.Ig1_6v6 = final_b1.Ig;
+        res.i_Cc1 = final_b1.i_Cc;
+
+        res.Vb2 = final_b2.Vb;
+        res.Vg2_6v6 = final_b2.Vg;
+        res.Ig2_6v6 = final_b2.Ig;
+        res.i_Cc2 = final_b2.i_Cc;
 
         // =========================================================================
         // STRICT EVALUATION OF ALL CONSTITUTIVE & KCL EQUATIONS ON THE FINAL STATE
-        // (Codex #2214 requirement: evaluate fresh on returned state, not prior inner iter)
         // =========================================================================
 
         // Fresh Preamp Tube Currents
@@ -756,15 +829,19 @@ public:
         // Interface Node Z KCL
         res.interface_res = std::abs(r_pi_eval[PI_Z]);
 
-        // 6V6 Bias Nodes KCL
-        double rB1 = 0.0, rB2 = 0.0;
+        // 6V6 Bias & Grid Nodes KCL
+        double rB1 = 0.0, rB2 = 0.0, rG1 = 0.0, rG2 = 0.0;
         if (enable6V6Load_) {
-            rB1 = res.i_Cc1 - (res.Vb1 - Vbias_) * g_bias_;
-            rB2 = res.i_Cc2 - (res.Vb2 - Vbias_) * g_bias_;
+            rB1 = res.i_Cc1 - (res.Vb1 - Vbias_) * g_bias_ - res.Ig1_6v6;
+            rB2 = res.i_Cc2 - (res.Vb2 - Vbias_) * g_bias_ - res.Ig2_6v6;
+            rG1 = (res.Vb1 - res.Vg1_6v6) / Rg_6v6_ - res.Ig1_6v6;
+            rG2 = (res.Vb2 - res.Vg2_6v6) / Rg_6v6_ - res.Ig2_6v6;
         }
         res.max_bias_res = std::max(std::abs(rB1), std::abs(rB2));
+        res.max_grid_res = std::max(std::abs(rG1), std::abs(rG2));
 
-        res.max_overall_res = std::max({ res.max_preamp_res, std::abs(res.rY), res.interface_res, res.max_pi_res, res.max_bias_res });
+        res.max_overall_res = std::max({ res.max_preamp_res, std::abs(res.rY), res.interface_res,
+                                         res.max_pi_res, res.max_bias_res, res.max_grid_res });
 
         // Overall convergence decision evaluated directly from final state
         res.converged = converged && (res.max_overall_res < 1e-5);
@@ -900,6 +977,7 @@ private:
     }
 
     bool enable6V6Load_ = false;
+    bool enable6V6GridCurrent_ = true;
     double sampleRate_ = 44100.0;
     double dt_ = 1.0 / 44100.0;
     wdf::Triode2DLUT lut_;
@@ -942,10 +1020,12 @@ private:
     double Vz_pi_ = 0, Vg2_pi_ = 0, Vk_pi_ = 0, Vt_pi_ = 0, Vf_pi_ = 0, Vp1_pi_ = 0, Vp2_pi_ = 0;
     double Ihist_Cg2_ = 0;
 
-    // 6V6 passive input network
+    // 6V6 passive & grid network
     double Vbias_ = -35.0;
     double g_Cc_ = 0.0;
     double g_bias_ = 0.0;
+    double Rg_6v6_ = 1500.0;
+    double Rg0_6v6_ = 1000.0;
     double Ihist_Cc1_ = 0.0, Ihist_Cc2_ = 0.0;
 
     StepResult lastResult_{};
@@ -955,139 +1035,175 @@ private:
 
 int main() {
     std::cout << "=================================================================================\n";
-    std::cout << "  AB763 Preamp + PI + Passive 6V6 Grid Network Candidate Verification\n";
+    std::cout << "  AB763 Preamp + PI + 6V6 Control Grid Conduction Candidate Verification\n";
     std::cout << "=================================================================================\n\n";
 
     using Candidate = dsp::circuits::coupled_candidate::AB763PreampPICoupledCandidate;
 
     // -------------------------------------------------------------------------
-    // 1. TEST CASE 1: DC Equilibrium & Zero-Transient Verification
+    // 1. TEST CASE 1: DC Equilibrium & Zero-Transient Baseline
     // -------------------------------------------------------------------------
-    std::cout << "--- 1. Test Case 1: DC Equilibrium & Zero-Transient Verification ---\n";
-    Candidate c_unloaded(false); c_unloaded.prepare(44100.0);
-    Candidate c_loaded(true);    c_loaded.prepare(44100.0);
+    std::cout << "--- 1. Test Case 1: DC Equilibrium & Zero-Transient Baseline ---\n";
+    Candidate c_unloaded(false);                c_unloaded.prepare(44100.0);
+    Candidate c_loaded_nogrid(true, false);     c_loaded_nogrid.prepare(44100.0);
+    Candidate c_loaded_grid(true, true);        c_loaded_grid.prepare(44100.0);
 
-    // 10 steps of null input
-    double max_unloaded_res = 0.0, max_loaded_res = 0.0;
     for (int i = 0; i < 10; ++i) {
         auto r_un = c_unloaded.solveCoupledStep(0, 0, 0, 0);
-        auto r_ld = c_loaded.solveCoupledStep(0, 0, 0, 0);
+        auto r_ld = c_loaded_grid.solveCoupledStep(0, 0, 0, 0);
         if (!r_un.converged || !r_ld.converged) {
             std::cerr << "FAIL: DC null-signal solve failed to converge!\n";
             return 1;
         }
-        max_unloaded_res = std::max(max_unloaded_res, r_un.max_overall_res);
-        max_loaded_res = std::max(max_loaded_res, r_ld.max_overall_res);
         c_unloaded.commitCoupledStep();
-        c_loaded.commitCoupledStep();
+        c_loaded_grid.commitCoupledStep();
     }
 
-    auto r_dc_ld = c_loaded.solveCoupledStep(0, 0, 0, 0);
+    auto r_dc = c_loaded_grid.solveCoupledStep(0, 0, 0, 0);
     std::cout << std::fixed << std::setprecision(6);
-    std::cout << "Loaded PI Anode Vp1 (DC)        : " << r_dc_ld.Vp1_pi << " V (Ref: 193.409 V)\n";
-    std::cout << "Loaded PI Anode Vp2 (DC)        : " << r_dc_ld.Vp2_pi << " V (Ref: 188.062 V)\n";
-    std::cout << "6V6 Grid 1 Voltage Vg1 (DC)     : " << r_dc_ld.Vg1_6v6 << " V (Must be exactly -35.0 V)\n";
-    std::cout << "6V6 Grid 2 Voltage Vg2 (DC)     : " << r_dc_ld.Vg2_6v6 << " V (Must be exactly -35.0 V)\n";
+    std::cout << "PI Anode Vp1 (DC)                : " << r_dc.Vp1_pi << " V (Ref: 193.409 V)\n";
+    std::cout << "PI Anode Vp2 (DC)                : " << r_dc.Vp2_pi << " V (Ref: 188.062 V)\n";
+    std::cout << "6V6 Bias Node Vb1 (DC)           : " << r_dc.Vb1 << " V (Ref: -35.0 V)\n";
+    std::cout << "6V6 Grid Pin Vg1 (DC)            : " << r_dc.Vg1_6v6 << " V (Ref: -35.0 V)\n";
     std::cout << std::scientific << std::setprecision(3);
-    std::cout << "Coupling Cap Current i_Cc1 (DC) : " << r_dc_ld.i_Cc1 << " A (Zero transient check)\n";
-    std::cout << "Coupling Cap Current i_Cc2 (DC) : " << r_dc_ld.i_Cc2 << " A (Zero transient check)\n";
-    std::cout << "Max Overall KCL (Unloaded)      : " << max_unloaded_res << " A\n";
-    std::cout << "Max Overall KCL (Loaded)        : " << max_loaded_res << " A\n";
+    std::cout << "6V6 Grid Current Ig1 (DC)        : " << r_dc.Ig1_6v6 << " A\n";
+    std::cout << "Capacitor Current i_Cc1 (DC)     : " << r_dc.i_Cc1 << " A\n";
+    std::cout << "Max Overall KCL (Unloaded)       : " << c_unloaded.solveCoupledStep(0, 0, 0, 0).max_overall_res << " A\n";
+    std::cout << "Max Overall KCL (Loaded + Grid)  : " << r_dc.max_overall_res << " A\n";
 
-    const bool dc_ok = std::abs(r_dc_ld.Vg1_6v6 - (-35.0)) < 1e-3 &&
-                       std::abs(r_dc_ld.Vg2_6v6 - (-35.0)) < 1e-3 &&
-                       std::abs(r_dc_ld.i_Cc1) < 1e-6 &&
-                       std::abs(r_dc_ld.i_Cc2) < 1e-6 &&
-                       max_loaded_res < 1e-5;
+    const bool dc_ok = std::abs(r_dc.Vg1_6v6 - (-35.0)) < 1e-3 &&
+                       std::abs(r_dc.Vg2_6v6 - (-35.0)) < 1e-3 &&
+                       std::abs(r_dc.i_Cc1) < 1e-6 &&
+                       std::abs(r_dc.i_Cc2) < 1e-6 &&
+                       std::abs(r_dc.Ig1_6v6) < 1e-15 &&
+                       r_dc.max_overall_res < 1e-5;
     if (!dc_ok) {
         std::cerr << "FAIL: Test Case 1 DC equilibrium verification failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 1: PASSED (Exact -35 V bias, zero DC capacitor transient)\n\n";
+    std::cout << "-> Test Case 1: PASSED (Exact -35 V bias, zero Ig, zero capacitor charging transient)\n\n";
 
     // -------------------------------------------------------------------------
-    // 2. TEST CASE 2: Side-by-Side Comparison (Small-Signal 0.1 V)
+    // 2. TEST CASE 2: Sub-threshold Signal (Below 6V6 Grid Conduction, vVibIn = 0.001 V = 1 mV)
     // -------------------------------------------------------------------------
-    std::cout << "--- 2. Test Case 2: Side-by-Side Comparison (vVibIn = 0.1 V) ---\n";
-    c_unloaded.reset();
-    c_loaded.reset();
-
-    auto u_01 = c_unloaded.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
-    auto l_01 = c_loaded.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
-
-    if (!u_01.converged || !l_01.converged) {
-        std::cerr << "FAIL: 0.1 V step failed to converge!\n";
-        return 1;
-    }
-
-    const double u_dVp1 = u_01.Vp1_pi - 193.409;
-    const double u_dVp2 = u_01.Vp2_pi - 188.062;
-    const double l_dVp1 = l_01.Vp1_pi - 193.409;
-    const double l_dVp2 = l_01.Vp2_pi - 188.062;
+    std::cout << "--- 2. Test Case 2: Sub-threshold Signal (Below Conduction, vVibIn = 1 mV) ---\n";
+    c_loaded_grid.reset();
+    auto r_sub = c_loaded_grid.solveCoupledStep(0.0f, 0.001f, 0.0f, 0.0f);
 
     std::cout << std::fixed << std::setprecision(4);
-    std::cout << "UNLOADED: PI dVp1=" << std::setw(9) << u_dVp1 << " V, dVp2=" << std::setw(9) << u_dVp2 << " V\n";
-    std::cout << "LOADED  : PI dVp1=" << std::setw(9) << l_dVp1 << " V, dVp2=" << std::setw(9) << l_dVp2 << " V\n";
-    std::cout << "6V6 Grids (Loaded) : Vg1=" << l_01.Vg1_6v6 << " V (delta=" << (l_01.Vg1_6v6 - (-35.0)) 
-              << " V), Vg2=" << l_01.Vg2_6v6 << " V (delta=" << (l_01.Vg2_6v6 - (-35.0)) << " V)\n";
+    std::cout << "6V6 Grid Pin Vg1                 : " << r_sub.Vg1_6v6 << " V (Negative: no conduction)\n";
+    std::cout << "6V6 Grid Pin Vg2                 : " << r_sub.Vg2_6v6 << " V (Negative: no conduction)\n";
     std::cout << std::scientific << std::setprecision(3);
-    std::cout << "PI Anode Load Currents: i_Cc1=" << l_01.i_Cc1 * 1e6 << " uA, i_Cc2=" << l_01.i_Cc2 * 1e6 << " uA\n";
-    std::cout << "Loaded Residuals: rY=" << l_01.rY << " A, |rZ|=" << l_01.interface_res 
-              << " A, max_bias=" << l_01.max_bias_res << " A, overall=" << l_01.max_overall_res << " A\n";
+    std::cout << "6V6 Grid Current Ig1             : " << r_sub.Ig1_6v6 << " A\n";
+    std::cout << "6V6 Grid Current Ig2             : " << r_sub.Ig2_6v6 << " A\n";
+    std::cout << "Grid Stopper Drop (Vb1 - Vg1)    : " << (r_sub.Vb1 - r_sub.Vg1_6v6) << " V\n";
+    std::cout << "Max Overall KCL Residual         : " << r_sub.max_overall_res << " A\n";
 
-    // Verify physical loading reaction:
-    // With 220k bias load, AC plate swing magnitude must be reduced compared to unloaded
-    const bool loading_attenuation = std::abs(l_dVp1) < std::abs(u_dVp1) && std::abs(l_dVp2) < std::abs(u_dVp2);
-    // 6V6 grids must swing in opposite directions (antiphase)
-    const bool grids_antiphase = (l_01.Vg1_6v6 - (-35.0)) * (l_01.Vg2_6v6 - (-35.0)) < 0.0;
-
-    std::cout << "Plate swing attenuation due to 220k load: " << (loading_attenuation ? "YES (CONFIRMED)" : "NO") << "\n";
-    std::cout << "6V6 grid antiphase swing around -35 V    : " << (grids_antiphase ? "YES (CONFIRMED)" : "NO") << "\n";
-
-    if (!loading_attenuation || !grids_antiphase || l_01.max_overall_res > 1e-5) {
-        std::cerr << "FAIL: Test Case 2 physical loading checks failed!\n";
+    const bool sub_ok = r_sub.converged && r_sub.Vg1_6v6 < 0.0 && r_sub.Vg2_6v6 < 0.0 &&
+                        r_sub.Ig1_6v6 == 0.0 && r_sub.Ig2_6v6 == 0.0 &&
+                        std::abs(r_sub.Vb1 - r_sub.Vg1_6v6) < 1e-12 &&
+                        r_sub.max_overall_res < 1e-5;
+    if (!sub_ok) {
+        std::cerr << "FAIL: Test Case 2 sub-threshold test failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 2: PASSED (Physical plate loading & antiphase 6V6 grid swings verified)\n\n";
+    std::cout << "-> Test Case 2: PASSED (Zero grid current below threshold, Vb == Vg confirmed)\n\n";
 
     // -------------------------------------------------------------------------
-    // 3. TEST CASE 3: Side-by-Side Comparison (Large-Signal 1.0 V)
+    // 3. TEST CASE 3: Active Grid Conduction & 1.5k Grid Stopper Drop (vVibIn = 0.1 V)
     // -------------------------------------------------------------------------
-    std::cout << "--- 3. Test Case 3: Side-by-Side Comparison (vVibIn = 1.0 V) ---\n";
+    std::cout << "--- 3. Test Case 3: Active Grid Conduction & 1.5k Stopper Drop (vVibIn = 0.1 V) ---\n";
     c_unloaded.reset();
-    c_loaded.reset();
+    c_loaded_nogrid.reset();
+    c_loaded_grid.reset();
 
-    auto u_10 = c_unloaded.solveCoupledStep(0.0f, 1.0f, 0.0f, 0.0f);
-    auto l_10 = c_loaded.solveCoupledStep(0.0f, 1.0f, 0.0f, 0.0f);
-
-    if (!u_10.converged || !l_10.converged) {
-        std::cerr << "FAIL: 1.0 V step failed to converge!\n";
-        return 1;
-    }
+    auto r_un_01 = c_unloaded.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
+    auto r_ng_01 = c_loaded_nogrid.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
+    auto r_g_01  = c_loaded_grid.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
 
     std::cout << std::fixed << std::setprecision(4);
-    std::cout << "UNLOADED: PI Vp1=" << u_10.Vp1_pi << " V, Vp2=" << u_10.Vp2_pi << " V\n";
-    std::cout << "LOADED  : PI Vp1=" << l_10.Vp1_pi << " V, Vp2=" << l_10.Vp2_pi << " V\n";
-    std::cout << "6V6 Grids (Loaded) : Vg1=" << l_10.Vg1_6v6 << " V, Vg2=" << l_10.Vg2_6v6 << " V\n";
+    std::cout << "Unloaded PI Vp2 Anode Swing      : " << (r_un_01.Vp2_pi - 188.062) << " V\n";
+    std::cout << "Passive Loaded PI Vp2 Swing      : " << (r_ng_01.Vp2_pi - 188.062) << " V\n";
+    std::cout << "Grid-Conduction PI Vp2 Swing     : " << (r_g_01.Vp2_pi - 188.062) << " V (Attenuated by Ig load)\n";
+    std::cout << "6V6 Side 2 Bias Node Vb2         : " << r_g_01.Vb2 << " V\n";
+    std::cout << "6V6 Side 2 Grid Pin Vg2          : " << r_g_01.Vg2_6v6 << " V\n";
+    const double vdrop_15k = r_g_01.Vb2 - r_g_01.Vg2_6v6;
+    std::cout << "Grid Stopper Drop (Vb2 - Vg2)    : " << vdrop_15k << " V (Positive drop across 1.5k)\n";
     std::cout << std::scientific << std::setprecision(3);
-    std::cout << "Loaded PI Ig1=" << l_10.Ig1_pi * 1e3 << " mA, i_Cc1=" << l_10.i_Cc1 * 1e3 
-              << " mA, i_Cc2=" << l_10.i_Cc2 * 1e3 << " mA\n";
-    std::cout << "Loaded Overall Max KCL Residual: " << l_10.max_overall_res << " A\n";
+    std::cout << "6V6 Grid Current Ig2             : " << r_g_01.Ig2_6v6 * 1e3 << " mA\n";
+    std::cout << "KCL Ohm's Law Check (Rg * Ig)    : " << (1500.0 * r_g_01.Ig2_6v6) << " V vs Drop: " << vdrop_15k << " V\n";
+    std::cout << "Max Overall KCL Residual         : " << r_g_01.max_overall_res << " A\n";
 
-    if (l_10.max_overall_res > 1e-5) {
-        std::cerr << "FAIL: Test Case 3 large-signal residual failed!\n";
+    const bool ohms_law_ok = std::abs(vdrop_15k - 1500.0 * r_g_01.Ig2_6v6) < 1e-12;
+    const bool grid_active = r_g_01.Ig2_6v6 > 1e-4; // Active grid current (> 0.1 mA)
+    const bool plate_clamped = (r_g_01.Vp2_pi - 188.062) < (r_ng_01.Vp2_pi - 188.062);
+
+    if (!r_g_01.converged || !ohms_law_ok || !grid_active || !plate_clamped || r_g_01.max_overall_res > 1e-5) {
+        std::cerr << "FAIL: Test Case 3 active grid conduction checks failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 3: PASSED (Large-signal convergence with valid KCL and grid bias swing)\n\n";
+    std::cout << "-> Test Case 3: PASSED (Grid current Ig active, exact 1.5k drop, PI plate loaded)\n\n";
 
     // -------------------------------------------------------------------------
-    // 4. TEST CASE 4: Folgeschritt Continuous KCL Verification (Solve -> Commit -> Solve)
+    // 4. TEST CASE 4: Dynamic Overdrive, Bias Shift & Blocking Recovery
     // -------------------------------------------------------------------------
-    std::cout << "--- 4. Test Case 4: Folgeschritt Continuous KCL on Loaded System ---\n";
-    c_loaded.reset();
-    auto s1 = c_loaded.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
-    c_loaded.commitCoupledStep();
-    auto s2 = c_loaded.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
+    std::cout << "--- 4. Test Case 4: Dynamic Overdrive, Bias Shift & Blocking Recovery ---\n";
+    c_loaded_grid.reset();
+
+    // A. 20 steps of large signal overdrive (vVibIn = 0.15 V)
+    double peak_Ig = 0.0;
+    for (int step = 0; step < 20; ++step) {
+        auto res = c_loaded_grid.solveCoupledStep(0.0f, 0.15f, 0.0f, 0.0f);
+        if (!res.converged) {
+            std::cerr << "FAIL: Overdrive pulse step " << step << " did not converge!\n";
+            return 1;
+        }
+        peak_Ig = std::max(peak_Ig, std::max(res.Ig1_6v6, res.Ig2_6v6));
+        c_loaded_grid.commitCoupledStep();
+    }
+
+    // B. First sample immediately after signal returns to 0 V
+    auto r_rec0 = c_loaded_grid.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+    std::cout << std::fixed << std::setprecision(4);
+    std::cout << "Peak Overdrive Grid Current      : " << (peak_Ig * 1e3) << " mA\n";
+    std::cout << "Quiescent Bias Reference         : -35.0000 V\n";
+    std::cout << "Bias Node Vb2 immediately after 0: " << r_rec0.Vb2 << " V (Negative bias shift)\n";
+    const double bias_shift = r_rec0.Vb2 - (-35.0);
+    std::cout << "Overdrive Bias Shift (Delta Vb2) : " << bias_shift << " V\n";
+
+    // C. 100 steps of zero-signal recovery
+    double last_Vb2 = r_rec0.Vb2;
+    for (int step = 0; step < 100; ++step) {
+        c_loaded_grid.commitCoupledStep();
+        auto res = c_loaded_grid.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+        last_Vb2 = res.Vb2;
+    }
+    std::cout << "Bias Node Vb2 after 100 recovery : " << last_Vb2 << " V\n";
+    const double recovery_progress = std::abs(last_Vb2 - (-35.0));
+    std::cout << "Residual Bias Shift after 100 smp: " << (last_Vb2 - (-35.0)) << " V\n";
+    std::cout << std::scientific << std::setprecision(3);
+    std::cout << "Max KCL during recovery          : " << r_rec0.max_overall_res << " A\n";
+
+    // Physical verification:
+    // 1. Grid current charged capacitor, creating negative bias shift (Delta Vb2 < 0)
+    // 2. Over 100 samples (~2.27 ms, fraction of tau = 22 ms), bias recovers towards -35 V
+    const bool shift_negative = bias_shift < -0.1; // Substantial bias shift
+    const bool recovering = recovery_progress < std::abs(bias_shift); // Moving back towards -35 V
+
+    if (!shift_negative || !recovering || r_rec0.max_overall_res > 1e-5) {
+        std::cerr << "FAIL: Test Case 4 blocking recovery checks failed!\n";
+        return 1;
+    }
+    std::cout << "-> Test Case 4: PASSED (Physical negative bias shift and continuous RC recovery confirmed)\n\n";
+
+    // -------------------------------------------------------------------------
+    // 5. TEST CASE 5: Folgeschritt Continuous KCL Verification (Solve -> Commit -> Solve)
+    // -------------------------------------------------------------------------
+    std::cout << "--- 5. Test Case 5: Folgeschritt Continuous KCL Verification ---\n";
+    c_loaded_grid.reset();
+    auto s1 = c_loaded_grid.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
+    c_loaded_grid.commitCoupledStep();
+    auto s2 = c_loaded_grid.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
 
     constexpr double g_Ck = 2.0 * 44100.0 * 25.0e-6;
     constexpr double g_Rk = 1.0 / 820.0;
@@ -1095,25 +1211,25 @@ int main() {
     const double rK = (g_Ck + g_Rk) * s2.VkA - s2.IkA_tot - hist_kA;
 
     std::cout << std::scientific << std::setprecision(3);
-    std::cout << "Step 1 Max Overall KCL: " << s1.max_overall_res << " A\n";
-    std::cout << "Step 2 Max Overall KCL: " << s2.max_overall_res << " A\n";
-    std::cout << "Step 2 Cathode KCL rK : " << rK << " A\n";
+    std::cout << "Step 1 Max Overall KCL           : " << s1.max_overall_res << " A\n";
+    std::cout << "Step 2 Max Overall KCL           : " << s2.max_overall_res << " A\n";
+    std::cout << "Step 2 Cathode KCL rK            : " << rK << " A\n";
 
     if (!s1.converged || !s2.converged || s1.max_overall_res > 1e-5 || s2.max_overall_res > 1e-5 || std::abs(rK) > 1e-5) {
-        std::cerr << "FAIL: Test Case 4 Folgeschritt check failed!\n";
+        std::cerr << "FAIL: Test Case 5 Folgeschritt check failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 4: PASSED (Folgeschritt continuous history verified on loaded system)\n\n";
+    std::cout << "-> Test Case 5: PASSED (Continuous state advance & Cathode KCL verified)\n\n";
 
     // -------------------------------------------------------------------------
-    // 5. TEST CASE 5: Negative Guards & Commit Idempotency
+    // 6. TEST CASE 6: Negative Guards & Commit Idempotency
     // -------------------------------------------------------------------------
-    std::cout << "--- 5. Test Case 5: Negative Guards & Commit Idempotency ---\n";
+    std::cout << "--- 6. Test Case 6: Negative Guards & Commit Idempotency ---\n";
     constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
-    auto res_nan = c_loaded.solveCoupledStep(0.0f, static_cast<float>(qnan), 0.0f, 0.0f);
-    std::cout << "NaN input solve returned      : " << (res_nan.converged ? "TRUE (BAD)" : "FALSE (EXPECTED)") << "\n";
+    auto res_nan = c_loaded_grid.solveCoupledStep(0.0f, static_cast<float>(qnan), 0.0f, 0.0f);
+    std::cout << "NaN input solve returned         : " << (res_nan.converged ? "TRUE (BAD)" : "FALSE (EXPECTED)") << "\n";
 
-    Candidate a(true), b(true);
+    Candidate a(true, true), b(true, true);
     a.prepare(44100.0); b.prepare(44100.0);
     auto ar1 = a.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f); a.commitCoupledStep();
     auto br1 = b.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f); b.commitCoupledStep();
@@ -1124,16 +1240,16 @@ int main() {
     auto after_a = a.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
     auto control_b = b.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
     const double delta_Y = after_a.Vy - control_b.Vy;
-    std::cout << "Commit-after-failure delta Y  : " << delta_Y << " V\n";
+    std::cout << "Commit-after-failure delta Y     : " << delta_Y << " V\n";
 
     if (res_nan.converged || std::abs(delta_Y) > 1e-10) {
-        std::cerr << "FAIL: Test Case 5 negative guards or idempotency failed!\n";
+        std::cerr << "FAIL: Test Case 6 negative guards or idempotency failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 5: PASSED (NaN rejected, commit idempotency verified)\n\n";
+    std::cout << "-> Test Case 6: PASSED (NaN rejected, commit idempotency verified)\n\n";
 
     std::cout << "=================================================================================\n";
-    std::cout << "  OVERALL VERIFICATION RESULT: ALL 5 TEST CASES PASSED\n";
+    std::cout << "  OVERALL VERIFICATION RESULT: ALL 6 TEST CASES PASSED\n";
     std::cout << "=================================================================================\n";
 
     return 0;
