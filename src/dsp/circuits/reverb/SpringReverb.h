@@ -3,6 +3,7 @@
 #include "SpringReverbDriver.h"
 #include "SpringTankConvolver.h"
 #include "dsp/circuits/RigEnums.h"
+#include "dsp/circuits/preamps/AB763CoupledV4Exact.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,24 +12,26 @@
 namespace dsp::circuits::reverb {
 
 /**
- * @brief Complete Fender AB763 Physical Spring Reverb Module.
+ * @brief Complete Fender AB763 Physical Spring Reverb & V4 Mixer Module.
  * 
  * Circuit stages:
  *  1. Fender 12AT7 Twin-Triode WDF Driver & 125A20B Transformer (SpringReverbDriver).
  *  2. Accutronics Zero-Latency Partitioned Convolver Tank (SpringTankConvolver).
- *  3. 12AX7 recovery stage & 100k Reverb mix potentiometer.
- *  4. Fender AB763 passive 3.3M || 10pF dry/wet peaking & summing network.
+ *  3. Physically-exact fully-coupled V4a Reverb Recovery & V4b Active Mixer System
+ *     (AB763CoupledV4Exact):
+ *     - Shared 820 Ohm || 25 uF cathode
+ *     - 100k-L Reverb pot + 470k mixing branch
+ *     - 3.3M || 10pF dry branch
+ *     - Loaded output network (100nF, 50k tremolo, 220k mix, 258k normal, 1nF/1M PI)
+ *     - 5x5 MNA simultaneous solution without 1-sample delays.
  * 
  * Features:
  *  - Deterministic 0 Samples Latency.
- *  - Zero-CPU bypass when reverb_mix == 0.0f.
  *  - Real-time safe, zero heap allocations in audio loop, noexcept, inline.
  */
 class SpringReverb {
 public:
-    SpringReverb() noexcept {
-        updateDryFilter();
-    }
+    SpringReverb() noexcept = default;
 
     void prepare(double sampleRate, size_t maxBlockSize = 64) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
@@ -49,14 +52,14 @@ public:
 
         driver_.prepare(sampleRate_);
         tank_.prepare(tankSampleRate_, maxBlockSize);
-        updateDryFilter();
+        coupledMixer_.prepare(sampleRate_);
         reset();
     }
 
     void reset() noexcept {
         driver_.reset();
         tank_.reset();
-        dry_s1_ = 0.0;
+        coupledMixer_.reset();
         downsampleAccum_ = 0.0f;
         downsampleCount_ = 0;
         prevTankOut_ = 0.0f;
@@ -66,10 +69,11 @@ public:
     // --- Parameter Controls ---
 
     /**
-     * @brief Set Reverb Mix [0.0 .. 1.0] (Dry/Wet blend via 100k Reverb potentiometer).
+     * @brief Set Reverb Mix [0.0 .. 1.0] (Dry/Wet blend via 100k-L Reverb potentiometer).
      */
     inline void setMix(float mix) noexcept {
         mix_ = std::clamp(mix, 0.0f, 1.0f);
+        coupledMixer_.setReverbPot(mix_);
     }
 
     /**
@@ -90,36 +94,58 @@ public:
     [[nodiscard]] inline float getMix() const noexcept { return mix_; }
     [[nodiscard]] inline float getDwell() const noexcept { return dwell_; }
     [[nodiscard]] inline ReverbType getTankType() const noexcept { return tank_.getTankType(); }
+    [[nodiscard]] inline preamps::AB763CoupledV4Exact& getCoupledMixer() noexcept { return coupledMixer_; }
+    [[nodiscard]] inline const preamps::AB763CoupledV4Exact& getCoupledMixer() const noexcept { return coupledMixer_; }
 
     /**
      * @brief Process a single sample through the spring reverb (0 samples latency).
-     * @param vIn Preamp output voltage in Volts.
-     * @param isBlackface When true, applies Fender AB763 3.3M || 10pF dry filter even when mix is 0.
-     * @return Summed Dry/Wet output voltage in Volts feeding the poweramp.
+     * @param vIn Preamp output voltage in Volts (post-20nF coupling capacitor).
+     * @param isBlackface When true, solves the fully-coupled AB763 V4a/V4b mixer stage.
+     * @return Summed Dry/Wet output voltage in Volts at Phase Inverter grid.
      */
     [[nodiscard]] inline float processSample(float vIn, bool isBlackface = true) noexcept {
-        // Zero-CPU Bypass check: If mix is completely 0, bypass unless Blackface AB763 dry peaking is needed
-        if (mix_ <= 1.0e-5f) [[unlikely]] {
-            if (!isBlackface) {
-                return vIn;
+        if (isBlackface) {
+            // When mix is zero, bypass expensive driver and convolver tank,
+            // while keeping active V4b stage operative for authentic AB763 tone and headroom.
+            if (mix_ <= 1.0e-5f) [[unlikely]] {
+                return coupledMixer_.processSample(vIn, 0.0f);
             }
-            const double x = static_cast<double>(vIn);
-            const double yDry = dry_b0_ * x + dry_s1_;
-            dry_s1_ = dry_b1_ * x - dry_a1_ * yDry;
-            return static_cast<float>(yDry);
+
+            // 1. Reverb Driver: 12AT7 driver tapped post-20nF cap through 500pF coupling cap
+            const float vDrive = driver_.processSample(vIn);
+
+            // 2. Spring Tank Convolver: Accutronics multi-reflection dispersive convolution (0 latency)
+            float vTankRaw = 0.0f;
+            if (decimationFactor_ == 1) {
+                vTankRaw = tank_.processSample(vDrive);
+            } else {
+                downsampleAccum_ += vDrive;
+                ++downsampleCount_;
+                if (downsampleCount_ >= decimationFactor_) {
+                    downsampleCount_ = 0;
+                    const float drive1x = downsampleAccum_ / static_cast<float>(decimationFactor_);
+                    downsampleAccum_ = 0.0f;
+                    prevTankOut_ = currTankOut_;
+                    currTankOut_ = tank_.processSample(drive1x);
+                }
+                const float frac = static_cast<float>(downsampleCount_) / static_cast<float>(decimationFactor_);
+                vTankRaw = prevTankOut_ + frac * (currTankOut_ - prevTankOut_);
+            }
+
+            // 3. Scale physical transducer coil output to 12AX7 V4a grid (nominal ~2-5mV range)
+            constexpr float kTransducerScale = 0.005f;
+            const float vTankGrid = vTankRaw * kTransducerScale;
+
+            // 4. Fully-coupled V4a/V4b system: active V4b stage remains operative even when mix is 0
+            return coupledMixer_.processSample(vIn, vTankGrid);
         }
 
-        // 1. Process Dry Signal through authentic Fender AB763 3.3M || 10pF peaking network
-        const double x = static_cast<double>(vIn);
-        const double yDry = dry_b0_ * x + dry_s1_;
-        dry_s1_ = dry_b1_ * x - dry_a1_ * yDry;
-        const float vDry = static_cast<float>(yDry);
+        // Fallback for non-Blackface preamps
+        if (mix_ <= 1.0e-5f) [[unlikely]] {
+            return vIn;
+        }
 
-        // 2. Driver Stage: 12AT7 WDF Driver + 125A20B Transformer Saturation & HF Cut
         const float vDrive = driver_.processSample(vIn);
-
-        // 3. Spring Tank Convolver: Accutronics multi-reflection dispersive convolution (0 latency)
-        // Decoupled to base sample rate (~48 kHz) to maintain full physical decay time without 4x memory/time penalty
         float vTankRaw = 0.0f;
         if (decimationFactor_ == 1) {
             vTankRaw = tank_.processSample(vDrive);
@@ -137,26 +163,17 @@ public:
             vTankRaw = prevTankOut_ + frac * (currTankOut_ - prevTankOut_);
         }
 
-        // 4. 12AX7 Recovery Stage & 100k-A Reverb Mix Potentiometer
-        // Authentic audio/logarithmic pot taper (mix^2) matching 100k-A in Fender AB763
-        // Calibrated gain staging: prevents overpowering the dry signal while providing
-        // a smooth, musical sweep across the entire 0.0 to 1.0 knob range.
-        const float potTaper = mix_ * mix_;
-        constexpr float kRecoveryGain = 0.38f;
-        const float vWet = vTankRaw * (potTaper * kRecoveryGain);
-
-        // 5. Passive summation into V4B mixer grid
-        return vDry + vWet;
+        return vIn + vTankRaw * (mix_ * 0.38f);
     }
 
     /**
      * @brief Process an audio block of arbitrary size.
      */
-    inline void processBlock(const float* in, float* out, size_t numSamples) noexcept {
+    inline void processBlock(const float* in, float* out, size_t numSamples, bool isBlackface = true) noexcept {
         if (in == nullptr || out == nullptr || numSamples == 0) return;
 
         for (size_t i = 0; i < numSamples; ++i) {
-            out[i] = processSample(in[i]);
+            out[i] = processSample(in[i], isBlackface);
         }
     }
 
@@ -164,29 +181,6 @@ public:
     [[nodiscard]] inline const SpringTankConvolver& getTank() const noexcept { return tank_; }
 
 private:
-    void updateDryFilter() noexcept {
-        // Fender AB763 3.3M || 10pF Dry Path transfer function:
-        // R = 3.3 MOhm, C = 10 pF, RL = 1.0 MOhm (mixer grid leak)
-        constexpr double R = 3300000.0;
-        constexpr double C = 10.0e-12;
-        constexpr double RL = 1000000.0;
-
-        constexpr double tau_z = R * C;                  // 33 us (Zero ~4.82 kHz)
-        constexpr double tau_p = (R * RL / (R + RL)) * C;// 7.67 us (Pole ~20.75 kHz)
-        constexpr double g0 = RL / (R + RL);             // DC attenuation ~0.23256
-
-        const double K = 2.0 * sampleRate_;
-        const double a0 = 1.0 + K * tau_p;
-        const double invA0 = 1.0 / a0;
-
-        // Normalize DC gain so passband remains nominal unity, adding +3dB high shelf above 5kHz
-        const double norm = 1.0 / g0;
-
-        dry_b0_ = (g0 * norm * (1.0 + K * tau_z)) * invA0;
-        dry_b1_ = (g0 * norm * (1.0 - K * tau_z)) * invA0;
-        dry_a1_ = (1.0 - K * tau_p) * invA0;
-    }
-
     double sampleRate_ = 48000.0;
     double tankSampleRate_ = 48000.0;
     size_t decimationFactor_ = 1;
@@ -200,10 +194,7 @@ private:
 
     SpringReverbDriver driver_;
     SpringTankConvolver tank_;
-
-    // Dry 3.3M || 10pF filter coefficients and state
-    double dry_b0_ = 1.0, dry_b1_ = 0.0, dry_a1_ = 0.0;
-    double dry_s1_ = 0.0;
+    preamps::AB763CoupledV4Exact coupledMixer_;
 };
 
 } // namespace dsp::circuits::reverb

@@ -107,14 +107,13 @@ public:
         const float vVol = vol_b0_ * vTone + vol_s1_;
         vol_s1_ = vol_b1_ * vTone - vol_a1_ * vVol;
 
-        // 4. V1b Recovery Gain Stage (AC coupled through 22nF Cout)
-        const float v1bOut = v1bRecoveryStage_.processSample(vVol);
+        // 4. V2b Recovery Gain Stage (AC coupled through 20nF Cout)
+        const float v2bOut = v1bRecoveryStage_.processSample(vVol);
 
-        // 5. Authentic Fender AB763 Reverb Mixer Voltage Divider:
-        // In the AB763 Deluxe Reverb, V1b plate feeds a 3.3M resistor in series with a 470k resistor to ground
-        // before the phase inverter grid (attenuation factor = 470k / (3.3M + 470k) = 470 / 3770 ~ 0.12467 = -18.1 dB).
-        constexpr float kReverbMixerAttenuation = 470.0f / (3300.0f + 470.0f);
-        return v1bOut * kReverbMixerAttenuation;
+        // 5. Authentic Fender AB763 Signal Port:
+        // Returns the signal directly post-20nF coupling cap, feeding both
+        // the 500pF Reverb Send and the 3.3M || 10pF Dry Mixer branch.
+        return v2bOut;
     }
 
 private:
@@ -159,8 +158,8 @@ private:
     // AB763 Tone Stack (100k slope, 250pF treble, 100nF bass, 47nF mid)
     ToneStack toneStack_{ToneStackType::Blackface};
 
-    // V1b Recovery: Ra = 100k, Rk = 1.5k, Ck = 25uF, Rg = 0 Ohm (grid direct to volume wiper), Vb = 270V (Node D), Cout = 22nF, RL = 1M
-    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 1500.0f, 25.0e-6f, 0.0f, 270.0f, 22.0e-9f, 1000000.0f};
+    // V2b Recovery: Ra = 100k, Rk = 820 Ohm || 25uF (shared with V1b), Rg = 0 Ohm, Vb = 270V (Node D), Cout = 20nF (0.02uF)
+    wdf::TriodeStage v1bRecoveryStage_{100000.0f, 820.0f, 25.0e-6f, 0.0f, 270.0f, 20.0e-9f, 1000000.0f};
 };
 
 } // namespace dsp::circuits::preamps
