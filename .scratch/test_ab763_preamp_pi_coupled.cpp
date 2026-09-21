@@ -64,7 +64,7 @@ inline bool solveLinear7x7(Matrix7x7 A, Vector7 b, Vector7& x) {
                 maxRow = r;
             }
         }
-        if (maxVal < 1e-18) return false;
+        if (maxVal < 1e-18 || !std::isfinite(maxVal)) return false;
 
         if (maxRow != col) {
             std::swap(A[col], A[maxRow]);
@@ -87,6 +87,7 @@ inline bool solveLinear7x7(Matrix7x7 A, Vector7 b, Vector7& x) {
             sum -= A[col][c] * x[c];
         }
         x[col] = sum / A[col][col];
+        if (!std::isfinite(x[col])) return false;
     }
     return true;
 }
@@ -114,9 +115,13 @@ public:
         double i_Cpi = 0;
         double i_Cg2 = 0;
         double Ia1_pi = 0, Ia2_pi = 0, Ig1_pi = 0, Ig2_pi = 0;
+        double IkA_tot = 0;
+        double IkE_tot = 0;
+        double rY = 0;
         double max_preamp_res = 0;
         double max_pi_res = 0;
         double interface_res = 0;
+        double max_overall_res = 0;
     };
 
     void prepare(double sampleRate) {
@@ -146,7 +151,8 @@ public:
         a_D2_s_     = g_Csend_ / G_D2_;
         a_D2_g_     = g_dry_tot_ / G_D2_;
 
-        constexpr double Crev  = 500.0e-12;
+        // Authentic AB763: 3 nF reverb recovery coupling cap
+        constexpr double Crev  = 3.0e-9;
         g_Crev_  = 2.0 * Crev / dt_;
         constexpr double Rleak = 220.0e3;
         g_Rleak_ = 1.0 / Rleak;
@@ -192,6 +198,17 @@ public:
                 }
             }
         }
+
+        // V3 Reverb Driver & TR4 Transformer
+        constexpr double Lm = 25.0;
+        default_R_dc_ = 1500.0;
+        default_R_ref_ = 53.385 * 53.385 * 8.0;
+        default_gm_ = dt_ / (2.0 * Lm);
+        default_G_ac_ = (1.0 / default_R_ref_) + default_gm_;
+        default_R_ac_ = 1.0 / default_G_ac_;
+        default_R_th_ = default_R_dc_ + default_R_ac_;
+        default_Vb_ = 410.0;
+        defaultDriverStage_.prepare(sampleRate);
 
         // PI component parameters
         pi_Vc_     = 325.0;
@@ -245,6 +262,11 @@ public:
         Ihist_C100n_ = 0.0;
         Ihist_C47n_  = 0.0;
 
+        defaultDriverStage_.reset();
+        const float ia0_drv = defaultDriverStage_.getDCAnodeCurrent();
+        default_im_ = ia0_drv;
+        default_Ihist_m_ = ia0_drv;
+
         // PI states (exact solved DC equilibrium)
         Vz_pi_  = pi_dc_Vt_;
         Vg2_pi_ = pi_dc_Vt_;
@@ -255,9 +277,7 @@ public:
         Vp2_pi_ = pi_dc_Vp2_;
 
         // Exact DC equilibrium companion histories
-        // Cpi is between Preamp Node Y (0.0 V DC) and PI Node Z (Vz_pi_ DC)
         Ihist_Cpi_ = g_Cpi_ * (0.0 - Vz_pi_);
-        // Cg2 is between Node G2 and Node F
         Ihist_Cg2_ = g_Cg2_ * (Vg2_pi_ - Vf_pi_);
 
         lastResult_ = StepResult{};
@@ -267,6 +287,7 @@ public:
      * @brief Solve coupled Preamp + PI system for a single sample WITHOUT committing histories.
      */
     [[nodiscard]] StepResult solveCoupledStep(float vNormIn, float vVibIn, float vTankIn, float vFeedbackIn) noexcept {
+        lastResult_ = StepResult{}; // Invalidate pending result immediately
         StepResult res{};
         if (!std::isfinite(vNormIn) || !std::isfinite(vVibIn) || !std::isfinite(vTankIn) || !std::isfinite(vFeedbackIn)) {
             res.converged = false;
@@ -300,6 +321,10 @@ public:
         const double I_D2_hist = -Ihist_C20n_ + Ihist_Csend_ + Ihist_Cdry_;
         const double v_D2_hist = I_D2_hist / G_D2_;
 
+        // Dynamic plate load for V3 Reverb Driver from TR4 state
+        defaultDriverStage_.setDynamicPlateLoad(static_cast<float>(default_Vb_ + default_R_ac_ * default_Ihist_m_),
+                                                static_cast<float>(default_R_th_));
+
         // Starting candidate state
         double Vp1 = Vp1_;
         double VkA = VkA_;
@@ -313,25 +338,30 @@ public:
 
         Vector7 V_pi = { Vz_pi_, Vg2_pi_, Vk_pi_, Vt_pi_, Vf_pi_, Vp1_pi_, Vp2_pi_ };
 
-        // Delta excitation at Node Z: delta_bZ = g_pi * Vt - Ig1
+        // Starting excitation at Node Z: delta_bZ = g_pi * Vt - Ig1
         double delta_bZ = g_pi_ * V_pi[PI_T] - computeGridCurrent(V_pi[PI_Z] - V_pi[PI_K], pi_tube_.Rg0);
 
-        constexpr int MAX_COUPLED_ITER = 40;
-        constexpr double TOL = 1e-5; // Realistic tolerance for 2D-LUT interpolation & float model
+        constexpr int MAX_COUPLED_ITER = 60;
+        constexpr double TOL = 1e-8; // Tight tolerance ensuring rY and rZ < 1e-5 A
 
         bool converged = false;
         int totalIter = 0;
+        double final_F_pre[9]{};
+        Vector7 final_r_pi{};
+        double final_IkA_tot = 0.0, final_IkE_tot = 0.0;
+        double final_Vx = 0.0, final_Vy = 0.0, final_VN1 = 0.0;
+        double delta_bZ_prev = 0.0, err_prev = 0.0;
 
         for (int iter = 0; iter < MAX_COUPLED_ITER; ++iter) {
             totalIter = iter + 1;
 
-            // 1. Evaluate Preamp output network with port excitation delta_bZ:
+            // 1. Preamp output network with port excitation delta_bZ:
             const double I_eq_pb = I_eq_pb_base + g_C100n_ * H_out_[0][3] * delta_bZ;
             const double I_eq_p1 = I_eq_p1_base + g_C47n_ * H_out_[2][3] * delta_bZ;
 
             // 2. Preamp 9-node Newton solve:
             double maxF_pre = 0.0;
-            for (int pre_iter = 0; pre_iter < 6; ++pre_iter) {
+            for (int pre_iter = 0; pre_iter < 8; ++pre_iter) {
                 const double dVp1 = Vp1 - vp0_;
                 const double dVp2 = Vp2 - vp0_;
                 const double dVpa = Vpa - vp0_;
@@ -367,11 +397,15 @@ public:
                 const float Igb = wdf::Triode2DLUT::computeGridCurrent(Vgkb, 1000.0f);
                 const float dIgb = wdf::Triode2DLUT::computeGridConductance(Vgkb, 1000.0f);
 
-                const double Ig3 = computeGridCurrent(Vs, 1000.0);
-                const double dIg3 = (Vs > 0.0) ? (2.0 * Vs / 1000.0) : 0.0;
+                // Reverb driver stage non-linear operating point
+                const auto op3 = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
+                const double Ig3 = op3.Ig;
+                const double dIg3 = op3.dIg_dVs;
 
                 const double IkA_tot = Ia1 + Ig1 + Ia2 + Ig2;
                 const double IkE_tot = Iaa + Iga + Iab + Igb;
+                final_IkA_tot = IkA_tot;
+                final_IkE_tot = IkE_tot;
 
                 const double F0 = Ga * (Vp1 - Vd_) + Ia1 + (g_p1_p1 * dVp1 + g_p1_pb * dVpb - I_eq_p1);
                 const double F1 = G_k_ * VkA - IkA_tot - Ihist_kA;
@@ -388,11 +422,12 @@ public:
 
                 maxF_pre = 0.0;
                 const double F[9] = { F0, F1, F2, F3, F4, F5, F6, F7, F8 };
-                for (double f_val : F) {
-                    if (!std::isfinite(f_val)) return res;
-                    maxF_pre = std::max(maxF_pre, std::abs(f_val));
+                for (int i = 0; i < 9; ++i) {
+                    final_F_pre[i] = F[i];
+                    if (!std::isfinite(F[i])) return res;
+                    maxF_pre = std::max(maxF_pre, std::abs(F[i]));
                 }
-                if (maxF_pre < 1e-8) break;
+                if (maxF_pre < 1e-11) break;
 
                 // Preamp 9x9 Jacobian
                 double J[9][9]{};
@@ -413,7 +448,7 @@ public:
                     for (int r = col + 1; r < 9; ++r) {
                         if (std::abs(J[r][col]) > maxVal) { maxVal = std::abs(J[r][col]); maxRow = r; }
                     }
-                    if (maxVal < 1e-18) return res;
+                    if (maxVal < 1e-18 || !std::isfinite(maxVal)) return res;
                     if (maxRow != col) {
                         for (int c = col; c < 9; ++c) std::swap(J[col][c], J[maxRow][c]);
                         std::swap(dV[col], dV[maxRow]);
@@ -429,6 +464,7 @@ public:
                     double sum = dV[col];
                     for (int c = col + 1; c < 9; ++c) sum -= J[col][c] * dV[c];
                     dV[col] = sum / J[col][col];
+                    if (!std::isfinite(dV[col])) return res;
                 }
 
                 Vp1 -= dV[0]; VkA -= dV[1]; Vp2 -= dV[2];
@@ -436,16 +472,16 @@ public:
                 VkE -= dV[6]; Vpb -= dV[7]; Vs  -= dV[8];
             }
 
-            // 3. Compute Node Y and Node Z from preamp output network:
+            // 3. Output network node voltages:
             const double curr_dVpb = Vpb - vp0_;
             const double curr_dVp1 = Vp1 - vp0_;
-            const double Vx  = w_pb_X  * curr_dVpb + w_p1_X  * curr_dVp1 + (v_hist[0] + H_out_[0][3] * delta_bZ);
-            const double VN1 = w_pb_N1 * curr_dVpb + w_p1_N1 * curr_dVp1 + (v_hist[2] + H_out_[2][3] * delta_bZ);
-            const double Vy  = H_out_[1][0] * g_C100n_ * curr_dVpb + H_out_[1][2] * g_C47n_ * curr_dVp1 + (v_hist[1] + H_out_[1][3] * delta_bZ);
+            final_Vx  = w_pb_X  * curr_dVpb + w_p1_X  * curr_dVp1 + (v_hist[0] + H_out_[0][3] * delta_bZ);
+            final_VN1 = w_pb_N1 * curr_dVpb + w_p1_N1 * curr_dVp1 + (v_hist[2] + H_out_[2][3] * delta_bZ);
+            final_Vy  = H_out_[1][0] * g_C100n_ * curr_dVpb + H_out_[1][2] * g_C47n_ * curr_dVp1 + (v_hist[1] + H_out_[1][3] * delta_bZ);
 
             // 4. Solve PI 7-node step with input Vy:
             double max_pi_res = 0.0;
-            for (int pi_iter = 0; pi_iter < 8; ++pi_iter) {
+            for (int pi_iter = 0; pi_iter < 12; ++pi_iter) {
                 const double Vz_k  = V_pi[PI_Z];
                 const double Vg2_k = V_pi[PI_G2];
                 const double Vk_k  = V_pi[PI_K];
@@ -454,7 +490,7 @@ public:
                 const double Vp1_k = V_pi[PI_P1];
                 const double Vp2_k = V_pi[PI_P2];
 
-                const double iCpi_k = g_Cpi_ * (Vy - Vz_k) - Ihist_Cpi_;
+                const double iCpi_k = g_Cpi_ * (final_Vy - Vz_k) - Ihist_Cpi_;
                 const double iCg2_k = g_Cg2_ * (Vg2_k - Vf_k) - Ihist_Cg2_;
 
                 const double Ia1_k = computeAnalyticalIa(Vz_k - Vk_k, Vp1_k - Vk_k, pi_tube_);
@@ -472,8 +508,12 @@ public:
                 r_pi[PI_P2] = (pi_Vc_ - Vp2_k) / pi_Ra2_ - Ia2_k;
 
                 max_pi_res = 0.0;
-                for (double val : r_pi) max_pi_res = std::max(max_pi_res, std::abs(val));
-                if (max_pi_res < 1e-10) break;
+                for (int i = 0; i < PI_NUM_NODES; ++i) {
+                    final_r_pi[i] = r_pi[i];
+                    if (!std::isfinite(r_pi[i])) { res.converged = false; return res; }
+                    max_pi_res = std::max(max_pi_res, std::abs(r_pi[i]));
+                }
+                if (max_pi_res < 1e-11) break;
 
                 // 7x7 Jacobian
                 Matrix7x7 J_pi{};
@@ -489,7 +529,7 @@ public:
                     const double p_Vp1 = V_pert[PI_P1];
                     const double p_Vp2 = V_pert[PI_P2];
 
-                    const double p_iCpi = g_Cpi_ * (Vy - p_Vz) - Ihist_Cpi_;
+                    const double p_iCpi = g_Cpi_ * (final_Vy - p_Vz) - Ihist_Cpi_;
                     const double p_iCg2 = g_Cg2_ * (p_Vg2 - p_Vf) - Ihist_Cg2_;
                     const double p_Ia1 = computeAnalyticalIa(p_Vz - p_Vk, p_Vp1 - p_Vk, pi_tube_);
                     const double p_Ig1 = computeGridCurrent(p_Vz - p_Vk, pi_tube_.Rg0);
@@ -511,21 +551,37 @@ public:
                 }
 
                 Vector7 dV_sol{};
-                if (!solveLinear7x7(J_pi, r_pi, dV_sol)) break;
+                if (!solveLinear7x7(J_pi, r_pi, dV_sol)) { res.converged = false; return res; }
                 for (int c = 0; c < PI_NUM_NODES; ++c) V_pi[c] -= dV_sol[c];
             }
 
-            // 5. Check overall convergence before updating delta_bZ
-            const double new_delta_bZ = g_pi_ * V_pi[PI_T] - computeGridCurrent(V_pi[PI_Z] - V_pi[PI_K], pi_tube_.Rg0);
-            const double change = std::abs(new_delta_bZ - delta_bZ);
+            // 5. Target excitation at Node Z from newly solved PI state:
+            const double target_delta_bZ = g_pi_ * V_pi[PI_T] - computeGridCurrent(V_pi[PI_Z] - V_pi[PI_K], pi_tube_.Rg0);
+            const double err = target_delta_bZ - delta_bZ;
+            const double mismatch = std::abs(err);
 
-            if (maxF_pre < TOL && max_pi_res < TOL && change < TOL) {
+            if (maxF_pre < TOL && max_pi_res < TOL && mismatch < TOL) {
                 converged = true;
                 break;
             }
 
-            constexpr double RELAXATION = 0.25;
-            delta_bZ = (1.0 - RELAXATION) * delta_bZ + RELAXATION * new_delta_bZ;
+            if (iter == 0) {
+                delta_bZ_prev = delta_bZ;
+                err_prev = err;
+                delta_bZ += 0.15 * err;
+            } else {
+                const double dx = delta_bZ - delta_bZ_prev;
+                const double dErr = err - err_prev;
+                delta_bZ_prev = delta_bZ;
+                err_prev = err;
+                if (std::abs(dErr) > 1e-15) {
+                    double d_sec = -err * (dx / dErr);
+                    d_sec = std::clamp(d_sec, -1.0e-3, 1.0e-3);
+                    delta_bZ += d_sec;
+                } else {
+                    delta_bZ += 0.15 * err;
+                }
+            }
         }
 
         // Fill step result
@@ -534,11 +590,9 @@ public:
         res.Vp1 = Vp1; res.VkA = VkA; res.Vp2 = Vp2; res.Vpa = Vpa; res.Vt = Vt;
         res.Vg = Vg; res.VkE = VkE; res.Vpb = Vpb; res.Vs = Vs;
         
-        const double curr_dVpb = Vpb - vp0_;
-        const double curr_dVp1 = Vp1 - vp0_;
-        res.Vx  = w_pb_X  * curr_dVpb + w_p1_X  * curr_dVp1 + (v_hist[0] + H_out_[0][3] * delta_bZ);
-        res.VN1 = w_pb_N1 * curr_dVpb + w_p1_N1 * curr_dVp1 + (v_hist[2] + H_out_[2][3] * delta_bZ);
-        res.Vy  = H_out_[1][0] * g_C100n_ * curr_dVpb + H_out_[1][2] * g_C47n_ * curr_dVp1 + (v_hist[1] + H_out_[1][3] * delta_bZ);
+        res.Vx  = final_Vx;
+        res.VN1 = final_VN1;
+        res.Vy  = final_Vy;
 
         res.Vz = V_pi[PI_Z];
         res.Vg2 = V_pi[PI_G2];
@@ -557,8 +611,31 @@ public:
         res.Ig1_pi = computeGridCurrent(res.Vz - res.Vk, pi_tube_.Rg0);
         res.Ig2_pi = computeGridCurrent(res.Vg2 - res.Vk, pi_tube_.Rg0);
 
-        // Interface residual: KCL at node Z: i_Cpi - i_port = 0
+        res.IkA_tot = final_IkA_tot;
+        res.IkE_tot = final_IkE_tot;
+
+        // Comprehensive evaluation of all KCL residuals at the final returned state:
+        res.max_preamp_res = 0.0;
+        for (double f_val : final_F_pre) {
+            if (!std::isfinite(f_val)) { res.converged = false; return res; }
+            res.max_preamp_res = std::max(res.max_preamp_res, std::abs(f_val));
+        }
+
+        res.max_pi_res = 0.0;
+        for (double val : final_r_pi) {
+            if (!std::isfinite(val)) { res.converged = false; return res; }
+            res.max_pi_res = std::max(res.max_pi_res, std::abs(val));
+        }
+
+        // Mixer Node Y KCL: rY = (Vy - Vx)/Rmix + (Vy - VN1)/Rmix + iCpi
+        res.rY = (res.Vy - res.Vx) / 220.0e3 + (res.Vy - res.VN1) / 220.0e3 + res.i_Cpi;
+        if (!std::isfinite(res.rY)) { res.converged = false; return res; }
+
+        // Interface Node Z KCL: rZ = (Vt - Vz)/Rpi + iCpi - Ig1
         res.interface_res = std::abs((res.Vt_pi - res.Vz) / pi_Rpi_ + res.i_Cpi - res.Ig1_pi);
+        if (!std::isfinite(res.interface_res)) { res.converged = false; return res; }
+
+        res.max_overall_res = std::max({ res.max_preamp_res, std::abs(res.rY), res.interface_res, res.max_pi_res });
 
         lastResult_ = res;
         return res;
@@ -570,7 +647,9 @@ public:
     void commitCoupledStep() noexcept {
         if (!lastResult_.converged) return;
 
-        const auto& r = lastResult_;
+        const auto r = lastResult_;
+        lastResult_ = StepResult{}; // Consumed! Repeat commit does nothing.
+
         const double dVp1 = r.Vp1 - vp0_;
         const double dVp2 = r.Vp2 - vp0_;
         const double dVpa = r.Vpa - vp0_;
@@ -596,31 +675,20 @@ public:
         const double iC47n = g_C47n_ * (dVp1 - r.VN1) - Ihist_C47n_;
         Ihist_C47n_ = g_C47n_ * (dVp1 - r.VN1) + iC47n;
 
-        // Tube cathode histories
-        const float Vgk1 = static_cast<float>(0.0 - r.VkA);
-        const float Vpk1 = static_cast<float>(std::max(r.Vp1 - r.VkA, 0.0));
-        const float Ia1 = lut_.lookupIa(Vgk1, Vpk1);
-        const float Ig1 = wdf::Triode2DLUT::computeGridCurrent(Vgk1, 1000.0f);
-
-        const float Vgk2 = static_cast<float>(0.0 - r.VkA);
-        const float Vpk2 = static_cast<float>(std::max(r.Vp2 - r.VkA, 0.0));
-        const float Ia2 = lut_.lookupIa(Vgk2, Vpk2);
-        const float Ig2 = wdf::Triode2DLUT::computeGridCurrent(Vgk2, 1000.0f);
-
-        const float Vgka = static_cast<float>(0.0 - r.VkE);
-        const float Vpka = static_cast<float>(std::max(r.Vpa - r.VkE, 0.0));
-        const float Iaa = lut_.lookupIa(Vgka, Vpka);
-        const float Iga = wdf::Triode2DLUT::computeGridCurrent(Vgka, 1000.0f);
-
-        const float Vgkb = static_cast<float>(r.Vg - r.VkE);
-        const float Vpkb = static_cast<float>(std::max(r.Vpb - r.VkE, 0.0));
-        const float Iab = lut_.lookupIa(Vgkb, Vpkb);
-        const float Igb = wdf::Triode2DLUT::computeGridCurrent(Vgkb, 1000.0f);
-
-        ikA_prev_ = Ia1 + Ig1 + Ia2 + Ig2;
+        // Tube cathode histories (strictly use exact total currents from converged solve!)
+        ikA_prev_ = r.IkA_tot;
         vkA_prev_ = r.VkA;
-        ikE_prev_ = Iaa + Iga + Iab + Igb;
+        ikE_prev_ = r.IkE_tot;
         vkE_prev_ = r.VkE;
+
+        // Advance TR4 magnetizing inductor history & commit driverStage
+        const auto op3_final = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(r.Vs), 0.0f);
+        defaultDriverStage_.commitOperatingPoint(op3_final, static_cast<float>(r.Vs), 0.0f);
+        const float vp_drv = defaultDriverStage_.getPlateVoltage();
+        const float ia_drv = defaultDriverStage_.getAnodeCurrent();
+        const double vL = (default_Vb_ - default_R_dc_ * ia_drv) - vp_drv;
+        default_im_ = default_gm_ * vL + default_Ihist_m_;
+        default_Ihist_m_ = default_im_ + default_gm_ * vL;
 
         // Interface Capacitor Cpi history (advanced ONCE)
         Ihist_Cpi_ = g_Cpi_ * (r.Vy - r.Vz) + r.i_Cpi;
@@ -708,6 +776,19 @@ private:
     double Y_TT_ = 0, Y_TG_ = 0, Y_GT_ = 0, Y_GG_ = 0;
     float reverbPot_ = 0.0f;
 
+    // V3 Reverb Driver & TR4 Transformer
+    wdf::TriodeStage defaultDriverStage_{22800.0f, 2200.0f, 25.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
+                                         wdf::make12AT7ParallelParams(), 1500.0f};
+    double default_Vb_ = 410.0;
+    double default_R_dc_ = 1500.0;
+    double default_R_ref_ = 53.385 * 53.385 * 8.0;
+    double default_R_th_ = 24200.0;
+    double default_R_ac_ = 22700.0;
+    double default_G_ac_ = 0.0;
+    double default_gm_ = 0.0;
+    double default_im_ = 0.003002448;
+    double default_Ihist_m_ = 0.003002448;
+
     // Preamp internal registers
     double Vp1_ = 0, VkA_ = 0, Vp2_ = 0, Vpa_ = 0, Vt_ = 0, Vg_ = 0, VkE_ = 0, Vpb_ = 0, Vs_ = 0;
     double ikA_prev_ = 0, vkA_prev_ = 0, ikE_prev_ = 0, vkE_prev_ = 0;
@@ -729,7 +810,7 @@ private:
 
 int main() {
     std::cout << "=================================================================\n";
-    std::cout << "  AB763 Preamp + PI Coupled System Candidate Verification\n";
+    std::cout << "  AB763 Preamp + PI Coupled System Candidate Verification (v2)\n";
     std::cout << "=================================================================\n\n";
 
     dsp::circuits::coupled_candidate::AB763PreampPICoupledCandidate coupledSystem;
@@ -743,19 +824,19 @@ int main() {
     for (int step = 0; step < 10; ++step) {
         auto res = coupledSystem.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
         if (!res.converged) {
-            std::cerr << "FAIL: Null-signal step failed to converge at step " << step << "\n";
+            std::cerr << "FAIL: Null-signal step " << step << " did not converge!\n";
             return 1;
         }
 
-        max_null_res = std::max(max_null_res, res.interface_res);
+        max_null_res = std::max(max_null_res, res.max_overall_res);
         max_null_icap = std::max(max_null_icap, std::max(std::abs(res.i_Cpi), std::abs(res.i_Cg2)));
 
         coupledSystem.commitCoupledStep();
     }
 
     std::cout << std::scientific << std::setprecision(3);
-    std::cout << "Null-Signal Max Interface Residual |rZ|: " << max_null_res << " A\n";
-    std::cout << "Null-Signal Max Capacitor Current      : " << max_null_icap << " A\n";
+    std::cout << "Null-Signal Max Overall Residual: " << max_null_res << " A\n";
+    std::cout << "Null-Signal Max Capacitor Current: " << max_null_icap << " A\n";
 
     if (max_null_res > 1e-5 || max_null_icap > 1e-5) {
         std::cerr << "FAIL: Null-signal step failed tolerance check!\n";
@@ -763,77 +844,105 @@ int main() {
     }
     std::cout << "-> Test Case 1: PASSED (Equilibrium preserved across 10 samples)\n\n";
 
-    // 2. TEST CASE 2: Small-Signal Step Coupling & Loading Reaction
-    std::cout << "--- 2. Test Case 2: Small-Signal Coupling & Back-Reaction (vVibIn = 0.1 V) ---\n";
+    // 2. TEST CASE 2: Small-Signal Step Coupling & Folgeschritt (Solve -> Commit -> Solve)
+    std::cout << "--- 2. Test Case 2: Small-Signal Coupling & Folgeschritt (vVibIn = 0.1 V) ---\n";
     coupledSystem.reset();
 
-    // Solve sample with 0.1 V input on Vibrato channel
-    auto res_step = coupledSystem.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
-    if (!res_step.converged) {
-        std::cerr << "FAIL: Small-signal step failed to converge!\n";
+    // Step 1: solve and check
+    auto s1 = coupledSystem.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
+    if (!s1.converged) {
+        std::cerr << "FAIL: Small-signal step 1 failed to converge!\n";
         return 1;
     }
 
     std::cout << std::fixed << std::setprecision(6);
-    std::cout << "Preamp V4b Anode Vpb          : " << std::setw(10) << res_step.Vpb << " V\n";
-    std::cout << "Mixer Node Y                  : " << std::setw(10) << res_step.Vy << " V\n";
-    std::cout << "PI Input Node Z               : " << std::setw(10) << res_step.Vz << " V\n";
-    std::cout << "PI Anode V6A (Inverting) Vp1  : " << std::setw(10) << res_step.Vp1_pi << " V\n";
-    std::cout << "PI Anode V6B (Non-Inv)   Vp2  : " << std::setw(10) << res_step.Vp2_pi << " V\n";
-    std::cout << "PI Delta bZ excitation        : " << std::setw(10) << res_step.delta_bZ * 1e6 << " uA\n";
-    std::cout << "Interface Capacitor Current   : " << std::setw(10) << res_step.i_Cpi * 1e6 << " uA\n";
+    std::cout << "Preamp V4b Anode Vpb          : " << std::setw(10) << s1.Vpb << " V\n";
+    std::cout << "Mixer Node Y                  : " << std::setw(10) << s1.Vy << " V\n";
+    std::cout << "PI Input Node Z               : " << std::setw(10) << s1.Vz << " V\n";
+    std::cout << "PI Anode V6A (Inverting) Vp1  : " << std::setw(10) << s1.Vp1_pi << " V\n";
+    std::cout << "PI Anode V6B (Non-Inv)   Vp2  : " << std::setw(10) << s1.Vp2_pi << " V\n";
+    std::cout << "PI Delta bZ excitation        : " << std::setw(10) << s1.delta_bZ * 1e6 << " uA\n";
+    std::cout << "Interface Capacitor Current   : " << std::setw(10) << s1.i_Cpi * 1e6 << " uA\n";
 
     std::cout << std::scientific << std::setprecision(3);
-    std::cout << "Coupled Interface Residual |rZ|: " << res_step.interface_res << " A\n";
-    std::cout << "Iterations to convergence     : " << res_step.iterations << "\n";
+    std::cout << "Mixer Node Y Residual rY      : " << s1.rY << " A\n";
+    std::cout << "Interface Residual |rZ|       : " << s1.interface_res << " A\n";
+    std::cout << "Max Preamp Residual           : " << s1.max_preamp_res << " A\n";
+    std::cout << "Max PI Residual               : " << s1.max_pi_res << " A\n";
+    std::cout << "Max Overall Residual          : " << s1.max_overall_res << " A\n";
+    std::cout << "Iterations to convergence     : " << s1.iterations << "\n";
 
-    // Verify loading reaction:
-    // Port excitation must be active (Vt is non-zero)
-    const bool port_active = std::abs(res_step.delta_bZ) > 1e-9;
-    // Differential output: Vp1 and Vp2 must swing in opposite directions from DC
-    const double dVp1 = res_step.Vp1_pi - 193.409;
-    const double dVp2 = res_step.Vp2_pi - 188.062;
+    const double dVp1 = s1.Vp1_pi - 193.409;
+    const double dVp2 = s1.Vp2_pi - 188.062;
     const bool antiphase = (dVp1 * dVp2 < 0.0);
-    const bool res_ok = res_step.interface_res < 1e-5;
-
     std::cout << std::fixed << std::setprecision(4);
     std::cout << "Delta PI Vp1 from DC: " << dVp1 << " V, Delta PI Vp2 from DC: " << dVp2 << " V (Antiphase: " << (antiphase ? "YES" : "NO") << ")\n";
 
-    if (!port_active || !antiphase || !res_ok) {
+    // Commit Step 1
+    coupledSystem.commitCoupledStep();
+
+    // Step 2: Folgeschritt
+    auto s2 = coupledSystem.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f);
+    if (!s2.converged) {
+        std::cerr << "FAIL: Small-signal step 2 (Folgeschritt) failed to converge!\n";
+        return 1;
+    }
+
+    // Independent Cathode KCL verification on Step 2
+    constexpr double g_Ck = 2.0 * 44100.0 * 25.0e-6;
+    constexpr double g_Rk = 1.0 / 820.0;
+    const double hist_kA_step2 = (g_Ck - g_Rk) * s1.VkA + s1.IkA_tot;
+    const double rK_step2 = (g_Ck + g_Rk) * s2.VkA - s2.IkA_tot - hist_kA_step2;
+    std::cout << std::scientific << std::setprecision(3);
+    std::cout << "Step 2 Cathode KCL Residual rK: " << rK_step2 << " A\n";
+
+    if (!antiphase || s1.max_overall_res > 1e-5 || s2.max_overall_res > 1e-5 || std::abs(rK_step2) > 1e-5) {
         std::cerr << "FAIL: Small-signal coupling check failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 2: PASSED (Bilateral loading & antiphase PI drive confirmed)\n\n";
+    std::cout << "-> Test Case 2: PASSED (Bilateral loading, antiphase PI drive & Folgeschritt KCL confirmed)\n\n";
 
-    // 3. TEST CASE 3: Large-Signal Drive (vVibIn = 1.0 V)
-    std::cout << "--- 3. Test Case 3: Large-Signal Drive (vVibIn = 1.0 V) ---\n";
+    // 3. TEST CASE 3: Large-Signal Drive (vVibIn = 1.0 V) & Folgeschritt
+    std::cout << "--- 3. Test Case 3: Large-Signal Drive & Folgeschritt (vVibIn = 1.0 V) ---\n";
     coupledSystem.reset();
 
-    auto res_large = coupledSystem.solveCoupledStep(0.0f, 1.0f, 0.0f, 0.0f);
-    if (!res_large.converged) {
-        std::cerr << "FAIL: Large-signal step failed to converge!\n";
+    auto l1 = coupledSystem.solveCoupledStep(0.0f, 1.0f, 0.0f, 0.0f);
+    if (!l1.converged) {
+        std::cerr << "FAIL: Large-signal step 1 failed to converge!\n";
         return 1;
     }
 
     std::cout << std::fixed << std::setprecision(6);
-    std::cout << "Preamp Vpb                  : " << std::setw(10) << res_large.Vpb << " V\n";
-    std::cout << "Mixer Node Y                : " << std::setw(10) << res_large.Vy << " V\n";
-    std::cout << "PI Node Z                   : " << std::setw(10) << res_large.Vz << " V\n";
-    std::cout << "PI Vgk1 (Vz - Vk)           : " << std::setw(10) << (res_large.Vz - res_large.Vk) << " V\n";
-    std::cout << "PI Grid Current Ig1         : " << std::setw(10) << res_large.Ig1_pi * 1000.0 << " mA\n";
-    std::cout << "PI Delta bZ excitation      : " << std::setw(10) << res_large.delta_bZ * 1000.0 << " mA\n";
+    std::cout << "Preamp Vpb                  : " << std::setw(10) << l1.Vpb << " V\n";
+    std::cout << "Mixer Node Y                : " << std::setw(10) << l1.Vy << " V\n";
+    std::cout << "PI Node Z                   : " << std::setw(10) << l1.Vz << " V\n";
+    std::cout << "PI Vgk1 (Vz - Vk)           : " << std::setw(10) << (l1.Vz - l1.Vk) << " V\n";
+    std::cout << "PI Grid Current Ig1         : " << std::setw(10) << l1.Ig1_pi * 1000.0 << " mA\n";
     std::cout << std::scientific << std::setprecision(3);
-    std::cout << "Large-Signal Residual |rZ|  : " << res_large.interface_res << " A\n";
-    std::cout << "Iterations to convergence   : " << res_large.iterations << "\n";
+    std::cout << "Mixer Node Y Residual rY    : " << l1.rY << " A\n";
+    std::cout << "Interface Residual |rZ|     : " << l1.interface_res << " A\n";
+    std::cout << "Max Overall Residual        : " << l1.max_overall_res << " A\n";
+    std::cout << "Iterations to convergence   : " << l1.iterations << "\n";
 
-    if (res_large.interface_res > 1e-5) {
+    coupledSystem.commitCoupledStep();
+
+    auto l2 = coupledSystem.solveCoupledStep(0.0f, 1.0f, 0.0f, 0.0f);
+    if (!l2.converged) {
+        std::cerr << "FAIL: Large-signal step 2 failed to converge!\n";
+        return 1;
+    }
+    const double hist_kA_large = (g_Ck - g_Rk) * l1.VkA + l1.IkA_tot;
+    const double rK_large = (g_Ck + g_Rk) * l2.VkA - l2.IkA_tot - hist_kA_large;
+    std::cout << "Step 2 Cathode KCL Residual rK: " << rK_large << " A\n";
+
+    if (l1.max_overall_res > 1e-5 || l2.max_overall_res > 1e-5 || std::abs(rK_large) > 1e-5) {
         std::cerr << "FAIL: Large-signal residual exceeded tolerance!\n";
         return 1;
     }
-    std::cout << "-> Test Case 3: PASSED (Large signal solved with valid KCL)\n\n";
+    std::cout << "-> Test Case 3: PASSED (Large signal solved with valid KCL & correct history)\n\n";
 
-    // 4. TEST CASE 4: Negative Check (NaN / Inf inputs)
-    std::cout << "--- 4. Test Case 4: Negative Guards (NaN / Inf rejection) ---\n";
+    // 4. TEST CASE 4: Negative Guards (NaN / Inf) & Commit-After-Failure Security
+    std::cout << "--- 4. Test Case 4: Negative Guards & Commit-After-Failure Security ---\n";
     constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
     auto res_nan = coupledSystem.solveCoupledStep(0.0f, static_cast<float>(qnan), 0.0f, 0.0f);
     std::cout << "NaN input solve returned      : " << (res_nan.converged ? "TRUE (BAD)" : "FALSE (EXPECTED)") << "\n";
@@ -842,11 +951,27 @@ int main() {
     auto res_inf = coupledSystem.solveCoupledStep(0.0f, static_cast<float>(pos_inf), 0.0f, 0.0f);
     std::cout << "Inf input solve returned      : " << (res_inf.converged ? "TRUE (BAD)" : "FALSE (EXPECTED)") << "\n";
 
-    if (res_nan.converged || res_inf.converged) {
-        std::cerr << "FAIL: Negative guards failed!\n";
+    // Check commit-after-failed-solve idempotency:
+    dsp::circuits::coupled_candidate::AB763PreampPICoupledCandidate a, b;
+    a.prepare(44100.0); b.prepare(44100.0);
+    const auto ar = a.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f); a.commitCoupledStep();
+    const auto br = b.solveCoupledStep(0.0f, 0.1f, 0.0f, 0.0f); b.commitCoupledStep();
+
+    // Now a gets an invalid input and calls commitCoupledStep()
+    const auto invalid = a.solveCoupledStep(0.0f, static_cast<float>(qnan), 0.0f, 0.0f);
+    a.commitCoupledStep(); // MUST BE A NO-OP!
+
+    // Control b does NOT call commit after failure
+    const auto after_a = a.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+    const auto control_b = b.solveCoupledStep(0.0f, 0.0f, 0.0f, 0.0f);
+    const double delta_Y = after_a.Vy - control_b.Vy;
+    std::cout << "Commit-after-failure delta Y  : " << delta_Y << " V (Tolerance: 1e-10 V)\n";
+
+    if (res_nan.converged || res_inf.converged || invalid.converged || std::abs(delta_Y) > 1e-10) {
+        std::cerr << "FAIL: Negative guards or commit idempotency failed!\n";
         return 1;
     }
-    std::cout << "-> Test Case 4: PASSED (NaN/Inf correctly rejected)\n\n";
+    std::cout << "-> Test Case 4: PASSED (NaN/Inf rejected, commit idempotency verified)\n\n";
 
     std::cout << "=================================================================\n";
     std::cout << "  OVERALL VERIFICATION RESULT: ALL 4 TEST CASES PASSED\n";
