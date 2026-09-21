@@ -334,6 +334,70 @@ void testRigManagerIntegration() {
                  "Tail Energy (samples 1500-4800) = " + std::to_string(tailEnergy));
 }
 
+// =============================================================================
+// Test 6: Authentic V3 Driver Grid Coupling (Send Port, Grid Leak, Grid Conduction)
+// =============================================================================
+void testV3DriverGridCoupling() {
+    std::cout << "\n--- Test 6: V3 Driver Grid Direct Coupling & Non-linear Grid Conduction ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::reverb::SpringReverb reverb;
+    reverb.prepare(sampleRate);
+    reverb.reset();
+
+    dsp::circuits::reverb::SpringReverbDriver driver;
+    driver.prepare(sampleRate);
+    driver.reset();
+
+    // 1. Kleinsignal (100 mV Peak @ 1 kHz): Direct 1:1 port voltage to grid transfer
+    float maxRatioError = 0.0f;
+    float maxSendVoltageSmall = 0.0f;
+    for (int i = 0; i < 4800; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(sampleRate);
+        const float in = 0.10f * std::sin(2.0f * std::numbers::pi_v<float> * 1000.0f * t);
+
+        const auto out = reverb.getCoupledSystem().processSample(0.0f, in, 0.0f);
+        const float vSend = out.vSend;
+        (void)driver.processDriverSample(vSend);
+        const float vGrid = driver.getDriverStage().getGridVoltage();
+
+        maxSendVoltageSmall = std::max(maxSendVoltageSmall, std::abs(vSend));
+        if (std::abs(vSend) > 1.0e-4f) {
+            const float ratio = vGrid / vSend;
+            maxRatioError = std::max(maxRatioError, std::abs(ratio - 1.0f));
+        }
+    }
+
+    reportResult("V3 Driver Grid Direct Transfer (Vgrid / Vsend == 1.0, Rg = 0)",
+                 (maxRatioError < 1.0e-5f && maxSendVoltageSmall > 0.01f),
+                 "Max Ratio Error = " + std::to_string(maxRatioError) + ", Peak Send = " + std::to_string(maxSendVoltageSmall) + " V");
+
+    // 2. Grosssignal (2.0 V Peak @ 250 Hz): Non-linear Grid Conduction into Send Port
+    reverb.reset();
+    driver.reset();
+    float maxIg3 = 0.0f;
+    float maxSendVoltageLarge = 0.0f;
+    for (int i = 0; i < 4800; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(sampleRate);
+        const float in = 2.0f * std::sin(2.0f * std::numbers::pi_v<float> * 250.0f * t);
+
+        const float vk3 = driver.getDriverStage().getCathodeVoltage();
+        const auto out = reverb.getCoupledSystem().processSample(0.0f, in, 0.0f, vk3);
+        const float vSend = out.vSend;
+        (void)driver.processDriverSample(vSend);
+
+        const float vgk3 = vSend - vk3;
+        const float ig3 = 2.0f * dsp::wdf::Triode2DLUT::computeGridCurrent(vgk3, 1000.0f);
+
+        maxSendVoltageLarge = std::max(maxSendVoltageLarge, vSend);
+        maxIg3 = std::max(maxIg3, ig3);
+    }
+
+    reportResult("V3 Driver Non-Linear Grid Conduction & Port Clamping (Ig3 > 0)",
+                 (maxIg3 > 1.0e-5f && maxSendVoltageLarge > 5.9f),
+                 "Max Peak Send = " + std::to_string(maxSendVoltageLarge) + " V, Peak Ig3 = " + std::to_string(maxIg3 * 1000.0f) + " mA");
+}
+
 } // namespace
 
 int main() {
@@ -346,6 +410,7 @@ int main() {
     testZeroCpuBypass();
     testDrySummingFilterFrequencyResponse();
     testRigManagerIntegration();
+    testV3DriverGridCoupling();
 
     std::cout << "\n====================================================\n";
     std::cout << "SPRING REVERB SUMMARY: " << g_passedTests << " PASSED, "

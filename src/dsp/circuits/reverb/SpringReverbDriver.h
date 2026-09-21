@@ -100,10 +100,8 @@ public:
      * @return Secondary coil drive voltage in Volts.
      */
     [[nodiscard]] inline float processDriverSample(float vSend) noexcept {
-        const float gridDrive = vSend * (dwell_ * 0.15f);
-
-        // 12AT7 Twin-Triode Driver Stage
-        const float vPlateAc = driverStage_.processSample(gridDrive);
+        // Authentic AB763: Send port voltage directly drives 12AT7 grids (Vgrid / Vsend = 1.0, Rg = 0)
+        const float vPlateAc = driverStage_.processSample(vSend);
 
         // Fender 125A20B Step-down Transformer
         constexpr float kTurnsRatio = 53.385f;
@@ -166,9 +164,10 @@ private:
     float dwell_ = 0.50f;
 
     // 12AT7 Twin-Triode Stage:
-    // Ra (dynamic AC load) = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 1M, Vb = 410V, Cout = 100nF, RL = 22.8k,
-    // Rdc (transformer primary DC copper resistance) = 1500 Ohm (Vp0 ~ 400V, Ia0 ~ 6.5mA).
-    wdf::TriodeStage driverStage_{22800.0f, 1100.0f, 44.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
+    // Ra (dynamic AC load) = 22.8k, Rk = 1100 Ohm, Ck = 44uF, Rg = 0.0f (direct grid drive, 1M grid leak is in AB763CoupledSystem),
+    // Vb = 410V, Cout = 100nF, RL = 22.8k,
+    // Rdc (transformer primary DC copper resistance) = 1500 Ohm (Vp0 ~ 402V, Ia0 ~ 5.36mA).
+    wdf::TriodeStage driverStage_{22800.0f, 1100.0f, 44.0e-6f, 0.0f, 410.0f, 100.0e-9f, 22800.0f,
                                   wdf::make12AT7ParallelParams(), 1500.0f};
 
     float coreFlux_ = 0.0f;

@@ -24,10 +24,13 @@ namespace dsp::circuits::reverb {
  *     - 100k-L Reverb pot + 470k mixing branch
  *     - 3.3M || 10pF dry branch
  *     - Loaded output network (Nodes X, Y, N1, Z)
- *     - 8x8 MNA simultaneous solution without split approximations or 1-sample delays.
+ *     - 9x9 MNA simultaneous solution with fully-coupled V3 driver grid (Send node).
  * 
- * Features:
- *  - Deterministic 0 Samples Latency.
+ * Causal Delay & Boundaries:
+ *  - Spring tank convolution introduces causal 1-sample delay (prevDrive_) physically justified
+ *    by the mechanical acoustic/spring transmission time (> 25 ms in Accutronics tanks), avoiding
+ *    algebraic loop between preamp mixer and tank convolver.
+ *  - Model boundary: Uncalibrated tank recovery coil to V4a grid voltage scaling factor (0.005).
  *  - Real-time safe, zero heap allocations in audio loop, noexcept, inline.
  */
 class SpringReverb {
@@ -130,13 +133,16 @@ public:
                 vTankRaw = prevTankOut_ + frac * (currTankOut_ - prevTankOut_);
             }
 
+            // Model boundary: Uncalibrated tank recovery coil to V4a grid voltage scaling factor (0.005)
             constexpr float kTransducerScale = 0.005f;
             const float vTankGrid = vTankRaw * kTransducerScale;
 
             // 2. Fully coupled AB763 network (V1b, V2b, V4a, V4b, Send, Dry, Output network)
-            const auto out = coupledSystem_.processSample(0.0f, vIn, vTankGrid);
+            // Passes dynamic V3 cathode voltage to compute exact non-linear grid conduction
+            const float vk3 = driver_.getDriverStage().getCathodeVoltage();
+            const auto out = coupledSystem_.processSample(0.0f, vIn, vTankGrid, vk3);
 
-            // 3. 12AT7 Reverb Driver fed by physical Send port voltage
+            // 3. 12AT7 Reverb Driver fed by physical Send port voltage (direct 1:1 grid coupling)
             prevDrive_ = driver_.processDriverSample(out.vSend);
 
             return out.vPI;

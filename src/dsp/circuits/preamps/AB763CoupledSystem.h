@@ -32,8 +32,9 @@ namespace dsp::circuits::preamps {
  * Exact Port-Coupling & Modified Nodal Analysis (MNA):
  *  - Zero approximations, zero dummy loads to ground.
  *  - Normal channel and Vibrato channel bus currents fully bi-directionally coupled to V1b and V4b.
+ *  - V3 Reverb Driver grid (Send port) fully coupled with non-linear grid conduction and 1M grid leak.
  *  - AC-formulation around exact DC equilibrium prevents numerical cancellation.
- *  - Deterministic Newton-Raphson convergence in 2-4 iterations, zero-heap in audio path, noexcept.
+ *  - Newton-Raphson solver capped at 8 iterations; typically converges in 2-4 iterations for small signals and up to 6-8 iterations under heavy grid conduction. Zero-heap in audio path, noexcept.
  */
 class AB763CoupledSystem {
 public:
@@ -56,7 +57,7 @@ public:
         g_Ck_ = 2.0 * Ck / dt_;
         G_k_  = g_Rk_ + g_Ck_;
 
-        // Node D2 (post-20nF Cout2):
+        // Node D2 and Send port:
         constexpr double C20n  = 20.0e-9;
         constexpr double Csend = 500.0e-12;
         constexpr double Rsend = 1.0e6;
@@ -66,14 +67,14 @@ public:
         g_C20n_  = 2.0 * C20n / dt_;
         g_Csend_ = 2.0 * Csend / dt_;
         g_Rsend_ = 1.0 / Rsend;
-        g_send_  = (g_Csend_ * g_Rsend_) / (g_Csend_ + g_Rsend_);
-        scale_hist_send_ = g_Rsend_ / (g_Csend_ + g_Rsend_);
-
-        g_Rdry_ = 1.0 / Rdry;
-        g_Cdry_ = 2.0 * Cdry / dt_;
+        g_Rdry_  = 1.0 / Rdry;
+        g_Cdry_  = 2.0 * Cdry / dt_;
         g_dry_tot_ = g_Rdry_ + g_Cdry_;
 
-        G_D2_ = g_C20n_ + g_send_ + g_dry_tot_;
+        G_D2_ = g_C20n_ + g_Csend_ + g_dry_tot_;
+        a_D2_p2_ = g_C20n_ / G_D2_;
+        a_D2_s_  = g_Csend_ / G_D2_;
+        a_D2_g_  = g_dry_tot_ / G_D2_;
 
         // Reverb coupling (3 nF from Vpa to Vt)
         constexpr double Crev = 3.0e-9;
@@ -167,6 +168,7 @@ public:
         Vg_  = 0.0;
         VkE_ = vk0_;
         Vpb_ = vp0_;
+        Vs_  = 0.0;
 
         ikA_prev_ = 2.0 * ia0_;
         vkA_prev_ = vk0_;
@@ -191,21 +193,19 @@ public:
     };
 
     /**
-     * @brief Process single sample through fully coupled AB763 network.
+     * @brief Process single sample through fully coupled AB763 network (9x9 MNA).
      * @param vNormIn Input voltage at Normal channel V1b grid (0.0 V when unused).
      * @param vVibIn  Input voltage at Vibrato channel V2b grid (from Volume pot).
      * @param vTankIn Reverb tank transducer voltage at V4a grid.
-     * @return Output voltages for Phase Inverter and Reverb Driver.
+     * @param vk3     Dynamic cathode voltage of V3 Reverb Driver stage (~5.9 V).
+     * @return Output voltages for Phase Inverter (vPI) and Reverb Driver grid (vSend).
      */
-    [[nodiscard]] inline OutputSample processSample(float vNormIn, float vVibIn, float vTankIn) noexcept {
+    [[nodiscard]] inline OutputSample processSample(float vNormIn, float vVibIn, float vTankIn, float vk3 = 5.900366f) noexcept {
         constexpr double Ga = 1.0 / 100.0e3;
 
         // Cathode history currents
         const double Ihist_kA = (g_Ck_ - g_Rk_) * vkA_prev_ + ikA_prev_;
         const double Ihist_kE = (g_Ck_ - g_Rk_) * vkE_prev_ + ikE_prev_;
-
-        // Send Norton history current
-        const double I_eq_send = scale_hist_send_ * Ihist_Csend_;
 
         // Output network AC excitations:
         // b_hist = [ -Ihist_C100n, +Ihist_Cpi, -Ihist_C47n, -Ihist_Cpi ]
@@ -230,12 +230,9 @@ public:
         const double g_p1_pb = -g_C47n_ * w_pb_N1;
         const double I_eq_p1 = g_C47n_ * v_hist[2] + Ihist_C47n_;
 
-        // Node D2 AC KCL:
-        const double I_D2_hist = -Ihist_C20n_ + I_eq_send + Ihist_Cdry_;
-        const double invG_D2 = 1.0 / G_D2_;
-        const double a_D2_p2 = g_C20n_ * invG_D2;
-        const double a_D2_g  = g_dry_tot_ * invG_D2;
-        const double v_D2_hist = I_D2_hist * invG_D2;
+        // Node D2 AC KCL (eliminated algebraically):
+        const double I_D2_hist = -Ihist_C20n_ + Ihist_Csend_ + Ihist_Cdry_;
+        const double v_D2_hist = I_D2_hist / G_D2_;
 
         double Vp1 = Vp1_;
         double VkA = VkA_;
@@ -245,6 +242,7 @@ public:
         double Vg  = Vg_;
         double VkE = VkE_;
         double Vpb = Vpb_;
+        double Vs  = Vs_;
 
         const float Vg1 = vNormIn;
         const float Vg2 = vVibIn;
@@ -256,7 +254,7 @@ public:
             const double dVpa = Vpa - vp0_;
             const double dVpb = Vpb - vp0_;
 
-            const double VD2 = a_D2_p2 * dVp2 + a_D2_g * Vg + v_D2_hist;
+            const double VD2 = a_D2_p2_ * dVp2 + a_D2_s_ * Vs + a_D2_g_ * Vg + v_D2_hist;
 
             // V1b:
             const float Vgk1 = static_cast<float>(Vg1 - VkA);
@@ -290,10 +288,15 @@ public:
             const float Igb = wdf::Triode2DLUT::computeGridCurrent(Vgkb, 1000.0f);
             const float dIgb = wdf::Triode2DLUT::computeGridConductance(Vgkb, 1000.0f);
 
+            // V3 (12AT7 Reverb Driver, 2 triode sections in parallel):
+            const float Vgk3 = static_cast<float>(Vs - vk3);
+            const float Ig3 = 2.0f * wdf::Triode2DLUT::computeGridCurrent(Vgk3, 1000.0f);
+            const float dIg3 = 2.0f * wdf::Triode2DLUT::computeGridConductance(Vgk3, 1000.0f);
+
             const double IkA_tot = Ia1 + Ig1 + Ia2 + Ig2;
             const double IkE_tot = Iaa + Iga + Iab + Igb;
 
-            // Residuals F0..F7:
+            // Residuals F0..F8:
             const double F0 = Ga * (Vp1 - Vd_) + Ia1 + (g_p1_p1 * dVp1 + g_p1_pb * dVpb - I_eq_p1);
             const double F1 = G_k_ * VkA - IkA_tot - Ihist_kA;
             const double iC20n = g_C20n_ * (dVp2 - VD2) - Ihist_C20n_;
@@ -305,11 +308,12 @@ public:
             const double F5 = iDry + g_Rleak_ * Vg + Y_GT_ * Vt + Y_GG_ * Vg + Igb;
             const double F6 = G_k_ * VkE - IkE_tot - Ihist_kE;
             const double F7 = Ga * (Vpb - Vd_) + Iab + (g_pb_pb * dVpb + g_pb_p1 * dVp1 - I_eq_pb);
+            const double F8 = g_Csend_ * (Vs - VD2) + Ihist_Csend_ + g_Rsend_ * Vs + Ig3;
 
-            const double F[8] = { F0, F1, F2, F3, F4, F5, F6, F7 };
+            const double F[9] = { F0, F1, F2, F3, F4, F5, F6, F7, F8 };
 
-            // Jacobian J[8][8]:
-            double J[8][8]{};
+            // Jacobian J[9][9]:
+            double J[9][9]{};
 
             J[0][0] = Ga + dIa_dVpk1 + g_p1_p1;
             J[0][1] = -(dIa_dVgk1 + dIa_dVpk1);
@@ -320,8 +324,9 @@ public:
             J[1][2] = -dIa_dVpk2;
 
             J[2][1] = -(dIa_dVgk2 + dIa_dVpk2);
-            J[2][2] = Ga + dIa_dVpk2 + g_C20n_ * (1.0 - a_D2_p2);
-            J[2][5] = -g_C20n_ * a_D2_g;
+            J[2][2] = Ga + dIa_dVpk2 + g_C20n_ * (1.0 - a_D2_p2_);
+            J[2][5] = -g_C20n_ * a_D2_g_;
+            J[2][8] = -g_C20n_ * a_D2_s_;
 
             J[3][3] = Ga + dIa_dVpka + g_Crev_;
             J[3][4] = -g_Crev_;
@@ -331,10 +336,11 @@ public:
             J[4][4] = g_Crev_ + Y_TT_;
             J[4][5] = Y_TG_;
 
-            J[5][2] = -g_dry_tot_ * a_D2_p2;
+            J[5][2] = -g_dry_tot_ * a_D2_p2_;
             J[5][4] = Y_GT_;
-            J[5][5] = g_dry_tot_ * (1.0 - a_D2_g) + g_Rleak_ + Y_GG_ + dIgb;
+            J[5][5] = g_dry_tot_ * (1.0 - a_D2_g_) + g_Rleak_ + Y_GG_ + dIgb;
             J[5][6] = -dIgb;
+            J[5][8] = -g_dry_tot_ * a_D2_s_;
 
             J[6][3] = -dIa_dVpka;
             J[6][5] = -(dIa_dVgkb + dIgb);
@@ -346,28 +352,32 @@ public:
             J[7][6] = -(dIa_dVgkb + dIa_dVpkb);
             J[7][7] = Ga + dIa_dVpkb + g_pb_pb;
 
-            // Gaussian elimination with partial pivoting:
-            double dX[8];
-            for (int i = 0; i < 8; ++i) dX[i] = -F[i];
-            double M[8][8];
-            for (int i = 0; i < 8; ++i) for (int j = 0; j < 8; ++j) M[i][j] = J[i][j];
+            J[8][2] = -g_Csend_ * a_D2_p2_;
+            J[8][5] = -g_Csend_ * a_D2_g_;
+            J[8][8] = g_Csend_ * (1.0 - a_D2_s_) + g_Rsend_ + dIg3;
 
-            for (int i = 0; i < 8; ++i) {
+            // Gaussian elimination with partial pivoting:
+            double dX[9];
+            for (int i = 0; i < 9; ++i) dX[i] = -F[i];
+            double M[9][9];
+            for (int i = 0; i < 9; ++i) for (int j = 0; j < 9; ++j) M[i][j] = J[i][j];
+
+            for (int i = 0; i < 9; ++i) {
                 int pivot = i;
-                for (int r = i + 1; r < 8; ++r) {
+                for (int r = i + 1; r < 9; ++r) {
                     if (std::abs(M[r][i]) > std::abs(M[pivot][i])) pivot = r;
                 }
                 if (pivot != i) {
-                    for (int c = i; c < 8; ++c) std::swap(M[i][c], M[pivot][c]);
+                    for (int c = i; c < 9; ++c) std::swap(M[i][c], M[pivot][c]);
                     std::swap(dX[i], dX[pivot]);
                 }
                 const double piv = M[i][i];
-                for (int c = i; c < 8; ++c) M[i][c] /= piv;
+                for (int c = i; c < 9; ++c) M[i][c] /= piv;
                 dX[i] /= piv;
-                for (int r = 0; r < 8; ++r) {
+                for (int r = 0; r < 9; ++r) {
                     if (r != i) {
                         const double factor = M[r][i];
-                        for (int c = i; c < 8; ++c) M[r][c] -= factor * M[i][c];
+                        for (int c = i; c < 9; ++c) M[r][c] -= factor * M[i][c];
                         dX[r] -= factor * dX[i];
                     }
                 }
@@ -381,10 +391,11 @@ public:
             Vg  += std::clamp(dX[5], -5.0,  5.0);
             VkE += std::clamp(dX[6], -5.0,  5.0);
             Vpb += std::clamp(dX[7], -25.0, 25.0);
+            Vs  += std::clamp(dX[8], -25.0, 25.0);
 
             if (std::abs(dX[0]) < 1e-5 && std::abs(dX[1]) < 1e-5 && std::abs(dX[2]) < 1e-5 &&
                 std::abs(dX[3]) < 1e-5 && std::abs(dX[4]) < 1e-5 && std::abs(dX[5]) < 1e-5 &&
-                std::abs(dX[6]) < 1e-5 && std::abs(dX[7]) < 1e-5) {
+                std::abs(dX[6]) < 1e-5 && std::abs(dX[7]) < 1e-5 && std::abs(dX[8]) < 1e-5) {
                 break;
             }
         }
@@ -395,14 +406,12 @@ public:
         const double dVpa = Vpa - vp0_;
         const double dVpb = Vpb - vp0_;
 
-        const double VD2 = a_D2_p2 * dVp2 + a_D2_g * Vg + v_D2_hist;
+        const double VD2 = a_D2_p2_ * dVp2 + a_D2_s_ * Vs + a_D2_g_ * Vg + v_D2_hist;
 
         const double Vx  = w_pb_X  * dVpb + w_p1_X  * dVp1 + v_hist[0];
         const double VN1 = w_pb_N1 * dVpb + w_p1_N1 * dVp1 + v_hist[2];
         const double Vy  = H_out_[1][0] * g_C100n_ * dVpb + H_out_[1][2] * g_C47n_ * dVp1 + v_hist[1];
         const double Vz  = H_out_[3][0] * g_C100n_ * dVpb + H_out_[3][2] * g_C47n_ * dVp1 + v_hist[3];
-
-        const double Vsend = (g_Csend_ * VD2 - Ihist_Csend_) / (g_Csend_ + g_Rsend_);
 
         // History updates:
         const double iC20n = g_C20n_ * (dVp2 - VD2) - Ihist_C20n_;
@@ -411,8 +420,8 @@ public:
         const double iCdry = g_Cdry_ * (VD2 - Vg) - Ihist_Cdry_;
         Ihist_Cdry_ = g_Cdry_ * (VD2 - Vg) + iCdry;
 
-        const double iCsend = g_Csend_ * (VD2 - Vsend) - Ihist_Csend_;
-        Ihist_Csend_ = g_Csend_ * (VD2 - Vsend) + iCsend;
+        const double iCsend = g_Csend_ * (VD2 - Vs) - Ihist_Csend_;
+        Ihist_Csend_ = g_Csend_ * (VD2 - Vs) + iCsend;
 
         const double iCrev = g_Crev_ * (dVpa - Vt) - Ihist_Crev_;
         Ihist_Crev_ = g_Crev_ * (dVpa - Vt) + iCrev;
@@ -460,9 +469,10 @@ public:
         Vg_  = Vg;
         VkE_ = VkE;
         Vpb_ = Vpb;
+        Vs_  = Vs;
 
         vOutPI_   = static_cast<float>(Vz);
-        vOutSend_ = static_cast<float>(Vsend);
+        vOutSend_ = static_cast<float>(Vs);
 
         return OutputSample{ vOutPI_, vOutSend_ };
     }
@@ -477,6 +487,7 @@ public:
     [[nodiscard]] double getVpa() const noexcept { return Vpa_; }
     [[nodiscard]] double getVpb() const noexcept { return Vpb_; }
     [[nodiscard]] double getVg() const noexcept { return Vg_; }
+    [[nodiscard]] double getVs() const noexcept { return Vs_; }
 
 private:
     void findDCEquilibrium() noexcept {
@@ -527,12 +538,13 @@ private:
     double g_C20n_ = 0.0;
     double g_Csend_ = 0.0;
     double g_Rsend_ = 0.0;
-    double g_send_ = 0.0;
-    double scale_hist_send_ = 0.0;
     double g_Rdry_ = 0.0;
     double g_Cdry_ = 0.0;
     double g_dry_tot_ = 0.0;
     double G_D2_ = 0.0;
+    double a_D2_p2_ = 0.0;
+    double a_D2_s_  = 0.0;
+    double a_D2_g_  = 0.0;
 
     double g_Crev_ = 0.0;
     double g_Rleak_ = 0.0;
@@ -564,6 +576,7 @@ private:
     double Vg_  = 0.0;
     double VkE_ = 1.36239;
     double Vpb_ = 186.928;
+    double Vs_  = 0.0;
 
     double ikA_prev_ = 0.0;
     double vkA_prev_ = 1.36239;
