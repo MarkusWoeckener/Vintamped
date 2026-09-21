@@ -51,15 +51,16 @@ inline double computeGridCurrent(double vgk, double Rg0) noexcept {
  *       Ec1 = +5.0 V:  Ic1 = 2.5 mA (+/- 0.5 mA)
  *       Ec1 = +10.0 V: Ic1 = 7.5 mA (+/- 1.0 mA)
  *       Ec1 = +15.0 V: Ic1 = 10.5 mA (+/- 1.0 mA)
- *     - Va = 0 V (Anode cutoff, space-charge rejection):
- *       Ec1 = +5.0 V:  Ic1 = 8.5 mA (+/- 1.0 mA)
- *       Ec1 = +10.0 V: Ic1 = 19.0 mA (+/- 2.0 mA)
- *       Ec1 = +15.0 V: Ic1 = 31.0 mA (+/- 2.0 mA)
+ *     - Va = 0 V (Anode cutoff, left axis intercept):
+ *       Ec1 = +5.0 V:  Ic1 = 11.5 mA (+/- 1.0 mA) [curve start 11-12 mA]
+ *       Ec1 = +10.0 V: Ic1 = 23.5 mA (+/- 1.5 mA) [curve start 23-24 mA]
+ *       Ec1 = +15.0 V: Ic1 = 31.0 mA (+/- 2.0 mA) [curve start ~31 mA]
  * - Calibrated Piecewise Monotonic Interpolation Model:
  *   Rather than forcing an unphysical quadratic law that diverges at high positive voltages (+114% at 15V),
  *   this model directly interpolates the measured curves monotonically between nodes:
  *     (0 V, 0 mA) -> (+5 V, i5) -> (+10 V, i10) -> (+15 V, i15)
- *   where i5, i10, i15 smoothly depend on Va via the tube's physical knee transition fk(Va):
+ *   where i5, i10, i15 smoothly depend on Va via the tube's continuous physical knee transition fk(Va):
+ *     fk(Va) = v_norm / sqrt(1 + v_norm^2), v_norm = max(Va, 0) / V_knee
  *     i_k(Va) = fk(Va) * i_plat + (1 - fk(Va)) * i_zero
  * - Circuit Equations between Bias Node B and Control Grid Pin G (grounded cathode, Vk = 0):
  *   1. Pin G KCL: (Vb - Vg) / Rg - Ig(Vg, Va) = 0  =>  Vb = Vg + Rg * Ig(Vg, Va).
@@ -80,10 +81,10 @@ inline double evaluate6V6GridCurrent(double Vg, double Va = 250.0, double V_knee
     if (Vg <= 0.0) return 0.0;
 
     const double v_norm = std::max(Va, 0.0) / std::max(V_knee, 1.0);
-    const double fk = (Va >= 200.0) ? 1.0 : (v_norm / std::sqrt(1.0 + v_norm * v_norm));
+    const double fk = v_norm / std::sqrt(1.0 + v_norm * v_norm);
 
-    const double i5  = fk * 0.0025 + (1.0 - fk) * 0.0085;
-    const double i10 = fk * 0.0075 + (1.0 - fk) * 0.0190;
+    const double i5  = fk * 0.0025 + (1.0 - fk) * 0.0115;
+    const double i10 = fk * 0.0075 + (1.0 - fk) * 0.0235;
     const double i15 = fk * 0.0105 + (1.0 - fk) * 0.0310;
 
     if (Vg <= 5.0) {
@@ -102,24 +103,11 @@ inline GridConductionResult solve6V6GridConduction(double Vb, double Rg = 1500.0
         return { Vb, 0.0, 0.0 };
     }
 
-    // Backward compatibility fallback if caller passed legacy K constant (0 < K < 0.05)
-    if (Va > 0.0 && Va < 0.05) {
-        const double K = Va;
-        const double a = Rg * K;
-        const double disc = 1.0 + 4.0 * a * Vb;
-        const double sqrt_disc = std::sqrt(std::max(disc, 1.0));
-        const double Vg = (sqrt_disc - 1.0) / (2.0 * a);
-        const double Ig = (Vb - Vg) / std::max(Rg, 10.0);
-        const double dVg_dVb = 1.0 / (1.0 + 2.0 * a * Vg);
-        const double dIg_dVb = (2.0 * K * Vg) * dVg_dVb;
-        return { Vg, Ig, dIg_dVb };
-    }
-
     const double v_norm = std::max(Va, 0.0) / std::max(V_knee, 1.0);
-    const double fk = (Va >= 200.0) ? 1.0 : (v_norm / std::sqrt(1.0 + v_norm * v_norm));
+    const double fk = v_norm / std::sqrt(1.0 + v_norm * v_norm);
 
-    const double i5  = fk * 0.0025 + (1.0 - fk) * 0.0085;
-    const double i10 = fk * 0.0075 + (1.0 - fk) * 0.0190;
+    const double i5  = fk * 0.0025 + (1.0 - fk) * 0.0115;
+    const double i10 = fk * 0.0075 + (1.0 - fk) * 0.0235;
     const double i15 = fk * 0.0105 + (1.0 - fk) * 0.0310;
 
     const double m0 = i5 / 5.0;
@@ -151,6 +139,21 @@ inline GridConductionResult solve6V6GridConduction(double Vb, double Rg = 1500.0
     const double dIg_dVb = m / (1.0 + Rg * m);
     return { Vg, Ig, dIg_dVb };
 }
+
+inline GridConductionResult solve6V6GridConductionQuadratic(double Vb, double Rg = 1500.0, double K = 0.0001) noexcept {
+    if (Vb <= 0.0) {
+        return { Vb, 0.0, 0.0 };
+    }
+    const double a = Rg * K;
+    const double disc = 1.0 + 4.0 * a * Vb;
+    const double sqrt_disc = std::sqrt(std::max(disc, 1.0));
+    const double Vg = (sqrt_disc - 1.0) / (2.0 * a);
+    const double Ig = (Vb - Vg) / std::max(Rg, 10.0);
+    const double dVg_dVb = 1.0 / (1.0 + 2.0 * a * Vg);
+    const double dIg_dVb = (2.0 * K * Vg) * dVg_dVb;
+    return { Vg, Ig, dIg_dVb };
+}
+
 
 /**
  * @brief 6V6GT Beam Power Tetrode Anode and Screen Grid Characteristic Model.
@@ -516,7 +519,7 @@ public:
 
     [[nodiscard]] GridConductionResult solveGrid(double Vb) const noexcept {
         if (useLegacyK_) {
-            return solve6V6GridConduction(Vb, Rg_6v6_, K_6v6_);
+            return solve6V6GridConductionQuadratic(Vb, Rg_6v6_, K_6v6_);
         }
         return solve6V6GridConduction(Vb, Rg_6v6_, Va_6v6_, p6v6_.V_knee);
     }
@@ -1057,7 +1060,7 @@ public:
         res.max_grid_res = std::max(std::abs(rG1), std::abs(rG2));
 
         // 6V6 Push-Pull Power Stage Operating Points (Deluxe AB763: grounded cathodes)
-        constexpr double Va_ext = 410.0;
+        const double Va_ext = Va_6v6_;
         constexpr double Vscreen_supply = 415.0;
         constexpr double Rg2_val = 470.0;
 
@@ -1619,7 +1622,7 @@ int main() {
     std::cout << "\n7C. Positive Grid Conduction: GE ET-T914 (p. 3 bottom) vs Calibrated Monotonic Model:\n";
     std::cout << "  Verified Coordinates from enlarged datasheet (Ec2 = 250 V, right axis for Ig1):\n";
     std::cout << "    - Va = 250 V (Plateau): +5 V -> 2.5+/-0.5 mA, +10 V -> 7.5+/-1.0 mA, +15 V -> 10.5+/-1.0 mA\n";
-    std::cout << "    - Va =   0 V (Cutoff) : +5 V -> 8.5+/-1.0 mA, +10 V -> 19.0+/-2.0 mA, +15 V -> 31.0+/-2.0 mA\n\n";
+    std::cout << "    - Va =   0 V (Cutoff, left axis intercept): +5 V -> 11.5+/-1.0 mA, +10 V -> 23.5+/-1.5 mA, +15 V -> 31.0+/-2.0 mA\n\n";
 
     struct GEGridReading {
         double vg1;
@@ -1632,8 +1635,8 @@ int main() {
         {  5.0, 250.0, 0.0025, 0.0005, "Plateau Va=250V" },
         { 10.0, 250.0, 0.0075, 0.0010, "Plateau Va=250V" },
         { 15.0, 250.0, 0.0105, 0.0010, "Plateau Va=250V" },
-        {  5.0,   0.0, 0.0085, 0.0010, "Cutoff  Va=0V  " },
-        { 10.0,   0.0, 0.0190, 0.0020, "Cutoff  Va=0V  " },
+        {  5.0,   0.0, 0.0115, 0.0010, "Cutoff  Va=0V  " },
+        { 10.0,   0.0, 0.0235, 0.0015, "Cutoff  Va=0V  " },
         { 15.0,   0.0, 0.0310, 0.0020, "Cutoff  Va=0V  " }
     };
 
