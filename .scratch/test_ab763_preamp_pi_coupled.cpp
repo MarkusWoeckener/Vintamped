@@ -354,6 +354,62 @@ inline bool solveLinear7x7(Matrix7x7 A, Vector7 b, Vector7& x) {
  */
 class AB763PreampPICoupledCandidate {
 public:
+    static inline double computeGridCurrentD(double vgk, double Rg0 = 1000.0) noexcept {
+        if (vgk <= 0.0) return 0.0;
+        return (vgk * vgk) / std::max(Rg0, 10.0);
+    }
+    static inline double computeGridConductanceD(double vgk, double Rg0 = 1000.0) noexcept {
+        if (vgk <= 0.0) return 0.0;
+        return (2.0 * vgk) / std::max(Rg0, 10.0);
+    }
+
+    inline void lookupTriodeDouble(double vgk, double vpk, double& Ia, double& dIa_dVgk, double& dIa_dVpk) const noexcept {
+        if (vpk <= 0.0) {
+            Ia = 0.0; dIa_dVgk = 0.0; dIa_dVpk = 0.0;
+            return;
+        }
+        constexpr double MIN_VGK = -30.0;
+        constexpr double MAX_VGK = 6.0;
+        constexpr double MIN_VPK = 0.0;
+        constexpr double MAX_VPK = 500.0;
+        constexpr double invDVgk = 255.0 / (MAX_VGK - MIN_VGK);
+        constexpr double invDVpk = 255.0 / (MAX_VPK - MIN_VPK);
+
+        if (vgk < MIN_VGK || vgk > MAX_VGK || vpk > MAX_VPK) {
+            constexpr double hG = 0.05;
+            constexpr double hP = 0.5;
+            const auto p = wdf::make12AX7Params();
+            Ia = computeAnalyticalIa(vgk, vpk, p);
+            dIa_dVgk = (computeAnalyticalIa(vgk + hG, vpk, p) - Ia) / hG;
+            dIa_dVpk = (computeAnalyticalIa(vgk, vpk + hP, p) - Ia) / hP;
+            return;
+        }
+
+        const double u = (vgk - MIN_VGK) * invDVgk;
+        const double v = (vpk - MIN_VPK) * invDVpk;
+
+        const auto i = static_cast<size_t>(std::clamp(std::floor(u), 0.0, 254.0));
+        const auto j = static_cast<size_t>(std::clamp(std::floor(v), 0.0, 254.0));
+
+        const double fx = u - static_cast<double>(i);
+        const double fy = v - static_cast<double>(j);
+
+        const auto& table = wdf::Triode2DLUT::getSharedTable12AX7().table;
+        const double p00 = table[i][j];
+        const double p10 = table[i + 1][j];
+        const double p01 = table[i][j + 1];
+        const double p11 = table[i + 1][j + 1];
+
+        const double w00 = (1.0 - fx) * (1.0 - fy);
+        const double w10 = fx * (1.0 - fy);
+        const double w01 = (1.0 - fx) * fy;
+        const double w11 = fx * fy;
+        Ia = w00 * p00 + w10 * p10 + w01 * p01 + w11 * p11;
+
+        dIa_dVgk = invDVgk * ((1.0 - fy) * (p10 - p00) + fy * (p11 - p01));
+        dIa_dVpk = invDVpk * ((1.0 - fx) * (p01 - p00) + fx * (p11 - p10));
+    }
+
     explicit AB763PreampPICoupledCandidate(bool enable6V6Load = false,
                                            bool enable6V6GridCurrent = true,
                                            bool enableOT = false,
@@ -767,33 +823,33 @@ public:
 
                 const double VD2 = a_D2_p2_ * dVp2 + a_D2_s_ * Vs + a_D2_g_ * Vg + v_D2_hist;
 
-                const float Vgk1 = static_cast<float>(vNormIn - VkA);
-                const float Vpk1 = static_cast<float>(std::max(Vp1 - VkA, 0.0));
-                float Ia1 = 0.0f, dIa_dVgk1 = 0.0f, dIa_dVpk1 = 0.0f;
-                lut_.lookupIaAndDerivatives(Vgk1, Vpk1, Ia1, dIa_dVgk1, dIa_dVpk1);
-                const float Ig1 = wdf::Triode2DLUT::computeGridCurrent(Vgk1, 1000.0f);
-                const float dIg1 = wdf::Triode2DLUT::computeGridConductance(Vgk1, 1000.0f);
+                const double Vgk1 = vNormIn - VkA;
+                const double Vpk1 = std::max(Vp1 - VkA, 0.0);
+                double Ia1 = 0.0, dIa_dVgk1 = 0.0, dIa_dVpk1 = 0.0;
+                lookupTriodeDouble(Vgk1, Vpk1, Ia1, dIa_dVgk1, dIa_dVpk1);
+                const double Ig1 = computeGridCurrentD(Vgk1, 1000.0);
+                const double dIg1 = computeGridConductanceD(Vgk1, 1000.0);
 
-                const float Vgk2 = static_cast<float>(vVibIn - VkA);
-                const float Vpk2 = static_cast<float>(std::max(Vp2 - VkA, 0.0));
-                float Ia2 = 0.0f, dIa_dVgk2 = 0.0f, dIa_dVpk2 = 0.0f;
-                lut_.lookupIaAndDerivatives(Vgk2, Vpk2, Ia2, dIa_dVgk2, dIa_dVpk2);
-                const float Ig2 = wdf::Triode2DLUT::computeGridCurrent(Vgk2, 1000.0f);
-                const float dIg2 = wdf::Triode2DLUT::computeGridConductance(Vgk2, 1000.0f);
+                const double Vgk2 = vVibIn - VkA;
+                const double Vpk2 = std::max(Vp2 - VkA, 0.0);
+                double Ia2 = 0.0, dIa_dVgk2 = 0.0, dIa_dVpk2 = 0.0;
+                lookupTriodeDouble(Vgk2, Vpk2, Ia2, dIa_dVgk2, dIa_dVpk2);
+                const double Ig2 = computeGridCurrentD(Vgk2, 1000.0);
+                const double dIg2 = computeGridConductanceD(Vgk2, 1000.0);
 
-                const float Vgka = static_cast<float>(vTankIn - VkE);
-                const float Vpka = static_cast<float>(std::max(Vpa - VkE, 0.0));
-                float Iaa = 0.0f, dIa_dVgka = 0.0f, dIa_dVpka = 0.0f;
-                lut_.lookupIaAndDerivatives(Vgka, Vpka, Iaa, dIa_dVgka, dIa_dVpka);
-                const float Iga = wdf::Triode2DLUT::computeGridCurrent(Vgka, 1000.0f);
-                const float dIga = wdf::Triode2DLUT::computeGridConductance(Vgka, 1000.0f);
+                const double Vgka = vTankIn - VkE;
+                const double Vpka = std::max(Vpa - VkE, 0.0);
+                double Iaa = 0.0, dIa_dVgka = 0.0, dIa_dVpka = 0.0;
+                lookupTriodeDouble(Vgka, Vpka, Iaa, dIa_dVgka, dIa_dVpka);
+                const double Iga = computeGridCurrentD(Vgka, 1000.0);
+                const double dIga = computeGridConductanceD(Vgka, 1000.0);
 
-                const float Vgkb = static_cast<float>(Vg - VkE);
-                const float Vpkb = static_cast<float>(std::max(Vpb - VkE, 0.0));
-                float Iab = 0.0f, dIa_dVgkb = 0.0f, dIa_dVpkb = 0.0f;
-                lut_.lookupIaAndDerivatives(Vgkb, Vpkb, Iab, dIa_dVgkb, dIa_dVpkb);
-                const float Igb = wdf::Triode2DLUT::computeGridCurrent(Vgkb, 1000.0f);
-                const float dIgb = wdf::Triode2DLUT::computeGridConductance(Vgkb, 1000.0f);
+                const double Vgkb = Vg - VkE;
+                const double Vpkb = std::max(Vpb - VkE, 0.0);
+                double Iab = 0.0, dIa_dVgkb = 0.0, dIa_dVpkb = 0.0;
+                lookupTriodeDouble(Vgkb, Vpkb, Iab, dIa_dVgkb, dIa_dVpkb);
+                const double Igb = computeGridCurrentD(Vgkb, 1000.0);
+                const double dIgb = computeGridConductanceD(Vgkb, 1000.0);
 
                 // Reverb driver stage non-linear operating point
                 const auto op3 = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
@@ -1213,25 +1269,29 @@ public:
         // =========================================================================
 
         // Fresh Preamp Tube Currents
-        const float f_Vgk1 = static_cast<float>(vNormIn - res.VkA);
-        const float f_Vpk1 = static_cast<float>(std::max(res.Vp1 - res.VkA, 0.0));
-        const float f_Ia1 = lut_.lookupIa(f_Vgk1, f_Vpk1);
-        const float f_Ig1 = wdf::Triode2DLUT::computeGridCurrent(f_Vgk1, 1000.0f);
+        const double f_Vgk1 = vNormIn - res.VkA;
+        const double f_Vpk1 = std::max(res.Vp1 - res.VkA, 0.0);
+        double f_Ia1 = 0.0, dummyG = 0.0, dummyP = 0.0;
+        lookupTriodeDouble(f_Vgk1, f_Vpk1, f_Ia1, dummyG, dummyP);
+        const double f_Ig1 = computeGridCurrentD(f_Vgk1, 1000.0);
 
-        const float f_Vgk2 = static_cast<float>(vVibIn - res.VkA);
-        const float f_Vpk2 = static_cast<float>(std::max(res.Vp2 - res.VkA, 0.0));
-        const float f_Ia2 = lut_.lookupIa(f_Vgk2, f_Vpk2);
-        const float f_Ig2 = wdf::Triode2DLUT::computeGridCurrent(f_Vgk2, 1000.0f);
+        const double f_Vgk2 = vVibIn - res.VkA;
+        const double f_Vpk2 = std::max(res.Vp2 - res.VkA, 0.0);
+        double f_Ia2 = 0.0;
+        lookupTriodeDouble(f_Vgk2, f_Vpk2, f_Ia2, dummyG, dummyP);
+        const double f_Ig2 = computeGridCurrentD(f_Vgk2, 1000.0);
 
-        const float f_Vgka = static_cast<float>(vTankIn - res.VkE);
-        const float f_Vpka = static_cast<float>(std::max(res.Vpa - res.VkE, 0.0));
-        const float f_Iaa = lut_.lookupIa(f_Vgka, f_Vpka);
-        const float f_Iga = wdf::Triode2DLUT::computeGridCurrent(f_Vgka, 1000.0f);
+        const double f_Vgka = vTankIn - res.VkE;
+        const double f_Vpka = std::max(res.Vpa - res.VkE, 0.0);
+        double f_Iaa = 0.0;
+        lookupTriodeDouble(f_Vgka, f_Vpka, f_Iaa, dummyG, dummyP);
+        const double f_Iga = computeGridCurrentD(f_Vgka, 1000.0);
 
-        const float f_Vgkb = static_cast<float>(res.Vg - res.VkE);
-        const float f_Vpkb = static_cast<float>(std::max(res.Vpb - res.VkE, 0.0));
-        const float f_Iab = lut_.lookupIa(f_Vgkb, f_Vpkb);
-        const float f_Igb = wdf::Triode2DLUT::computeGridCurrent(f_Vgkb, 1000.0f);
+        const double f_Vgkb = res.Vg - res.VkE;
+        const double f_Vpkb = std::max(res.Vpb - res.VkE, 0.0);
+        double f_Iab = 0.0;
+        lookupTriodeDouble(f_Vgkb, f_Vpkb, f_Iab, dummyG, dummyP);
+        const double f_Igb = computeGridCurrentD(f_Vgkb, 1000.0);
 
         const auto op3_final = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(res.Vs), 0.0f);
         const double f_Ig3 = op3_final.Ig;
@@ -1414,10 +1474,10 @@ private:
         constexpr double Rk = 820.0;
         double vp = 180.0, vk = 1.8;
         for (int iter = 0; iter < 100; ++iter) {
-            const float vgk = static_cast<float>(-vk);
-            const float vpk = static_cast<float>(std::max(vp - vk, 0.0));
-            float ia = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
-            lut_.lookupIaAndDerivatives(vgk, vpk, ia, dIa_dVgk, dIa_dVpk);
+            const double vgk = -vk;
+            const double vpk = std::max(vp - vk, 0.0);
+            double ia = 0.0, dIa_dVgk = 0.0, dIa_dVpk = 0.0;
+            lookupTriodeDouble(vgk, vpk, ia, dIa_dVgk, dIa_dVpk);
             const double F0 = Ga * (vp - Vd) + ia;
             const double F1 = (vk / Rk) - 2.0 * ia;
             if (std::abs(F0) < 1e-10 && std::abs(F1) < 1e-10) break;
@@ -1430,7 +1490,8 @@ private:
             vk -= (-J10 * F0 + J00 * F1) / det;
         }
         vp0_ = vp; vk0_ = vk;
-        ia0_ = lut_.lookupIa(static_cast<float>(-vk0_), static_cast<float>(vp0_ - vk0_));
+        double dummyG = 0.0, dummyP = 0.0;
+        lookupTriodeDouble(-vk0_, vp0_ - vk0_, ia0_, dummyG, dummyP);
 
         // Solve PI DC point (from previous verified step)
         const double Rf_eff = (pi_Rshunt_ * pi_Rfb_) / (pi_Rshunt_ + pi_Rfb_);
