@@ -34,6 +34,44 @@ inline double computeAnalyticalIa(double vgk, double vpk, const wdf::TriodeKoren
     return 2.0 * std::pow(E0, p.Ex) / p.Kg;
 }
 
+
+inline void computeAnalyticalIaWithDerivatives(double vgk, double vpk, const wdf::TriodeKorenParameters& p,
+                                              double& Ia, double& dIa_dvgk, double& dIa_dvpk) noexcept {
+    Ia = 0.0; dIa_dvgk = 0.0; dIa_dvpk = 0.0;
+    if (vpk <= 0.0) return;
+
+    const double denomVpk2 = p.Kvb + vpk * vpk;
+    const double denomVpk = std::sqrt(denomVpk2);
+    const double argExp = p.Kp * ((1.0 / p.mu) + (vgk / denomVpk));
+
+    double logTerm = 0.0;
+    double S = 0.0;
+    if (argExp > 30.0) {
+        logTerm = argExp;
+        S = 1.0;
+    } else if (argExp < -30.0) {
+        const double exp_val = std::exp(argExp);
+        logTerm = exp_val;
+        S = exp_val;
+    } else {
+        const double exp_val = std::exp(argExp);
+        logTerm = std::log(1.0 + exp_val);
+        S = exp_val / (1.0 + exp_val);
+    }
+
+    const double E0 = (vpk / p.Kp) * logTerm;
+    if (E0 <= 0.0) return;
+
+    Ia = 2.0 * std::pow(E0, p.Ex) / p.Kg;
+    const double dIa_dE0 = p.Ex * Ia / E0;
+
+    const double dE0_dvgk = (vpk / denomVpk) * S;
+    const double dE0_dvpk = (logTerm / p.Kp) - (vpk * vpk * vgk * S) / (denomVpk2 * denomVpk);
+
+    dIa_dvgk = dIa_dE0 * dE0_dvgk;
+    dIa_dvpk = dIa_dE0 * dE0_dvpk;
+}
+
 inline double computeGridCurrent(double vgk, double Rg0) noexcept {
     if (vgk <= 0.0) return 0.0;
     return (vgk * vgk) / std::max(Rg0, 10.0);
@@ -207,11 +245,10 @@ struct Tube6V6Currents {
     double dIg2_dVg2 = 0.0;
 };
 
-inline Tube6V6Currents compute6V6Currents(double Vg1k, double Vpk, double Vg2k, const Tube6V6Params& p = Tube6V6Params{}) noexcept {
+inline Tube6V6Currents compute6V6CurrentsFast(double Vg1k, double Vpk, double Vg2k, double f_knee, const Tube6V6Params& p = Tube6V6Params{}) noexcept {
     if (Vg2k <= 0.0) {
         return { 0.0, 0.0, 0.0, 0.0 };
     }
-    Vpk = std::max(Vpk, 0.0);
 
     const double arg = p.Kp * ((1.0 / p.mu) + (Vg1k / Vg2k));
     double logTerm = 0.0;
@@ -236,11 +273,7 @@ inline Tube6V6Currents compute6V6Currents(double Vg1k, double Vpk, double Vg2k, 
 
     const double Ik = std::pow(E1, p.Ex) / p.Kg1;
 
-    // Knee function: smooth algebraic transition f_knee = Vpk / sqrt(Vpk^2 + V_knee^2)
-    const double v_norm = Vpk / p.V_knee;
-    const double f_knee = v_norm / std::sqrt(1.0 + v_norm * v_norm);
-
-    // Current division
+    // Current division with precomputed f_knee
     const double Ia = (1.0 - p.alpha0) * Ik * f_knee;
     const double Ig2 = Ik - Ia;
 
@@ -250,6 +283,13 @@ inline Tube6V6Currents compute6V6Currents(double Vg1k, double Vpk, double Vg2k, 
     const double dIg2_dVg2 = dIk_dVg2 * (1.0 - (1.0 - p.alpha0) * f_knee);
 
     return { Ia, Ig2, Ik, dIg2_dVg2 };
+}
+
+inline Tube6V6Currents compute6V6Currents(double Vg1k, double Vpk, double Vg2k, const Tube6V6Params& p = Tube6V6Params{}) noexcept {
+    Vpk = std::max(Vpk, 0.0);
+    const double v_norm = Vpk / p.V_knee;
+    const double f_knee = v_norm / std::sqrt(1.0 + v_norm * v_norm);
+    return compute6V6CurrentsFast(Vg1k, Vpk, Vg2k, f_knee, p);
 }
 
 struct ScreenGridResult {
@@ -263,8 +303,12 @@ struct ScreenGridResult {
 };
 
 inline ScreenGridResult solveScreenGridOperatingPoint(double Vg1k, double Vpk, double Vsupply, double Rg2 = 470.0, const Tube6V6Params& p = Tube6V6Params{}, double Vg2_guess = 0.0) noexcept {
+    const double vpk_clamped = std::max(Vpk, 0.0);
+    const double v_norm = vpk_clamped / p.V_knee;
+    const double f_knee = v_norm / std::sqrt(1.0 + v_norm * v_norm);
+
     double Vg2 = (Vg2_guess > 0.0) ? Vg2_guess : (Vsupply - 0.88);
-    Tube6V6Currents cur = compute6V6Currents(Vg1k, Vpk, Vg2, p);
+    Tube6V6Currents cur = compute6V6CurrentsFast(Vg1k, vpk_clamped, Vg2, f_knee, p);
     bool conv = false;
     for (int iter = 0; iter < 10; ++iter) {
         const double F = (Vsupply - Vg2) / Rg2 - cur.Ig2;
@@ -275,7 +319,7 @@ inline ScreenGridResult solveScreenGridOperatingPoint(double Vg1k, double Vpk, d
         const double dF = -1.0 / Rg2 - cur.dIg2_dVg2;
         const double delta = F / dF;
         Vg2 -= delta;
-        cur = compute6V6Currents(Vg1k, Vpk, Vg2, p);
+        cur = compute6V6CurrentsFast(Vg1k, vpk_clamped, Vg2, f_knee, p);
         if (std::abs(delta) < 1e-12) {
             conv = true;
             break;
@@ -801,10 +845,13 @@ public:
         const double factor_Ia = (n_ot_ * n_ot_) / (4.0 * G_tot);
         const double factor_Vf = (enableOT_ && enableNFB_) ? (pol_ot * n_ot_ / (2.0 * G_tot * pi_Rfb_)) : 0.0;
 
-        double v_ot_curr = v_ot_prev_;
+        double v_ot_curr = std::clamp(2.0 * v_ot_prev_ - v_ot_prev2_, -0.99 * Vct_, 0.99 * Vct_);
         double vg2_guess_1 = vg2_6v6_prev_1_;
         double vg2_guess_2 = vg2_6v6_prev_2_;
         double Vsek_curr = enableOT_ ? (pol_ot * 2.0 * v_ot_curr / n_ot_) : 0.0;
+        ScreenGridResult final_sg1{}, final_sg2{};
+        BiasNodeSolution final_b1{}, final_b2{};
+        double final_ot_kcl_res = 0.0;
 
         for (int iter = 0; iter < MAX_COUPLED_ITER; ++iter) {
             totalIter = iter + 1;
@@ -853,6 +900,7 @@ public:
 
                 // Reverb driver stage non-linear operating point
                 const auto op3 = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
+                last_op3_ = op3;
                 const double Ig3 = op3.Ig;
                 const double dIg3 = op3.dIg_dVs;
 
@@ -945,10 +993,15 @@ public:
                 const double iCpi_k = g_Cpi_ * (final_Vy - Vz_k) - Ihist_Cpi_;
                 const double iCg2_k = g_Cg2_ * (Vg2_k - Vf_k) - Ihist_Cg2_;
 
-                const double Ia1_k = computeAnalyticalIa(Vz_k - Vk_k, Vp1_k - Vk_k, pi_tube_);
+                double Ia1_k = 0.0, dIa1_dgk = 0.0, dIa1_dpk = 0.0;
+                computeAnalyticalIaWithDerivatives(Vz_k - Vk_k, Vp1_k - Vk_k, pi_tube_, Ia1_k, dIa1_dgk, dIa1_dpk);
                 const double Ig1_k = computeGridCurrent(Vz_k - Vk_k, pi_tube_.Rg0);
-                const double Ia2_k = computeAnalyticalIa(Vg2_k - Vk_k, Vp2_k - Vk_k, pi_tube_);
+                const double dIg1_dgk = ((Vz_k - Vk_k) > 0.0) ? (2.0 * (Vz_k - Vk_k) / std::max<double>(pi_tube_.Rg0, 10.0)) : 0.0;
+
+                double Ia2_k = 0.0, dIa2_dgk = 0.0, dIa2_dpk = 0.0;
+                computeAnalyticalIaWithDerivatives(Vg2_k - Vk_k, Vp2_k - Vk_k, pi_tube_, Ia2_k, dIa2_dgk, dIa2_dpk);
                 const double Ig2_k = computeGridCurrent(Vg2_k - Vk_k, pi_tube_.Rg0);
+                const double dIg2_dgk = ((Vg2_k - Vk_k) > 0.0) ? (2.0 * (Vg2_k - Vk_k) / std::max<double>(pi_tube_.Rg0, 10.0)) : 0.0;
 
                 const double Va1_k = enableOT_ ? (Vct_ - v_ot_curr) : Va_6v6_;
                 const double Va2_k = enableOT_ ? (Vct_ + v_ot_curr) : Va_6v6_;
@@ -971,43 +1024,61 @@ public:
                 }
                 if (max_pi_res < 1e-11) break;
 
-                // 7x7 Jacobian with exact numerical perturbations
-                Matrix7x7 J_pi{};
+                // Analytical 7x7 Jacobian directly from evaluated derivatives
                 constexpr double dV_pi = 1e-7;
-                for (int col = 0; col < PI_NUM_NODES; ++col) {
-                    Vector7 V_pert = V_pi;
-                    V_pert[col] += dV_pi;
-                    const double p_Vz  = V_pert[PI_Z];
-                    const double p_Vg2 = V_pert[PI_G2];
-                    const double p_Vk  = V_pert[PI_K];
-                    const double p_Vt  = V_pert[PI_T];
-                    const double p_Vf  = V_pert[PI_F];
-                    const double p_Vp1 = V_pert[PI_P1];
-                    const double p_Vp2 = V_pert[PI_P2];
+                const double dLoad1 = (solveBiasBranch(Vp1_k + dV_pi, Ihist_Cc1_, Va1_k).i_Cc - load1_k.i_Cc) / dV_pi;
+                const double dLoad2 = (solveBiasBranch(Vp2_k + dV_pi, Ihist_Cc2_, Va2_k).i_Cc - load2_k.i_Cc) / dV_pi;
 
-                    const double p_iCpi = (col == PI_Z) ? (g_Cpi_ * (final_Vy - p_Vz) - Ihist_Cpi_) : iCpi_k;
-                    const double p_iCg2 = (col == PI_G2 || col == PI_F) ? (g_Cg2_ * (p_Vg2 - p_Vf) - Ihist_Cg2_) : iCg2_k;
-                    const double p_Ia1  = (col == PI_Z || col == PI_K || col == PI_P1) ? computeAnalyticalIa(p_Vz - p_Vk, p_Vp1 - p_Vk, pi_tube_) : Ia1_k;
-                    const double p_Ig1  = (col == PI_Z || col == PI_K) ? computeGridCurrent(p_Vz - p_Vk, pi_tube_.Rg0) : Ig1_k;
-                    const double p_Ia2  = (col == PI_G2 || col == PI_K || col == PI_P2) ? computeAnalyticalIa(p_Vg2 - p_Vk, p_Vp2 - p_Vk, pi_tube_) : Ia2_k;
-                    const double p_Ig2  = (col == PI_G2 || col == PI_K) ? computeGridCurrent(p_Vg2 - p_Vk, pi_tube_.Rg0) : Ig2_k;
+                const double g_Rpi = 1.0 / pi_Rpi_;
+                const double g_Rg2 = 1.0 / pi_Rg2_;
+                const double g_Rtail = 1.0 / pi_Rtail_;
+                const double g_Rk = 1.0 / pi_Rk_;
+                const double g_Ra1 = 1.0 / pi_Ra1_;
+                const double g_Ra2 = 1.0 / pi_Ra2_;
+                const double g_Rfb = (enableOT_ && enableNFB_) ? (1.0 / pi_Rfb_) : 0.0;
+                const double g_Rshunt = 1.0 / pi_Rshunt_;
 
-                    const auto p_load1 = (col == PI_P1) ? solveBiasBranch(p_Vp1, Ihist_Cc1_, Va1_k) : load1_k;
-                    const auto p_load2 = (col == PI_P2) ? solveBiasBranch(p_Vp2, Ihist_Cc2_, Va2_k) : load2_k;
+                Matrix7x7 J_pi{};
+                // Row PI_Z
+                J_pi[PI_Z][PI_Z] = -g_Rpi - g_Cpi_ - dIg1_dgk;
+                J_pi[PI_Z][PI_K] = dIg1_dgk;
+                J_pi[PI_Z][PI_T] = g_Rpi;
 
-                    Vector7 r_pert{};
-                    r_pert[PI_Z]  = (p_Vt - p_Vz) / pi_Rpi_ + p_iCpi - p_Ig1;
-                    r_pert[PI_G2] = (p_Vt - p_Vg2) / pi_Rg2_ - p_iCg2 - p_Ig2;
-                    r_pert[PI_F]  = (p_Vt - p_Vf) / pi_Rtail_ + (v_fb_k - p_Vf) / pi_Rfb_ - p_Vf / pi_Rshunt_ + p_iCg2;
-                    r_pert[PI_K]  = (p_Ia1 + p_Ig1 + p_Ia2 + p_Ig2) - (p_Vk - p_Vt) / pi_Rk_;
-                    r_pert[PI_T]  = (p_Vk - p_Vt) / pi_Rk_ + (p_Vz - p_Vt) / pi_Rpi_ + (p_Vg2 - p_Vt) / pi_Rg2_ - (p_Vt - p_Vf) / pi_Rtail_;
-                    r_pert[PI_P1] = (pi_Vc_ - p_Vp1) / pi_Ra1_ - p_Ia1 - p_load1.i_Cc;
-                    r_pert[PI_P2] = (pi_Vc_ - p_Vp2) / pi_Ra2_ - p_Ia2 - p_load2.i_Cc;
+                // Row PI_G2
+                J_pi[PI_G2][PI_G2] = -g_Rg2 - g_Cg2_ - dIg2_dgk;
+                J_pi[PI_G2][PI_K]  = dIg2_dgk;
+                J_pi[PI_G2][PI_T]  = g_Rg2;
+                J_pi[PI_G2][PI_F]  = g_Cg2_;
 
-                    for (int row = 0; row < PI_NUM_NODES; ++row) {
-                        J_pi[row][col] = (r_pert[row] - r_pi[row]) / dV_pi;
-                    }
-                }
+                // Row PI_F
+                J_pi[PI_F][PI_G2] = g_Cg2_;
+                J_pi[PI_F][PI_T]  = g_Rtail;
+                J_pi[PI_F][PI_F]  = -g_Rtail - g_Rfb - g_Rshunt - g_Cg2_;
+
+                // Row PI_K
+                J_pi[PI_K][PI_Z]  = dIa1_dgk + dIg1_dgk;
+                J_pi[PI_K][PI_G2] = dIa2_dgk + dIg2_dgk;
+                J_pi[PI_K][PI_K]  = -(dIa1_dgk + dIa1_dpk + dIg1_dgk + dIa2_dgk + dIa2_dpk + dIg2_dgk + g_Rk);
+                J_pi[PI_K][PI_T]  = g_Rk;
+                J_pi[PI_K][PI_P1] = dIa1_dpk;
+                J_pi[PI_K][PI_P2] = dIa2_dpk;
+
+                // Row PI_T
+                J_pi[PI_T][PI_Z]  = g_Rpi;
+                J_pi[PI_T][PI_G2] = g_Rg2;
+                J_pi[PI_T][PI_K]  = g_Rk;
+                J_pi[PI_T][PI_T]  = -(g_Rk + g_Rpi + g_Rg2 + g_Rtail);
+                J_pi[PI_T][PI_F]  = g_Rtail;
+
+                // Row PI_P1
+                J_pi[PI_P1][PI_Z]  = -dIa1_dgk;
+                J_pi[PI_P1][PI_K]  = dIa1_dgk + dIa1_dpk;
+                J_pi[PI_P1][PI_P1] = -g_Ra1 - dIa1_dpk - dLoad1;
+
+                // Row PI_P2
+                J_pi[PI_P2][PI_G2] = -dIa2_dgk;
+                J_pi[PI_P2][PI_K]  = dIa2_dgk + dIa2_dpk;
+                J_pi[PI_P2][PI_P2] = -g_Ra2 - dIa2_dpk - dLoad2;
 
                 Vector7 dV_sol{};
                 if (!solveLinear7x7(J_pi, r_pi, dV_sol)) { res.converged = false; return res; }
@@ -1044,13 +1115,21 @@ public:
             // Update coupled OT primary voltage given freshly updated PI plate & tail voltages
             double ot_nfb_mismatch = 0.0;
             if (enableOT_) {
+                const double S1_check = g_Cc_ * V_pi[PI_P1] - Ihist_Cc1_ + g_bias_ * Vbias_;
+                const double S2_check = g_Cc_ * V_pi[PI_P2] - Ihist_Cc2_ + g_bias_ * Vbias_;
+                auto b1 = solveBiasBranch(V_pi[PI_P1], Ihist_Cc1_, Vct_ - v_ot_curr);
+                auto b2 = solveBiasBranch(V_pi[PI_P2], Ihist_Cc2_, Vct_ + v_ot_curr);
+                ScreenGridResult sg1{}, sg2{};
+
                 for (int ot_iter = 0; ot_iter < 15; ++ot_iter) {
                     const double curr_Va1 = Vct_ - v_ot_curr;
                     const double curr_Va2 = Vct_ + v_ot_curr;
-                    const auto b1 = solveBiasBranch(V_pi[PI_P1], Ihist_Cc1_, curr_Va1);
-                    const auto b2 = solveBiasBranch(V_pi[PI_P2], Ihist_Cc2_, curr_Va2);
-                    const auto sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_1);
-                    const auto sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_2);
+                    if (enable6V6GridCurrent_ && (S1_check > 0.0 || S2_check > 0.0)) {
+                        if (S1_check > 0.0) b1 = solveBiasBranch(V_pi[PI_P1], Ihist_Cc1_, curr_Va1);
+                        if (S2_check > 0.0) b2 = solveBiasBranch(V_pi[PI_P2], Ihist_Cc2_, curr_Va2);
+                    }
+                    sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_1);
+                    sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_2);
                     vg2_guess_1 = sg1.Vg2;
                     vg2_guess_2 = sg2.Vg2;
 
@@ -1080,6 +1159,11 @@ public:
                 const double Vsek_solved = pol_ot * (2.0 * v_ot_curr) / n_ot_;
                 ot_nfb_mismatch = (enableOT_ && enableNFB_) ? std::abs(Vsek_solved - v_fb_k) : 0.0;
                 Vsek_curr = (enableOT_ && enableNFB_) ? 0.5 * (v_fb_k + Vsek_solved) : Vsek_solved;
+                final_sg1 = sg1;
+                final_sg2 = sg2;
+                final_b1 = b1;
+                final_b2 = b2;
+                final_ot_kcl_res = v_ot_curr - factor_Ia * (sg1.Ia - sg2.Ia) - factor_Vf * V_pi[PI_F];
             }
 
             // 5. Target excitation at Node Z from newly solved PI state:
@@ -1137,55 +1221,60 @@ public:
             double Va1 = Vct_ - v;
             double Va2 = Vct_ + v;
 
-            auto b1 = solveBiasBranch(res.Vp1_pi, Ihist_Cc1_, Va1);
-            auto b2 = solveBiasBranch(res.Vp2_pi, Ihist_Cc2_, Va2);
-            ScreenGridResult sg1{}, sg2{};
+            BiasNodeSolution b1 = final_b1;
+            BiasNodeSolution b2 = final_b2;
+            ScreenGridResult sg1 = final_sg1;
+            ScreenGridResult sg2 = final_sg2;
+            res.ot_kcl_res = final_ot_kcl_res;
 
-            // Joint solve of transformer port equation F(v) = v - factor_Ia*(Ia1 - Ia2) - factor_Vf*Vf = 0
-            // coupled with Va-dependent grid/screen currents
-            for (int ot_outer = 0; ot_outer < 10; ++ot_outer) {
-                for (int iter = 0; iter < 15; ++iter) {
-                    const double curr_Va1 = Vct_ - v;
-                    const double curr_Va2 = Vct_ + v;
-                    sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_1);
-                    sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_2);
-                    vg2_guess_1 = sg1.Vg2;
-                    vg2_guess_2 = sg2.Vg2;
+            // Only run the iterative solver if the in-loop OT solution wasn't already converged to < 1e-12
+            if (!converged || std::abs(final_ot_kcl_res) >= 1e-12) {
+                b1 = solveBiasBranch(res.Vp1_pi, Ihist_Cc1_, Va1);
+                b2 = solveBiasBranch(res.Vp2_pi, Ihist_Cc2_, Va2);
+                for (int ot_outer = 0; ot_outer < 10; ++ot_outer) {
+                    for (int iter = 0; iter < 15; ++iter) {
+                        const double curr_Va1 = Vct_ - v;
+                        const double curr_Va2 = Vct_ + v;
+                        sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_1);
+                        sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_2);
+                        vg2_guess_1 = sg1.Vg2;
+                        vg2_guess_2 = sg2.Vg2;
 
-                    const double F = v - factor_Ia * (sg1.Ia - sg2.Ia) - factor_Vf * res.Vf;
-                    res.ot_kcl_res = F;
-                    if (std::abs(F) < 1e-12) break;
+                        const double F = v - factor_Ia * (sg1.Ia - sg2.Ia) - factor_Vf * res.Vf;
+                        res.ot_kcl_res = F;
+                        if (std::abs(F) < 1e-12) break;
 
-                    const double u1 = std::max(curr_Va1, 0.0) / p6v6_.V_knee;
-                    const double s1 = 1.0 + u1 * u1;
-                    const double df1 = 1.0 / (p6v6_.V_knee * s1 * std::sqrt(s1));
-                    const double dIa1 = (1.0 - p6v6_.alpha0) * sg1.Ik * df1;
+                        const double u1 = std::max(curr_Va1, 0.0) / p6v6_.V_knee;
+                        const double s1 = 1.0 + u1 * u1;
+                        const double df1 = 1.0 / (p6v6_.V_knee * s1 * std::sqrt(s1));
+                        const double dIa1 = (1.0 - p6v6_.alpha0) * sg1.Ik * df1;
 
-                    const double u2 = std::max(curr_Va2, 0.0) / p6v6_.V_knee;
-                    const double s2 = 1.0 + u2 * u2;
-                    const double df2 = 1.0 / (p6v6_.V_knee * s2 * std::sqrt(s2));
-                    const double dIa2 = (1.0 - p6v6_.alpha0) * sg2.Ik * df2;
+                        const double u2 = std::max(curr_Va2, 0.0) / p6v6_.V_knee;
+                        const double s2 = 1.0 + u2 * u2;
+                        const double df2 = 1.0 / (p6v6_.V_knee * s2 * std::sqrt(s2));
+                        const double dIa2 = (1.0 - p6v6_.alpha0) * sg2.Ik * df2;
 
-                    const double dF = 1.0 + factor_Ia * (dIa1 + dIa2);
+                        const double dF = 1.0 + factor_Ia * (dIa1 + dIa2);
 
-                    const double step = -F / dF;
-                    double next_v = v + step;
-                    const double v_max = 0.99 * Vct_;
-                    const double v_min = -0.99 * Vct_;
-                    if (next_v > v_max) next_v = 0.5 * (v + v_max);
-                    if (next_v < v_min) next_v = 0.5 * (v + v_min);
-                    v = next_v;
+                        const double step = -F / dF;
+                        double next_v = v + step;
+                        const double v_max = 0.99 * Vct_;
+                        const double v_min = -0.99 * Vct_;
+                        if (next_v > v_max) next_v = 0.5 * (v + v_max);
+                        if (next_v < v_min) next_v = 0.5 * (v + v_min);
+                        v = next_v;
+                    }
+
+                    Va1 = Vct_ - v;
+                    Va2 = Vct_ + v;
+
+                    const auto b1_new = solveBiasBranch(res.Vp1_pi, Ihist_Cc1_, Va1);
+                    const auto b2_new = solveBiasBranch(res.Vp2_pi, Ihist_Cc2_, Va2);
+                    const double dVg = std::max(std::abs(b1_new.Vg - b1.Vg), std::abs(b2_new.Vg - b2.Vg));
+                    b1 = b1_new;
+                    b2 = b2_new;
+                    if (dVg < 1e-12) break;
                 }
-
-                Va1 = Vct_ - v;
-                Va2 = Vct_ + v;
-
-                const auto b1_new = solveBiasBranch(res.Vp1_pi, Ihist_Cc1_, Va1);
-                const auto b2_new = solveBiasBranch(res.Vp2_pi, Ihist_Cc2_, Va2);
-                const double dVg = std::max(std::abs(b1_new.Vg - b1.Vg), std::abs(b2_new.Vg - b2.Vg));
-                b1 = b1_new;
-                b2 = b2_new;
-                if (dVg < 1e-12) break;
             }
 
             res.Vb1 = b1.Vb; res.Vg1_6v6 = b1.Vg; res.Ig1_6v6 = b1.Ig; res.i_Cc1 = b1.i_Cc;
@@ -1401,6 +1490,7 @@ public:
         lastResult_ = StepResult{}; // Consumed! Repeat commit does nothing.
 
         if (enableOT_) {
+            v_ot_prev2_ = v_ot_prev_;
             v_ot_prev_ = r.v_ot;
             vg2_6v6_prev_1_ = r.Vg2_6v6_1;
             vg2_6v6_prev_2_ = r.Vg2_6v6_2;
@@ -1438,8 +1528,7 @@ public:
         vkE_prev_ = r.VkE;
 
         // Advance TR4 magnetizing inductor history & commit driverStage
-        const auto op3_final = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(r.Vs), 0.0f);
-        defaultDriverStage_.commitOperatingPoint(op3_final, static_cast<float>(r.Vs), 0.0f);
+        defaultDriverStage_.commitOperatingPoint(last_op3_, static_cast<float>(r.Vs), 0.0f);
         const float vp_drv = defaultDriverStage_.getPlateVoltage();
         const float ia_drv = defaultDriverStage_.getAnodeCurrent();
         const double vL = (default_Vb_ - default_R_dc_ * ia_drv) - vp_drv;
@@ -1589,6 +1678,8 @@ private:
     double Rload_ = 8.0;
     double n_ot_ = std::sqrt(6600.0 / 8.0);
     double v_ot_prev_ = 0.0;
+    double v_ot_prev2_ = 0.0;
+    wdf::TriodeStage::OperatingPoint last_op3_{};
     double vg2_6v6_prev_1_ = 414.122624;
     double vg2_6v6_prev_2_ = 414.122624;
 
