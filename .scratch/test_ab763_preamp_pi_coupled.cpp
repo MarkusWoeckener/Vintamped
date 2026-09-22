@@ -297,6 +297,7 @@ struct ScreenGridResult {
     double Ig2 = 0.0;
     double Ia = 0.0;
     double Ik = 0.0;
+    double dIg2_dVg2 = 0.0;
     double drop_470 = 0.0;
     double kcl_res = 0.0;
     bool converged = false;
@@ -327,7 +328,7 @@ inline ScreenGridResult solveScreenGridOperatingPoint(double Vg1k, double Vpk, d
     }
     const double drop = Vsupply - Vg2;
     const double res = drop / Rg2 - cur.Ig2;
-    return { Vg2, cur.Ig2, cur.Ia, cur.Ik, drop, res, conv };
+    return { Vg2, cur.Ig2, cur.Ia, cur.Ik, cur.dIg2_dVg2, drop, res, conv };
 }
 
 // 7-Node PI State Index
@@ -729,6 +730,7 @@ public:
         }
 
         v_ot_prev_ = 0.0;
+        v_ot_prev2_ = 0.0;
         vg2_6v6_prev_1_ = Vscreen_supply_ - 0.88;
         vg2_6v6_prev_2_ = Vscreen_supply_ - 0.88;
         lastResult_ = StepResult{};
@@ -900,7 +902,6 @@ public:
 
                 // Reverb driver stage non-linear operating point
                 const auto op3 = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
-                last_op3_ = op3;
                 const double Ig3 = op3.Ig;
                 const double dIg3 = op3.dIg_dVs;
 
@@ -1035,7 +1036,7 @@ public:
                 const double g_Rk = 1.0 / pi_Rk_;
                 const double g_Ra1 = 1.0 / pi_Ra1_;
                 const double g_Ra2 = 1.0 / pi_Ra2_;
-                const double g_Rfb = (enableOT_ && enableNFB_) ? (1.0 / pi_Rfb_) : 0.0;
+                const double g_Rfb = 1.0 / pi_Rfb_;
                 const double g_Rshunt = 1.0 / pi_Rshunt_;
 
                 Matrix7x7 J_pi{};
@@ -1139,12 +1140,24 @@ public:
                     const double u1 = std::max(curr_Va1, 0.0) / p6v6_.V_knee;
                     const double s1 = 1.0 + u1 * u1;
                     const double df1 = 1.0 / (p6v6_.V_knee * s1 * std::sqrt(s1));
-                    const double dIa1 = (1.0 - p6v6_.alpha0) * sg1.Ik * df1;
+                    const double dIa1_part = (1.0 - p6v6_.alpha0) * sg1.Ik * df1;
+                    const double fk1 = u1 / std::sqrt(s1);
+                    const double factor_k1 = (1.0 - p6v6_.alpha0) * fk1;
+                    const double dIa1_dVg2 = sg1.dIg2_dVg2 * factor_k1 / (1.0 - factor_k1);
+                    const double dIa1 = (S1_check <= 0.0)
+                        ? (dIa1_part * (1.0 + dIa1_dVg2 / ((1.0 / Rg2_6v6_) + sg1.dIg2_dVg2)))
+                        : dIa1_part;
 
                     const double u2 = std::max(curr_Va2, 0.0) / p6v6_.V_knee;
                     const double s2 = 1.0 + u2 * u2;
                     const double df2 = 1.0 / (p6v6_.V_knee * s2 * std::sqrt(s2));
-                    const double dIa2 = (1.0 - p6v6_.alpha0) * sg2.Ik * df2;
+                    const double dIa2_part = (1.0 - p6v6_.alpha0) * sg2.Ik * df2;
+                    const double fk2 = u2 / std::sqrt(s2);
+                    const double factor_k2 = (1.0 - p6v6_.alpha0) * fk2;
+                    const double dIa2_dVg2 = sg2.dIg2_dVg2 * factor_k2 / (1.0 - factor_k2);
+                    const double dIa2 = (S2_check <= 0.0)
+                        ? (dIa2_part * (1.0 + dIa2_dVg2 / ((1.0 / Rg2_6v6_) + sg2.dIg2_dVg2)))
+                        : dIa2_part;
 
                     const double dF = 1.0 + factor_Ia * (dIa1 + dIa2);
 
@@ -1247,12 +1260,24 @@ public:
                         const double u1 = std::max(curr_Va1, 0.0) / p6v6_.V_knee;
                         const double s1 = 1.0 + u1 * u1;
                         const double df1 = 1.0 / (p6v6_.V_knee * s1 * std::sqrt(s1));
-                        const double dIa1 = (1.0 - p6v6_.alpha0) * sg1.Ik * df1;
+                        const double dIa1_part = (1.0 - p6v6_.alpha0) * sg1.Ik * df1;
+                        const double fk1 = u1 / std::sqrt(s1);
+                        const double factor_k1 = (1.0 - p6v6_.alpha0) * fk1;
+                        const double dIa1_dVg2 = sg1.dIg2_dVg2 * factor_k1 / (1.0 - factor_k1);
+                        const double dIa1 = (b1.Vg <= 0.0)
+                            ? (dIa1_part * (1.0 + dIa1_dVg2 / ((1.0 / Rg2_6v6_) + sg1.dIg2_dVg2)))
+                            : dIa1_part;
 
                         const double u2 = std::max(curr_Va2, 0.0) / p6v6_.V_knee;
                         const double s2 = 1.0 + u2 * u2;
                         const double df2 = 1.0 / (p6v6_.V_knee * s2 * std::sqrt(s2));
-                        const double dIa2 = (1.0 - p6v6_.alpha0) * sg2.Ik * df2;
+                        const double dIa2_part = (1.0 - p6v6_.alpha0) * sg2.Ik * df2;
+                        const double fk2 = u2 / std::sqrt(s2);
+                        const double factor_k2 = (1.0 - p6v6_.alpha0) * fk2;
+                        const double dIa2_dVg2 = sg2.dIg2_dVg2 * factor_k2 / (1.0 - factor_k2);
+                        const double dIa2 = (b2.Vg <= 0.0)
+                            ? (dIa2_part * (1.0 + dIa2_dVg2 / ((1.0 / Rg2_6v6_) + sg2.dIg2_dVg2)))
+                            : dIa2_part;
 
                         const double dF = 1.0 + factor_Ia * (dIa1 + dIa2);
 
@@ -1383,6 +1408,7 @@ public:
         const double f_Igb = computeGridCurrentD(f_Vgkb, 1000.0);
 
         const auto op3_final = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(res.Vs), 0.0f);
+        last_op3_ = op3_final;
         const double f_Ig3 = op3_final.Ig;
 
         res.IkA_tot = f_Ia1 + f_Ig1 + f_Ia2 + f_Ig2;
