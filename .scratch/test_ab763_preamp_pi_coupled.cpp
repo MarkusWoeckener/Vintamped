@@ -246,7 +246,7 @@ inline Tube6V6Currents compute6V6Currents(double Vg1k, double Vpk, double Vg2k, 
 
     // Derivative dIk/dVg2 for Newton solver
     const double dE1_dVg2 = (logTerm / p.Kp) + (Vg2k / p.Kp) * dlogTerm_darg * (p.Kp * (-Vg1k / (Vg2k * Vg2k)));
-    const double dIk_dVg2 = (p.Ex * std::pow(E1, p.Ex - 1.0) / p.Kg1) * dE1_dVg2;
+    const double dIk_dVg2 = (p.Ex * (Ik / E1)) * dE1_dVg2;
     const double dIg2_dVg2 = dIk_dVg2 * (1.0 - (1.0 - p.alpha0) * f_knee);
 
     return { Ia, Ig2, Ik, dIg2_dVg2 };
@@ -262,19 +262,24 @@ struct ScreenGridResult {
     bool converged = false;
 };
 
-inline ScreenGridResult solveScreenGridOperatingPoint(double Vg1k, double Vpk, double Vsupply, double Rg2 = 470.0, const Tube6V6Params& p = Tube6V6Params{}) noexcept {
-    double Vg2 = Vsupply - 0.88; // Warm nominal drop guess
-    Tube6V6Currents cur{};
+inline ScreenGridResult solveScreenGridOperatingPoint(double Vg1k, double Vpk, double Vsupply, double Rg2 = 470.0, const Tube6V6Params& p = Tube6V6Params{}, double Vg2_guess = 0.0) noexcept {
+    double Vg2 = (Vg2_guess > 0.0) ? Vg2_guess : (Vsupply - 0.88);
+    Tube6V6Currents cur = compute6V6Currents(Vg1k, Vpk, Vg2, p);
     bool conv = false;
     for (int iter = 0; iter < 10; ++iter) {
-        cur = compute6V6Currents(Vg1k, Vpk, Vg2, p);
         const double F = (Vsupply - Vg2) / Rg2 - cur.Ig2;
-        if (std::abs(F) < 1e-10) {
+        if (std::abs(F) < 1e-12) {
             conv = true;
             break;
         }
         const double dF = -1.0 / Rg2 - cur.dIg2_dVg2;
-        Vg2 -= F / dF;
+        const double delta = F / dF;
+        Vg2 -= delta;
+        cur = compute6V6Currents(Vg1k, Vpk, Vg2, p);
+        if (std::abs(delta) < 1e-12) {
+            conv = true;
+            break;
+        }
     }
     const double drop = Vsupply - Vg2;
     const double res = drop / Rg2 - cur.Ig2;
@@ -624,6 +629,8 @@ public:
         }
 
         v_ot_prev_ = 0.0;
+        vg2_6v6_prev_1_ = Vscreen_supply_ - 0.88;
+        vg2_6v6_prev_2_ = Vscreen_supply_ - 0.88;
         lastResult_ = StepResult{};
     }
 
@@ -739,6 +746,8 @@ public:
         const double factor_Vf = (enableOT_ && enableNFB_) ? (pol_ot * n_ot_ / (2.0 * G_tot * pi_Rfb_)) : 0.0;
 
         double v_ot_curr = v_ot_prev_;
+        double vg2_guess_1 = vg2_6v6_prev_1_;
+        double vg2_guess_2 = vg2_6v6_prev_2_;
         double Vsek_curr = enableOT_ ? (pol_ot * 2.0 * v_ot_curr / n_ot_) : 0.0;
 
         for (int iter = 0; iter < MAX_COUPLED_ITER; ++iter) {
@@ -813,7 +822,7 @@ public:
                     if (!std::isfinite(F[i])) return res;
                     maxF_pre = std::max(maxF_pre, std::abs(F[i]));
                 }
-                if (maxF_pre < 1e-9) break;
+                if (maxF_pre < 1e-11) break;
 
                 // Preamp 9x9 Jacobian
                 double J[9][9]{};
@@ -904,7 +913,7 @@ public:
                     if (!std::isfinite(r_pi[i])) { res.converged = false; return res; }
                     max_pi_res = std::max(max_pi_res, std::abs(r_pi[i]));
                 }
-                if (max_pi_res < 1e-9) break;
+                if (max_pi_res < 1e-11) break;
 
                 // 7x7 Jacobian with exact numerical perturbations
                 Matrix7x7 J_pi{};
@@ -973,7 +982,7 @@ public:
                     for (int i = 0; i < 7; ++i) std::cout << "r[" << i << "]=" << r_pi[i] << " ";
                     std::cout << "\n";
                 }
-                if (max_pi_res < 1e-9) break;
+                if (max_pi_res < 1e-11) break;
             }
 
             // Update coupled OT primary voltage given freshly updated PI plate & tail voltages
@@ -984,18 +993,22 @@ public:
                     const double curr_Va2 = Vct_ + v_ot_curr;
                     const auto b1 = solveBiasBranch(V_pi[PI_P1], Ihist_Cc1_, curr_Va1);
                     const auto b2 = solveBiasBranch(V_pi[PI_P2], Ihist_Cc2_, curr_Va2);
-                    const auto sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_);
-                    const auto sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_);
+                    const auto sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_1);
+                    const auto sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_2);
+                    vg2_guess_1 = sg1.Vg2;
+                    vg2_guess_2 = sg2.Vg2;
 
                     const double F = v_ot_curr - factor_Ia * (sg1.Ia - sg2.Ia) - factor_Vf * V_pi[PI_F];
-                    if (std::abs(F) < 1e-8) break;
+                    if (std::abs(F) < 1e-12) break;
 
                     const double u1 = std::max(curr_Va1, 0.0) / p6v6_.V_knee;
-                    const double df1 = 1.0 / (p6v6_.V_knee * std::pow(1.0 + u1 * u1, 1.5));
+                    const double s1 = 1.0 + u1 * u1;
+                    const double df1 = 1.0 / (p6v6_.V_knee * s1 * std::sqrt(s1));
                     const double dIa1 = (1.0 - p6v6_.alpha0) * sg1.Ik * df1;
 
                     const double u2 = std::max(curr_Va2, 0.0) / p6v6_.V_knee;
-                    const double df2 = 1.0 / (p6v6_.V_knee * std::pow(1.0 + u2 * u2, 1.5));
+                    const double s2 = 1.0 + u2 * u2;
+                    const double df2 = 1.0 / (p6v6_.V_knee * s2 * std::sqrt(s2));
                     const double dIa2 = (1.0 - p6v6_.alpha0) * sg2.Ik * df2;
 
                     const double dF = 1.0 + factor_Ia * (dIa1 + dIa2);
@@ -1078,19 +1091,23 @@ public:
                 for (int iter = 0; iter < 15; ++iter) {
                     const double curr_Va1 = Vct_ - v;
                     const double curr_Va2 = Vct_ + v;
-                    sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_);
-                    sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_);
+                    sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_1);
+                    sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_2);
+                    vg2_guess_1 = sg1.Vg2;
+                    vg2_guess_2 = sg2.Vg2;
 
                     const double F = v - factor_Ia * (sg1.Ia - sg2.Ia) - factor_Vf * res.Vf;
                     res.ot_kcl_res = F;
                     if (std::abs(F) < 1e-12) break;
 
                     const double u1 = std::max(curr_Va1, 0.0) / p6v6_.V_knee;
-                    const double df1 = 1.0 / (p6v6_.V_knee * std::pow(1.0 + u1 * u1, 1.5));
+                    const double s1 = 1.0 + u1 * u1;
+                    const double df1 = 1.0 / (p6v6_.V_knee * s1 * std::sqrt(s1));
                     const double dIa1 = (1.0 - p6v6_.alpha0) * sg1.Ik * df1;
 
                     const double u2 = std::max(curr_Va2, 0.0) / p6v6_.V_knee;
-                    const double df2 = 1.0 / (p6v6_.V_knee * std::pow(1.0 + u2 * u2, 1.5));
+                    const double s2 = 1.0 + u2 * u2;
+                    const double df2 = 1.0 / (p6v6_.V_knee * s2 * std::sqrt(s2));
                     const double dIa2 = (1.0 - p6v6_.alpha0) * sg2.Ik * df2;
 
                     const double dF = 1.0 + factor_Ia * (dIa1 + dIa2);
@@ -1325,6 +1342,8 @@ public:
 
         if (enableOT_) {
             v_ot_prev_ = r.v_ot;
+            vg2_6v6_prev_1_ = r.Vg2_6v6_1;
+            vg2_6v6_prev_2_ = r.Vg2_6v6_2;
         }
 
         const double dVp1 = r.Vp1 - vp0_;
@@ -1509,6 +1528,8 @@ private:
     double Rload_ = 8.0;
     double n_ot_ = std::sqrt(6600.0 / 8.0);
     double v_ot_prev_ = 0.0;
+    double vg2_6v6_prev_1_ = 414.122624;
+    double vg2_6v6_prev_2_ = 414.122624;
 
     StepResult lastResult_{};
 };
