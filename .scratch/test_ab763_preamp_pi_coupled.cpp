@@ -242,6 +242,7 @@ struct Tube6V6Currents {
     double Ia = 0.0;
     double Ig2 = 0.0;
     double Ik = 0.0;
+    double dIk_dVg2 = 0.0;
     double dIg2_dVg2 = 0.0;
 };
 
@@ -282,7 +283,7 @@ inline Tube6V6Currents compute6V6CurrentsFast(double Vg1k, double Vpk, double Vg
     const double dIk_dVg2 = (p.Ex * (Ik / E1)) * dE1_dVg2;
     const double dIg2_dVg2 = dIk_dVg2 * (1.0 - (1.0 - p.alpha0) * f_knee);
 
-    return { Ia, Ig2, Ik, dIg2_dVg2 };
+    return { Ia, Ig2, Ik, dIk_dVg2, dIg2_dVg2 };
 }
 
 inline Tube6V6Currents compute6V6Currents(double Vg1k, double Vpk, double Vg2k, const Tube6V6Params& p = Tube6V6Params{}) noexcept {
@@ -297,20 +298,47 @@ struct ScreenGridResult {
     double Ig2 = 0.0;
     double Ia = 0.0;
     double Ik = 0.0;
+    double dIk_dVg2 = 0.0;
     double dIg2_dVg2 = 0.0;
     double drop_470 = 0.0;
     double kcl_res = 0.0;
+    double Vg1 = 0.0;
     bool converged = false;
 };
 
-inline ScreenGridResult solveScreenGridOperatingPoint(double Vg1k, double Vpk, double Vsupply, double Rg2 = 470.0, const Tube6V6Params& p = Tube6V6Params{}, double Vg2_guess = 0.0) noexcept {
+inline ScreenGridResult solveScreenGridOperatingPoint(double Vg1k, double Vpk, double Vsupply, double Rg2 = 470.0, const Tube6V6Params& p = Tube6V6Params{}, double Vg2_guess = 0.0, double prev_Ik = 0.0, double prev_dIk = 0.0, double prev_Vg1 = -999.0) noexcept {
     const double vpk_clamped = std::max(Vpk, 0.0);
     const double v_norm = vpk_clamped / p.V_knee;
     const double f_knee = v_norm / std::sqrt(1.0 + v_norm * v_norm);
 
     double Vg2 = (Vg2_guess > 0.0) ? Vg2_guess : (Vsupply - 0.88);
-    Tube6V6Currents cur = compute6V6CurrentsFast(Vg1k, vpk_clamped, Vg2, f_knee, p);
+    Tube6V6Currents cur{};
     bool conv = false;
+
+    // Fast-path: if Vg1 and Vg2 are unchanged from previous evaluation, reuse Ik and dIk_dVg2 directly
+    if (prev_Ik > 0.0 && Vg2_guess > 0.0 && std::abs(Vg1k - prev_Vg1) < 1e-12) {
+        const double factor_k = (1.0 - p.alpha0) * f_knee;
+        const double Ia_g = factor_k * prev_Ik;
+        const double Ig2_g = prev_Ik - Ia_g;
+        const double F_g = (Vsupply - Vg2) / Rg2 - Ig2_g;
+        if (std::abs(F_g) < 1e-12) {
+            const double drop = Vsupply - Vg2;
+            return { Vg2, Ig2_g, Ia_g, prev_Ik, prev_dIk, prev_dIk * (1.0 - factor_k), drop, F_g, Vg1k, true };
+        }
+        const double dIg2_g = prev_dIk * (1.0 - factor_k);
+        const double dF_g = -1.0 / Rg2 - dIg2_g;
+        const double delta = F_g / dF_g;
+        Vg2 -= delta;
+        cur = compute6V6CurrentsFast(Vg1k, vpk_clamped, Vg2, f_knee, p);
+        const double F_new = (Vsupply - Vg2) / Rg2 - cur.Ig2;
+        if (std::abs(F_new) < 1e-12 || std::abs(delta) < 1e-12) {
+            const double drop = Vsupply - Vg2;
+            return { Vg2, cur.Ig2, cur.Ia, cur.Ik, cur.dIk_dVg2, cur.dIg2_dVg2, drop, F_new, Vg1k, true };
+        }
+    } else {
+        cur = compute6V6CurrentsFast(Vg1k, vpk_clamped, Vg2, f_knee, p);
+    }
+
     for (int iter = 0; iter < 10; ++iter) {
         const double F = (Vsupply - Vg2) / Rg2 - cur.Ig2;
         if (std::abs(F) < 1e-12) {
@@ -328,7 +356,7 @@ inline ScreenGridResult solveScreenGridOperatingPoint(double Vg1k, double Vpk, d
     }
     const double drop = Vsupply - Vg2;
     const double res = drop / Rg2 - cur.Ig2;
-    return { Vg2, cur.Ig2, cur.Ia, cur.Ik, cur.dIg2_dVg2, drop, res, conv };
+    return { Vg2, cur.Ig2, cur.Ia, cur.Ik, cur.dIk_dVg2, cur.dIg2_dVg2, drop, res, Vg1k, conv };
 }
 
 // 7-Node PI State Index
@@ -900,10 +928,14 @@ public:
                 const double Igb = computeGridCurrentD(Vgkb, 1000.0);
                 const double dIgb = computeGridConductanceD(Vgkb, 1000.0);
 
-                // Reverb driver stage non-linear operating point
-                const auto op3 = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
-                const double Ig3 = op3.Ig;
-                const double dIg3 = op3.dIg_dVs;
+                // Reverb driver stage non-linear operating point (grid conducts only when Vs > 0)
+                double Ig3 = 0.0;
+                double dIg3 = 0.0;
+                if (Vs > 0.0) {
+                    const auto op3 = defaultDriverStage_.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
+                    Ig3 = op3.Ig;
+                    dIg3 = op3.dIg_dVs;
+                }
 
                 const double IkA_tot = Ia1 + Ig1 + Ia2 + Ig2;
                 const double IkE_tot = Iaa + Iga + Iab + Igb;
@@ -1129,8 +1161,8 @@ public:
                         if (S1_check > 0.0) b1 = solveBiasBranch(V_pi[PI_P1], Ihist_Cc1_, curr_Va1);
                         if (S2_check > 0.0) b2 = solveBiasBranch(V_pi[PI_P2], Ihist_Cc2_, curr_Va2);
                     }
-                    sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_1);
-                    sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_2);
+                    sg1 = solveScreenGridOperatingPoint(b1.Vg, curr_Va1, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_1, sg1.Ik, sg1.dIk_dVg2, sg1.Vg1);
+                    sg2 = solveScreenGridOperatingPoint(b2.Vg, curr_Va2, Vscreen_supply_, Rg2_6v6_, p6v6_, vg2_guess_2, sg2.Ik, sg2.dIk_dVg2, sg2.Vg1);
                     vg2_guess_1 = sg1.Vg2;
                     vg2_guess_2 = sg2.Vg2;
 
