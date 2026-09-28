@@ -319,6 +319,28 @@ if(BUILD_PLUGIN)
     )
     target_compile_features(denormal_rt_tests PRIVATE cxx_std_20)
 
+    # 18. Acceptance Contract Verification Suite (Issue #2 / #2305)
+    add_executable(acceptance_tests
+        tests/test_acceptance_contract.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(acceptance_tests PRIVATE
+        src
+        src/dsp
+    )
+    if(MSVC)
+        target_compile_options(acceptance_tests PRIVATE /O2 /arch:AVX2)
+    else()
+        target_compile_options(acceptance_tests PRIVATE -O3 -mavx2 -mfma)
+    endif()
+    target_link_libraries(acceptance_tests PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(acceptance_tests PRIVATE cxx_std_20)
+
     # --------------------------------------------------------------------------
     # Automated Post-Build Deployment to Standard Plugin Destinations (Issue #30)
     # --------------------------------------------------------------------------

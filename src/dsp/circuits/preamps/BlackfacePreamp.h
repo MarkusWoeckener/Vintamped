@@ -9,13 +9,49 @@
 namespace dsp::circuits::preamps {
 
 /**
- * @brief Fender AB763 Deluxe Reverb / Twin Reverb Clean Preamp Front-End (1964/1965).
+ * @brief Frequency-dependent shelving filter modeling the AB763 dry mixer branch
+ * (3.3M resistor in parallel with 10pF capacitor loaded by 220k grid leak to ground).
+ */
+class DryMixShelvingFilter {
+public:
+    void prepare(double sampleRate) noexcept {
+        constexpr double Rdry = 3.3e6, Cdry = 10.0e-12, Rleak = 220.0e3;
+        const double K = 2.0 * sampleRate;
+        const double num_s1 = Rdry * Cdry, num_s0 = 1.0;
+        const double den_s1 = Rdry * Cdry * (Rleak / (Rleak + Rdry)), den_s0 = 1.0;
+        const double dcGain = Rleak / (Rleak + Rdry);
+        const double a0 = den_s0 + K * den_s1;
+        b0_ = static_cast<float>(dcGain * (num_s0 + K * num_s1) / a0);
+        b1_ = static_cast<float>(dcGain * (num_s0 - K * num_s1) / a0);
+        a1_ = static_cast<float>((den_s0 - K * den_s1) / a0);
+        reset();
+    }
+
+    void reset() noexcept {
+        s1_ = 0.0f;
+    }
+
+    [[nodiscard]] inline float processSample(float in) noexcept {
+        const float out = b0_ * in + s1_;
+        s1_ = b1_ * in - a1_ * out;
+        return out;
+    }
+
+private:
+    float b0_{1.0f}, b1_{0.0f}, a1_{0.0f}, s1_{0.0f};
+};
+
+/**
+ * @brief Fender AB763 Deluxe Reverb / Twin Reverb Preamp Signal Path (1964/1965).
  * 
  * Physical topology:
- *  - V1a Input Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Vb = 270V (Node D).
+ *  - V1a Input Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Rg = 34k, Vb = 270V (Node D).
  *  - AB763 Tone Stack: 100k slope resistor, 250pF treble, 100nF bass, 47nF mid.
- *  - Volume Potentiometer (1M) with switchable 47pF Bright-Cap (Deluxe Reverb Vibrato channel).
- *  - Feeds V2b grid in the fully-coupled AB763 system (V1b, V2b, V4a, V4b, Mixer).
+ *  - Volume Potentiometer (1M) with switchable 47pF Bright-Cap.
+ *  - V2b Gain/Recovery Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Cout = 20nF, Rload = 3.3M.
+ *  - Dry Mix Shelving Network: 3.3M || 10pF dry branch feeding 220k leak.
+ *  - V4b Third Gain Stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, Cout = 100nF, Rload = 220k.
+ *  - Mixer Divider: 220k / (220k + 220k) = 0.50f attenuation feeding LTP Phase Inverter.
  * 
  * Zero-Heap in audio path, noexcept, inline.
  */
@@ -30,6 +66,9 @@ public:
         v1aStage_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
         updateVolumeFilter();
+        v2bStage_.prepare(sampleRate_);
+        dryShelving_.prepare(sampleRate_);
+        v4bStage_.prepare(sampleRate_);
         reset();
     }
 
@@ -37,6 +76,9 @@ public:
         v1aStage_.reset();
         toneStack_.reset();
         vol_s1_ = 0.0f;
+        v2bStage_.reset();
+        dryShelving_.reset();
+        v4bStage_.reset();
     }
 
     // --- Controls ---
@@ -86,10 +128,10 @@ public:
 
     /**
      * @brief Process a single input sample (Vin in Volts).
-     * @return Output voltage at V2b grid in Volts (feeds coupled AB763 network).
+     * @return Output voltage feeding the Phase Inverter grid (Volts).
      */
-     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. V1a Clean Input Stage: Tone stack connects directly to V1a plate (no coupling cap in AB763)
+    [[nodiscard]] inline float processSample(float vIn) noexcept {
+        // 1. V1a Clean Input Stage: Tone stack connects directly to V1a plate
         (void)v1aStage_.processSample(vIn);
         const float v1aAcOut = v1aStage_.getPlateVoltageAC();
 
@@ -100,8 +142,18 @@ public:
         const float vVol = vol_b0_ * vTone + vol_s1_;
         vol_s1_ = vol_b1_ * vTone - vol_a1_ * vVol;
 
-        // Returns signal feeding V2b grid in the coupled AB763 network
-        return vVol;
+        // 4. V2b Stage (20nF coupling cap into 3.3M dry load)
+        const float vV2bAnode = v2bStage_.processSample(vVol);
+
+        // 5. Dry Shelving Network (3.3M || 10pF into 220k leak)
+        const float vV4bGrid = dryShelving_.processSample(vV2bAnode);
+
+        // 6. V4b Stage (100nF coupling cap into 220k mixer load)
+        const float vV4bAnode = v4bStage_.processSample(vV4bGrid);
+
+        // 7. Mixer attenuation to Phase Inverter (220k / (220k + 220k) divider = 0.50f)
+        constexpr float kMixAttenToPI = 0.50f;
+        return vV4bAnode * kMixAttenToPI;
     }
 
 private:
@@ -140,11 +192,19 @@ private:
     float vol_s1_ = 0.0f;
 
     // V1a: Ra = 100k, Rk = 1.5k, Ck = 25uF, Rg = 34k (two 68k in parallel at Input 1), Vb = 270V (Node D)
-    // Note: AB763 tone stack connects directly to V1a plate (bypassing Cout via getPlateVoltageAC())
     wdf::TriodeStage v1aStage_{100000.0f, 1500.0f, 25.0e-6f, 34000.0f, 270.0f, 22.0e-9f, 1000000.0f};
 
     // AB763 Tone Stack (100k slope, 250pF treble, 100nF bass, 47nF mid)
     ToneStack toneStack_{ToneStackType::Blackface};
+
+    // V2b: Ra = 100k, Rk = 1.5k, Ck = 25uF, Rg = 1k, Vb = 270V, Cout = 20nF, Rload = 3.3M
+    wdf::TriodeStage v2bStage_{100000.0f, 1500.0f, 25.0e-6f, 1000.0f, 270.0f, 20.0e-9f, 3300000.0f};
+
+    // Dry Shelving Filter (3.3M || 10pF / 220k leak)
+    DryMixShelvingFilter dryShelving_;
+
+    // V4b: Ra = 100k, Rk = 1.5k, Ck = 25uF, Rg = 1k, Vb = 270V, Cout = 100nF, Rload = 220k
+    wdf::TriodeStage v4bStage_{100000.0f, 1500.0f, 25.0e-6f, 1000.0f, 270.0f, 100.0e-9f, 220000.0f};
 };
 
 } // namespace dsp::circuits::preamps

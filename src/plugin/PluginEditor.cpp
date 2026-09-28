@@ -969,11 +969,11 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupKnob(sagKnob_, "sag_amount", "SAG");
     setupKnob(masterKnob_, "master", "MASTER");
 
-    // Setup Spring Reverb Controls
-    setupKnob(reverbDwellKnob_, "reverb_dwell", "DWELL");
-    setupKnob(reverbMixKnob_, "reverb_mix", "REVERB");
-    setupComboBox(reverbTypeBox_, "reverb_type", "TANK MODEL",
-                  { "4AB3C1B 2-Spring", "9AB3C1B 3-Spring" });
+    // Setup Reverb Controls (AKG BX20E1 Studio Reverb)
+    setupKnob(reverbDwellKnob_, "reverb_dwell", "DWELL (INACTIVE)");
+    setupKnob(reverbMixKnob_, "reverb_mix", "REVERB (AKG)");
+    setupComboBox(reverbTypeBox_, "reverb_type", "REVERB MODEL",
+                  { "AKG BX20E1 Studio" });
 
     // Setup Cab Bypass Toggle Button
     cabBypassButton_.setButtonText("CAB BYPASS");
@@ -2021,33 +2021,26 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         hideKnob(middleKnob_);
         hideKnob(presenceKnob_);
 
-        const float colSpacing = 8.0f * scale;
+        // --- 5-Slot Layout: Blackface '65 Deluxe Reverb ---
+        // Slots: [VOLUME / GAIN] [TREBLE] [BASS] [REVERB (AKG)] [MASTER]
+        // Ineffective Dwell and Tank selector are hidden/deactivated for the single AKG BX20 model
+        reverbTypeBox_.comboBox.setVisible(false);
+        reverbTypeBox_.comboBox.setEnabled(false);
+        reverbTypeBox_.label.setVisible(false);
+        reverbTypeBox_.comboBox.setBounds(0, 0, 0, 0);
+        reverbTypeBox_.label.setBounds(0, 0, 0, 0);
+        hideKnob(reverbDwellKnob_);
+
+        const float colSpacing = 14.0f * scale;
         const float totalColWidth = faceW - 24.0f * scale;
-        const float colW = (totalColWidth - 6.0f * colSpacing) / 7.0f;
+        const float colW = (totalColWidth - 4.0f * colSpacing) / 5.0f;
         const float startX = faceX + 12.0f * scale;
 
         showAndLayoutKnob(gainKnob_, startX, colW);
         showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing), colW);
         showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing) * 2.0f, colW);
-
-        // Reverb Tank Box (Slot 4)
-        const float rBoxX = startX + (colW + colSpacing) * 3.0f;
-        const float ampKnobDiam = std::clamp(colW * 0.84f, 52.0f * scale, 82.0f * scale);
-        const float ampLabelH = 15.0f * scale;
-        const float totalSlotH = ampLabelH + 2.0f * scale + ampKnobDiam;
-        const float startY = ampControlsAreaY + std::max(0.0f, (ampControlsAreaH - totalSlotH) * 0.42f);
-
-        reverbTypeBox_.comboBox.setVisible(true);
-        reverbTypeBox_.comboBox.setEnabled(true);
-        reverbTypeBox_.label.setVisible(true);
-        reverbTypeBox_.label.setText("TANK", juce::dontSendNotification);
-        reverbTypeBox_.label.setFont(juce::Font(std::clamp(11.5f * scale, 9.5f, 15.0f), juce::Font::bold));
-        reverbTypeBox_.label.setBounds(static_cast<int>(rBoxX), static_cast<int>(startY), static_cast<int>(colW), static_cast<int>(ampLabelH));
-        reverbTypeBox_.comboBox.setBounds(static_cast<int>(rBoxX), static_cast<int>(startY + ampLabelH + 4.0f * scale), static_cast<int>(colW), static_cast<int>(26.0f * scale));
-
-        showAndLayoutKnob(reverbDwellKnob_, startX + (colW + colSpacing) * 4.0f, colW);
-        showAndLayoutKnob(reverbMixKnob_, startX + (colW + colSpacing) * 5.0f, colW);
-        showAndLayoutKnob(masterKnob_, startX + (colW + colSpacing) * 6.0f, colW);
+        showAndLayoutKnob(reverbMixKnob_, startX + (colW + colSpacing) * 3.0f, colW);
+        showAndLayoutKnob(masterKnob_, startX + (colW + colSpacing) * 4.0f, colW);
     } else {
         // Amps without onboard spring reverb: hide reverb controls
         reverbTypeBox_.comboBox.setVisible(false);

@@ -169,6 +169,7 @@ class PartitionedConvolver {
 public:
     static constexpr size_t kBlockSize = 64;           // Partition block size B
     static constexpr size_t kFftSize = 2 * kBlockSize; // FFT size N = 128
+    static constexpr size_t kTailBins = 72;            // 9 AVX2 vectors: bins 0..63 in vectors 0..7, bin 64 in vector 8 padded to 72
     static constexpr size_t kDefaultMaxIrLength = 8192;// Default max IR length (~170ms @ 48kHz)
 
     PartitionedConvolver() noexcept {
@@ -193,14 +194,14 @@ public:
         // Allocate Head Time-Domain IR buffer
         headIr_.assign(kBlockSize, 0.0f);
 
-        // Allocate Tail Frequency Partitions
-        tailFreqReal_.assign(maxTailPartitions_, std::vector<float>(kFftSize, 0.0f));
-        tailFreqImag_.assign(maxTailPartitions_, std::vector<float>(kFftSize, 0.0f));
+        // Allocate Flat Contiguous Tail Frequency Partitions (packed 72 bins)
+        tailFreqRealFlat_.assign(maxTailPartitions_ * kTailBins, 0.0f);
+        tailFreqImagFlat_.assign(maxTailPartitions_ * kTailBins, 0.0f);
 
-        // Allocate Frequency-Domain Delay Line (FDL)
+        // Allocate Flat Contiguous Frequency-Domain Delay Line (FDL) (packed 72 bins)
         numFdlSlots_ = maxTailPartitions_ + 2;
-        fdlReal_.assign(numFdlSlots_, std::vector<float>(kFftSize, 0.0f));
-        fdlImag_.assign(numFdlSlots_, std::vector<float>(kFftSize, 0.0f));
+        fdlRealFlat_.assign(numFdlSlots_ * kTailBins, 0.0f);
+        fdlImagFlat_.assign(numFdlSlots_ * kTailBins, 0.0f);
 
         // Scratch buffers for FFT & accumulation
         timeScratchReal_.assign(kFftSize, 0.0f);
@@ -213,10 +214,10 @@ public:
         currInputBlock_.assign(kBlockSize, 0.0f);
         tailOutputBlock_.assign(kBlockSize, 0.0f);
 
-        // Circular input history for zero-latency head convolution
-        historySize_ = 256; // Power of 2 >= 2 * kBlockSize
+        // Circular input history (mirrored 2x for contiguous AVX loads)
+        historySize_ = 256;
         historyMask_ = historySize_ - 1;
-        inputHistory_.assign(historySize_, 0.0f);
+        inputHistory2x_.assign(historySize_ * 2, 0.0f);
 
         // Set default impulse response (clean delta impulse)
         loadDeltaImpulse();
@@ -227,17 +228,12 @@ public:
      * @brief Reset internal delay lines and state without deallocating memory.
      */
     void reset() noexcept {
-        std::fill(inputHistory_.begin(), inputHistory_.end(), 0.0f);
+        std::fill(inputHistory2x_.begin(), inputHistory2x_.end(), 0.0f);
         std::fill(prevInputBlock_.begin(), prevInputBlock_.end(), 0.0f);
         std::fill(currInputBlock_.begin(), currInputBlock_.end(), 0.0f);
         std::fill(tailOutputBlock_.begin(), tailOutputBlock_.end(), 0.0f);
-
-        for (auto& slot : fdlReal_) {
-            std::fill(slot.begin(), slot.end(), 0.0f);
-        }
-        for (auto& slot : fdlImag_) {
-            std::fill(slot.begin(), slot.end(), 0.0f);
-        }
+        std::fill(fdlRealFlat_.begin(), fdlRealFlat_.end(), 0.0f);
+        std::fill(fdlImagFlat_.begin(), fdlImagFlat_.end(), 0.0f);
 
         headWriteIndex_ = 0;
         intraBlockPos_ = 0;
@@ -247,9 +243,6 @@ public:
     /**
      * @brief Load and partition an impulse response.
      * Peak-normalizes and transforms tail segments to frequency domain.
-     * 
-     * @param irData Pointer to float audio samples of the impulse response.
-     * @param irLength Number of samples in the IR.
      */
     void loadImpulseResponse(const float* irData, size_t irLength) noexcept {
         if (irData == nullptr || irLength == 0) {
@@ -279,8 +272,9 @@ public:
             numTailPartitions_ = (tailSamples + kBlockSize - 1) / kBlockSize;
             numTailPartitions_ = std::min(numTailPartitions_, maxTailPartitions_);
 
+            std::array<float, kFftSize> tmpFftReal{}, tmpFftImag{};
+
             for (size_t k = 1; k <= numTailPartitions_; ++k) {
-                // Zero-pad partition k to length N = 128 (first B samples = IR segment, rest = 0)
                 std::fill(timeScratchReal_.begin(), timeScratchReal_.end(), 0.0f);
                 std::fill(timeScratchImag_.begin(), timeScratchImag_.end(), 0.0f);
 
@@ -292,9 +286,15 @@ public:
                     }
                 }
 
-                // Compute and store partition spectrum H_k
                 fft_.forward(timeScratchReal_.data(), timeScratchImag_.data(),
-                             tailFreqReal_[k - 1].data(), tailFreqImag_[k - 1].data());
+                             tmpFftReal.data(), tmpFftImag.data());
+
+                float* dstR = &tailFreqRealFlat_[(k - 1) * kTailBins];
+                float* dstI = &tailFreqImagFlat_[(k - 1) * kTailBins];
+                std::copy_n(tmpFftReal.data(), 65, dstR);
+                std::fill_n(dstR + 65, 7, 0.0f);
+                std::copy_n(tmpFftImag.data(), 65, dstI);
+                std::fill_n(dstI + 65, 7, 0.0f);
             }
         } else {
             numTailPartitions_ = 0;
@@ -317,22 +317,19 @@ public:
      * @brief Process a single audio sample (Zero-Heap, noexcept, inline, 0 samples latency).
      */
     [[nodiscard]] inline float processSample(float in) noexcept {
-        // Store input sample
         currInputBlock_[intraBlockPos_] = in;
-        inputHistory_[headWriteIndex_] = in;
+        inputHistory2x_[headWriteIndex_] = in;
+        inputHistory2x_[headWriteIndex_ + historySize_] = in;
 
         // --- 1. Direct Time-Domain Head Convolution (AVX2 Accelerated) ---
         float headOut = 0.0f;
 #if WDF_USE_AVX2
         __m256 sum256 = _mm256_setzero_ps();
+        const __m256i revMask = _mm256_set_epi32(0, 1, 2, 3, 4, 5, 6, 7);
         for (size_t m = 0; m < kBlockSize; m += 8) {
             const __m256 hVec = _mm256_loadu_ps(&headIr_[m]);
-            alignas(32) float xBuf[8];
-            for (size_t j = 0; j < 8; ++j) {
-                const size_t idx = (headWriteIndex_ + historySize_ - (m + j)) & historyMask_;
-                xBuf[j] = inputHistory_[idx];
-            }
-            const __m256 xVec = _mm256_load_ps(xBuf);
+            const __m256 xRaw = _mm256_loadu_ps(&inputHistory2x_[headWriteIndex_ + historySize_ - m - 7]);
+            const __m256 xVec = _mm256_permutevar8x32_ps(xRaw, revMask);
             sum256 = _mm256_fmadd_ps(hVec, xVec, sum256);
         }
         __m128 lo = _mm256_castps256_ps128(sum256);
@@ -344,7 +341,7 @@ public:
 #else
         for (size_t m = 0; m < kBlockSize; ++m) {
             const size_t idx = (headWriteIndex_ + historySize_ - m) & historyMask_;
-            headOut += headIr_[m] * inputHistory_[idx];
+            headOut += headIr_[m] * inputHistory2x_[idx];
         }
 #endif
 
@@ -383,8 +380,6 @@ public:
 private:
     /**
      * @brief Compute frequency-domain Overlap-Save convolution for tail partitions.
-     * Evaluates X_curr = FFT([prevInputBlock, currInputBlock]), accumulates H_k * X_{p-k},
-     * and IFFTs to produce the next block's tailOutputBlock_.
      */
     inline void processTailBlock() noexcept {
         if (numTailPartitions_ == 0) {
@@ -398,52 +393,108 @@ private:
         std::copy_n(currInputBlock_.data(), kBlockSize, timeScratchReal_.data() + kBlockSize);
         std::fill_n(timeScratchImag_.data(), kFftSize, 0.0f);
 
-        // 2. Forward FFT: X_p = FFT([x_{p-1}, x_p])
-        fft_.forward(timeScratchReal_.data(), timeScratchImag_.data(),
-                     fdlReal_[fdlWriteIndex_].data(), fdlImag_[fdlWriteIndex_].data());
+        // 2. Forward FFT into current FDL slot
+        std::array<float, kFftSize> tmpFftReal{}, tmpFftImag{};
+        fft_.forward(timeScratchReal_.data(), timeScratchImag_.data(), tmpFftReal.data(), tmpFftImag.data());
 
-        // 3. Frequency-domain multiplication and accumulation: Y = sum_{k=1}^{K-1} H_k * X_{p - k + 1}
+        float* fdlR = &fdlRealFlat_[fdlWriteIndex_ * kTailBins];
+        float* fdlI = &fdlImagFlat_[fdlWriteIndex_ * kTailBins];
+        std::copy_n(tmpFftReal.data(), 65, fdlR);
+        std::fill_n(fdlR + 65, 7, 0.0f);
+        std::copy_n(tmpFftImag.data(), 65, fdlI);
+        std::fill_n(fdlI + 65, 7, 0.0f);
+
         std::fill_n(accumReal_.data(), kFftSize, 0.0f);
         std::fill_n(accumImag_.data(), kFftSize, 0.0f);
 
-        for (size_t k = 1; k <= numTailPartitions_; ++k) {
-            const size_t delay = k - 1;
-            const size_t fdlIdx = (fdlWriteIndex_ + numFdlSlots_ - delay) % numFdlSlots_;
-
-            const float* hr = tailFreqReal_[k - 1].data();
-            const float* hi = tailFreqImag_[k - 1].data();
-            const float* xr = fdlReal_[fdlIdx].data();
-            const float* xi = fdlImag_[fdlIdx].data();
-            float* ar = accumReal_.data();
-            float* ai = accumImag_.data();
-
+        // 3. Frequency-Domain Streaming MACs
 #if WDF_USE_AVX2
-            for (size_t bin = 0; bin < kFftSize; bin += 8) {
-                const __m256 h_r = _mm256_loadu_ps(&hr[bin]);
-                const __m256 h_i = _mm256_loadu_ps(&hi[bin]);
-                const __m256 x_r = _mm256_loadu_ps(&xr[bin]);
-                const __m256 x_i = _mm256_loadu_ps(&xi[bin]);
+        __m256 a0_r = _mm256_setzero_ps(), a0_i = _mm256_setzero_ps();
+        __m256 a1_r = _mm256_setzero_ps(), a1_i = _mm256_setzero_ps();
+        __m256 a2_r = _mm256_setzero_ps(), a2_i = _mm256_setzero_ps();
+        __m256 a3_r = _mm256_setzero_ps(), a3_i = _mm256_setzero_ps();
+        __m256 a4_r = _mm256_setzero_ps(), a4_i = _mm256_setzero_ps();
+        __m256 a5_r = _mm256_setzero_ps(), a5_i = _mm256_setzero_ps();
+        __m256 a6_r = _mm256_setzero_ps(), a6_i = _mm256_setzero_ps();
+        __m256 a7_r = _mm256_setzero_ps(), a7_i = _mm256_setzero_ps();
+        __m256 a8_r = _mm256_setzero_ps(), a8_i = _mm256_setzero_ps();
 
-                __m256 a_r = _mm256_loadu_ps(&ar[bin]);
-                __m256 a_i = _mm256_loadu_ps(&ai[bin]);
+        int curFdlSlot = static_cast<int>(fdlWriteIndex_);
+        const int numSlots = static_cast<int>(numFdlSlots_);
 
-                // Complex multiply: (hr * xr - hi * xi) + j (hr * xi + hi * xr)
-                const __m256 prod_r = _mm256_fmsub_ps(h_r, x_r, _mm256_mul_ps(h_i, x_i));
-                const __m256 prod_i = _mm256_fmadd_ps(h_r, x_i, _mm256_mul_ps(h_i, x_r));
+        const float* hBaseR = tailFreqRealFlat_.data();
+        const float* hBaseI = tailFreqImagFlat_.data();
 
-                a_r = _mm256_add_ps(a_r, prod_r);
-                a_i = _mm256_add_ps(a_i, prod_i);
+        for (size_t k = 1; k <= numTailPartitions_; ++k) {
+            const float* xSlotR = &fdlRealFlat_[curFdlSlot * kTailBins];
+            const float* xSlotI = &fdlImagFlat_[curFdlSlot * kTailBins];
 
-                _mm256_storeu_ps(&ar[bin], a_r);
-                _mm256_storeu_ps(&ai[bin], a_i);
+            #define ACCUM_BIN(idx) \
+            { \
+                const __m256 hr = _mm256_loadu_ps(hBaseR + (idx)*8); \
+                const __m256 hi = _mm256_loadu_ps(hBaseI + (idx)*8); \
+                const __m256 xr = _mm256_loadu_ps(xSlotR + (idx)*8); \
+                const __m256 xi = _mm256_loadu_ps(xSlotI + (idx)*8); \
+                a##idx##_r = _mm256_fmadd_ps(hr, xr, a##idx##_r); \
+                a##idx##_r = _mm256_fnmadd_ps(hi, xi, a##idx##_r); \
+                a##idx##_i = _mm256_fmadd_ps(hr, xi, a##idx##_i); \
+                a##idx##_i = _mm256_fmadd_ps(hi, xr, a##idx##_i); \
             }
-#else
-            for (size_t bin = 0; bin < kFftSize; ++bin) {
-                ar[bin] += hr[bin] * xr[bin] - hi[bin] * xi[bin];
-                ai[bin] += hr[bin] * xi[bin] + hi[bin] * xr[bin];
-            }
-#endif
+
+            ACCUM_BIN(0); ACCUM_BIN(1); ACCUM_BIN(2); ACCUM_BIN(3);
+            ACCUM_BIN(4); ACCUM_BIN(5); ACCUM_BIN(6); ACCUM_BIN(7);
+            ACCUM_BIN(8);
+
+            #undef ACCUM_BIN
+
+            hBaseR += kTailBins;
+            hBaseI += kTailBins;
+
+            --curFdlSlot;
+            if (curFdlSlot < 0) curFdlSlot = numSlots - 1;
         }
+
+        _mm256_storeu_ps(&accumReal_[0],  a0_r); _mm256_storeu_ps(&accumImag_[0],  a0_i);
+        _mm256_storeu_ps(&accumReal_[8],  a1_r); _mm256_storeu_ps(&accumImag_[8],  a1_i);
+        _mm256_storeu_ps(&accumReal_[16], a2_r); _mm256_storeu_ps(&accumImag_[16], a2_i);
+        _mm256_storeu_ps(&accumReal_[24], a3_r); _mm256_storeu_ps(&accumImag_[24], a3_i);
+        _mm256_storeu_ps(&accumReal_[32], a4_r); _mm256_storeu_ps(&accumImag_[32], a4_i);
+        _mm256_storeu_ps(&accumReal_[40], a5_r); _mm256_storeu_ps(&accumImag_[40], a5_i);
+        _mm256_storeu_ps(&accumReal_[48], a6_r); _mm256_storeu_ps(&accumImag_[48], a6_i);
+        _mm256_storeu_ps(&accumReal_[56], a7_r); _mm256_storeu_ps(&accumImag_[56], a7_i);
+
+        float a8_r_arr[8];
+        _mm256_storeu_ps(a8_r_arr, a8_r);
+        accumReal_[64] = a8_r_arr[0];
+        accumImag_[64] = 0.0f;
+
+        // Mirror Hermitian conjugate spectrum for real IFFT: X[128 - k] = X*[k]
+        for (size_t i = 1; i < 64; ++i) {
+            accumReal_[128 - i] = accumReal_[i];
+            accumImag_[128 - i] = -accumImag_[i];
+        }
+#else
+        for (size_t k = 1; k <= numTailPartitions_; ++k) {
+            const float* hr = &tailFreqRealFlat_[(k - 1) * kTailBins];
+            const float* hi = &tailFreqImagFlat_[(k - 1) * kTailBins];
+            const float* xr = &fdlRealFlat_[curFdlSlot * kTailBins];
+            const float* xi = &fdlImagFlat_[curFdlSlot * kTailBins];
+
+            for (size_t bin = 0; bin <= 64; ++bin) {
+                accumReal_[bin] += hr[bin] * xr[bin] - hi[bin] * xi[bin];
+                accumImag_[bin] += hr[bin] * xi[bin] + hi[bin] * xr[bin];
+            }
+
+            --curFdlSlot;
+            if (curFdlSlot < 0) curFdlSlot = numSlots - 1;
+        }
+
+        accumImag_[64] = 0.0f;
+        for (size_t i = 1; i < 64; ++i) {
+            accumReal_[128 - i] = accumReal_[i];
+            accumImag_[128 - i] = -accumImag_[i];
+        }
+#endif
 
         // 4. Inverse FFT
         fft_.inverse(accumReal_.data(), accumImag_.data(),
@@ -467,15 +518,15 @@ private:
     // Head partition FIR
     std::vector<float> headIr_;
 
-    // Tail frequency-domain partitions H_k
-    std::vector<std::vector<float>> tailFreqReal_;
-    std::vector<std::vector<float>> tailFreqImag_;
+    // Tail frequency-domain partitions H_k (flat contiguous memory)
+    std::vector<float> tailFreqRealFlat_;
+    std::vector<float> tailFreqImagFlat_;
 
-    // Frequency-domain delay line (FDL)
+    // Frequency-domain delay line (FDL) (flat contiguous memory)
     size_t numFdlSlots_ = 0;
     size_t fdlWriteIndex_ = 0;
-    std::vector<std::vector<float>> fdlReal_;
-    std::vector<std::vector<float>> fdlImag_;
+    std::vector<float> fdlRealFlat_;
+    std::vector<float> fdlImagFlat_;
 
     // Scratch buffers
     std::vector<float> timeScratchReal_;
@@ -492,7 +543,7 @@ private:
     size_t historySize_ = 256;
     size_t historyMask_ = 255;
     size_t headWriteIndex_ = 0;
-    std::vector<float> inputHistory_;
+    std::vector<float> inputHistory2x_;
 
     size_t intraBlockPos_ = 0;
 };

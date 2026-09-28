@@ -239,18 +239,41 @@ public:
     }
 
     /**
-     * @brief Lookup Ia and derivatives via finite differences on the LUT.
+     * @brief Lookup Ia and analytical derivatives directly from the 2D LUT patch.
      */
     inline void lookupIaAndDerivatives(float vgk, float vpk, float& Ia, float& dIa_dVgk, float& dIa_dVpk) const noexcept {
-        constexpr float hG = 0.05f;
-        constexpr float hP = 0.5f;
+        if (vgk < MIN_VGK || vgk > MAX_VGK || vpk < MIN_VPK || vpk > MAX_VPK) {
+            Ia = computeAnalyticalIa(vgk, vpk, params_);
+            constexpr float hG = 0.05f;
+            constexpr float hP = 0.5f;
+            dIa_dVgk = (computeAnalyticalIa(vgk + hG, vpk, params_) - Ia) / hG;
+            dIa_dVpk = (computeAnalyticalIa(vgk, vpk + hP, params_) - Ia) / hP;
+            return;
+        }
 
-        Ia = lookupIa(vgk, vpk);
-        const float Ia_gPlus = lookupIa(vgk + hG, vpk);
-        const float Ia_pPlus = lookupIa(vgk, vpk + hP);
+        const float u = (vgk - MIN_VGK) * invDVgk_;
+        const float v = (vpk - MIN_VPK) * invDVpk_;
 
-        dIa_dVgk = (Ia_gPlus - Ia) / hG;
-        dIa_dVpk = (Ia_pPlus - Ia) / hP;
+        const auto i = static_cast<size_t>(std::clamp(std::floor(u), 0.0f, static_cast<float>(NUM_VGK - 2)));
+        const auto j = static_cast<size_t>(std::clamp(std::floor(v), 0.0f, static_cast<float>(NUM_VPK - 2)));
+
+        const float fx = u - static_cast<float>(i);
+        const float fy = v - static_cast<float>(j);
+
+        const auto& table = pTable_->table;
+        const float p00 = table[i][j];
+        const float p10 = table[i + 1][j];
+        const float p01 = table[i][j + 1];
+        const float p11 = table[i + 1][j + 1];
+
+        const float oneMinusFx = 1.0f - fx;
+        const float oneMinusFy = 1.0f - fy;
+
+        Ia = (oneMinusFx * oneMinusFy * p00) + (fx * oneMinusFy * p10) +
+             (oneMinusFx * fy * p01) + (fx * fy * p11);
+
+        dIa_dVgk = (oneMinusFy * (p10 - p00) + fy * (p11 - p01)) * invDVgk_;
+        dIa_dVpk = (oneMinusFx * (p01 - p00) + fx * (p11 - p10)) * invDVpk_;
     }
 
 private:
@@ -349,6 +372,8 @@ public:
         // Initial guess from previous sample
         float Vgk = vgk_;
         float Vpk = vpk_;
+        float lastIa = ia_;
+        float lastIg = ig_;
 
         for (int iter = 0; iter < 4; ++iter) {
             float Ia = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
@@ -356,12 +381,18 @@ public:
 
             const float Ig = Triode2DLUT::computeGridCurrent(Vgk, params_.Rg0);
             const float dIg_dVgk = Triode2DLUT::computeGridConductance(Vgk, params_.Rg0);
+            lastIa = Ia;
+            lastIg = Ig;
 
             // Residual equations:
             // F1: Vgk + (Rg + Rk)*Ig + Rk*Ia - (ag - ak) = 0
             // F2: Vpk + (Ra + Rk)*Ia + Rk*Ig - (ap - ak) = 0
             const float F1 = Vgk + (Rg + Rk) * Ig + Rk * Ia - (ag - ak);
             const float F2 = Vpk + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
+
+            if (std::abs(F1) < 1.0e-4f && std::abs(F2) < 1.0e-3f) {
+                break;
+            }
 
             // Jacobian matrix elements:
             const float J11 = 1.0f + (Rg + Rk) * dIg_dVgk + Rk * dIa_dVgk;
@@ -379,7 +410,7 @@ public:
             Vgk += std::clamp(dVgk, -5.0f, 5.0f);
             Vpk += std::clamp(dVpk, -20.0f, 20.0f);
 
-            if (std::abs(dVgk) < 1.0e-5f && std::abs(dVpk) < 1.0e-4f) {
+            if (std::abs(dVgk) < 5.0e-5f && std::abs(dVpk) < 5.0e-4f) {
                 break;
             }
         }
@@ -387,8 +418,8 @@ public:
         // Store solved voltages and currents
         vgk_ = Vgk;
         vpk_ = Vpk;
-        ia_ = lut_.lookupIa(vgk_, vpk_);
-        ig_ = Triode2DLUT::computeGridCurrent(vgk_, params_.Rg0);
+        ia_ = lastIa;
+        ig_ = lastIg;
 
         vg_ = ag - Rg * ig_;
         vp_ = ap - Ra * ia_;

@@ -23,6 +23,7 @@
 #include "dsp/convolver/PartitionedConvolver.h"
 #include "dsp/convolver/EmbeddedCabinetIRs.h"
 #include "dsp/convolver/WavLoader.h"
+#include "dsp/convolver/EmbeddedReverbIRs.h"
 #include "dsp/wdf/Oversampler4x.h"
 #include "dsp/circuits/reverb/SpringReverb.h"
 #include "dsp/utils/SmoothedValue.h"
@@ -172,6 +173,17 @@ public:
         // 3.5. Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
         springReverb_.prepare(ampRate, maxBlockSize_);
 
+        // 3.6. Studio Reverb (AKG BX20E1 resampled to host sample rate)
+        subBlockPhase_ = 0;
+        reverbMixRampCoeff_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.020)));
+        const size_t targetIrLen = dsp::convolver::EmbeddedReverbIRs::getTargetLength(sampleRate_);
+        revConvolverL_.prepare(maxBlockSize_, targetIrLen);
+        revConvolverR_.prepare(maxBlockSize_, targetIrLen);
+        std::vector<float> irL, irR;
+        dsp::convolver::EmbeddedReverbIRs::getResampledStereoIR(sampleRate_, irL, irR);
+        revConvolverL_.loadImpulseResponse(irL.data(), irL.size());
+        revConvolverR_.loadImpulseResponse(irR.data(), irR.size());
+
         // 4. Speaker, Breakup, Cabinet Convolver (Stereo L & R)
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
@@ -233,6 +245,10 @@ public:
         powerampEL84_.reset();
 
         springReverb_.reset();
+        revConvolverL_.reset();
+        revConvolverR_.reset();
+        subBlockPhase_ = 0;
+        currentReverbMix_ = targetReverbMix_;
 
         speaker_.reset();
         coneBreakup_.reset();
@@ -297,8 +313,10 @@ public:
 
     // --- Component Routing Selectors ---
     inline void setPedalType(PedalType pedal) noexcept {
-        pedalType_ = pedal;
-        updateInputCoupling();
+        if (pedalType_ != pedal) {
+            pedalType_ = pedal;
+            updateInputCoupling();
+        }
     }
 
     inline void setPedalBypass(bool bypass) noexcept {
@@ -343,10 +361,22 @@ public:
     }
 
 
-    // --- Spring Reverb Parameter Controls (Issue 23) ---
+    // --- Spring / Studio Reverb Parameter Controls ---
     inline void setReverbMix(float mix) noexcept {
-        smoothedReverbMix_.setCurrentAndTargetValue(mix);
-        springReverb_.setMix(mix);
+        targetReverbMix_ = std::clamp(mix, 0.0f, 1.0f);
+        smoothedReverbMix_.setCurrentAndTargetValue(targetReverbMix_);
+        springReverb_.setMix(targetReverbMix_);
+    }
+
+    inline void setTargetReverbMix(float mix) noexcept {
+        targetReverbMix_ = std::clamp(mix, 0.0f, 1.0f);
+        smoothedReverbMix_.setTargetValue(targetReverbMix_);
+    }
+
+    inline void setReverbMixInstant(float mix) noexcept {
+        targetReverbMix_ = std::clamp(mix, 0.0f, 1.0f);
+        currentReverbMix_ = targetReverbMix_;
+        smoothedReverbMix_.setCurrentAndTargetValue(targetReverbMix_);
     }
 
     inline void setReverbDwell(float dwell) noexcept {
@@ -358,13 +388,9 @@ public:
         springReverb_.setTankType(type);
     }
 
-    [[nodiscard]] inline float getReverbMix() const noexcept { return springReverb_.getMix(); }
+    [[nodiscard]] inline float getReverbMix() const noexcept { return targetReverbMix_; }
     [[nodiscard]] inline float getReverbDwell() const noexcept { return springReverb_.getDwell(); }
     [[nodiscard]] inline ReverbType getReverbType() const noexcept { return springReverb_.getTankType(); }
-
-    inline void setTargetReverbMix(float mix) noexcept {
-        smoothedReverbMix_.setTargetValue(mix);
-    }
 
     inline void setTargetReverbDwell(float dwell) noexcept {
         smoothedReverbDwell_.setTargetValue(dwell);
@@ -664,9 +690,8 @@ public:
         dcBlockerPreY_ = vPreDc;
         vPreamp = vPreDc;
 
-        // 2.5. Fender AB763 Physical Spring Reverb (12AT7 Driver + Accutronics Tank Convolver)
-        const bool isBf = (preampType_ == PreampType::BlackfaceAB763);
-        vPreamp = springReverb_.processSample(vPreamp, isBf);
+        // Note: Preamp BlackfaceAB763 provides the complete modular dry path.
+        // Studio Reverb (AKG BX20E1) is processed post-cab at base rate.
 
         // 3. Poweramp Stage with bidirectional Speaker Back-EMF
         float vPoweramp = 0.0f;
@@ -773,11 +798,16 @@ public:
         }
         if (smoothedReverbMix_.isSmoothing()) {
             smoothedReverbMix_.skip(numSamples);
-            springReverb_.setMix(smoothedReverbMix_.getCurrentValue());
+            targetReverbMix_ = smoothedReverbMix_.getCurrentValue();
+            if (preampType_ != PreampType::BlackfaceAB763) {
+                springReverb_.setMix(targetReverbMix_);
+            }
         }
         if (smoothedReverbDwell_.isSmoothing()) {
             smoothedReverbDwell_.skip(numSamples);
-            springReverb_.setDwell(smoothedReverbDwell_.getCurrentValue());
+            if (preampType_ != PreampType::BlackfaceAB763) {
+                springReverb_.setDwell(smoothedReverbDwell_.getCurrentValue());
+            }
         }
     }
 
@@ -797,18 +827,18 @@ public:
             oversampler_.upsample(buffer, buf4x.data(), numSamples);
             const size_t numSamples4x = numSamples * 4;
             for (size_t i = 0; i < numSamples4x; ++i) {
-                buf4x[i] = processAmpSample(buf4x[i], 0.0f);
+                buf4x[i] = processAmpSample(buf4x[i], backEMF_);
             }
             oversampler_.downsample(buf4x.data(), ampOut, numSamples);
         } else {
             for (size_t i = 0; i < numSamples; ++i) {
-                ampOut[i] = processAmpSample(buffer[i], 0.0f);
+                ampOut[i] = processAmpSample(buffer[i], backEMF_);
             }
         }
 
         const float kLoad = getLoadImpedance();
 
-        // Output stage: speaker, envelope tracking, breakup, convolver, limiter
+        // Output stage: speaker, envelope tracking, breakup, convolver, subsonic filter, reverb, limiter
         for (size_t i = 0; i < numSamples; ++i) {
             if (fadeGain_ < 1.0f) [[unlikely]] {
                 fadeGain_ = std::min(1.0f, fadeGain_ + fadeStep_);
@@ -818,7 +848,6 @@ public:
 
             // Real-time continuous sample-by-sample acoustic terminal coupling
             float vPoweramp = vThev + kLoad * backEMF_;
-
 
             // Safety check against NaN / Inf in poweramp output
             if (!std::isfinite(vPoweramp)) [[unlikely]] {
@@ -842,10 +871,11 @@ public:
                 // Full physical acoustic chain:
                 // 1. Voice coil dynamics & non-linear electro-mechanical Back-EMF into poweramp
                 (void)speaker_.processSample(vPoweramp);
-                backEMF_ = speaker_.getBackEMF() * gateGain;
+                if (((subBlockPhase_ + i + 1) % kSubsampleInterval) == 0) {
+                    backEMF_ = speaker_.getBackEMF() * gateGain;
+                }
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
-                // Decoupled from mechanical 75 Hz resonance to prevent duplicate bass boosting with IR
                 constexpr float kDriveScale = 0.05f;
                 const float pBreakup = coneBreakup_.processSample(vPoweramp * kDriveScale);
 
@@ -857,9 +887,17 @@ public:
                 rawOut = pOut * kOutputCalibration * fadeGain_;
             }
 
-            // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting
+            // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff)
             const float outClean = subsonicFilterL_.processSample(rawOut);
-            buffer[i] = applySafetyLimiter(outClean);
+
+            // 6. Continuous Studio Reverb (AKG BX20E1) post-cab at base rate
+            currentReverbMix_ += reverbMixRampCoeff_ * (targetReverbMix_ - currentReverbMix_);
+            const float rawWetL = revConvolverL_.processSample(outClean);
+            const float rawWetR = revConvolverR_.processSample(outClean);
+            const float wet = 0.5f * (rawWetL + rawWetR) * kReverbReturnGain;
+            const float dryGain = 1.0f - currentReverbMix_;
+            const float wetGain = currentReverbMix_;
+            buffer[i] = applySafetyLimiter(dryGain * outClean + wetGain * wet);
         }
     }
 
@@ -879,12 +917,12 @@ public:
             oversampler_.upsample(inMono, buf4x.data(), numSamples);
             const size_t numSamples4x = numSamples * 4;
             for (size_t i = 0; i < numSamples4x; ++i) {
-                buf4x[i] = processAmpSample(buf4x[i], 0.0f);
+                buf4x[i] = processAmpSample(buf4x[i], backEMF_);
             }
             oversampler_.downsample(buf4x.data(), ampOut, numSamples);
         } else {
             for (size_t i = 0; i < numSamples; ++i) {
-                ampOut[i] = processAmpSample(inMono[i], 0.0f);
+                ampOut[i] = processAmpSample(inMono[i], backEMF_);
             }
         }
 
@@ -899,7 +937,6 @@ public:
 
             // Real-time continuous sample-by-sample acoustic terminal coupling
             float vPoweramp = vThev + kLoad * backEMF_;
-
 
             if (!std::isfinite(vPoweramp)) [[unlikely]] {
                 vPoweramp = 0.0f;
@@ -921,7 +958,9 @@ public:
             } else {
                 // 1. Voice coil dynamics & electro-mechanical Back-EMF into poweramp
                 (void)speaker_.processSample(vPoweramp);
-                backEMF_ = speaker_.getBackEMF() * gateGain;
+                if (((subBlockPhase_ + i + 1) % kSubsampleInterval) == 0) {
+                    backEMF_ = speaker_.getBackEMF() * gateGain;
+                }
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
@@ -936,12 +975,21 @@ public:
                 rawOutR = pOutR * kOutputCalibration * fadeGain_;
             }
 
-            // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff) and safety limiting
+            // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff)
             const float outCleanL = subsonicFilterL_.processSample(rawOutL);
             const float outCleanR = subsonicFilterR_.processSample(rawOutR);
 
-            outL[i] = applySafetyLimiter(outCleanL);
-            outR[i] = applySafetyLimiter(outCleanR);
+            // 6. Continuous Studio Reverb (AKG BX20E1) post-cab at base rate
+            currentReverbMix_ += reverbMixRampCoeff_ * (targetReverbMix_ - currentReverbMix_);
+            const float monoIn = 0.5f * (outCleanL + outCleanR);
+            const float rawWetL = revConvolverL_.processSample(monoIn);
+            const float rawWetR = revConvolverR_.processSample(monoIn);
+            const float wetL = rawWetL * kReverbReturnGain;
+            const float wetR = rawWetR * kReverbReturnGain;
+            const float dryGain = 1.0f - currentReverbMix_;
+            const float wetGain = currentReverbMix_;
+            outL[i] = applySafetyLimiter(dryGain * outCleanL + wetGain * wetL);
+            outR[i] = applySafetyLimiter(dryGain * outCleanR + wetGain * wetR);
         }
     }
 
@@ -955,13 +1003,15 @@ public:
         size_t offset = 0;
 
         while (samplesRemaining > 0) {
-            const size_t chunkSize = std::min(samplesRemaining, kSubsampleInterval);
-            if (isAnySmoothingActive()) {
-                advanceAndApplySmoothing(chunkSize);
+            if (subBlockPhase_ == 0 && isAnySmoothingActive()) {
+                advanceAndApplySmoothing(kSubsampleInterval);
             }
+            const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
+            const size_t chunkSize = std::min(samplesRemaining, roomInRaster);
             processSubBlock(buffer + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
+            subBlockPhase_ = (subBlockPhase_ + chunkSize) % kSubsampleInterval;
         }
     }
 
@@ -975,13 +1025,15 @@ public:
         size_t offset = 0;
 
         while (samplesRemaining > 0) {
-            const size_t chunkSize = std::min(samplesRemaining, kSubsampleInterval);
-            if (isAnySmoothingActive()) {
-                advanceAndApplySmoothing(chunkSize);
+            if (subBlockPhase_ == 0 && isAnySmoothingActive()) {
+                advanceAndApplySmoothing(kSubsampleInterval);
             }
+            const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
+            const size_t chunkSize = std::min(samplesRemaining, roomInRaster);
             processSubBlockStereo(inMono + offset, outL + offset, outR + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
+            subBlockPhase_ = (subBlockPhase_ + chunkSize) % kSubsampleInterval;
         }
     }
 
@@ -1006,9 +1058,10 @@ public:
      */
     inline void processBlock(const float* in, float* out, size_t numSamples) noexcept {
         if (in == nullptr || out == nullptr || numSamples == 0) return;
-        for (size_t i = 0; i < numSamples; ++i) {
-            out[i] = processSample(in[i]);
+        if (in != out) {
+            std::copy(in, in + numSamples, out);
         }
+        processBlock(out, numSamples);
     }
 
     // --- Sub-component Accessors ---
@@ -1074,6 +1127,10 @@ public:
     [[nodiscard]] inline const convolver::PartitionedConvolver& getCabConvolverL() const noexcept { return cabConvolverL_; }
     [[nodiscard]] inline convolver::PartitionedConvolver& getCabConvolverR() noexcept { return cabConvolverR_; }
     [[nodiscard]] inline const convolver::PartitionedConvolver& getCabConvolverR() const noexcept { return cabConvolverR_; }
+    [[nodiscard]] inline convolver::PartitionedConvolver& getRevConvolverL() noexcept { return revConvolverL_; }
+    [[nodiscard]] inline const convolver::PartitionedConvolver& getRevConvolverL() const noexcept { return revConvolverL_; }
+    [[nodiscard]] inline convolver::PartitionedConvolver& getRevConvolverR() noexcept { return revConvolverR_; }
+    [[nodiscard]] inline const convolver::PartitionedConvolver& getRevConvolverR() const noexcept { return revConvolverR_; }
 
     inline void loadCabinetIR(const float* irData, size_t irLength) noexcept {
         cabConvolverL_.loadImpulseResponse(irData, irLength);
@@ -1143,6 +1200,15 @@ private:
     convolver::PartitionedConvolver cabConvolverR_;
     SubsonicFilter4thOrder subsonicFilterL_;
     SubsonicFilter4thOrder subsonicFilterR_;
+
+    // Studio Reverb (AKG BX20E1 81k stereo impulse response)
+    convolver::PartitionedConvolver revConvolverL_;
+    convolver::PartitionedConvolver revConvolverR_;
+    float targetReverbMix_ = 0.0f;
+    float currentReverbMix_ = 0.0f;
+    float reverbMixRampCoeff_ = 0.001f;
+    static constexpr float kReverbReturnGain = 0.075f;
+    size_t subBlockPhase_ = 0;
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;
@@ -1234,55 +1300,69 @@ private:
     }
 
     inline void applyGain(float val) noexcept {
-        preampBluesbreaker_.setGain(val);
-        preampBassman_.setVolume(val);
-        preampBlackface_.setVolume(val);
-        preampJCM800_.setPreampGain(val);
-        preampAC30_.setGain(val);
+        switch (preampType_) {
+            case PreampType::JTM45:          preampBluesbreaker_.setGain(val); break;
+            case PreampType::Bassman5F6A:     preampBassman_.setVolume(val); break;
+            case PreampType::BlackfaceAB763:  preampBlackface_.setVolume(val); break;
+            case PreampType::JCM800:          preampJCM800_.setPreampGain(val); break;
+            case PreampType::AC30TopBoost:    preampAC30_.setGain(val); break;
+        }
     }
 
     inline void applyBass(float val) noexcept {
-        preampBluesbreaker_.setBass(val);
-        preampBassman_.setBass(val);
-        preampBlackface_.setBass(val);
-        preampJCM800_.setBass(val);
-        preampAC30_.setBass(val);
+        switch (preampType_) {
+            case PreampType::JTM45:          preampBluesbreaker_.setBass(val); break;
+            case PreampType::Bassman5F6A:     preampBassman_.setBass(val); break;
+            case PreampType::BlackfaceAB763:  preampBlackface_.setBass(val); break;
+            case PreampType::JCM800:          preampJCM800_.setBass(val); break;
+            case PreampType::AC30TopBoost:    preampAC30_.setBass(val); break;
+        }
     }
 
     inline void applyMiddle(float val) noexcept {
-        preampBluesbreaker_.setMiddle(val);
-        preampBassman_.setMiddle(val);
-        preampBlackface_.setMiddle(val);
-        preampJCM800_.setMiddle(val);
-        // Note: Vox Top Boost has fixed 10k middle resistor, Cut control is handled by applyPresence
+        switch (preampType_) {
+            case PreampType::JTM45:          preampBluesbreaker_.setMiddle(val); break;
+            case PreampType::Bassman5F6A:     preampBassman_.setMiddle(val); break;
+            case PreampType::BlackfaceAB763:  preampBlackface_.setMiddle(val); break;
+            case PreampType::JCM800:          preampJCM800_.setMiddle(val); break;
+            case PreampType::AC30TopBoost:    break;
+        }
     }
 
     inline void applyTreble(float val) noexcept {
-        preampBluesbreaker_.setTreble(val);
-        preampBassman_.setTreble(val);
-        preampBlackface_.setTreble(val);
-        preampJCM800_.setTreble(val);
-        preampAC30_.setTreble(val);
+        switch (preampType_) {
+            case PreampType::JTM45:          preampBluesbreaker_.setTreble(val); break;
+            case PreampType::Bassman5F6A:     preampBassman_.setTreble(val); break;
+            case PreampType::BlackfaceAB763:  preampBlackface_.setTreble(val); break;
+            case PreampType::JCM800:          preampJCM800_.setTreble(val); break;
+            case PreampType::AC30TopBoost:    preampAC30_.setTreble(val); break;
+        }
     }
 
     inline void applyPresence(float val) noexcept {
-        powerampKT66_.setPresence(val);
-        poweramp6L6_.setPresence(val);
-        powerampEL34_.setPresence(val);
-        // On Vox AC30 (Zero-NFB), Presence acts as top-end Cut/Chime control (1.0 = wide open chime, 0.0 = dark)
-        powerampEL84_.setCut(1.0f - val);
+        switch (powerampType_) {
+            case PowerampType::KT66_30W:  powerampKT66_.setPresence(val); break;
+            case PowerampType::_6L6_45W:  poweramp6L6_.setPresence(val); break;
+            case PowerampType::_6V6_22W:  break;
+            case PowerampType::EL34_50W:  powerampEL34_.setPresence(val); break;
+            case PowerampType::EL84_30W:  powerampEL84_.setCut(1.0f - val); break;
+        }
     }
 
     inline void applySagAmount(float val) noexcept {
-        powerampKT66_.setSagAmount(val);
+        if (powerampType_ == PowerampType::KT66_30W) {
+            powerampKT66_.setSagAmount(val);
+        }
     }
 
     inline void applyMaster(float val) noexcept {
-        powerampKT66_.setMaster(val);
-        poweramp6L6_.setMaster(val);
-        poweramp6V6_.setMaster(val);
-        powerampEL34_.setMaster(val);
-        powerampEL84_.setMaster(val);
+        switch (powerampType_) {
+            case PowerampType::KT66_30W:  powerampKT66_.setMaster(val); break;
+            case PowerampType::_6L6_45W:  poweramp6L6_.setMaster(val); break;
+            case PowerampType::_6V6_22W:  poweramp6V6_.setMaster(val); break;
+            case PowerampType::EL34_50W:  powerampEL34_.setMaster(val); break;
+            case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
+        }
     }
 
     inline void applyAllCurrentParams() noexcept {

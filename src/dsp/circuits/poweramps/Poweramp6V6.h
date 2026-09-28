@@ -126,11 +126,15 @@ private:
     [[nodiscard]] static inline float compute6V6Current(float vDrive, float vSupply) noexcept {
         constexpr float mu = 10.0f;
         constexpr float Kp = 45.0f;
+        constexpr float invMu = 1.0f / mu;
+        constexpr float invKp = 1.0f / Kp;
         constexpr float Ex = 1.45f;
-        constexpr float Kg1 = 1150.0f;
+        constexpr float invKg1 = 1.0f / 1150.0f;
         constexpr float V_bias = -35.0f;
         constexpr float V_knee = 45.0f;
+        constexpr float V_knee_sq = V_knee * V_knee;
         constexpr float Za = 1650.0f; // Half-primary dynamic plate load in push-pull class-B / full drive (6.6k / 4)
+        constexpr float Za_V_knee_sq = Za * V_knee_sq;
         constexpr float I_q0 = 0.024f; // ~24 mA quiescent current per tube
 
         float vgk = vDrive + V_bias;
@@ -140,30 +144,33 @@ private:
         }
 
         const float vg2 = vSupply; // Screen grid voltage tracks B+ sag
-        const float arg = Kp * ((1.0f / mu) + (vgk / vg2));
+        const float arg = Kp * (invMu + (vgk / vg2));
 
-        float logTerm = 0.0f;
-        if (arg > 30.0f) {
-            logTerm = arg;
-        } else if (arg < -30.0f) {
-            logTerm = std::exp(arg);
-        } else {
-            logTerm = std::log1p(std::exp(arg));
+        if (arg < -8.0f) {
+            return 0.0f; // Cutoff tube
         }
 
-        const float E1 = (vg2 / Kp) * logTerm;
-        const float Ik = std::pow(E1, Ex) / Kg1;
+        const float logTerm = (arg > 6.0f) ? arg : std::log1p(std::exp(arg));
+
+        const float E1 = (vg2 * invKp) * logTerm;
+        if (E1 <= 0.0f) return 0.0f;
+
+        const float Ik = std::pow(E1, Ex) * invKg1;
+        if (Ik <= 1.0e-6f) return 0.0f;
 
         // Physical load-line operating point: Ip = Ik * f_knee(Vpk) where Vpk = vSupply - (Ip - I_q0) * Za
         float Ip = std::min(Ik, 0.140f);
-        for (int iter = 0; iter < 3; ++iter) {
+        for (int iter = 0; iter < 2; ++iter) {
             const float vpk = std::max(vSupply - (Ip - I_q0) * Za, 1.0f);
-            const float denom = std::sqrt(vpk * vpk + V_knee * V_knee);
-            const float f_knee = vpk / denom;
-            const float df_knee_dvpk = (V_knee * V_knee) / (denom * denom * denom);
-
+            const float denom_sq = vpk * vpk + V_knee_sq;
+            const float denom = std::sqrt(denom_sq);
+            const float invDenom = 1.0f / denom;
+            const float f_knee = vpk * invDenom;
             const float F = Ip - Ik * f_knee;
-            const float dF_dIp = 1.0f + Ik * df_knee_dvpk * Za;
+            if (std::abs(F) < 2.0e-5f) break;
+
+            const float df_knee_term = (Ik * Za_V_knee_sq) * (invDenom / denom_sq);
+            const float dF_dIp = 1.0f + df_knee_term;
             Ip = std::max(Ip - F / dF_dIp, 0.0001f);
         }
 
