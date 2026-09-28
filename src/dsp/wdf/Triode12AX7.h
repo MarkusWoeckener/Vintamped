@@ -372,8 +372,6 @@ public:
         // Initial guess from previous sample
         float Vgk = vgk_;
         float Vpk = vpk_;
-        float lastIa = ia_;
-        float lastIg = ig_;
 
         for (int iter = 0; iter < 4; ++iter) {
             float Ia = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
@@ -381,8 +379,6 @@ public:
 
             const float Ig = Triode2DLUT::computeGridCurrent(Vgk, params_.Rg0);
             const float dIg_dVgk = Triode2DLUT::computeGridConductance(Vgk, params_.Rg0);
-            lastIa = Ia;
-            lastIg = Ig;
 
             // Residual equations:
             // F1: Vgk + (Rg + Rk)*Ig + Rk*Ia - (ag - ak) = 0
@@ -415,11 +411,11 @@ public:
             }
         }
 
-        // Store solved voltages and currents
+        // Store solved voltages and currents evaluated at final (Vgk, Vpk)
         vgk_ = Vgk;
         vpk_ = Vpk;
-        ia_ = lastIa;
-        ig_ = lastIg;
+        ia_ = lut_.lookupIa(Vgk, Vpk);
+        ig_ = Triode2DLUT::computeGridCurrent(Vgk, params_.Rg0);
 
         vg_ = ag - Rg * ig_;
         vp_ = ap - Ra * ia_;

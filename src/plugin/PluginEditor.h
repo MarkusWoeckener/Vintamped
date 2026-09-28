@@ -148,7 +148,6 @@ public:
     [[nodiscard]] juce::Colour getPowerampPillBottom() const noexcept;
     [[nodiscard]] juce::Colour getPowerampBorderColour() const noexcept;
 
-private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
@@ -164,6 +163,12 @@ private:
         juce::Label label;
         std::unique_ptr<ComboBoxAttachment> attachment;
     };
+
+    [[nodiscard]] const KnobControl& getReverbDwellKnob() const noexcept { return reverbDwellKnob_; }
+    [[nodiscard]] const KnobControl& getReverbMixKnob() const noexcept { return reverbMixKnob_; }
+    [[nodiscard]] const ComboBoxControl& getReverbTypeBox() const noexcept { return reverbTypeBox_; }
+
+private:
 
     void setupKnob(KnobControl& knob, const juce::String& paramId, const juce::String& labelText, const juce::String& suffix = "");
     void setupComboBox(ComboBoxControl& combo, const juce::String& paramId, const juce::String& labelText, const juce::StringArray& items);

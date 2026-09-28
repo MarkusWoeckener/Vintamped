@@ -408,6 +408,9 @@ private:
         std::fill_n(accumImag_.data(), kFftSize, 0.0f);
 
         // 3. Frequency-Domain Streaming MACs
+        int curFdlSlot = static_cast<int>(fdlWriteIndex_);
+        const int numSlots = static_cast<int>(numFdlSlots_);
+
 #if WDF_USE_AVX2
         __m256 a0_r = _mm256_setzero_ps(), a0_i = _mm256_setzero_ps();
         __m256 a1_r = _mm256_setzero_ps(), a1_i = _mm256_setzero_ps();
@@ -418,9 +421,6 @@ private:
         __m256 a6_r = _mm256_setzero_ps(), a6_i = _mm256_setzero_ps();
         __m256 a7_r = _mm256_setzero_ps(), a7_i = _mm256_setzero_ps();
         __m256 a8_r = _mm256_setzero_ps(), a8_i = _mm256_setzero_ps();
-
-        int curFdlSlot = static_cast<int>(fdlWriteIndex_);
-        const int numSlots = static_cast<int>(numFdlSlots_);
 
         const float* hBaseR = tailFreqRealFlat_.data();
         const float* hBaseI = tailFreqImagFlat_.data();

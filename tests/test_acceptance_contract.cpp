@@ -1,6 +1,7 @@
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/circuits/RigManager.h"
 #include "dsp/convolver/EmbeddedReverbIRs.h"
+#include "dsp/convolver/PartitionedConvolver.h"
 #include "plugin/PluginProcessor.h"
 #include "plugin/PluginEditor.h"
 
@@ -9,6 +10,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -16,6 +20,55 @@
 #include <sstream>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#include <mmsystem.h>
+#endif
+
+namespace {
+
+// =============================================================================
+// Real-Time Heap Allocation Tracking
+// =============================================================================
+static thread_local bool g_trackAllocations = false;
+static thread_local size_t g_callbackAllocations = 0;
+
+} // namespace
+
+void* operator new(std::size_t size) {
+    if (g_trackAllocations) {
+        ++g_callbackAllocations;
+    }
+    void* p = std::malloc(size);
+    if (!p) throw std::bad_alloc();
+    return p;
+}
+
+void operator delete(void* p) noexcept {
+    std::free(p);
+}
+
+void operator delete(void* p, std::size_t) noexcept {
+    std::free(p);
+}
+
+void* operator new[](std::size_t size) {
+    if (g_trackAllocations) {
+        ++g_callbackAllocations;
+    }
+    void* p = std::malloc(size);
+    if (!p) throw std::bad_alloc();
+    return p;
+}
+
+void operator delete[](void* p) noexcept {
+    std::free(p);
+}
+
+void operator delete[](void* p, std::size_t) noexcept {
+    std::free(p);
+}
 
 namespace {
 
@@ -41,7 +94,7 @@ void reportResult(const std::string& testName, bool passed, const std::string& m
 // =============================================================================
 bool checkIrRate() {
     std::cout << "\n=======================================================\n";
-    std::cout << "CHECK 1: IR-RATE (Sample-Rate Adapted AKG BX20 IR)\n";
+    std::cout << "CHECK 1: IR-RATE (Sample-Rate Adapted AKG BX20 IR & Convolver)\n";
     std::cout << "=======================================================\n";
 
     const double sampleRates[] = { 44100.0, 48000.0, 96000.0 };
@@ -55,15 +108,15 @@ bool checkIrRate() {
         const size_t actualLen = irL.size();
         const bool lenOk = (actualLen == expectedLen) && (irR.size() == expectedLen);
 
-        float peakL = 0.0f;
+        float peakL = 0.0f, peakR = 0.0f;
         for (float v : irL) peakL = std::max(peakL, std::abs(v));
+        for (float v : irR) peakR = std::max(peakR, std::abs(v));
 
         std::cout << "  Rate " << std::fixed << std::setprecision(0) << sr << " Hz: "
                   << "Expected Len = " << expectedLen << ", Actual Len = " << actualLen
-                  << ", Peak = " << std::setprecision(5) << peakL;
+                  << ", PeakL = " << std::setprecision(5) << peakL;
 
         if (sr == 48000.0) {
-            // Must be bit-exact to original embedded array
             float maxDiff = 0.0f;
             for (size_t i = 0; i < 81920; ++i) {
                 maxDiff = std::max(maxDiff, std::abs(irL[i] - dsp::convolver::kAkgBx20Left[i]));
@@ -72,15 +125,43 @@ bool checkIrRate() {
             std::cout << ", 48k Exact Diff = " << std::scientific << maxDiff << "\n";
             if (maxDiff != 0.0f) allPass = false;
         } else {
-            // For resampled rates, verify peak is normalized within 1e-4 and length is exact
             std::cout << ", Resampled OK\n";
         }
 
         if (!lenOk || peakL < 0.1f) allPass = false;
+
+        // Verify impulse response through the real convolution engine
+        dsp::convolver::PartitionedConvolver convL(128, expectedLen);
+        dsp::convolver::PartitionedConvolver convR(128, expectedLen);
+        convL.loadImpulseResponse(irL.data(), irL.size());
+        convR.loadImpulseResponse(irR.data(), irR.size());
+
+        const float invPeakL = (peakL > 1e-9f) ? (1.0f / peakL) : 1.0f;
+        const float invPeakR = (peakR > 1e-9f) ? (1.0f / peakR) : 1.0f;
+
+        double maxConvDiffL = 0.0;
+        double maxConvDiffR = 0.0;
+
+        for (size_t n = 0; n < expectedLen; ++n) {
+            const float inVal = (n == 0) ? 1.0f : 0.0f;
+            const float outL = convL.processSample(inVal);
+            const float outR = convR.processSample(inVal);
+            const double expL = static_cast<double>(irL[n]) * invPeakL;
+            const double expR = static_cast<double>(irR[n]) * invPeakR;
+            maxConvDiffL = std::max(maxConvDiffL, std::abs(static_cast<double>(outL) - expL));
+            maxConvDiffR = std::max(maxConvDiffR, std::abs(static_cast<double>(outR) - expR));
+        }
+
+        std::cout << "    [Convolver Path Error]: maxDiffL = " << std::scientific << maxConvDiffL
+                  << ", maxDiffR = " << maxConvDiffR << " (Tolerance = 1.0e-5)\n";
+
+        if (maxConvDiffL > 1e-5 || maxConvDiffR > 1e-5) {
+            allPass = false;
+        }
     }
 
     reportResult("IR-RATE: Sample-Rate Convolver Adaptation (44.1k, 48k, 96k)", allPass,
-                 allPass ? "Exact lengths and bit-exact 48k baseline" : "Length or amplitude mismatch");
+                 allPass ? "Exact lengths, bit-exact 48k baseline, and convolver output match <= 1e-5" : "Mismatch detected");
     return allPass;
 }
 
@@ -162,7 +243,7 @@ bool checkAutomation() {
 // =============================================================================
 bool checkBedienung() {
     std::cout << "\n=======================================================\n";
-    std::cout << "CHECK 3: BEDIENUNG (UI Reverb Controls & Host Compatibility)\n";
+    std::cout << "CHECK 3: BEDIENUNG (UI Reverb Controls & Host State Roundtrip)\n";
     std::cout << "=======================================================\n";
 
     WDFGuitarRigAudioProcessor processor;
@@ -178,44 +259,88 @@ bool checkBedienung() {
               << "reverb_dwell: " << (pDwell ? "OK" : "MISSING") << ", "
               << "reverb_type: " << (pType ? "OK" : "MISSING") << "\n";
 
-    // 2. Verify state serialization / deserialization roundtrip
+    // 2. Set distinct non-default parameter values on instance A
+    processor.getAPVTS().getParameter("gain")->setValueNotifyingHost(processor.getAPVTS().getParameter("gain")->convertTo0to1(0.72f));
+    processor.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(processor.getAPVTS().getParameter("reverb_mix")->convertTo0to1(0.38f));
+    processor.getAPVTS().getParameter("bass")->setValueNotifyingHost(processor.getAPVTS().getParameter("bass")->convertTo0to1(0.65f));
+    processor.getAPVTS().getParameter("treble")->setValueNotifyingHost(processor.getAPVTS().getParameter("treble")->convertTo0to1(0.44f));
+    processor.getAPVTS().getParameter("reverb_dwell")->setValueNotifyingHost(processor.getAPVTS().getParameter("reverb_dwell")->convertTo0to1(0.81f));
+    processor.getAPVTS().getParameter("reverb_type")->setValueNotifyingHost(processor.getAPVTS().getParameter("reverb_type")->convertTo0to1(1.0f));
+
+    // Serialize state
     auto stateXml = processor.getAPVTS().copyState().createXml();
     const bool stateXmlValid = (stateXml != nullptr);
-    if (stateXmlValid) {
-        processor.getAPVTS().replaceState(juce::ValueTree::fromXml(*stateXml));
-    }
-    std::cout << "  State XML Serialization Roundtrip: " << (stateXmlValid ? "PASS" : "FAIL") << "\n";
 
-    // 3. Verify Editor creation and Blackface layout behavior
-    bool editorOk = false;
+    // Load state into fresh instance B and verify loaded values
+    WDFGuitarRigAudioProcessor processorFresh;
+    if (stateXmlValid) {
+        processorFresh.getAPVTS().replaceState(juce::ValueTree::fromXml(*stateXml));
+    }
+
+    const float loadedGain = processorFresh.getAPVTS().getRawParameterValue("gain")->load();
+    const float loadedMix = processorFresh.getAPVTS().getRawParameterValue("reverb_mix")->load();
+    const float loadedBass = processorFresh.getAPVTS().getRawParameterValue("bass")->load();
+    const float loadedTreble = processorFresh.getAPVTS().getRawParameterValue("treble")->load();
+    const float loadedDwell = processorFresh.getAPVTS().getRawParameterValue("reverb_dwell")->load();
+    const float loadedType = processorFresh.getAPVTS().getRawParameterValue("reverb_type")->load();
+
+    const bool valuesMatch = (std::abs(loadedGain - 0.72f) < 1e-2f) &&
+                             (std::abs(loadedMix - 0.38f) < 1e-2f) &&
+                             (std::abs(loadedBass - 0.65f) < 1e-2f) &&
+                             (std::abs(loadedTreble - 0.44f) < 1e-2f) &&
+                             (std::abs(loadedDwell - 0.81f) < 1e-2f) &&
+                             (std::abs(loadedType - 1.0f) < 1e-2f);
+
+    std::cout << "  State Deserialization Value Verification: " << (valuesMatch ? "PASS" : "FAIL") << "\n"
+              << "    gain: expected=0.72, loaded=" << loadedGain << "\n"
+              << "    reverb_mix: expected=0.38, loaded=" << loadedMix << "\n"
+              << "    reverb_dwell: expected=0.81, loaded=" << loadedDwell << "\n"
+              << "    reverb_type: expected=1.00, loaded=" << loadedType << "\n";
+
+    // 3. Verify Editor creation and Blackface UI widget state
+    bool dwellHidden = false;
+    bool typeDisabled = false;
+    bool mixLabelCorrect = false;
+
     {
-        auto editor = processor.createEditor();
+        auto* editor = processor.createEditor();
         if (editor != nullptr) {
             editor->setSize(1000, 750);
             processor.applySmartPresetDefaults(dsp::circuits::RigPreset::Blackface65);
             editor->resized();
-            editorOk = true;
+
+            auto* wdfEditor = dynamic_cast<WDFGuitarRigAudioProcessorEditor*>(editor);
+            if (wdfEditor != nullptr) {
+                const bool dwellSliderVis = wdfEditor->getReverbDwellKnob().slider.isVisible();
+                const bool dwellLabelVis = wdfEditor->getReverbDwellKnob().label.isVisible();
+                dwellHidden = (!dwellSliderVis && !dwellLabelVis);
+
+                typeDisabled = !wdfEditor->getReverbTypeBox().comboBox.isEnabled();
+
+                const juce::String mixText = wdfEditor->getReverbMixKnob().label.getText();
+                mixLabelCorrect = (mixText == "REVERB (AKG)");
+
+                std::cout << "  Blackface UI Widget Verification:\n"
+                          << "    Dwell Hidden: " << (dwellHidden ? "PASS" : "FAIL") << " (slider=" << dwellSliderVis << ", label=" << dwellLabelVis << ")\n"
+                          << "    Tank Type Disabled: " << (typeDisabled ? "PASS" : "FAIL") << "\n"
+                          << "    Active Reverb Label: '" << mixText << "' -> " << (mixLabelCorrect ? "PASS" : "FAIL") << "\n";
+            }
+            delete editor;
         }
     }
-    std::cout << "  Blackface Editor UI Construction: " << (editorOk ? "PASS" : "FAIL") << "\n";
 
-    const bool passBedienung = paramsExist && stateXmlValid && editorOk;
-    reportResult("BEDIENUNG: UI Clean Layout & Backward-Compatible Parameter IDs", passBedienung,
-                 passBedienung ? "Host IDs preserved, state roundtrip clean, UI 5-knob layout active" : "Parameter or UI error");
+    const bool passBedienung = paramsExist && stateXmlValid && valuesMatch && dwellHidden && typeDisabled && mixLabelCorrect;
+    reportResult("BEDIENUNG: UI Clean Layout, Widget Visibility & State Roundtrip", passBedienung,
+                 passBedienung ? "Host IDs preserved, state roundtrip exact, Dwell hidden, Tank disabled, Reverb AKG labeled" : "UI or State mismatch");
     return passBedienung;
 }
-
-#ifdef _WIN32
-#include <windows.h>
-#include <mmsystem.h>
-#endif
 
 // =============================================================================
 // CHECK 4: CALLBACK
 // =============================================================================
 bool checkCallback() {
     std::cout << "\n=======================================================\n";
-    std::cout << "CHECK 4: CALLBACK (Real-Time Audio Callback Deadline Measurement)\n";
+    std::cout << "CHECK 4: CALLBACK (Real-Time Audio Callback Deadline & Allocation Measurement)\n";
     std::cout << "=======================================================\n";
 
 #ifdef _WIN32
@@ -228,7 +353,11 @@ bool checkCallback() {
         SetPriorityClass(curProc, HIGH_PRIORITY_CLASS);
     }
     SetThreadPriority(curThread, THREAD_PRIORITY_TIME_CRITICAL);
-    std::cout << "  [System Config]: Windows Realtime Priority & Time-Critical Audio Thread Active\n";
+
+    const DWORD activeProcClass = GetPriorityClass(curProc);
+    const int activeThreadPrio = GetThreadPriority(curThread);
+    std::cout << "  [System Config]: Windows Priority Class = 0x" << std::hex << activeProcClass << std::dec
+              << ", Thread Priority = " << activeThreadPrio << " (THREAD_PRIORITY_TIME_CRITICAL)\n";
 #endif
 
     struct TestCase {
@@ -255,6 +384,11 @@ bool checkCallback() {
 
         auto* pGain = processor.getAPVTS().getRawParameterValue("gain");
         auto* pMix = processor.getAPVTS().getRawParameterValue("reverb_mix");
+        auto* pOs = processor.getAPVTS().getRawParameterValue("oversampling_enabled");
+
+        const bool osActive = (pOs != nullptr && pOs->load() > 0.5f);
+        std::cout << "  [" << tc.name << "] 4x Oversampling Active = " << (osActive ? "TRUE" : "FALSE")
+                  << " (Amp Internal Rate = " << (tc.sr * (osActive ? 4.0 : 1.0)) << " Hz)\n";
 
         const double deadlineUs = (static_cast<double>(tc.blockSize) / tc.sr) * 1.0e6;
         const size_t warmupBlocks = static_cast<size_t>(std::round(tc.sr / tc.blockSize)); // 1.0 sec
@@ -289,12 +423,15 @@ bool checkCallback() {
             processor.processBlock(buffer, midi);
         }
 
-        // Measurement run with deterministic gain/mix automation progression
+        // Measurement run with real-time heap allocation tracking
         std::vector<double> blockTimesUs;
         blockTimesUs.reserve(measureBlocks);
 
         size_t deadlineOverruns = 0;
         bool allFinite = true;
+
+        g_callbackAllocations = 0;
+        g_trackAllocations = true;
 
         for (size_t b = 0; b < measureBlocks; ++b) {
             const size_t baseIdx = (warmupBlocks + b) * tc.blockSize;
@@ -338,6 +475,9 @@ bool checkCallback() {
             }
         }
 
+        g_trackAllocations = false;
+        const size_t allocCount = g_callbackAllocations;
+
         processor.releaseResources();
 
         std::sort(blockTimesUs.begin(), blockTimesUs.end());
@@ -351,9 +491,10 @@ bool checkCallback() {
                   << "P99 = " << p99Us << " us, "
                   << "Max = " << maxUs << " us, "
                   << "Deadline = " << deadlineUs << " us, "
-                  << "Overruns = " << deadlineOverruns << "\n";
+                  << "Overruns = " << deadlineOverruns << ", "
+                  << "Allocations = " << allocCount << "\n";
 
-        if (deadlineOverruns > 0 || !allFinite) {
+        if (deadlineOverruns > 0 || !allFinite || allocCount > 0) {
             allCallbackPass = false;
         }
     }
@@ -364,9 +505,60 @@ bool checkCallback() {
     timeEndPeriod(1);
 #endif
 
-    reportResult("CALLBACK: Actual PluginProcessor Real-Time Deadlines", allCallbackPass,
-                 allCallbackPass ? "0 deadline overruns across all 5 test configurations" : "Overrun detected");
+    reportResult("CALLBACK: Actual PluginProcessor Real-Time Deadlines & Zero Allocations", allCallbackPass,
+                 allCallbackPass ? "0 deadline overruns and 0 heap allocations across all 5 test configurations" : "Overrun or allocation detected");
     return allCallbackPass;
+}
+
+// =============================================================================
+// CHECK 5: DEPLOY
+// =============================================================================
+bool checkDeploy() {
+    std::cout << "\n=======================================================\n";
+    std::cout << "CHECK 5: DEPLOY (Binary Destination Synchronization)\n";
+    std::cout << "=======================================================\n";
+
+    auto compareFileBytes = [](const std::string& pathA, const std::string& pathB) -> bool {
+        std::ifstream fA(pathA, std::ios::binary);
+        std::ifstream fB(pathB, std::ios::binary);
+        if (!fA.is_open() || !fB.is_open()) return false;
+
+        std::vector<char> bufA(65536), bufB(65536);
+        while (fA && fB) {
+            fA.read(bufA.data(), bufA.size());
+            fB.read(bufB.data(), bufB.size());
+            if (fA.gcount() != fB.gcount()) return false;
+            if (std::memcmp(bufA.data(), bufB.data(), fA.gcount()) != 0) return false;
+        }
+        return fA.eof() && fB.eof();
+    };
+
+    const std::string builtVst3 = "build/WDFGuitarRig_artefacts/Release/VST3/WDF.vst3/Contents/x86_64-win/WDF.vst3";
+    const std::string builtExe  = "build/WDFGuitarRig_artefacts/Release/Standalone/WDF.exe";
+
+    const std::string destVst3_1 = "D:/Audio/VST-Plugins/WDF.vst3/Contents/x86_64-win/WDF.vst3";
+    const std::string destVst3_2 = "D:/Audio/VST-Plugins/VST3/WDF.vst3/Contents/x86_64-win/WDF.vst3";
+    const std::string destVst3_3 = "C:/Program Files/Common Files/VST3/WDF.vst3/Contents/x86_64-win/WDF.vst3";
+    const std::string destExe    = "D:/Audio/VST-Plugins/WDF.exe";
+
+    bool allDeployPass = true;
+
+    auto checkTarget = [&](const std::string& label, const std::string& built, const std::string& dest) {
+        const bool match = compareFileBytes(built, dest);
+        std::cout << "  " << label << ": " << (match ? "PASS (Bit-exact match)" : "FAIL (File missing or different)") << "\n"
+                  << "    Built: " << built << "\n"
+                  << "    Dest:  " << dest << "\n";
+        if (!match) allDeployPass = false;
+    };
+
+    checkTarget("Destination 1 (D:/Audio/VST-Plugins)", builtVst3, destVst3_1);
+    checkTarget("Destination 2 (D:/Audio/VST-Plugins/VST3)", builtVst3, destVst3_2);
+    checkTarget("Destination 3 (C:/Program Files/Common Files/VST3)", builtVst3, destVst3_3);
+    checkTarget("Destination 4 (Standalone D:/Audio/VST-Plugins/WDF.exe)", builtExe, destExe);
+
+    reportResult("DEPLOY: Standard Destination Bit-Exact Synchronization", allDeployPass,
+                 allDeployPass ? "All 3 VST3 locations and Standalone match built Release binaries bit-for-bit" : "Deployment mismatch");
+    return allDeployPass;
 }
 
 } // namespace
@@ -381,10 +573,11 @@ int main() {
     bool p2 = checkAutomation();
     bool p3 = checkBedienung();
     bool p4 = checkCallback();
+    bool p5 = checkDeploy();
 
     std::cout << "\n=========================================================\n";
     std::cout << "SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED.\n";
     std::cout << "=========================================================\n";
 
-    return (p1 && p2 && p3 && p4 && g_failedTests == 0) ? 0 : 1;
+    return (p1 && p2 && p3 && p4 && p5 && g_failedTests == 0) ? 0 : 1;
 }
