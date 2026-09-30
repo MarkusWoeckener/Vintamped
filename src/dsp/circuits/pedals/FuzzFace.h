@@ -53,6 +53,11 @@ public:
                  static_cast<double>(out_a1_), static_cast<double>(out_a2_) };
     }
 
+    [[nodiscard]] inline std::array<double, 4> reviewCompanions() const noexcept {
+        return { static_cast<double>(s_cin_), static_cast<double>(s_p_),
+                 static_cast<double>(invReqIn_), static_cast<double>(invReTot_) };
+    }
+
     struct DCState {
         float vb1;
         float vc1;
@@ -317,15 +322,15 @@ public:
             s_p_ = b0_p_ * i_e_branch + a1_p_ * vp;
         }
 
-        // Clean mute shortcut: zero output immediately if volume is muted
-        if (volume_ <= 1.0e-6f) [[unlikely]] {
-            return 0.0f;
-        }
-
         // 4. Output HF lowpass (collector capacitance & Miller effect fc ~ 15 kHz)
         const float outputAC = vTap - outputReference_;
         const float vLp = lp_b0_ * outputAC + lp_s1_;
         lp_s1_ = lp_b1_ * outputAC - lp_a1_ * vLp;
+
+        // Clean mute shortcut: zero output immediately if volume is muted
+        if (volume_ <= 1.0e-6f) [[unlikely]] {
+            return 0.0f;
+        }
 
         // 5. Output AC coupling & Volume Potentiometer loaded by amplifier input (Direct Form II Transposed)
         const float vOut = out_b0_ * vLp + out_s1_;

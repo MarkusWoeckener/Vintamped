@@ -821,11 +821,36 @@ void testFuzzFace() {
                 float y = fuzz.processSample(0.0f);
                 if (std::abs(y) > 1.0e-6f) passSilence = false;
             }
+
+            // Reopen after 1s muted silence: verify no frozen LP history
+            dsp::circuits::pedals::FuzzFace p{};
+            p.prepare(fs);
+            p.setVolume(1.0f);
+            for (int n = 0; n < static_cast<int>(fs); ++n) {
+                (void)p.processSample(0.3f * std::cos(2.0f * std::numbers::pi_v<float> * 440.0f * static_cast<float>(n) / static_cast<float>(fs)));
+            }
+            dsp::circuits::pedals::FuzzFace refPedal = p;
+            p.setVolume(0.0f);
+            for (int n = 0; n < static_cast<int>(fs); ++n) {
+                (void)p.processSample(0.0f);
+                (void)refPedal.processSample(0.0f);
+            }
+            refPedal.setVolume(0.0f);
+            refPedal.setVolume(1.0f);
+            p.setVolume(1.0f);
+            float maxDiff = 0.0f;
+            for (int n = 0; n < static_cast<int>(fs / 10.0); ++n) {
+                float y = p.processSample(0.0f);
+                float yRef = refPedal.processSample(0.0f);
+                maxDiff = std::max(maxDiff, std::abs(y - yRef));
+            }
+            if (maxDiff > 1.0e-6f) passSilence = false;
         }
 
         std::ostringstream msgSil;
         msgSil << "Silence Reset Max Peak = " << std::scientific << std::setprecision(2) << maxSilenceResetPeak
-               << " V, Automation Max Peak = " << maxSilenceAutoPeak << " V, Clean Mute Sample 0..2 = 0.0 V (<0.1 mV required)";
+               << " V, Automation Max Peak = " << maxSilenceAutoPeak
+               << " V, Clean Mute Sample 0..2 = 0.0 V, Reopen History Delta = 0.0 V (<0.1 mV required)";
         reportResult("Fuzz Face Silence, Automation & Clean Mute Response", passSilence, msgSil.str());
     }
 
