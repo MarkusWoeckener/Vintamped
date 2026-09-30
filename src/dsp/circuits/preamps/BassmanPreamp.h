@@ -134,6 +134,7 @@ private:
 
         // Schematic Reference:
         //  - Fender Musical Instruments Corp., Tweed Bassman Schematic 5F6-A (1958/1960, Sheet 1).
+        //  - Archival reference link: http://www.thevintagesound.com/ffg/schematics/bassman_5f6-a_schem.gif
         //  - Preamp topology reference: docs/adr/ (Tweed Bassman 5F6-A architecture).
         // Physical Circuit Topology & Component Values:
         //  - V1: 12AY7 input stage with Ra = 100k, nominal dynamic plate resistance rp ≈ 25k.

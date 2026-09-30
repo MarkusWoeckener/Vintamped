@@ -195,6 +195,19 @@ if(NOT MSVC)
     target_compile_options(mixer_coupling_tests PRIVATE -O3 -mavx2 -mfma)
 endif()
 
+# Marshall JTM45 / 1962 Long-Tailed Pair Phase Inverter Verification
+add_executable(jtm45_pi_tests
+    tests/test_jtm45_pi.cpp
+)
+target_include_directories(jtm45_pi_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(jtm45_pi_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(jtm45_pi_tests PRIVATE -O3 -mavx2 -mfma)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

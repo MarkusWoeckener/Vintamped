@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PowerampBase.h"
+#include "PhaseInverterJTM45.h"
 #include <algorithm>
 #include <cmath>
 
@@ -9,12 +10,17 @@ namespace dsp::circuits::poweramps {
 /**
  * @brief Marshall JTM45 / 1962 Bluesbreaker 30W Push-Pull Power Amp (2x KT66).
  * 
+ * Schematic Reference:
+ *  - Marshall Amplification Ltd., JTM45 / Model 1962 "Tremolo 50W" (1962/1965, Sheet 1).
+ *  - Archival reference: http://www.drtube.com/schematics/marshall/jtm45lead.gif
+ * 
  * Physical topology:
- *  - Long-Tailed Pair (LTP) 12AX7 Phase Inverter with NFB loop.
- *  - 2x KT66 Beam Tetrodes in Class AB push-pull.
+ *  - Circuit-accurate 12AX7 Long-Tailed Pair (LTP) Phase Inverter with 82k/100k plate asymmetry,
+ *    470R cathode, 10k tail, 0.1uF coupling caps into 220k KT66 grid leaks (fc = 7.23 Hz),
+ *    and NFB loop with Presence control (~4.5 kHz).
+ *  - 2x KT66 Beam Tetrodes in Class AB push-pull with Kinkless Tetrode transfer.
  *  - GZ34 Tube Rectifier Sag: up to 15% voltage sag under sustained overdrive.
- *  - NFB loop with Presence control (~4.5 kHz).
- *  - Drake 784-103 style Output Transformer (6.6k to 8 Ohm) with core saturation.
+ *  - Drake 784-103 style Output Transformer (8k to 8 Ohm) with core saturation.
  * 
  * Controls:
  *  - Master Volume [0.0 .. 1.0]
@@ -90,11 +96,11 @@ public:
         // 2. Compute Negative Feedback voltage from previous sample's secondary output & Back-EMF
         const float vNfb = nfb_.processSample(prevSecOut_, backEMF);
 
-        // 3. LTP Phase Inverter
-        const auto drive = phaseInverter_.processSample(vInputMaster, vNfb);
-
-        // 4. Instantaneous B+ voltage from Sag model
+        // 3. Instantaneous B+ voltage from Sag model (tracks supply sag)
         const float vSupply = sag_.getSupplyVoltage();
+
+        // 4. JTM45 12AX7 Long-Tailed Pair Phase Inverter (circuit-accurate differential stage)
+        const auto drive = phaseInverter_.processSample(vInputMaster, vNfb, vSupply);
 
         // 5. 2x KT66 Push-Pull Anode & Cathode Currents (Kinkless Beam Tetrode transfer)
         const auto tube1 = computeKT66Current(drive.drivePos, vSupply);
@@ -120,7 +126,8 @@ public:
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // Diagnostics / sub-component access
-    [[nodiscard]] const PhaseInverterLTP& getPhaseInverter() const noexcept { return phaseInverter_; }
+    [[nodiscard]] const PhaseInverterJTM45& getPhaseInverter() const noexcept { return phaseInverter_; }
+    [[nodiscard]] PhaseInverterJTM45& getPhaseInverter() noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
     [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
     [[nodiscard]] const NFBNetwork& getNFB() const noexcept { return nfb_; }
@@ -201,7 +208,7 @@ private:
     float sagAmount_ = 1.0f;
     float prevSecOut_ = 0.0f;
 
-    PhaseInverterLTP phaseInverter_{26.0f, 0.07f, 38.0f};
+    PhaseInverterJTM45 phaseInverter_;
     PowerSupplySag sag_{400.0f, 0.15f, 0.015f, 0.100f};
     OutputTransformer transformer_{8000.0f, 8.0f, 380.0f};
     NFBNetwork nfb_{0.075f, 0.25f};

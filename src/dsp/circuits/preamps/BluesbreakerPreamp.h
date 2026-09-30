@@ -148,6 +148,7 @@ private:
 
         // Schematic Reference:
         //  - Marshall Amplification Ltd., JTM45 / Model 1962 Bluesbreaker Schematic (1962/1965, Sheet 1).
+        //  - Archival reference link: http://www.drtube.com/schematics/marshall/jtm45lead.gif
         //  - Preamp topology reference: docs/adr/ (Marshall JTM45 preamp architecture).
         // Physical Circuit Topology & Component Values:
         //  - V1: 12AX7 input stage with Ra = 100k, nominal dynamic plate resistance rp ≈ 62.5k.
