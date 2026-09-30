@@ -11,28 +11,30 @@ namespace dsp::circuits::pedals {
 /**
  * @brief Boss SD-1 Super Overdrive.
  * 
- * Authentic physical circuit simulation based on component-level nodal analysis:
+ * Authentic physical circuit simulation based on component-level nodal analysis
+ * from Roland Corporation BOSS SD-1 Service Notes (March 3, 1981, Sheet 2):
  * 
- * 1. Non-Inverting Op-Amp Clipping Stage (IC1A):
+ * 1. Non-Inverting Op-Amp Clipping Stage (IC1A, 1/2 uPC4558C / JRC4558):
  *    - Ground branch: Series combination of R6 = 4.7k and C3 = 47nF (fc = 720.5 Hz).
  *      Discretized via trapezoidal companion model with state sCz.
  *    - Feedback branch: Parallel combination of:
- *      - Variable feedback resistance Rfb = R5 (33k) + Drive * 1M
- *      - Feedback capacitor Cc = 100 pF (limits HF gain & smooths diode switching)
- *      - Asymmetric 3-diode clipping (2 forward 1N4148 diodes -> ~1.3V, 1 reverse diode -> ~0.65V)
- *    - Solved via Newton-Raphson on the coupled Norton companion model.
- *    - Authentic 9V op-amp power rail saturation (+/- 4.0V).
+ *      - Variable feedback resistance Rfb = R5 (33k) + Drive * 1M (linear B-taper VR1)
+ *      - Asymmetric 3-diode clipping (D4 forward, D5+D6 series reverse 1S2473/1N4148 -> +1.3V / -0.65V)
+ *      - Note: BOSS SD-1 schematic does NOT include a 100 pF clipping cap (unlike TS9);
+ *        high-frequency roll-off is instead handled post-clipping by R7 (10k) and C4 (18nF).
+ *    - Solved via Newton-Raphson on the non-linear Norton companion model.
+ *    - Authentic 9V op-amp power rail saturation (+/- 3.0V headroom for JRC4558 biased at +4.5V).
  * 
- * 2. Pre-Tone Passive Low-Pass:
- *    - R7 = 10k, C5 = 18nF (fc = 884.2 Hz).
+ * 2. Pre-Tone Passive Low-Pass & Active Tone Filter Stage (IC1B):
+ *    - R7 = 10k, C4 = 18nF pre-tone lowpass (fc = 884.2 Hz) directly coupled with
+ *      active inverting shelving network: VR3 = 20k tone pot, R8 = 470, C5 = 27nF,
+ *      R9 = 10k, C6 = 10nF.
+ *    - Discretized via bilinear transform into Direct Form II Transposed 3rd-order filter.
  * 
- * 3. Active Tone Filter Stage (IC1B):
- *    - Inverting active shelving tilt filter around ~1.6 kHz (+/- 10 dB range, 0 dB flat at center)
- *    - Discretized via bilinear transform into Direct Form II Transposed filter.
- * 
- * 4. Output Level & Buffer:
- *    - 10k audio log volume potentiometer.
- *    - Active BJT emitter-follower output buffer (1000 Ohm output impedance).
+ * 3. Output Level & Buffer Stage:
+ *    - R10 = 4.7k in series with VR2 = 10k linear level pot.
+ *    - Active BJT emitter-follower output buffer Q6 (2SC732 / 2SC1815) with R17 = 1000 Ohm
+ *      series stopper (1000 Ohm output impedance).
  * 
  * Zero-Heap in audio path, unconditionally stable, noexcept, inline.
  */
@@ -53,7 +55,6 @@ public:
     void reset() noexcept {
         clipper_.reset();
         sCz_ = 0.0f;
-        Ieq_Cc_ = 0.0f;
         tone_s1_ = 0.0f;
         tone_s2_ = 0.0f;
         tone_s3_ = 0.0f;
@@ -103,20 +104,17 @@ public:
         // Current through series ground leg (R6 = 4.7k, C3 = 47nF):
         const float iz = (vIn - sCz_) * invRzEq_;
 
-        // Coupled Norton companion equivalent driving the diode/Cc/Rfb feedback loop:
-        // KCL at node v-: iz = iRfb + iCc + iD
-        // vThev = Rp * (iz - Ieq_Cc)
-        const float vThev = Rp_ * (iz - Ieq_Cc_);
+        // Inverting node KCL: iz = iRfb + iD
+        // vThev = rFeedback * iz
+        const float vThev = rFeedback_ * iz;
 
         // Solve non-linear asymmetric diode feedback voltage vFeedback = vOut - vIn
         const float vFeedback = clipper_.solveVoltage(vThev);
 
         // Op-amp output with 9V rail saturation (+/- 3.0V headroom for JRC4558)
         const float vOpAmp = std::clamp(vIn + vFeedback, -3.0f, 3.0f);
-        const float vFeedbackActual = vOpAmp - vIn;
 
-        // Update companion states (trapezoidal integration)
-        Ieq_Cc_ = - (2.0f * vFeedbackActual * invRCc_ + Ieq_Cc_);
+        // Update companion state for C3 ground leg (trapezoidal integration)
         sCz_ += twoRCz_ * iz;
 
         // --- 2 & 3. Joint Pre-Tone Low-Pass & Active Tone Stage (IC1B) ---
@@ -127,28 +125,21 @@ public:
         tone_s3_ = tone_b3_ * vOpAmp - tone_a3_ * vTone;
 
         // --- 4. Output Level & Buffer Stage ---
-        // Level VR2 (10k linear pot)
+        // Clean mute: return 0 after filter update to prevent frozen history on reopen
+        if (level_ <= 1.0e-6f) [[unlikely]] return 0.0f;
+
+        // Level VR2 (10k linear pot) with active emitter-follower buffer
         return vTone * level_;
     }
 
 private:
     void updateParameters() noexcept {
-        // --- 1. Clipping Stage Components ---
-        // 1M Drive potentiometer with linear (B) taper per Roland 1981 schematic
-        const float rFeedback = 33000.0f + drive_ * 1000000.0f;
+        // --- 1. Clipping Stage Components (Roland 1981 schematic sheet 2) ---
+        // 1M Drive potentiometer with linear (B) taper: Rfb = R5 (33k) + Drive * 1M
+        rFeedback_ = 33000.0f + drive_ * 1000000.0f;
+        clipper_.setPortResistance(rFeedback_);
 
-        // Capacitor Cc = 100 pF companion resistance
-        constexpr double Cc = 100.0e-12;
-        const double RCc = 1.0 / (2.0 * Cc * sampleRate_);
-        RCc_ = static_cast<float>(RCc);
-        invRCc_ = static_cast<float>(1.0 / RCc);
-
-        // Parallel combination Rp = Rfb || RCc
-        const double Rp = (static_cast<double>(rFeedback) * RCc) / (static_cast<double>(rFeedback) + RCc);
-        Rp_ = static_cast<float>(Rp);
-        clipper_.setPortResistance(Rp_);
-
-        // Ground leg: R6 = 4.7k, C3 = 47nF
+        // Ground leg: R6 = 4.7k, C3 = 47nF (fc = 720.5 Hz)
         constexpr double Cz = 47.0e-9;
         constexpr double R6 = 4700.0;
         const double RCz = 1.0 / (2.0 * Cz * sampleRate_);
@@ -159,7 +150,7 @@ private:
         // --- 2 & 3. Joint Pre-Tone Low-Pass & Active Tone Stage (Roland 1981 schematic) ---
         // R7 = 10k, C4 = 18nF, VR3 = 20k, R8 = 470, C5 = 27nF, R9 = 10k, C6 = 10nF
         {
-            const double w = (tone_ == 0.0f) ? 0.02 : ((tone_ == 1.0f) ? 0.98 : (0.02 + 0.96 * static_cast<double>(tone_)));
+            const double w = (tone_ <= 0.001f) ? 0.02 : ((tone_ >= 0.999f) ? 0.98 : (0.02 + 0.96 * static_cast<double>(tone_)));
 
             const double B2 = 2.7e-16*w*w*w - 5.4e-16*w*w + 2.63655e-16*w + 6.345e-18;
             const double B1 = 2.7e-12*w*w*w - 6.75e-12*w*w + 3.48655e-12*w + 5.6345e-13;
@@ -206,13 +197,10 @@ private:
     wdf::DiodeClipper clipper_{2, 1};
 
     // Clipping stage companion parameters & states
-    float Rp_ = 50000.0f;
-    float RCc_ = 104166.0f;
-    float invRCc_ = 9.6e-6f;
+    float rFeedback_ = 533000.0f;
     float invRzEq_ = 2.0e-4f;
     float twoRCz_ = 443.0f;
     float sCz_ = 0.0f;
-    float Ieq_Cc_ = 0.0f;
 
     // Active Tone filter state (Direct Form II Transposed 3rd-Order)
     float tone_b0_ = 1.0f;

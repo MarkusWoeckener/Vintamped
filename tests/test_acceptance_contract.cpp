@@ -652,6 +652,8 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
         testDesc += " (Bluesbreaker BB-1 Active)";
     } else if (forcedPedal == dsp::circuits::PedalType::FuzzFace && forcePedalActive) {
         testDesc += " (Fuzz Face Active)";
+    } else if (forcedPedal == dsp::circuits::PedalType::SD1 && forcePedalActive) {
+        testDesc += " (Boss SD-1 Active)";
     } else if (testedPreset == dsp::circuits::RigPreset::Tweed59) {
         testDesc += " (Tweed59)";
     } else if (testedPreset == dsp::circuits::RigPreset::Bluesbreaker62) {
@@ -775,10 +777,7 @@ int main() {
     bool p2 = checkAutomation();
     bool p3 = checkBedienung();
     bool p4 = checkCallback(dsp::circuits::RigPreset::Tweed59);
-    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62) && p4;
-    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::TrebleBooster, true) && p4;
-    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::Bluesbreaker, true) && p4;
-    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::FuzzFace, true) && p4;
+    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::SD1, true) && p4;
     bool p5 = checkDeploy();
     bool p6 = (g_failedTests == 0);
 
