@@ -111,12 +111,10 @@ public:
         // 1. V1 Input Preamp Stage (Ra = 100k, Vb = 320V, Cout = 22nF)
         const float v1Out = v1Stage_.processSample(vIn);
 
-        // 2. Gain Potentiometer (with Bright-Cap in Bright Channel)
-        const float vGain = gain_b0_ * v1Out + gain_s1_;
-        gain_s1_ = gain_b1_ * v1Out - gain_a1_ * vGain;
-
-        // 2b. Passive 270k Channel Mixer Network (270k || 270k divider = 0.5x / -6.02 dB)
-        const float vMix = vGain * 0.5f;
+        // 2. Physical JTM45 Gain & 270k Channel Mixer Network with Bright-Cap
+        // Evaluates exact KCL-derived mixer transfer function directly to V2a grid
+        const float vMix = gain_b0_ * v1Out + gain_s1_;
+        gain_s1_ = gain_b1_ * v1Out - gain_a1_ * vMix;
 
         // 3 & 4. Physical V2a Gain Stage + V2b DC-coupled Cathode Follower
         // Models authentic V2b grid current loading on V2a plate
@@ -133,35 +131,47 @@ private:
     void updateChannelConfig() noexcept {
         const double w = static_cast<double>(std::clamp(gain_ * gain_, 0.0f, 1.0f));
 
-        if (brightChannel_) {
-            // Authentic JTM45 / 1962: Shared cathode 820 Ohm || 250uF -> effective 1640 Ohm || 125uF per triode half
-            v1Stage_.setCathodeResistor(1640.0f);
-            v1Stage_.setCathodeCapacitor(125.0e-6f);
+        // Shared cathode 820 Ohm || 250uF -> effective 1640 Ohm || 125uF per triode half
+        v1Stage_.setCathodeResistor(1640.0f);
+        v1Stage_.setCathodeCapacitor(125.0e-6f);
 
-            // Bright Cap 100pF across 1M Loudness Pot
-            if (w > 0.0001 && w < 0.999) {
-                constexpr double Rp = 1000000.0;
-                constexpr double Cb = 100.0e-12;
-                const double tau_z = (1.0 - w) * Rp * Cb;
-                const double tau_p = w * (1.0 - w) * Rp * Cb;
-                const double K = 2.0 * sampleRate_;
-                const double a0 = 1.0 + K * tau_p;
-                const double invA0 = 1.0 / a0;
+        if (w <= 1.0e-4) {
+            gain_b0_ = 0.0f;
+            gain_b1_ = 0.0f;
+            gain_a1_ = 0.0f;
+            return;
+        }
 
-                gain_b0_ = static_cast<float>((w * (1.0 + K * tau_z)) * invA0);
-                gain_b1_ = static_cast<float>((w * (1.0 - K * tau_z)) * invA0);
-                gain_a1_ = static_cast<float>((1.0 - K * tau_p) * invA0);
-            } else {
-                gain_b0_ = static_cast<float>(w);
-                gain_b1_ = 0.0f;
-                gain_a1_ = 0.0f;
-            }
+        // Authentic JTM45 / 1962 Bluesbreaker Passive Channel Mixer Network (1965/1966):
+        //  - Rp = 1 MOhm Audio Loudness/Gain Potentiometer (active channel)
+        //  - Cb = 100 pF Bright Capacitor across upper track (High Treble / Bright channel)
+        //  - Rmix1 = 270 kOhm active channel mixer resistor
+        //  - Rmix2 = 270 kOhm unselected channel mixer resistor to AC ground (grounded wiper)
+        //  - Rs = Ra || rp = 100k || 62.5k = 38.4615 kOhm (12AX7 input stage source resistance)
+        constexpr double Rp = 1000000.0;
+        constexpr double Rs = 38461.53846; // 100k * 62.5k / 162.5k
+        constexpr double Rmix1 = 270000.0;
+        constexpr double Rmix2 = 270000.0;
+        constexpr double Rload = Rmix1 + Rmix2; // 540 kOhm
+        constexpr double gainScale = (Rs + Rp) / Rp;
+
+        const double b0 = gainScale * Rmix2 * Rp * w;
+        const double a0 = Rload * (Rp + Rs) + Rp * Rp * w * (1.0 - w) + Rp * Rs * w;
+
+        if (brightChannel_ && w < 0.9999) {
+            constexpr double Cb = 100.0e-12; // 100 pF Bright Cap
+            const double b1 = gainScale * Cb * Rmix2 * Rp * Rp * w * (1.0 - w);
+            const double a1 = Cb * Rp * (1.0 - w) * (Rload * (w * Rp + Rs) + w * Rp * Rs);
+
+            const double K = 2.0 * sampleRate_;
+            const double a0_z = a0 + K * a1;
+            const double invA0 = 1.0 / a0_z;
+
+            gain_b0_ = static_cast<float>((b0 + K * b1) * invA0);
+            gain_b1_ = static_cast<float>((b0 - K * b1) * invA0);
+            gain_a1_ = static_cast<float>((a0 - K * a1) * invA0);
         } else {
-            // Normal: Shared cathode 820 Ohm || 250uF -> effective 1640 Ohm || 125uF per triode half
-            v1Stage_.setCathodeResistor(1640.0f);
-            v1Stage_.setCathodeCapacitor(125.0e-6f);
-
-            gain_b0_ = static_cast<float>(w);
+            gain_b0_ = static_cast<float>(b0 / a0);
             gain_b1_ = 0.0f;
             gain_a1_ = 0.0f;
         }

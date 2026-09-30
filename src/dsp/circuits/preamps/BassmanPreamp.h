@@ -103,12 +103,10 @@ public:
         // 1. V1 Input Preamp Stage (Warm, full bandwidth cathode bypass)
         const float v1Out = v1Stage_.processSample(vIn);
 
-        // 2. Volume Potentiometer with 100pF Bright-Cap
-        const float vVol = vol_b0_ * v1Out + vol_s1_;
-        vol_s1_ = vol_b1_ * v1Out - vol_a1_ * vVol;
-
-        // 2b. Passive 270k Channel Mixer Network (270k || 270k divider = 0.5x / -6.02 dB)
-        const float vMix = vVol * 0.5f;
+        // 2. Physical 5F6-A Volume & 270k Channel Mixer Network with 100pF Bright-Cap
+        // Evaluates exact KCL-derived mixer transfer function directly to V2a grid
+        const float vMix = vol_b0_ * v1Out + vol_s1_;
+        vol_s1_ = vol_b1_ * v1Out - vol_a1_ * vMix;
 
         // 3. V2a Gain Stage + V2b DC-coupled Cathode Follower with grid conduction compression
         const float vToneIn = processV2Pair(vMix);
@@ -123,22 +121,43 @@ private:
     void updateVolumeFilter() noexcept {
         const double w = static_cast<double>(std::clamp(volume_ * volume_, 0.0f, 1.0f));
 
-        if (bright_ && w > 0.0001 && w < 0.999) {
-            constexpr double Rp = 1000000.0;    // 1 MOhm Volume Pot
-            constexpr double Cb = 100.0e-12;    // 100 pF Bright Cap
+        if (w <= 1.0e-4) {
+            vol_b0_ = 0.0f;
+            vol_b1_ = 0.0f;
+            vol_a1_ = 0.0f;
+            return;
+        }
 
-            const double tau_z = (1.0 - w) * Rp * Cb;
-            const double tau_p = w * (1.0 - w) * Rp * Cb;
+        // Authentic 5F6-A Tweed Bassman Passive Channel Mixer Network (1959):
+        //  - Rp = 1 MOhm Audio Volume Potentiometer (active channel)
+        //  - Cb = 100 pF Bright Capacitor across upper track (Bright channel)
+        //  - Rmix1 = 270 kOhm active channel mixer resistor
+        //  - Rmix2 = 270 kOhm unselected channel mixer resistor to AC ground (grounded wiper)
+        //  - Rs = Ra || rp = 100k || 25k = 20 kOhm (12AY7 input stage source resistance)
+        constexpr double Rp = 1000000.0;
+        constexpr double Rs = 20000.0;
+        constexpr double Rmix1 = 270000.0;
+        constexpr double Rmix2 = 270000.0;
+        constexpr double Rload = Rmix1 + Rmix2; // 540 kOhm
+        constexpr double gainScale = (Rs + Rp) / Rp;
+
+        const double b0 = gainScale * Rmix2 * Rp * w;
+        const double a0 = Rload * (Rp + Rs) + Rp * Rp * w * (1.0 - w) + Rp * Rs * w;
+
+        if (bright_ && w < 0.9999) {
+            constexpr double Cb = 100.0e-12; // 100 pF Bright Cap
+            const double b1 = gainScale * Cb * Rmix2 * Rp * Rp * w * (1.0 - w);
+            const double a1 = Cb * Rp * (1.0 - w) * (Rload * (w * Rp + Rs) + w * Rp * Rs);
 
             const double K = 2.0 * sampleRate_;
-            const double a0 = 1.0 + K * tau_p;
-            const double invA0 = 1.0 / a0;
+            const double a0_z = a0 + K * a1;
+            const double invA0 = 1.0 / a0_z;
 
-            vol_b0_ = static_cast<float>((w * (1.0 + K * tau_z)) * invA0);
-            vol_b1_ = static_cast<float>((w * (1.0 - K * tau_z)) * invA0);
-            vol_a1_ = static_cast<float>((1.0 - K * tau_p) * invA0);
+            vol_b0_ = static_cast<float>((b0 + K * b1) * invA0);
+            vol_b1_ = static_cast<float>((b0 - K * b1) * invA0);
+            vol_a1_ = static_cast<float>((a0 - K * a1) * invA0);
         } else {
-            vol_b0_ = static_cast<float>(w);
+            vol_b0_ = static_cast<float>(b0 / a0);
             vol_b1_ = 0.0f;
             vol_a1_ = 0.0f;
         }

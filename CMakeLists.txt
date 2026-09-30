@@ -182,6 +182,19 @@ target_include_directories(spectral_purity_tests PRIVATE
 )
 target_compile_features(spectral_purity_tests PRIVATE cxx_std_20)
 
+# Bassman 5F6-A & JTM45 Mixer Network Verification
+add_executable(mixer_coupling_tests
+    tests/test_mixer_coupling.cpp
+)
+target_include_directories(mixer_coupling_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(mixer_coupling_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(mixer_coupling_tests PRIVATE -O3 -mavx2 -mfma)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

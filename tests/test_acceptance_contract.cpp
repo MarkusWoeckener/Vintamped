@@ -36,6 +36,11 @@ static thread_local size_t g_callbackAllocations = 0;
 
 } // namespace
 
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
+
 void* operator new(std::size_t size) {
     if (g_trackAllocations) {
         ++g_callbackAllocations;
@@ -410,6 +415,15 @@ bool checkCallback() {
 
         std::cout << "  [" << tc.name << "] Input Signal Hash: 0x" << std::hex << signalChecksum << std::dec
                   << " (Total Samples: " << totalSamples << ")\n";
+
+        if (tc.sr == 48000.0 && tc.blockSize == 64) {
+            std::ofstream sigFile(".scratch/test_input_signal.raw", std::ios::binary);
+            if (sigFile.is_open()) {
+                sigFile.write(reinterpret_cast<const char*>(inputSignal.data()), inputSignal.size() * sizeof(float));
+                std::cout << "  [Artifact Saved]: .scratch/test_input_signal.raw ("
+                          << (inputSignal.size() * sizeof(float)) << " bytes)\n";
+            }
+        }
 
         juce::AudioBuffer<float> buffer(2, tc.blockSize);
         juce::MidiBuffer midi;
