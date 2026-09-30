@@ -1230,6 +1230,17 @@ private:
         const auto spec = getPreampInputSpec();
 
         pedalTrebleBooster_.setLoadResistance(spec.rLeak);
+        pedalFuzzFace_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+
+        if (!pedalBypass_ && pedalType_ == PedalType::FuzzFace) {
+            // FuzzFace's exact internal output biquad directly models the entire passive network
+            // (Cout = 10 nF, 500k volume pot, and connected preamp grid leak/stopper/Miller capacitance).
+            // Pass-through coupling avoids double-counting the load filter.
+            couplingB0_ = 1.0f;
+            couplingB1_ = 0.0f;
+            couplingA1_ = 0.0f;
+            return;
+        }
 
         const float rSum = rOut + spec.rLeak;
         const float hDiv = spec.rLeak / std::max(rSum, 1.0f);

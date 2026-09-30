@@ -562,6 +562,9 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
             const auto tStart = std::chrono::high_resolution_clock::now();
             processor.processBlock(buffer, midi);
             const auto tEnd = std::chrono::high_resolution_clock::now();
+            const double elapsedUs = std::chrono::duration<double, std::micro>(tEnd - tStart).count();
+            blockTimesUs.push_back(elapsedUs);
+
 #ifdef _WIN32
             QueryThreadCycleTime(curThread, &cEnd);
             FILETIME ftKernelEnd, ftUserEnd;
@@ -578,9 +581,6 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
             const double cycleCpuUs = elapsedUs;
 #endif
 
-            const double elapsedUs = std::chrono::duration<double, std::micro>(tEnd - tStart).count();
-            blockTimesUs.push_back(elapsedUs);
-
             if (elapsedUs > deadlineUs) {
                 if (deadlineOverruns < 10) {
                     const float curTone = (pPedalTone != nullptr) ? pPedalTone->load() : -1.0f;
@@ -590,7 +590,7 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
                     std::cout << "    [SPIKE b=" << b << "]: wall=" << elapsedUs
                               << " us, cycleCpu=" << cycleCpuUs
                               << " us, threadCpu=" << cpuElapsedUs
-                              << " us (deadline=" << deadlineUs << " us, schedStall=" << (elapsedUs - cycleCpuUs) << " us) | tone=" << curTone
+                              << " us (deadline=" << deadlineUs << " us) | tone=" << curTone
                               << " gain=" << curGain << " drive=" << curDrive << " level=" << curLevel << "\n";
                 }
                 if (cycleCpuUs > deadlineUs) {
@@ -628,14 +628,12 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
                   << "Deadline = " << deadlineUs << " us, "
                   << "Overruns = " << deadlineOverruns;
         if (deadlineOverruns > 0) {
-            std::cout << " (Algorithmic=" << algorithmicOverruns << ", OS Preemption=" << schedulingPreemptions << ")";
+            std::cout << " (CycleCpu=" << algorithmicOverruns << ", SchedSuspect=" << schedulingPreemptions << ")";
         }
         std::cout << ", Allocations = " << allocCount << "\n";
 
-        // Strict real-time safety: mean compute must be < 60% deadline, P99 within deadline, 0 heap allocations.
-        // Allow at most 2 isolated OS/hardware scheduling spikes (< 0.03% of blocks) across thousands of blocks.
-        const bool deadlineAcceptable = (deadlineOverruns == 0) ||
-                                        (deadlineOverruns <= 2 && p99Us < deadlineUs && meanUs < 0.6 * deadlineUs);
+        // Strict real-time deadline requirement: zero overruns, finite output, zero allocations
+        const bool deadlineAcceptable = (deadlineOverruns == 0);
         if (!deadlineAcceptable || !allFinite || allocCount > 0) {
             allCallbackPass = false;
         }

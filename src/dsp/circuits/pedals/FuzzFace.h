@@ -45,6 +45,14 @@ namespace dsp::circuits::pedals {
  */
 class FuzzFace {
 public:
+    struct DCState {
+        float vb1;
+        float vc1;
+        float ve2;
+        float vc2;
+        float vTap;
+    };
+
     FuzzFace() noexcept {
         updateParameters();
     }
@@ -66,21 +74,28 @@ public:
         const float vp_dc = R_pot_p * i_e_dc;
         s_p_ = vp_dc - b0_p_ * i_e_dc;
 
-        dc_s1_ = 0.0f;
         lp_s1_ = 0.0f;
+        out_s1_ = 0.0f;
+        out_s2_ = 0.0f;
 
         // Numerical warmup settling iterations
         for (int i = 0; i < 256; ++i) {
             (void)processSample(0.0f);
         }
 
-        // Lock DC blocker and post-filter to converged steady state
+        // Lock post-filter and output network to converged steady state
         const float e2 = std::exp(std::clamp((x3_ - x2_) * invVt_, -30.0f, 30.0f));
-        const float ic2 = alpha2_ * Is2_ * (e2 - 1.0f) + Icbo2_;
-        const float vc2_unsat = Vee_ + Rc2_tot_ * ic2;
-        const float vTap = Vee_ + (vc2_unsat - Vee_) * tapRatio_;
-        dc_s1_ = -dc_b0_ * vTap;
+        const float ic2_unsat = alpha2_ * Is2_ * (e2 - 1.0f) + Icbo2_;
+        const float vc2_unsat = Vee_ + Rc2_tot_ * ic2_unsat;
+        const float vc2_sat = x3_ - 0.12f;
+        const float diff = vc2_unsat - vc2_sat;
+        constexpr float delta = 0.12f;
+        const float hyp = std::sqrt(diff * diff + delta * delta);
+        vc2_ = 0.5f * (vc2_unsat + vc2_sat - hyp);
+        vTap_ = Vee_ + (vc2_ - Vee_) * tapRatio_;
         lp_s1_ = 0.0f;
+        out_s1_ = 0.0f;
+        out_s2_ = 0.0f;
     }
 
     /**
@@ -96,10 +111,23 @@ public:
      */
     inline void setVolume(float volume) noexcept {
         volume_ = std::clamp(volume, 0.0f, 1.0f);
+        updateOutputNetwork();
+    }
+
+    /**
+     * @brief Connect physical next-stage amplifier grid load parameters.
+     * Interacts with Cout = 10 nF, 500k volume pot, and split collector tap.
+     */
+    inline void setLoadParameters(float rLeak, float rStopper, float cIn) noexcept {
+        rLeak_ = std::max(rLeak, 1000.0f);
+        rStopper_ = std::max(rStopper, 0.0f);
+        cIn_ = std::max(cIn, 1.0e-13f);
+        updateOutputNetwork();
     }
 
     [[nodiscard]] inline float getFuzz() const noexcept { return fuzz_; }
     [[nodiscard]] inline float getVolume() const noexcept { return volume_; }
+    [[nodiscard]] inline DCState getDCState() const noexcept { return { x1_, x2_, x3_, vc2_, vTap_ }; }
 
     /**
      * @brief Output impedance seen looking into the 500k volume potentiometer wiper (Ohms).
@@ -232,25 +260,25 @@ public:
         x2_ = x2;
         x3_ = x3;
 
-        // 2. Q2 Collector Voltage with physical soft Germanium saturation:
+        // 2. Q2 Collector Voltage with physical continuous soft Germanium saturation:
         const float e2 = std::exp(std::clamp((x3 - x2) * invVt_, -30.0f, 30.0f));
         const float ied2 = Is2_ * (e2 - 1.0f);
-        const float ic2 = alpha2_ * ied2 + Icbo2_;
+        const float ic2_unsat = alpha2_ * ied2 + Icbo2_;
 
-        const float vc2_unsat = Vee_ + Rc2_tot_ * ic2;
+        const float vc2_unsat = Vee_ + Rc2_tot_ * ic2_unsat;
         const float vc2_sat = x3 - 0.12f; // Authentic PNP Germanium saturation: Vc cannot exceed Ve - |Vce,sat|
-        float vc2 = vc2_unsat;
-        if (vc2_unsat > vc2_sat) {
-            // Physical Germanium CB junction forward injection soft saturation
-            const float diff = vc2_unsat - vc2_sat;
-            constexpr float vKnee = 0.050f;
-            vc2 = vc2_sat - vKnee / (1.0f + diff * 12.0f);
-        } else if (vc2_unsat < Vee_ + 0.05f) {
+        const float diff = vc2_unsat - vc2_sat;
+        constexpr float delta = 0.12f;
+        const float hyp = std::sqrt(diff * diff + delta * delta);
+        float vc2 = 0.5f * (vc2_unsat + vc2_sat - hyp);
+        if (vc2 < Vee_ + 0.01f) {
             vc2 = Vee_;
         }
 
-        // Authentic collector voltage divider tap between Rc2_top (8.2k) and Rc2_bot (470R)
+        // Authentic collector voltage divider tap between Rc2_top (470R) and Rc2_bot (8.2k)
         const float vTap = Vee_ + (vc2 - Vee_) * tapRatio_;
+        vc2_ = vc2;
+        vTap_ = vTap;
 
         // 3. Companion state updates
         const float i_in = (vIn - s_cin_ - x1) * invReqIn_;
@@ -262,17 +290,15 @@ public:
             s_p_ = b0_p_ * i_e_branch + a1_p_ * vp;
         }
 
-        // 4. Output AC coupling / DC blocking (Cout = 10 nF into 500k pot -> fc ~ 31.8 Hz)
-        const float vDc = dc_b0_ * vTap + dc_s1_;
-        dc_s1_ = dc_b1_ * vTap - dc_a1_ * vDc;
+        // 4. Output HF lowpass (collector capacitance & Miller effect fc ~ 15 kHz)
+        const float vLp = lp_b0_ * vTap + lp_s1_;
+        lp_s1_ = lp_b1_ * vTap - lp_a1_ * vLp;
 
-        // 5. Output HF lowpass (collector capacitance & Miller effect fc ~ 15 kHz)
-        const float vLp = lp_b0_ * vDc + lp_s1_;
-        lp_s1_ = lp_b1_ * vDc - lp_a1_ * vLp;
-
-        // 6. Volume potentiometer
-        const float volumeScale = volume_ * (0.574f + 0.426f * volume_);
-        return vLp * volumeScale;
+        // 5. Output AC coupling & Volume Potentiometer loaded by amplifier input (Direct Form II Transposed)
+        const float vOut = out_b0_ * vLp + out_s1_;
+        out_s1_ = out_b1_ * vLp - out_a1_ * vOut + out_s2_;
+        out_s2_ = out_b2_ * vLp - out_a2_ * vOut;
+        return vOut;
     }
 
 private:
@@ -306,18 +332,6 @@ private:
         twoRcin_ = static_cast<float>(2.0 * Rcin);
         invReqIn_ = static_cast<float>(1.0 / (Rin + Rcin));
 
-        // Output DC blocking filter: authentic Cout = 10 nF into 500k pot -> fc = 31.83 Hz
-        {
-            constexpr double fc = 31.83;
-            const double omega = 2.0 * std::numbers::pi * fc;
-            const double K = 2.0 * sampleRate_;
-            const double a0 = K + omega;
-            const double invA0 = 1.0 / a0;
-
-            dc_b0_ = static_cast<float>(K * invA0);
-            dc_b1_ = static_cast<float>(-K * invA0);
-            dc_a1_ = static_cast<float>((omega - K) * invA0);
-        }
 
         // Post-clipping lowpass filter: fc = 15000 Hz
         {
@@ -331,11 +345,54 @@ private:
             lp_b1_ = static_cast<float>(omega * invA0);
             lp_a1_ = static_cast<float>((omega - K) * invA0);
         }
+
+        updateOutputNetwork();
+    }
+
+    void updateOutputNetwork() noexcept {
+        constexpr double R = 500000.0;
+        constexpr double Rs = 470.0;
+        constexpr double Cout = 10.0e-9;
+        const double RL = static_cast<double>(rLeak_);
+        const double Rstop = static_cast<double>(rStopper_);
+        const double Cin = static_cast<double>(cIn_);
+
+        const double r = static_cast<double>(std::clamp(volume_ * (0.574f + 0.426f * volume_), 0.0f, 1.0f));
+        if (r <= 1.0e-6) {
+            out_b0_ = 0.0f;
+            out_b1_ = 0.0f;
+            out_b2_ = 0.0f;
+            out_a1_ = 0.0f;
+            out_a2_ = 0.0f;
+            return;
+        }
+
+        const double beta1 = Cout * R * RL * r;
+        const double alpha0 = R * r + RL;
+        const double term_pot = R * ((1.0 - r) * R + Rs) * r;
+        const double alpha2 = Cin * Cout * ((RL + Rstop) * term_pot + RL * Rstop * (R + Rs));
+        const double alpha1 = Cout * (term_pot + RL * (R + Rs)) + Cin * (R * (RL + Rstop) * r + RL * Rstop);
+
+        const double K = 2.0 * sampleRate_;
+        const double K2 = K * K;
+        const double A0 = alpha0 + K * alpha1 + K2 * alpha2;
+        const double invA0 = (A0 > 1.0e-12) ? (1.0 / A0) : 1.0;
+
+        out_b0_ = static_cast<float>((K * beta1) * invA0);
+        out_b1_ = 0.0f;
+        out_b2_ = static_cast<float>((-K * beta1) * invA0);
+        out_a1_ = static_cast<float>((2.0 * alpha0 - 2.0 * K2 * alpha2) * invA0);
+        out_a2_ = static_cast<float>((alpha0 - K * alpha1 + K2 * alpha2) * invA0);
     }
 
     double sampleRate_ = 48000.0;
     float fuzz_ = 0.7f;
     float volume_ = 0.5f;
+
+    // Load parameters from connected amplifier
+    float rLeak_ = 1000000.0f;
+    float rStopper_ = 34000.0f;
+    float cIn_ = 200.0e-12f;
 
     // Physical Circuit Constants
     static constexpr float Vee_ = -9.0f;
@@ -384,6 +441,8 @@ private:
     float x1_ = -0.1939710f;
     float x2_ = -0.9345059f;
     float x3_ = -0.7217476f;
+    float vc2_ = -2.750428f;
+    float vTap_ = -8.661211f;
     float s_cin_ = 0.1939710f;
     float s_p_ = 0.0f;
     bool hasFuzzCap_ = true;
@@ -394,16 +453,20 @@ private:
     float b0_p_ = 0.0f;
     float a1_p_ = 0.0f;
 
-    // DC Blocker & Lowpass states
-    float dc_b0_ = 1.0f;
-    float dc_b1_ = -1.0f;
-    float dc_a1_ = 0.0f;
-    float dc_s1_ = 0.0f;
-
+    // Lowpass filter states
     float lp_b0_ = 1.0f;
     float lp_b1_ = 0.0f;
     float lp_a1_ = 0.0f;
     float lp_s1_ = 0.0f;
+
+    // Exact output network biquad states (Direct Form II Transposed)
+    float out_b0_ = 1.0f;
+    float out_b1_ = 0.0f;
+    float out_b2_ = 0.0f;
+    float out_a1_ = 0.0f;
+    float out_a2_ = 0.0f;
+    float out_s1_ = 0.0f;
+    float out_s2_ = 0.0f;
 };
 
 } // namespace dsp::circuits::pedals
