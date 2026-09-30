@@ -566,6 +566,8 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
     std::string testDesc = "CALLBACK: Actual PluginProcessor Real-Time Deadlines & Zero Allocations";
     if (forcedPedal == dsp::circuits::PedalType::TrebleBooster && forcePedalActive) {
         testDesc += " (Rangemaster Active)";
+    } else if (forcedPedal == dsp::circuits::PedalType::Bluesbreaker && forcePedalActive) {
+        testDesc += " (Bluesbreaker BB-1 Active)";
     } else if (testedPreset == dsp::circuits::RigPreset::Tweed59) {
         testDesc += " (Tweed59)";
     } else if (testedPreset == dsp::circuits::RigPreset::Bluesbreaker62) {
@@ -641,6 +643,7 @@ int main() {
     bool p4 = checkCallback(dsp::circuits::RigPreset::Tweed59);
     p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62) && p4;
     p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::TrebleBooster, true) && p4;
+    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::Bluesbreaker, true) && p4;
     bool p5 = checkDeploy();
 
     std::cout << "\n=========================================================\n";

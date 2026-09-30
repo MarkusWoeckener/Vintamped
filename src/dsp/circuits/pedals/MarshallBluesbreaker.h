@@ -86,12 +86,40 @@ public:
     [[nodiscard]] inline float getVolume() const noexcept { return volume_; }
 
     /**
-     * @brief Output impedance seen looking into the volume potentiometer wiper (Ohms).
+     * @brief Small-signal output impedance seen looking into the volume potentiometer wiper (Ohms).
+     * 
+     * Derived from the Thévenin equivalent of Stage 3 (Tone Network) driving Stage 4 (Volume Pot):
+     * 
+     * At DC / low frequencies, the tone network's Thévenin resistance driving the top of the
+     * 100k volume potentiometer is:
+     *   Rs(w) = R9 + R12 + (1 - w) * P
+     * where R9 = 1.0k, R12 = 6.8k, P = 25k (Tone pot, w in [0, 1]).
+     * 
+     * The commercial 100k audio log volume pot (10A taper) wiper is at electrical fraction:
+     *   r = v^2 * (0.20 + 0.80 * v^2)
+     * Looking into the wiper, the bottom branch to ground (r * Rvol) is in parallel with the
+     * top branch to AC ground ((1 - r) * Rvol + Rs(w)):
+     *   Zout(r, w) = [ r * Rvol * ((1 - r) * Rvol + Rs(w)) ] / [ Rvol + Rs(w) ]
+     * 
+     * Boundary behavior:
+     * - w = 0.5, v = 0.0 (mute): Zout = 0 Ohm.
+     * - w = 0.5, v = 1.0 (max): Zout = Rvol || Rs ≈ 16.87 kOhm.
+     * - w = 1.0 (bright), v = 1.0: Zout = 100k || 7.8k ≈ 7.24 kOhm.
+     * - w = 0.0 (dark), v = 1.0: Zout = 100k || 32.8k ≈ 24.70 kOhm.
      */
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
+        constexpr float R9 = 1000.0f;
+        constexpr float P = 25000.0f;
+        constexpr float R12 = 6800.0f;
+        constexpr float Rvol = 100000.0f;
+
+        const float Rs = (R9 + R12) + (1.0f - tone_) * P;
         const float v2 = volume_ * volume_;
-        const float r = v2 * (0.20f + 0.80f * v2);
-        return 100000.0f * r * (1.0f - r) + 6800.0f * r;
+        const float r = std::clamp(v2 * (0.20f + 0.80f * v2), 0.0f, 1.0f);
+
+        const float rTop = (1.0f - r) * Rvol + Rs;
+        const float rBot = r * Rvol;
+        return (rTop + rBot > 0.0f) ? (rTop * rBot) / (rTop + rBot) : 0.0f;
     }
 
     /**

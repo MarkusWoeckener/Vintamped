@@ -40,7 +40,7 @@ namespace dsp::circuits::pedals {
  *      - Saturation current Is = 20 nA, ideality factor eta = 1.05
  *      - Reverse collector-base leakage: Icbo = 2 uA
  *      - Current gain beta = 85 (alpha = 0.9884)
- *      - Early collector output resistance: ro ~ 100 kOhm
+ *      - Active collector region: controlled current source (ro -> infty)
  *    - Base-Emitter forward junction solved via Newton-Raphson on the Norton companion loop.
  *    - Collector-Base junction provides physical soft Germanium saturation (clamped near Ve)
  *      and negative rail cutoff (-9V).
