@@ -13,24 +13,28 @@ namespace dsp::circuits::poweramps {
  * @brief Authentic Marshall JTM45 / Model 1962 Long-Tailed Pair (LTP) Phase Inverter.
  * 
  * Schematic Reference:
- *  - Marshall Amplification Ltd., JTM45 / Model 1962 "Tremolo 50W" (1962/1965, Sheet 1).
- *  - Archival reference: http://www.drtube.com/schematics/marshall/jtm45lead.gif
- *  - Mixer source reference: Fender Tweed Bassman 5F6-A (1958/1960, Sheet 1, http://www.thevintagesound.com/ffg/schematics/bassman_5f6-a_schem.gif)
+ *  - Marshall Amplification Ltd., JTM45 / Model 1962 "Tremolo 50W" (1962/1965, Sheet 1, Issue 1).
+ *  - Fender Tweed Bassman 5F6-A (1958/1960, Sheet 1).
+ *  - Architecture & Real-Time Boundaries: docs/adr/0007-jtm45-phase-inverter-and-kt66-coupling.md.
  * 
  * Physical Circuit Topology & Component Mapping:
- *  - Tube: 12AX7 / ECC83 dual triode (V3A non-inverting, V3B inverting).
+ *  - Tube: 12AX7 / ECC83 dual triode (V3A inverting/input, V3B non-inverting/feedback).
  *  - Anode Resistors: Ra1 = 82 kOhm (Pin 1), Ra2 = 100 kOhm (Pin 6).
  *    (82k vs 100k plate asymmetry compensates for cathode-drive loss in V3B, ensuring balanced push-pull drive).
  *  - Common Cathode Resistor: Rk = 470 Ohm (Pins 3 & 8 to tail tap node T).
  *  - Long Tail Resistor: Rtail = 10 kOhm (Tail tap node T to NFB injection node F).
- *  - NFB / Presence Node: Rfb = 27 kOhm from OT secondary into Rpres = 5 kOhm || Cpres = 0.1 uF.
+ *  - NFB / Presence Node F: Rfb = 27 kOhm from OT secondary into Rpres = 5 kOhm || Cpres = 0.1 uF.
  *  - Grid Reference: 2x 1 MOhm grid leak resistors return to tail tap node T.
- *  - Inverting Grid AC Grounding: Cg2 = 0.1 uF bypass capacitor to NFB node.
+ *  - Inverting Grid AC Coupling: Cg2 = 0.1 uF capacitor connects V3B grid (pin 7) directly to NFB node F!
+ *    With Rg2 = 1 MOhm, time constant tau = 100 ms (fc = 1.5915 Hz). Blocks DC, dynamic AC feedback.
  *  - Output AC Coupling to KT66 Grids: Cc1 = Cc2 = 0.1 uF into Rg1 = Rg2 = 220 kOhm KT66 grid leaks.
  *    High-pass cutoff: fc = 1 / (2 * pi * 220k * 0.1uF) = 7.2343 Hz.
  *  - B+ Supply: Vb ~ 390V - 400V (tracks power supply sag dynamically).
  * 
- * Model Boundaries & Preserved Real-Time Approximations:
+ * Model Boundaries & Preserved Real-Time Approximations (ADR 0007):
+ *  - KT66 positive grid current conduction is compressed at the KT66 grid stage.
+ *    Forward loading of KT66 220k grid leak resistors is integrated into PI effective plate loads (Ra1_eff, Ra2_eff).
+ *    Back-reaction of KT66 grid current onto PI coupling caps is a documented real-time DSP boundary.
  *  - Dynamic Miller capacitances (~41 pF) back to tone stack are treated as high impedance (standard real-time boundary).
  *  - Non-linear triode equations solved analytically via 12AX7 Koren LUT with grid current conduction.
  *  - Zero heap allocations, deterministic real-time execution.
@@ -49,6 +53,11 @@ public:
         constexpr double fc = 1.0 / (2.0 * std::numbers::pi * 220000.0 * 100.0e-9);
         const double omega = 2.0 * std::numbers::pi * fc / sampleRate_;
         hpCoeff_ = static_cast<float>(1.0 / (1.0 + omega));
+
+        // Cg2 (0.1 uF) AC coupling from NFB node F to V3B grid (pin 7), referenced via Rg2 (1 MOhm) to tail node T
+        // tau = 1 MOhm * 0.1 uF = 0.1 s -> fc = 1.5915 Hz
+        alphaCg2_ = std::exp(-10.0f / static_cast<float>(sampleRate_));
+
         reset();
     }
 
@@ -56,6 +65,7 @@ public:
         vk_ = vk0_;
         vp1_ = vp10_;
         vp2_ = vp20_;
+        vCg2_ = vt0_;
         hpPrevIn1_ = 0.0f;
         hpPrevOut1_ = 0.0f;
         hpPrevIn2_ = 0.0f;
@@ -169,9 +179,9 @@ public:
 
         // Grid potentials:
         // V3A grid is AC-driven relative to DC tail tap: Vg1 = vt0 + vIn
-        // V3B grid is AC-grounded (0.1uF bypass): Vg2 = vt0
+        // V3B grid is AC-coupled via Cg2 (0.1 uF) to NFB node F (top of presence): Vg2 = vCg2 + vNfb
         const float vg1 = vt0_ + vIn;
-        const float vg2 = vt0_;
+        const float vg2 = vCg2_ + vNfb;
 
         for (int iter = 0; iter < 4; ++iter) {
             const float vgk1 = vg1 - vk;
@@ -230,6 +240,11 @@ public:
         vp1_ = vp1;
         vp2_ = vp2;
 
+        // Dynamic Cg2 state update (tau = 1M * 0.1uF = 0.1s)
+        const float itot = (vk - vNfb) / Rtail_total;
+        const float vt = vk - 470.0f * itot;
+        vCg2_ = alphaCg2_ * vCg2_ + (1.0f - alphaCg2_) * (vt - vNfb);
+
         // AC voltages at plates relative to DC operating point:
         // V3B (Plate 2) is non-inverting (in phase with input) -> drivePos
         // V3A (Plate 1) is inverting (anti-phase with input)   -> driveNeg
@@ -259,8 +274,10 @@ public:
     [[nodiscard]] inline float getVp1() const noexcept { return vp1_; }
     [[nodiscard]] inline float getVp2() const noexcept { return vp2_; }
     [[nodiscard]] inline float getHpCutoff() const noexcept {
-        return static_cast<float>(1.0 / (2.0 * std::numbers::pi * 220000.0 * 100.0e-9));
+        if (sampleRate_ <= 0.0 || hpCoeff_ >= 1.0f || hpCoeff_ <= 0.0f) return 0.0f;
+        return static_cast<float>((1.0f - hpCoeff_) * sampleRate_ / (2.0 * std::numbers::pi * hpCoeff_));
     }
+    void setHpCoeffForTest(float coeff) noexcept { hpCoeff_ = coeff; }
 
 private:
     wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};
@@ -278,6 +295,8 @@ private:
     float vk_ = 31.55f;
     float vp1_ = 258.1f;
     float vp2_ = 249.5f;
+    float vCg2_ = 30.14f;
+    float alphaCg2_ = 0.99979f;
 
     float hpCoeff_ = 0.999f;
     float hpPrevIn1_ = 0.0f;

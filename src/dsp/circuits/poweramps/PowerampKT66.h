@@ -11,16 +11,22 @@ namespace dsp::circuits::poweramps {
  * @brief Marshall JTM45 / 1962 Bluesbreaker 30W Push-Pull Power Amp (2x KT66).
  * 
  * Schematic Reference:
- *  - Marshall Amplification Ltd., JTM45 / Model 1962 "Tremolo 50W" (1962/1965, Sheet 1).
- *  - Archival reference: http://www.drtube.com/schematics/marshall/jtm45lead.gif
+ *  - Marshall Amplification Ltd., JTM45 / Model 1962 "Tremolo 50W" (1962/1965, Sheet 1, Issue 1).
+ *  - Architecture & Real-Time Boundaries: docs/adr/0007-jtm45-phase-inverter-and-kt66-coupling.md.
  * 
  * Physical topology:
  *  - Circuit-accurate 12AX7 Long-Tailed Pair (LTP) Phase Inverter with 82k/100k plate asymmetry,
- *    470R cathode, 10k tail, 0.1uF coupling caps into 220k KT66 grid leaks (fc = 7.23 Hz),
+ *    470R cathode, 10k tail, dynamic Cg2 (0.1uF) AC feedback coupling to NFB node,
+ *    0.1uF output coupling caps into 220k KT66 grid leaks (fc = 7.234 Hz),
  *    and NFB loop with Presence control (~4.5 kHz).
  *  - 2x KT66 Beam Tetrodes in Class AB push-pull with Kinkless Tetrode transfer.
  *  - GZ34 Tube Rectifier Sag: up to 15% voltage sag under sustained overdrive.
  *  - Drake 784-103 style Output Transformer (8k to 8 Ohm) with core saturation.
+ * 
+ * Model Boundaries & Preserved Real-Time Approximations (ADR 0007):
+ *  - Positive KT66 grid conduction is compressed algebraically at the KT66 grid stage.
+ *    Forward loading of the 220k grid leak resistors is integrated into PI plate loads (Ra1_eff, Ra2_eff).
+ *    Back-reaction of KT66 grid current into PI coupling caps is a documented real-time DSP boundary (ADR 0007).
  * 
  * Controls:
  *  - Master Volume [0.0 .. 1.0]

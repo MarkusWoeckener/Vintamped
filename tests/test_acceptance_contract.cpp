@@ -343,9 +343,10 @@ bool checkBedienung() {
 // =============================================================================
 // CHECK 4: CALLBACK
 // =============================================================================
-bool checkCallback() {
+bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPreset::Bluesbreaker62) {
     std::cout << "\n=======================================================\n";
     std::cout << "CHECK 4: CALLBACK (Real-Time Audio Callback Deadline & Allocation Measurement)\n";
+    std::cout << "  Tested Preset: " << static_cast<int>(testedPreset) << "\n";
     std::cout << "=======================================================\n";
 
 #ifdef _WIN32
@@ -385,7 +386,26 @@ bool checkCallback() {
         WDFGuitarRigAudioProcessor processor;
         processor.setPlayConfigDetails(1, 2, tc.sr, tc.blockSize);
         processor.prepareToPlay(tc.sr, tc.blockSize);
-        processor.applySmartPresetDefaults(dsp::circuits::RigPreset::Blackface65);
+
+        // Explicitly set APVTS rig_preset parameter so processor selects the tested preset
+        processor.getAPVTS().getParameter("rig_preset")->setValueNotifyingHost(
+            processor.getAPVTS().getParameter("rig_preset")->convertTo0to1(static_cast<float>(testedPreset)));
+        processor.applySmartPresetDefaults(testedPreset);
+
+        // Verify active selection
+        const auto cfg = dsp::circuits::getPresetConfig(testedPreset);
+        const float activeRig = processor.getAPVTS().getRawParameterValue("rig_preset")->load();
+        const float activePreamp = processor.getAPVTS().getRawParameterValue("preamp_type")->load();
+        const float activePoweramp = processor.getAPVTS().getRawParameterValue("poweramp_type")->load();
+        std::printf("  [%s] Verified selection: rig=%.0f preamp=%.0f poweramp=%.0f (expected: %d/%d/%d)\n",
+                    tc.name.c_str(), activeRig, activePreamp, activePoweramp,
+                    static_cast<int>(testedPreset), static_cast<int>(cfg.preamp), static_cast<int>(cfg.poweramp));
+
+        if (activeRig != static_cast<float>(testedPreset) ||
+            activePreamp != static_cast<float>(cfg.preamp) ||
+            activePoweramp != static_cast<float>(cfg.poweramp)) {
+            allCallbackPass = false;
+        }
 
         auto* pGain = processor.getAPVTS().getRawParameterValue("gain");
         auto* pMix = processor.getAPVTS().getRawParameterValue("reverb_mix");
@@ -586,7 +606,8 @@ int main() {
     bool p1 = checkIrRate();
     bool p2 = checkAutomation();
     bool p3 = checkBedienung();
-    bool p4 = checkCallback();
+    bool p4 = checkCallback(dsp::circuits::RigPreset::Tweed59);
+    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62) && p4;
     bool p5 = checkDeploy();
 
     std::cout << "\n=========================================================\n";
