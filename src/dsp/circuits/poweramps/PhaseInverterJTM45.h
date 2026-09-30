@@ -76,6 +76,7 @@ public:
         vCc2_ = vp20_ - Vbias_;
         vG1_ = Vbias_;
         vG2_ = Vbias_;
+        currentSupplyVoltage_ = vb_;
     }
 
     struct DrivePair {
@@ -190,6 +191,7 @@ public:
         float vp2 = vp2_;
 
         // Dynamic B+ sag tracking
+        currentSupplyVoltage_ = vSupply;
         const float deltaVb = vSupply - vb_;
         const float Vb_actual = vSupply;
         const float vp1_target = vp10_ + deltaVb;
@@ -198,7 +200,7 @@ public:
         // Node F and Grid potentials:
         const float vf = vf0_ + vNfb;
         const float vg1 = vt0_ + vIn;
-        const float vg2 = vf + vCg2_;
+        const float vg2 = disconnectCg2ForTest_ ? vt0_ : (vf + vCg2_);
 
         for (int iter = 0; iter < 4; ++iter) {
             const float vgk1 = vg1 - vk;
@@ -358,9 +360,12 @@ public:
         return static_cast<float>(1.0 / (2.0 * std::numbers::pi * Rg_ * Cc_));
     }
 
+    [[nodiscard]] inline float getCurrentSupplyVoltage() const noexcept { return currentSupplyVoltage_; }
+
     void setBypassHighpassForTest(bool bypass) noexcept { bypassHighpassForTest_ = bypass; }
     void setFreezeCapacitorChargeForTest(bool freeze) noexcept { freezeCapacitorChargeForTest_ = freeze; }
     void setDisableLoadBackReactionForTest(bool disable) noexcept { disableLoadBackReactionForTest_ = disable; }
+    void setDisconnectCg2ForTest(bool disconnect) noexcept { disconnectCg2ForTest_ = disconnect; }
 
 private:
     wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};
@@ -401,6 +406,8 @@ private:
     bool bypassHighpassForTest_ = false;
     bool freezeCapacitorChargeForTest_ = false;
     bool disableLoadBackReactionForTest_ = false;
+    bool disconnectCg2ForTest_ = false;
+    float currentSupplyVoltage_ = 390.0f;
 };
 
 } // namespace dsp::circuits::poweramps

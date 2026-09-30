@@ -100,15 +100,18 @@ public:
         // 3. Instantaneous B+ voltage from Sag model (tracks supply sag)
         const float vSupply = sag_.getSupplyVoltage();
 
+        // In JTM45, Phase Inverter is fed from decoupled Node C (nominal 390V from 400V B+ rail, 0.975x)
+        const float vSupplyPI = vSupply * (390.0f / 400.0f);
+
         // 4. JTM45 12AX7 Long-Tailed Pair Phase Inverter (circuit-accurate differential stage)
-        const auto drive = phaseInverter_.processSample(vInputMaster, vNfb);
+        const auto drive = phaseInverter_.processSample(vInputMaster, vNfb, vSupplyPI);
 
         // 5. 2x KT66 Push-Pull Anode & Cathode Currents (Kinkless Beam Tetrode transfer)
         const auto tube1 = computeKT66Current(drive.drivePos, vSupply);
         const auto tube2 = computeKT66Current(drive.driveNeg, vSupply);
 
         // Current demand for GZ34 sag detector (total cathode current including screen grids)
-        constexpr float kQuiescentTotal = 0.069f;
+        constexpr float kQuiescentTotal = 0.076f;
         const float currentDemand = std::max(0.0f, (tube1.iCathode + tube2.iCathode - kQuiescentTotal) / 0.100f);
         sag_.update(currentDemand);
 
@@ -132,8 +135,10 @@ public:
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
     [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
     [[nodiscard]] const NFBNetwork& getNFB() const noexcept { return nfb_; }
+    [[nodiscard]] inline float getPhaseInverterSupplyVoltage() const noexcept {
+        return phaseInverter_.getCurrentSupplyVoltage();
+    }
 
-private:
     struct KT66Output {
         float iPlate;
         float iCathode;
@@ -147,6 +152,8 @@ private:
      * Beam-confinement-plates knee saturation solved along Drake 784-103 load line:
      *   f_knee(Va) = Va / sqrt(Va^2 + Vknee^2) with Vknee ~ 60V.
      * Ia = Ik * f_knee(Va_eff) * (1 - screen_partition).
+     * 
+     * Grid voltage is used directly from solved dynamic coupling stage without duplicate clipping.
      */
     [[nodiscard]] static inline KT66Output computeKT66Current(float vDrive, float vSupply) noexcept {
         constexpr float V_bias = -38.0f;          // JTM45 fixed bias voltage
@@ -155,11 +162,8 @@ private:
         constexpr float R_L_prime = 2000.0f;      // 8.0k primary / 4 for push-pull class AB
         constexpr float screen_partition = 0.08f; // 8% screen grid current
 
-        // 1. Control grid voltage with physical grid conduction limiting at positive Vgk
-        float vgk = vDrive + V_bias;
-        if (vgk > 0.0f) {
-            vgk = vgk / (1.0f + vgk * 0.10f);
-        }
+        // 1. Control grid voltage directly from solved dynamic coupling stage (Vgk = vDrive + V_bias)
+        const float vgk = vDrive + V_bias;
 
         // 2. Effective space charge acceleration potential: Veff = Vg + Vs / mu_g
         const float vEff = vgk + (vSupply / mu_g);

@@ -572,6 +572,67 @@ void testPoweramp6L6Tweed() {
     reportResult("6L6GC Beam Tetrode Push-Pull Knee Saturation & Odd Harmonics", harmPassed, msgHarm.str());
 }
 
+// =============================================================================
+// Test 8: JTM45 PI-Rail Sag Coupling & Single Grid Voltage Transfer
+// =============================================================================
+void testJTM45PIRailSagAndKT66SingleGridTransfer() {
+    std::cout << "\n=== Test 8: JTM45 PI Rail Sag Coupling & Exact Grid Voltage Transfer ===\n";
+
+    dsp::circuits::poweramps::PowerampKT66 amp;
+    constexpr double sampleRate = 48000.0;
+    amp.prepare(sampleRate);
+    amp.setMaster(1.0f);
+    amp.setSagAmount(1.0f);
+
+    // 1. Quiescent PI Rail: at idle, B+ = 400V, PI rail = 390V (0.975x)
+    const float piV_idle = amp.getPhaseInverterSupplyVoltage();
+    const bool idlePiPassed = (std::abs(piV_idle - 390.0f) < 0.1f);
+
+    // 2. Drive amp heavily to induce sag
+    constexpr int burstSamples = 4800; // 100 ms burst
+    for (int i = 0; i < burstSamples; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const float in = 3.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 200.0 * t));
+        (void)amp.processSample(in);
+    }
+
+    const float bSupply_sagged = amp.getSupplyVoltage();
+    const float piV_sagged = amp.getPhaseInverterSupplyVoltage();
+    const float expectedPi_sagged = bSupply_sagged * (390.0f / 400.0f);
+
+    std::ostringstream msgSag;
+    msgSag << "Idle PI Rail = " << std::fixed << std::setprecision(1) << piV_idle
+           << " V -> Sagged PI Rail = " << piV_sagged << " V (Supply = " << bSupply_sagged
+           << " V, Expected = " << expectedPi_sagged << " V)";
+
+    // PI rail must actively sag with B+ supply (piV_sagged < 365.0V), matching 0.975 * vSupply
+    // A constant 390V call is strictly rejected:
+    const bool sagPiPassed = (piV_sagged < 365.0f) && 
+                             (std::abs(piV_sagged - expectedPi_sagged) < 0.1f) &&
+                             (piV_sagged != 390.0f);
+
+    reportResult("JTM45 Phase Inverter Rail Dynamic Sag Coupling",
+                 idlePiPassed && sagPiPassed, msgSag.str());
+
+    // 3. Exact Single Grid Voltage Transfer Verification
+    // Verify that computeKT66Current uses the exact solved grid voltage without double-compression.
+    // At vDrive = +43.0V (Vbias = -38V), vgk = +5.0V.
+    // Exact single-stage transfer: vgk = +5.0V -> Veff = 55.0V -> iCathode = 0.2841A.
+    // If double-compressed by vgk/(1+0.1*vgk): vgk = +3.333V -> Veff = 53.333V -> iCathode = 0.2730A.
+    const auto outSingle = dsp::circuits::poweramps::PowerampKT66::computeKT66Current(43.0f, 400.0f);
+    constexpr float expectedIkSingle = 0.2841f;
+    const float errSingle = std::abs(outSingle.iCathode - expectedIkSingle);
+
+    std::ostringstream msgGrid;
+    msgGrid << "KT66 Ik at vgk = +5.0V: " << std::setprecision(4) << outSingle.iCathode
+            << " A (exact single-stage target = " << expectedIkSingle << " A, deviation = "
+            << errSingle << " A; double-clipped would be ~0.2730 A)";
+
+    const bool gridPassed = (errSingle < 0.0015f) && (outSingle.iCathode > 0.280f);
+    reportResult("KT66 Power Stage Direct Grid Voltage Transfer (No Duplicate Clipping)",
+                 gridPassed, msgGrid.str());
+}
+
 } // anonymous namespace
 
 int main() {
@@ -586,6 +647,7 @@ int main() {
     testNFBPresenceResonanceAndBackEMF();
     testFullChainIntegration();
     testPoweramp6L6Tweed();
+    testJTM45PIRailSagAndKT66SingleGridTransfer();
 
     std::cout << "\n====================================================\n";
     std::cout << "POWER AMPS SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED.\n";

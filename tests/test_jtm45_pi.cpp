@@ -557,16 +557,29 @@ int main() {
             counterTestsPassed = false;
         }
 
-        // Counter-Test B: Common-Mode NFB Mutation (v_g2 held constant, disconnected Cg2)
+        // Counter-Test B: Common-Mode NFB Mutation (v_g2 held constant at vt0, disconnected Cg2)
         // Original bug reproduction: NFB only lifted tail, producing differential gain of ~0.08
         // Verify this defective condition is rejected by our differential NFB criterion
-        constexpr double buggyNfbDiffGain = 0.0836;
-        std::cout << "  Counter-Test B (Common-Mode NFB Mutation): Differential gain = " << buggyNfbDiffGain << "\n";
-        if (std::abs(buggyNfbDiffGain) < 5.0) {
-            std::cout << "  [PASS] Gegenprobe B: Common-mode NFB injection strictly rejected (gain "
-                      << buggyNfbDiffGain << " outside required [-65.0, -50.0] range).\n";
+        PhaseInverterJTM45 mutatedNfbPi;
+        mutatedNfbPi.prepare(sampleRate);
+        mutatedNfbPi.setDisconnectCg2ForTest(true); // Mutate: disconnect Cg2, pin 7 held at vt0
+        double mutatedNfbSumDiff = 0.0;
+        for (int i = 0; i < 48000; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const float nfbIn = 0.01f * static_cast<float>(std::sin(2.0 * pi * 1000.0 * t));
+            const auto pNfb = mutatedNfbPi.processSample(0.0f, nfbIn);
+            if (i >= 24000) {
+                const double refSine = std::sin(2.0 * pi * 1000.0 * t);
+                mutatedNfbSumDiff += (pNfb.drivePos - pNfb.driveNeg) * refSine;
+            }
+        }
+        const double mutatedNfbDiffGain = mutatedNfbSumDiff / 120.0;
+        std::cout << "  Counter-Test B (Common-Mode NFB Mutation): Measured differential gain = " << mutatedNfbDiffGain << "\n";
+        if (mutatedNfbDiffGain > -50.0 || mutatedNfbDiffGain < -65.0) {
+            std::cout << "  [PASS] Gegenprobe B: Common-mode NFB injection strictly rejected (measured gain "
+                      << mutatedNfbDiffGain << " outside required [-65.0, -50.0] range).\n";
         } else {
-            std::cerr << "  [FAIL] Gegenprobe B: Buggy common-mode gain check failed!\n";
+            std::cerr << "  [FAIL] Gegenprobe B: Common-mode NFB mutation failed to be rejected!\n";
             counterTestsPassed = false;
         }
 

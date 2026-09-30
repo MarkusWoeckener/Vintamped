@@ -16,45 +16,16 @@ The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a h
   - **Scan Source**: https://www.drtube.com/schematics/fender/bassman-5f6-a-schematic.gif
   - **SHA-256**: `5ad1f6e4df855d96db011d65efaf2669b4ca5a80379ada4ba5f53476fd92b34c`
 
-### Circuit Diagram (ASCII)
-```
-                          B+ (+390V Rail)
-                           |           |
-                        Ra1 82k     Ra2 100k
-                           |           |
-                           +--Cc1 0.1uF+---------> DriveNeg (KT66 V2 Grid)
-                           |           |            |
-                        Pin 1       Pin 6          220k Rg1
-                         V4A         V4B            |
-                        Pin 2       Pin 7         -38V (Vbias)
-                           |           |
-      Preamp In ---------->+           +----Cg2 0.1uF----+
-                           |           |                 |
-                         1M Rg1      1M Rg2              |
-                           |           |                 |
-                           +-----T-----+ (Tail tap node) |
-                                 |                       |
-                              Rk 470R                    |
-                                 |                       |
-                              Pins 3 & 8                 |
-                               Node K (Cathodes)         |
-                                 |                       |
-                             Rtail 10k                   |
-                                 |                       |
-                               Node F (NFB node) <-------+--- Rfb 27k <--- OT Sec (16 Ohm)
-                                 |
-                          +------+------+
-                          |             |
-                       Rpres 5k      Cpres 0.1uF
-                          |             |
-                         GND           GND
-                           |
-                           +--Cc2 0.1uF---------> DrivePos (KT66 V1 Grid)
-                           |                       |
-                        (from Pin 6)              220k Rg2
-                                                   |
-                                                 -38V (Vbias)
-```
+### Topology & Node Structure
+- **V4A Anode (Pin 1)**: connected to B+ (+390V Rail) via $R_{a1} = 82\,\text{k}\Omega$; output coupling:
+  - Anode V4A (Pin 1) $\to C_{c1} (0.1\,\mu\text{F}) \to$ KT66 V2 Grid (DriveNeg); KT66 V2 Grid $\to R_{g1} (220\,\text{k}\Omega) \to -38\,\text{V}$ ($V_{\text{bias}}$).
+- **V4B Anode (Pin 6)**: connected to B+ (+390V Rail) via $R_{a2} = 100\,\text{k}\Omega$; output coupling:
+  - Anode V4B (Pin 6) $\to C_{c2} (0.1\,\mu\text{F}) \to$ KT66 V1 Grid (DrivePos); KT66 V1 Grid $\to R_{g2} (220\,\text{k}\Omega) \to -38\,\text{V}$ ($V_{\text{bias}}$).
+- **V4A Grid (Pin 2)**: Preamp AC input, DC-referenced to Node T via $R_{g1} = 1\,\text{M}\Omega$.
+- **V4B Grid (Pin 7)**: AC-coupled to Node F via $C_{g2} = 0.1\,\mu\text{F}$, DC-referenced to Node T via $R_{g2} = 1\,\text{M}\Omega$.
+- **Node K (Pins 3 & 8)**: Common cathodes $\to R_k = 470\,\Omega \to$ Node T.
+- **Node T (Tail Tap)**: connected to Node F via $R_{\text{tail}} = 10\,\text{k}\Omega$.
+- **Node F (NFB Node)**: connected to OT Secondary (16 Ohm) via $R_{\text{fb}} = 27\,\text{k}\Omega$, and to GND via Presence pot ($5\,\text{k}\Omega \parallel 0.1\,\mu\text{F}$).
 
 ## Component Mapping & Node Equations
 1. **Tube**: 12AX7 / ECC83 twin triode (V4). Non-linear $I_a(V_{gk}, V_{pk})$ and derivatives evaluated via 2D look-up table based on Norman Koren equations with grid conduction.
@@ -76,18 +47,26 @@ The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a h
    - Tail resistor connects node $T$ to node $F$ with dynamic AC KCL:
      $$F_1 = (v_k - v_F) - (R_k + R_{\text{tail}}) (i_{k1} + i_{k2}) = 0$$
    - V4B grid (pin 7) is AC-coupled directly to node $F$ via $C_{g2} = 0.1\,\mu\text{F}$ with $R_{g2} = 1\,\text{M}\Omega$ grid leak to node $T$:
-     $$\tau = R_{g2} C_{g2} = 1.0\times 10^6 \times 0.1 \times 10^{-6} = 0.1\,\text{s} \quad (f_c = 1.5915\,\text{Hz})$$
+     $$\tau_{g2} = R_{g2} C_{g2} = 1.0\times 10^6 \times 0.1 \times 10^{-6} = 0.1\,\text{s} \quad (f_c = 1.5915\,\text{Hz})$$
      $$v_{g2}[n] = v_F[n] + v_{cg2}[n]$$
      $$v_{cg2}[n] = \alpha_{g2} v_{cg2}[n-1] + (1 - \alpha_{g2}) (v_T[n] - v_F[n])$$
-   - Differential NFB gain matches input gain in magnitude ($|A_{\text{diff}}| \approx 56.5$) with opposing polarity, yielding authentic $-13\,\text{dB}$ closed-loop gain reduction.
+   - Differential NFB gain matches input gain in magnitude ($+54.76$ input diff gain, $-54.78$ NFB diff gain) with opposing polarity, yielding authentic $-13.52\,\text{dB}$ closed-loop gain reduction (KT66 RMS $0.1766\,\text{V} \to 0.03725\,\text{V}$ for $\beta: 0 \to 0.15625$).
 5. **Dynamic KT66 Grid Coupling with Stored Charge & Plate Back-Reaction**:
    - Backward Euler companion model for $C_{c1}, C_{c2} = 0.1\,\mu\text{F}$ into $R_g = 220\,\text{k}\Omega$ grid leaks returned to $V_{\text{bias}} = -38\,\text{V}$:
      $$G_c = C_c \cdot f_s, \quad G_g = 1 / R_g, \quad G_0 = G_c + G_g$$
    - KT66 forward grid conduction ($R_{g0} = 1000\,\Omega$) solved analytically via exact closed-form quadratic equation when $V_{\text{target}} > 0$:
      $$v_g = \frac{R_{g0}}{2} \left( -G_0 + \sqrt{G_0^2 + \frac{4 G_0 V_{\text{target}}}{R_{g0}}} \right)$$
-   - Accumulates physical capacitor charge on $v_{Cc1}, v_{Cc2}$, shifting effective DC bias negatively (blocking distortion) with physical exponential recovery:
-     $$\tau_{\text{rec}} = R_g C_c = 220000 \times 100 \times 10^{-9} = 22\,\text{ms}$$
+   - Solved grid potential $v_g$ feeds directly into KT66 beam tetrode space-charge law ($v_{\text{gk}} = v_g$) without duplicate heuristic clipping.
+   - Accumulates physical capacitor charge on $v_{Cc1}, v_{Cc2}$, shifting effective DC bias negatively (blocking distortion).
+   - Component time constants vs. composite circuit relaxation:
+     - Isolated coupling highpass RC constant: $\tau_{\text{RC}} = R_g C_c = 220\,\text{k}\Omega \times 0.1\,\mu\text{F} = 22\,\text{ms}$.
+     - Composite stage recovery in circuit (including $C_{g2}$ relaxation $\tau_{g2} = 100\,\text{ms}$ and B+ sag):
+       After 500 ms overdrive burst (3.0V / 200 Hz): peak bias shift to $-92.41\,\text{V}$, recovering to $-61.24\,\text{V}$ at $250\,\text{ms}$, and settling fully to $-38.27\,\text{V}$ at $1000\,\text{ms}$.
    - Dynamic load conductance $G_{\text{load}} = G_c \frac{G_g + g_g}{G_c + G_g + g_g}$ feeds directly into PI plate KCL, compressing plate voltage swing under heavy drive.
+6. **Power Supply Sag Coupling to PI Rail**:
+   - In JTM45, Phase Inverter is fed from decoupled Node C ($10\,\text{k}\Omega$ drop resistor from screen rail, nominal $390\,\text{V}$ from $400\,\text{V}$ B+):
+     $$V_{\text{supply,PI}}(t) = V_{\text{supply}}(t) \times \frac{390.0\,\text{V}}{400.0\,\text{V}} = 0.975 \times V_{\text{supply}}(t)$$
+   - Tracks power supply sag dynamically while maintaining nominal operating point consistency at idle.
 
 ## Real-Time DSP Boundaries & Approximations
 1. **Miller Capacitance**:
@@ -99,5 +78,7 @@ The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a h
 - Validated against Marshall original scan (title: "BASIC SCHEMATIC FOR MARSHALL TREM AMPS TYPES 1961, 1962, 1987/T", SHA-256 `c27eff23...`) and Fender Bassman 5F6-A scan (SHA-256 `5ad1f6e4...`).
 - Quiescent DC voltages match Marshall Valve Voltage Chart ($V_k \approx 42.76\,\text{V}$ vs 40V, $V_p \approx 254-262\,\text{V}$ vs 250V).
 - Two-sided frequency response bounds verified in `tests/test_jtm45_pi.cpp`.
-- Stored charge, negative bias shift, and 22ms recovery verified against independent differential node equations.
-- Strict mutation counter-tests reject bypassed highpass, common-mode NFB, uncompensated plates, frozen capacitor charge, and missing load back-reaction.
+- Stored charge, negative bias shift, and recovery trajectory verified against independent differential node equations.
+- Dynamic PI supply tracking verified in `tests/test_poweramps.cpp`: PI rail sags under load, and a constant static supply is strictly rejected.
+- Exact single grid voltage transfer verified: KT66 current equation receives solved $v_{\text{gk}}$ without duplicate non-linear compression.
+- Strict mutation counter-tests reject bypassed highpass, runtime common-mode NFB mutation (disconnected $C_{g2}$), uncompensated plates, frozen capacitor charge, and missing load back-reaction.
