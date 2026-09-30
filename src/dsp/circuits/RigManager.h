@@ -134,6 +134,10 @@ class RigManager {
 public:
     static constexpr size_t kSubsampleInterval = 16;
 
+    [[nodiscard]] inline float getCouplingB0() const noexcept { return couplingB0_; }
+    [[nodiscard]] inline float reviewCouplingB0() const noexcept { return couplingB0_; }
+    inline void reviewAdvance(size_t n) noexcept { advanceAndApplySmoothing(n); }
+
     RigManager() noexcept {
         setRigPreset(RigPreset::Bluesbreaker62);
     }
@@ -1291,6 +1295,7 @@ private:
         pedalBluesbreaker_.setTone(val);
         pedalTS9_.setTone(val);
         pedalSD1_.setTone(val);
+        updateInputCoupling();
     }
 
     inline void applyPedalLevel(float val) noexcept {

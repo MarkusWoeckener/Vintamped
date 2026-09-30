@@ -433,6 +433,7 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
 
         auto* pGain = processor.getAPVTS().getRawParameterValue("gain");
         auto* pMix = processor.getAPVTS().getRawParameterValue("reverb_mix");
+        auto* pPedalTone = processor.getAPVTS().getRawParameterValue("pedal_tone");
         auto* pOs = processor.getAPVTS().getRawParameterValue("oversampling_enabled");
 
         const bool osActive = (pOs != nullptr && pOs->load() > 0.5f);
@@ -508,6 +509,11 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
                 const float normB = static_cast<float>(b) / static_cast<float>(measureBlocks);
                 const float mVal = 0.15f + 0.20f * std::cos(std::numbers::pi * normB);
                 pMix->store(mVal, std::memory_order_relaxed);
+            }
+            if (pPedalTone != nullptr && (b % 48) == 0) {
+                const float normB = static_cast<float>(b) / static_cast<float>(measureBlocks);
+                const float tVal = 0.5f + 0.45f * std::sin(2.0 * std::numbers::pi * normB);
+                pPedalTone->store(tVal, std::memory_order_relaxed);
             }
 
             const auto tStart = std::chrono::high_resolution_clock::now();
@@ -629,9 +635,81 @@ bool checkDeploy() {
     return allDeployPass;
 }
 
+// =============================================================================
+// CHECK 5: TONE ROUTING (Input Coupling Refresh on Tone Change)
+// =============================================================================
+bool checkToneCouplingRouting() {
+    std::cout << "\n=======================================================\n";
+    std::cout << "CHECK 5: TONE ROUTING (Input Coupling Refresh on Tone Change)\n";
+    std::cout << "=======================================================\n";
+
+    auto rig = std::make_unique<dsp::circuits::RigManager>();
+    rig->prepare(48000.0, 128);
+    rig->setPedalType(dsp::circuits::PedalType::Bluesbreaker);
+    rig->setPedalBypass(false);
+
+    bool allTonePass = true;
+    for (bool smooth : { false, true }) {
+        rig->setPedalTone(0.5f);
+        rig->setPedalLevel(1.0f);
+        const float before = rig->reviewCouplingB0();
+        if (smooth) {
+            rig->setTargetPedalTone(1.0f);
+            for (int n = 0; n < 48000; n += 16) rig->reviewAdvance(16);
+        } else {
+            rig->setPedalTone(0.0f);
+        }
+        const float after = rig->reviewCouplingB0();
+        const float tone = rig->getSmoothedPedalTone();
+        const float zout = rig->getCurrentPedalOutputImpedance();
+        rig->setPedalLevel(1.0f); // Same level, forces coefficient refresh without changing settings.
+        const float fresh = rig->reviewCouplingB0();
+        const bool match = (std::abs(after - fresh) < 1.0e-7f);
+        const float expected = smooth ? 0.238491f : 0.178659f;
+        const bool matchExpected = (std::abs(after - expected) < 1.0e-4f);
+
+        std::printf("  TONE_ROUTING mode=%s tone=%g zout=%g before=%g after=%g refreshed=%g %s\n",
+                    smooth ? "automation" : "direct", tone, zout, before, after, fresh,
+                    (match && matchExpected) ? "PASS" : "FAIL");
+        if (!match || !matchExpected) allTonePass = false;
+    }
+
+    reportResult("ROUTING: Pedal Tone Updates Input Coupling Coefficients", allTonePass,
+                 allTonePass ? "Direct and smoothed Tone adjustments update couplingB0 identically without level touch"
+                             : "Coupling filter stale on Tone change");
+    return allTonePass;
+}
+
 } // namespace
 
+void reviewToneRouting() {
+    auto rig = std::make_unique<dsp::circuits::RigManager>();
+    rig->prepare(48000, 128);
+    rig->setPedalType(dsp::circuits::PedalType::Bluesbreaker);
+    rig->setPedalBypass(false);
+    for (bool smooth : { false, true }) {
+        rig->setPedalTone(.5f);
+        rig->setPedalLevel(1);
+        float before = rig->reviewCouplingB0();
+        if (smooth) {
+            rig->setTargetPedalTone(1);
+            for (int n = 0; n < 48000; n += 16) rig->reviewAdvance(16);
+        } else {
+            rig->setPedalTone(0);
+        }
+        float after = rig->reviewCouplingB0();
+        float tone = rig->getSmoothedPedalTone();
+        float zout = rig->getCurrentPedalOutputImpedance();
+        rig->setPedalLevel(1); // Same level, forces coefficient refresh without changing settings.
+        float fresh = rig->reviewCouplingB0();
+        std::printf("TONE_ROUTING mode=%s tone=%g zout=%g before=%g after=%g refreshed=%g %s\n",
+                    smooth ? "automation" : "direct", tone, zout, before, after, fresh,
+                    std::abs(after - fresh) < 1e-7 ? "PASS" : "FAIL");
+    }
+}
+
 int main() {
+    reviewToneRouting();
     std::cout << "=========================================================\n";
     std::cout << "  WDFGUITARRIG ACCEPTANCE CONTRACT VERIFICATION SUITE\n";
     std::cout << "  (Evaluation of Contract Criteria per Issue #2 / #2305)\n";
@@ -645,10 +723,11 @@ int main() {
     p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::TrebleBooster, true) && p4;
     p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::Bluesbreaker, true) && p4;
     bool p5 = checkDeploy();
+    bool p6 = checkToneCouplingRouting();
 
     std::cout << "\n=========================================================\n";
     std::cout << "SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED.\n";
     std::cout << "=========================================================\n";
 
-    return (p1 && p2 && p3 && p4 && p5 && g_failedTests == 0) ? 0 : 1;
+    return (p1 && p2 && p3 && p4 && p5 && p6 && g_failedTests == 0) ? 0 : 1;
 }

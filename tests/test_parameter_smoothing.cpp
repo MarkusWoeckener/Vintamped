@@ -227,6 +227,59 @@ void testAllPresetsDynamicAutomation() {
                  "Clean sweep across all ToneStacks and TriodeStages");
 }
 
+// =============================================================================
+// Test 5: Pedal Tone Smoothing Updates Input Coupling Progressively
+// =============================================================================
+void testPedalToneSmoothingInputCoupling() {
+    std::cout << "\n--- Test 5: Pedal Tone Smoothing Updates Input Coupling ---\n";
+
+    constexpr double sampleRate = 48000.0;
+    dsp::circuits::RigManager rig;
+    rig.prepare(sampleRate, 128);
+    rig.setPedalType(dsp::circuits::PedalType::Bluesbreaker);
+    rig.setPedalBypass(false);
+    rig.setPedalTone(0.5f);
+    rig.setPedalLevel(1.0f);
+
+    const float initialB0 = rig.reviewCouplingB0();
+    const bool initialPass = (std::abs(initialB0 - 0.201284f) < 1.0e-4f);
+
+    // 1. Direct adjustment to Tone=0
+    rig.setPedalTone(0.0f);
+    const float direct0B0 = rig.reviewCouplingB0();
+    rig.setPedalLevel(1.0f);
+    const float refreshed0B0 = rig.reviewCouplingB0();
+    const bool directPass = (std::abs(direct0B0 - 0.178659f) < 1.0e-4f) &&
+                            (std::abs(direct0B0 - refreshed0B0) < 1.0e-7f);
+
+    // 2. Automated smoothing to Tone=1
+    rig.setPedalTone(0.5f);
+    rig.setPedalLevel(1.0f);
+    rig.setTargetPedalTone(1.0f);
+
+    bool smoothMonotonic = true;
+    float prevB0 = rig.reviewCouplingB0();
+    for (int n = 0; n < 48000; n += 16) {
+        rig.reviewAdvance(16);
+        const float currB0 = rig.reviewCouplingB0();
+        if (currB0 < prevB0 - 1.0e-6f) {
+            smoothMonotonic = false;
+        }
+        prevB0 = currB0;
+    }
+
+    const float final1B0 = rig.reviewCouplingB0();
+    rig.setPedalLevel(1.0f);
+    const float refreshed1B0 = rig.reviewCouplingB0();
+    const bool autoPass = smoothMonotonic &&
+                          (std::abs(final1B0 - 0.238491f) < 1.0e-4f) &&
+                          (std::abs(final1B0 - refreshed1B0) < 1.0e-7f);
+
+    reportResult("Pedal Tone Input Coupling Direct & Smoothed Tracking",
+                 (initialPass && directPass && autoPass),
+                 "Tone updates couplingB0 immediately (direct) and progressively (smoothed)");
+}
+
 } // namespace
 
 int main() {
@@ -238,6 +291,7 @@ int main() {
     testSubsampled16SampleInterval();
     testZipperNoiseElimination();
     testAllPresetsDynamicAutomation();
+    testPedalToneSmoothingInputCoupling();
 
     std::cout << "\n====================================================\n";
     std::cout << "  SMOOTHING SUMMARY: " << g_passedTests << " PASSED, "
