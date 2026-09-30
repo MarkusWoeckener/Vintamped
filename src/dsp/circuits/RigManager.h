@@ -135,7 +135,7 @@ public:
     static constexpr size_t kSubsampleInterval = 16;
 
     [[nodiscard]] inline float getCouplingB0() const noexcept { return couplingB0_; }
-    [[nodiscard]] inline float reviewCouplingB0() const noexcept { return couplingB0_; }
+    [[nodiscard]] inline float reviewCouplingB0() const noexcept { return getCouplingB0(); }
     inline void reviewAdvance(size_t n) noexcept { advanceAndApplySmoothing(n); }
 
     RigManager() noexcept {

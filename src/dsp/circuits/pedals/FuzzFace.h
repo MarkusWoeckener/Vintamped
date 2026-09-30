@@ -15,12 +15,15 @@ namespace dsp::circuits::pedals {
  * 
  * 1. Coupled Two-Transistor Feedback Network (Q1 & Q2):
  *    - Power supply: 0V Ground (Positive Ground), Vee = -9.0V negative rail.
- *    - Input coupling: Cin = 2.2 uF in series with guitar source impedance Rin = 8.2k (fc ~ 8.8 Hz).
+ *    - Input coupling: Cin = 2.2 uF in series with declared model boundary Rin = 8.2k (fc ~ 8.8 Hz),
+ *      modeling the Thévenin source impedance of a passive guitar pickup to prevent unphysical
+ *      overdrive from an ideal 0-Ohm DAW voltage generator into the low-impedance shunt feedback input.
  *    - Shunt feedback resistor Rf = 100k connected from Q2 emitter to Q1 base.
  *    - Q1 collector load Rc1 = 33k feeds Q2 base directly (DC coupled).
- *    - Q2 collector load Rc2 = 8.2k driving the output through AC coupling to the 500k volume pot.
- *    - Q2 emitter degeneration: Re1 = 330 Ohm in series with Rfuzz (1k linear pot),
- *      bridged by emitter capacitor Cfuzz = 20 uF.
+ *    - Q2 collector load: Historical split load Rc2_bot = 8.2k and Rc2_top = 470 Ohm (connected to -9V / AC ground).
+ *      Signal tapped at the junction between 470 Ohm and 8.2k (tapRatio = 470 / 8670 ~ 0.0542).
+ *    - Output AC coupling: Cout = 0.01 uF (10 nF) feeds 500k audio-log volume pot.
+ *    - Q2 emitter degeneration: Rfuzz (1k linear pot) bridged by emitter capacitor Cfuzz = 20 uF.
  * 
  * 2. Dynamic Companion Models:
  *    - Bilinear transform companion models for Cin = 2.2 uF and Cfuzz = 20 uF.
@@ -32,9 +35,11 @@ namespace dsp::circuits::pedals {
  *      and soft Germanium collector-emitter saturation (Vce,sat ~ 0.12V).
  *    - Coupled KCL equations solved per sample via Newton-Raphson with analytical Jacobian.
  * 
- * 4. Guitar Volume Clean-Up:
- *    - True negative shunt feedback linearizes small-signal dynamics (10 mV THD < 2%),
- *      delivering legendary Germanium chime when the guitar volume is rolled back.
+ * 4. Declared Model Boundaries:
+ *    - Rin = 8.2k: Guitar pickup Thévenin source resistance representation.
+ *    - Post-clipping 15 kHz lowpass: Lumped physical model representing AC128 transit frequency
+ *      and parasitic collector-base capacitance (Cbc) smoothing ultrasonic clipping edges.
+ *    - Wiper Thévenin output impedance: Modeled from the 470 Ohm split collector tap into the 500k pot.
  * 
  * Zero-Heap in audio path, unconditionally stable, noexcept, inline, C++20.
  */
@@ -98,10 +103,22 @@ public:
 
     /**
      * @brief Output impedance seen looking into the 500k volume potentiometer wiper (Ohms).
+     * 
+     * Derived from the Thévenin source resistance at the collector tap:
+     *   Rs = Rc2_top || (Rc2_bot + ro,Q2) ~ 470 Ohm (in active forward region).
+     * The 500k audio-log potentiometer wiper divider r(v) yields:
+     *   Zout(r) = (r * Rvol * ((1 - r) * Rvol + Rs)) / (Rvol + Rs)
+     *
+     * Reference points:
+     *   v = 0.0 (Mute):     0.0 Ohm
+     *   v = 0.5 (Mid-Vol):  ~119.4 kOhm
+     *   v = 1.0 (Full):     ~469.6 Ohm (resolves the unphysical 0 Ohm bug)
      */
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
+        constexpr float Rvol = 500000.0f;
+        constexpr float Rs = 470.0f; // Thévenin source resistance from split collector tap (470R || (8.2k + ro))
         const float r = std::clamp(volume_ * (0.574f + 0.426f * volume_), 0.0f, 1.0f);
-        return 500000.0f * r * (1.0f - r);
+        return (r * Rvol * ((1.0f - r) * Rvol + Rs)) / (Rvol + Rs);
     }
 
     /**
