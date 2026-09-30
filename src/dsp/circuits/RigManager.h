@@ -1231,10 +1231,11 @@ private:
 
         pedalTrebleBooster_.setLoadResistance(spec.rLeak);
         pedalFuzzFace_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalSD1_.setLoadImpedance(spec.rLeak);
 
-        if (!pedalBypass_ && pedalType_ == PedalType::FuzzFace) {
-            // FuzzFace's exact internal output biquad directly models the entire passive network
-            // (Cout = 10 nF, 500k volume pot, and connected preamp grid leak/stopper/Miller capacitance).
+        if (!pedalBypass_ && (pedalType_ == PedalType::FuzzFace || pedalType_ == PedalType::SD1)) {
+            // FuzzFace and SD-1 internal output networks directly model the entire passive network
+            // (including R16, C10, R17 and connected preamp grid leak/load).
             // Pass-through coupling avoids double-counting the load filter.
             couplingB0_ = 1.0f;
             couplingB1_ = 0.0f;

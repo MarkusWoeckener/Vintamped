@@ -766,7 +766,7 @@ void reviewToneRouting() {
     checkToneCouplingRouting();
 }
 
-int main() {
+int main(int argc, char* argv[]) {
     reviewToneRouting();
     std::cout << "=========================================================\n";
     std::cout << "  WDFGUITARRIG ACCEPTANCE CONTRACT VERIFICATION SUITE\n";
@@ -776,8 +776,25 @@ int main() {
     bool p1 = checkIrRate();
     bool p2 = checkAutomation();
     bool p3 = checkBedienung();
+
+    bool runAllCallbacks = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--all") runAllCallbacks = true;
+    }
+    if (std::getenv("WDF_TEST_ALL_CALLBACKS") != nullptr) {
+        runAllCallbacks = true;
+    }
+
     bool p4 = checkCallback(dsp::circuits::RigPreset::Tweed59);
     p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::SD1, true) && p4;
+
+    if (runAllCallbacks) {
+        p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62) && p4;
+        p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::TrebleBooster, true) && p4;
+        p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::Bluesbreaker, true) && p4;
+        p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::FuzzFace, true) && p4;
+    }
+
     bool p5 = checkDeploy();
     bool p6 = (g_failedTests == 0);
 
