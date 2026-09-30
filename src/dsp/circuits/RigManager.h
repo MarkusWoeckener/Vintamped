@@ -1239,6 +1239,7 @@ private:
             couplingB0_ = 1.0f;
             couplingB1_ = 0.0f;
             couplingA1_ = 0.0f;
+            couplingS1_ = 0.0f;
             return;
         }
 

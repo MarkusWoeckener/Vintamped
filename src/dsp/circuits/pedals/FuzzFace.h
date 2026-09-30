@@ -2,6 +2,7 @@
 
 #include "dsp/wdf/WDFNode.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -30,10 +31,12 @@ namespace dsp::circuits::pedals {
  *    - Dynamic unipolar emitter current charging across Cfuzz reproduces authentic
  *      bias sag, touch-sensitive compression, and vintage fuzz gating.
  * 
- * 3. Physical Germanium BJT Model (Shockley / Ebers-Moll):
+ * 3. Physical Germanium BJT Model (Coupled 4-Node Ebers-Moll):
  *    - Authentic low Germanium threshold Vbe ~ 0.20V - 0.28V, reverse leakage Icbo,
- *      and soft Germanium collector-emitter saturation (Vce,sat ~ 0.12V).
- *    - Coupled KCL equations solved per sample via Newton-Raphson with analytical Jacobian.
+ *      and physical collector-base saturation conductance (Vce,sat ~ 0.12V).
+ *    - Solves all 4 coupled nodes (Vb1, Vc1, Ve2, Vc2) simultaneously via Newton-Raphson
+ *      with exact analytical Jacobian and Schur complement reduction.
+ *    - Fully C^infinity smooth transitions with zero artificial jump discontinuities.
  * 
  * 4. Declared Model Boundaries:
  *    - Rin = 8.2k: Guitar pickup Thévenin source resistance representation.
@@ -45,6 +48,11 @@ namespace dsp::circuits::pedals {
  */
 class FuzzFace {
 public:
+    [[nodiscard]] inline std::array<double, 5> reviewCoefficients() const noexcept {
+        return { static_cast<double>(out_b0_), static_cast<double>(out_b1_), static_cast<double>(out_b2_),
+                 static_cast<double>(out_a1_), static_cast<double>(out_a2_) };
+    }
+
     struct DCState {
         float vb1;
         float vc1;
@@ -67,6 +75,7 @@ public:
         x1_ = Vb1_0_;
         x2_ = Vc1_0_;
         x3_ = Ve2_0_;
+        x4_ = Vc2_0_;
         s_cin_ = -Vb1_0_;
         
         const float R_pot_p = fuzz_ * 1000.0f;
@@ -84,15 +93,8 @@ public:
         }
 
         // Lock post-filter and output network to converged steady state
-        const float e2 = std::exp(std::clamp((x3_ - x2_) * invVt_, -30.0f, 30.0f));
-        const float ic2_unsat = alpha2_ * Is2_ * (e2 - 1.0f) + Icbo2_;
-        const float vc2_unsat = Vee_ + Rc2_tot_ * ic2_unsat;
-        const float vc2_sat = x3_ - 0.12f;
-        const float diff = vc2_unsat - vc2_sat;
-        constexpr float delta = 0.12f;
-        const float hyp = std::sqrt(diff * diff + delta * delta);
-        vc2_ = 0.5f * (vc2_unsat + vc2_sat - hyp);
-        vTap_ = Vee_ + (vc2_ - Vee_) * tapRatio_;
+        vTap_ = Vee_ + (x4_ - Vee_) * tapRatio_;
+        outputReference_ = vTap_;
         lp_s1_ = 0.0f;
         out_s1_ = 0.0f;
         out_s2_ = 0.0f;
@@ -127,7 +129,7 @@ public:
 
     [[nodiscard]] inline float getFuzz() const noexcept { return fuzz_; }
     [[nodiscard]] inline float getVolume() const noexcept { return volume_; }
-    [[nodiscard]] inline DCState getDCState() const noexcept { return { x1_, x2_, x3_, vc2_, vTap_ }; }
+    [[nodiscard]] inline DCState getDCState() const noexcept { return { x1_, x2_, x3_, x4_, vTap_ }; }
 
     /**
      * @brief Output impedance seen looking into the 500k volume potentiometer wiper (Ohms).
@@ -155,14 +157,15 @@ public:
      * @return Output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. Solve coupled 3-node system (x1 = vb1, x2 = vc1, x3 = ve2)
-        // using Newton-Raphson with exact analytical Jacobian
+        // 1. Solve coupled 4-node system (x1 = vb1, x2 = vc1, x3 = ve2, x4 = vc2)
+        // using Newton-Raphson with exact analytical Jacobian and Schur complement reduction on x4
         float x1 = x1_;
         float x2 = x2_;
         float x3 = x3_;
+        float x4 = x4_;
 
-        for (int iter = 0; iter < 5; ++iter) {
-            // Q1 (Germanium PNP, E1 = 0V Ground)
+        for (int iter = 0; iter < 8; ++iter) {
+            // Q1 (Germanium PNP, E1 = 0V Ground, B1 = x1, C1 = x2)
             const float e1 = std::exp(std::clamp(-x1 * invVt_, -30.0f, 30.0f));
             const float ied1 = Is1_ * (e1 - 1.0f);
             const float ged1 = Is1_ * invVt_ * e1;
@@ -179,18 +182,30 @@ public:
             const float dic1_dx1 = - alpha1_ * ged1 + gcd1;
             const float dic1_dx2 = - gcd1;
 
-            // Q2 (Germanium PNP, Base = x2, Emitter = x3)
+            // Q2 (Germanium PNP, Base = x2, Emitter = x3, Collector = x4)
             const float e2 = std::exp(std::clamp((x3 - x2) * invVt_, -30.0f, 30.0f));
             const float ied2 = Is2_ * (e2 - 1.0f);
             const float ged2 = Is2_ * invVt_ * e2;
 
-            const float ie2 = ied2;
-            const float ib2 = (1.0f - alpha2_) * ied2 - Icbo2_;
+            const float ecb2 = std::exp(std::clamp((x4 - x2) * invVt_, -30.0f, 30.0f));
+            const float icd2 = Is2_ * (ecb2 - 1.0f);
+            const float gcd2 = Is2_ * invVt_ * ecb2;
 
-            const float die2_dx2 = - ged2;
+            const float ie2 = ied2 - alphaR2_ * icd2;
+            const float ic2 = alpha2_ * ied2 - icd2 + Icbo2_;
+            const float ib2 = (1.0f - alpha2_) * ied2 + (1.0f - alphaR2_) * icd2 - Icbo2_;
+
+            const float die2_dx2 = - ged2 + alphaR2_ * gcd2;
             const float die2_dx3 = ged2;
-            const float dib2_dx2 = - (1.0f - alpha2_) * ged2;
+            const float die2_dx4 = - alphaR2_ * gcd2;
+
+            const float dic2_dx2 = - alpha2_ * ged2 + gcd2;
+            const float dic2_dx3 = alpha2_ * ged2;
+            const float dic2_dx4 = - gcd2;
+
+            const float dib2_dx2 = - (1.0f - alpha2_) * ged2 - (1.0f - alphaR2_) * gcd2;
             const float dib2_dx3 = (1.0f - alpha2_) * ged2;
+            const float dib2_dx4 = (1.0f - alphaR2_) * gcd2;
 
             // Branch currents
             const float i_in = (vIn - s_cin_ - x1) * invReqIn_;
@@ -200,8 +215,9 @@ public:
             const float f1 = i_in + ib1 - (x1 - x3) * invRf_;
             const float f2 = ic1 + ib2 - (x2 - Vee_) * invRc1_;
             const float f3 = (x1 - x3) * invRf_ + i_e_branch - ie2;
+            const float f4 = ic2 - (x4 - Vee_) * invRc2Tot_;
 
-            // Analytical Jacobian matrix elements
+            // Jacobian elements
             const float j11 = - invReqIn_ + dib1_dx1 - invRf_;
             const float j12 = dib1_dx2;
             const float j13 = invRf_;
@@ -209,15 +225,34 @@ public:
             const float j21 = dic1_dx1;
             const float j22 = dic1_dx2 + dib2_dx2 - invRc1_;
             const float j23 = dib2_dx3;
+            const float j24 = dib2_dx4;
 
             const float j31 = invRf_;
             const float j32 = - die2_dx2;
             const float j33 = - invRf_ - invReTot_ - die2_dx3;
+            const float j34 = - die2_dx4;
 
-            // Solve 3x3 system via Cramer's rule
-            const float det = j11 * (j22 * j33 - j23 * j32)
-                            - j12 * (j21 * j33 - j23 * j31)
-                            + j13 * (j21 * j32 - j22 * j31);
+            const float j42 = dic2_dx2;
+            const float j43 = dic2_dx3;
+            const float j44 = dic2_dx4 - invRc2Tot_;
+
+            // Schur complement reduction on row 4 to eliminate dx4:
+            const float invJ44 = 1.0f / j44;
+            const float c2 = j24 * invJ44;
+            const float c3 = j34 * invJ44;
+
+            const float j22_p = j22 - c2 * j42;
+            const float j23_p = j23 - c2 * j43;
+            const float f2_p = f2 - c2 * f4;
+
+            const float j32_p = j32 - c3 * j42;
+            const float j33_p = j33 - c3 * j43;
+            const float f3_p = f3 - c3 * f4;
+
+            // Solve reduced 3x3 system via Cramer's rule
+            const float det = j11 * (j22_p * j33_p - j23_p * j32_p)
+                            - j12 * (j21 * j33_p - j23_p * j31)
+                            + j13 * (j21 * j32_p - j22_p * j31);
 
             if (std::abs(det) < 1.0e-15f) [[unlikely]] {
                 break;
@@ -225,21 +260,24 @@ public:
 
             const float invDet = 1.0f / det;
 
-            const float dx1 = (f1 * (j22 * j33 - j23 * j32)
-                             - j12 * (f2 * j33 - j23 * f3)
-                             + j13 * (f2 * j32 - j22 * f3)) * invDet;
+            const float dx1 = (f1 * (j22_p * j33_p - j23_p * j32_p)
+                             - j12 * (f2_p * j33_p - j23_p * f3_p)
+                             + j13 * (f2_p * j32_p - j22_p * f3_p)) * invDet;
 
-            const float dx2 = (j11 * (f2 * j33 - j23 * f3)
-                             - f1 * (j21 * j33 - j23 * j31)
-                             + j13 * (j21 * f3 - f2 * j31)) * invDet;
+            const float dx2 = (j11 * (f2_p * j33_p - j23_p * f3_p)
+                             - f1 * (j21 * j33_p - j23_p * j31)
+                             + j13 * (j21 * f3_p - f2_p * j31)) * invDet;
 
-            const float dx3 = (j11 * (j22 * f3 - f2 * j32)
-                             - j12 * (j21 * f3 - f2 * j31)
-                             + f1 * (j21 * j32 - j22 * j31)) * invDet;
+            const float dx3 = (j11 * (j22_p * f3_p - f2_p * j32_p)
+                             - j12 * (j21 * f3_p - f2_p * j31)
+                             + f1 * (j21 * j32_p - j22_p * j31)) * invDet;
+
+            const float dx4 = (f4 - j42 * dx2 - j43 * dx3) * invJ44;
 
             float x1_new = x1 - dx1;
             float x2_new = x2 - dx2;
             float x3_new = x3 - dx3;
+            float x4_new = x4 - dx4;
 
             const float veb1_lim = pnjlim(-x1_new, -x1, Vt_);
             x1_new = -veb1_lim;
@@ -247,11 +285,15 @@ public:
             const float veb2_lim = pnjlim(x3_new - x2_new, x3 - x2, Vt_);
             x3_new = x2_new + veb2_lim;
 
+            const float vcb2_lim = pnjlim(x4_new - x2_new, x4 - x2, Vt_);
+            x4_new = x2_new + vcb2_lim;
+
             x1 = std::clamp(x1_new, -0.40f, 0.5f);
             x2 = std::clamp(x2_new, -8.95f, -0.05f);
             x3 = std::clamp(x3_new, -8.5f, 0.0f);
+            x4 = std::clamp(x4_new, -9.0f, 0.0f);
 
-            if (std::max({ std::abs(dx1), std::abs(dx2), std::abs(dx3) }) < 1.0e-5f) {
+            if (std::max({ std::abs(dx1), std::abs(dx2), std::abs(dx3), std::abs(dx4) }) < 1.0e-5f) {
                 break;
             }
         }
@@ -259,25 +301,10 @@ public:
         x1_ = x1;
         x2_ = x2;
         x3_ = x3;
+        x4_ = x4;
 
-        // 2. Q2 Collector Voltage with physical continuous soft Germanium saturation:
-        const float e2 = std::exp(std::clamp((x3 - x2) * invVt_, -30.0f, 30.0f));
-        const float ied2 = Is2_ * (e2 - 1.0f);
-        const float ic2_unsat = alpha2_ * ied2 + Icbo2_;
-
-        const float vc2_unsat = Vee_ + Rc2_tot_ * ic2_unsat;
-        const float vc2_sat = x3 - 0.12f; // Authentic PNP Germanium saturation: Vc cannot exceed Ve - |Vce,sat|
-        const float diff = vc2_unsat - vc2_sat;
-        constexpr float delta = 0.12f;
-        const float hyp = std::sqrt(diff * diff + delta * delta);
-        float vc2 = 0.5f * (vc2_unsat + vc2_sat - hyp);
-        if (vc2 < Vee_ + 0.01f) {
-            vc2 = Vee_;
-        }
-
-        // Authentic collector voltage divider tap between Rc2_top (470R) and Rc2_bot (8.2k)
-        const float vTap = Vee_ + (vc2 - Vee_) * tapRatio_;
-        vc2_ = vc2;
+        // 2. Collector voltage divider tap between Rc2_top (470R) and Rc2_bot (8.2k)
+        const float vTap = Vee_ + (x4 - Vee_) * tapRatio_;
         vTap_ = vTap;
 
         // 3. Companion state updates
@@ -290,9 +317,15 @@ public:
             s_p_ = b0_p_ * i_e_branch + a1_p_ * vp;
         }
 
+        // Clean mute shortcut: zero output immediately if volume is muted
+        if (volume_ <= 1.0e-6f) [[unlikely]] {
+            return 0.0f;
+        }
+
         // 4. Output HF lowpass (collector capacitance & Miller effect fc ~ 15 kHz)
-        const float vLp = lp_b0_ * vTap + lp_s1_;
-        lp_s1_ = lp_b1_ * vTap - lp_a1_ * vLp;
+        const float outputAC = vTap - outputReference_;
+        const float vLp = lp_b0_ * outputAC + lp_s1_;
+        lp_s1_ = lp_b1_ * outputAC - lp_a1_ * vLp;
 
         // 5. Output AC coupling & Volume Potentiometer loaded by amplifier input (Direct Form II Transposed)
         const float vOut = out_b0_ * vLp + out_s1_;
@@ -332,7 +365,6 @@ private:
         twoRcin_ = static_cast<float>(2.0 * Rcin);
         invReqIn_ = static_cast<float>(1.0 / (Rin + Rcin));
 
-
         // Post-clipping lowpass filter: fc = 15000 Hz
         {
             const double fc = std::min(15000.0, sampleRate_ * 0.45);
@@ -364,6 +396,8 @@ private:
             out_b2_ = 0.0f;
             out_a1_ = 0.0f;
             out_a2_ = 0.0f;
+            out_s1_ = 0.0f;
+            out_s2_ = 0.0f;
             return;
         }
 
@@ -401,6 +435,7 @@ private:
     static constexpr float Rc2_top_ = 470.0f;  // 470 Ohm connected to Vee rail
     static constexpr float Rc2_bot_ = 8200.0f; // 8.2k connected to Q2 collector
     static constexpr float Rc2_tot_ = Rc2_top_ + Rc2_bot_;
+    static constexpr float invRc2Tot_ = 1.0f / Rc2_tot_;
     static constexpr float tapRatio_ = Rc2_top_ / Rc2_tot_;
 
     // Germanium Transistor Physical Constants (AC128 / NKT275)
@@ -424,26 +459,29 @@ private:
                 vnew = (vnew > 0.0f) ? (vt * std::log(1.0f + vnew / vt)) : vnew;
             }
         }
-        return std::clamp(vnew, -2.0f, 0.40f);
+        return std::clamp(vnew, -12.0f, 0.40f);
     }
     static constexpr float alpha1_ = 40.0f / 41.0f;
     static constexpr float alpha2_ = 100.0f / 101.0f;
     static constexpr float alphaR1_ = 0.20f;
+    static constexpr float alphaR2_ = 0.20f;
     static constexpr float Icbo1_ = 0.5e-6f;
     static constexpr float Icbo2_ = 1.0e-6f;
 
     // DC Operating point reference
-    static constexpr float Vb1_0_ = -0.1939710f;
-    static constexpr float Vc1_0_ = -0.9345059f;
-    static constexpr float Ve2_0_ = -0.7217476f;
+    static constexpr float Vb1_0_ = -0.1939947f;
+    static constexpr float Vc1_0_ = -0.9353632f;
+    static constexpr float Ve2_0_ = -0.7225757f;
+    static constexpr float Vc2_0_ = -2.7411655f;
 
     // Dynamic state
-    float x1_ = -0.1939710f;
-    float x2_ = -0.9345059f;
-    float x3_ = -0.7217476f;
-    float vc2_ = -2.750428f;
-    float vTap_ = -8.661211f;
-    float s_cin_ = 0.1939710f;
+    float x1_ = -0.1939947f;
+    float x2_ = -0.9353632f;
+    float x3_ = -0.7225757f;
+    float x4_ = -2.7411655f;
+    float vTap_ = -8.660709f;
+    float outputReference_ = -8.660709f;
+    float s_cin_ = 0.1939947f;
     float s_p_ = 0.0f;
     bool hasFuzzCap_ = true;
 

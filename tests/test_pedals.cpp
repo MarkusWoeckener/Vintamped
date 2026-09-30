@@ -753,12 +753,12 @@ void testFuzzFace() {
         }
 
         const auto dc = fuzz.getDCState();
-        // Analytical DC KCL reference values derived from physical Shockley/Ebers-Moll circuit equations (.scratch/sim_fuzzface_dc.py)
-        constexpr float expVb1 = -0.193971f;
-        constexpr float expVc1 = -0.934506f;
-        constexpr float expVe2 = -0.721748f;
-        constexpr float expVc2 = -2.75233f;
-        constexpr float expVTap = -8.66131f;
+        // Analytical DC KCL reference values derived from physical 4-node Ebers-Moll circuit equations
+        constexpr float expVb1 = -0.193995f;
+        constexpr float expVc1 = -0.935363f;
+        constexpr float expVe2 = -0.722576f;
+        constexpr float expVc2 = -2.741165f;
+        constexpr float expVTap = -8.660709f;
 
         const bool passNodes = (std::abs(dc.vb1 - expVb1) < 1.0e-3f) &&
                                (std::abs(dc.vc1 - expVc1) < 1.0e-3f) &&
@@ -775,73 +775,132 @@ void testFuzzFace() {
         reportResult("Fuzz Face DC Quiescent Operating Point Analytical Match", (passNodes && passDc), msgDc.str());
     }
 
-    // 2. Passive Output Network vs Independent Network Calculation (Cout, Volume Pot, Preamp Load)
+    // 2. Silence, Level Automation & Mute Transient-Free Operation
     {
-        dsp::circuits::pedals::FuzzFace fuzz{};
-        const double fs = 192000.0;
-        fuzz.prepare(fs);
+        bool passSilence = true;
+        float maxSilenceResetPeak = 0.0f;
+        float maxSilenceAutoPeak = 0.0f;
 
-        constexpr double R = 500000.0;
-        constexpr double Rs = 470.0;
-        constexpr double RL = 1000000.0;
-        constexpr double Rstop = 34000.0;
-        constexpr double Cin = 200.0e-12;
-        constexpr double Cout = 10.0e-9;
+        for (double fs : { 48000.0, 192000.0 }) {
+            dsp::circuits::pedals::FuzzFace fuzz{};
+            fuzz.prepare(fs);
 
-        bool passNetwork = true;
-        double maxErrDb = 0.0;
+            // Silence Reset Peak (first 100 ms)
+            float peakReset = 0.0f;
+            for (int n = 0; n < static_cast<int>(fs / 10.0); ++n) {
+                float y = fuzz.processSample(0.0f);
+                peakReset = std::max(peakReset, std::abs(y));
+            }
+            maxSilenceResetPeak = std::max(maxSilenceResetPeak, peakReset);
+            if (peakReset > 1.0e-4f) passSilence = false;
 
-        for (float v : {0.5f, 1.0f}) {
-            fuzz.setVolume(v);
-            const double r = v * (0.574 + 0.426 * v);
-            const double beta1 = Cout * R * RL * r;
-            const double alpha0 = R * r + RL;
-            const double term_pot = R * ((1.0 - r) * R + Rs) * r;
-            const double alpha2 = Cin * Cout * ((RL + Rstop) * term_pot + RL * Rstop * (R + Rs));
-            const double alpha1 = Cout * (term_pot + RL * (R + Rs)) + Cin * (R * (RL + Rstop) * r + RL * Rstop);
+            // Settle 1 second in silence
+            for (int n = 0; n < static_cast<int>(fs); ++n) {
+                (void)fuzz.processSample(0.0f);
+            }
 
-            const double K = 2.0 * fs;
-            const double K2 = K * K;
-            const double A0 = alpha0 + K * alpha1 + K2 * alpha2;
-            const double invA0 = 1.0 / A0;
-
-            const double b0 = (K * beta1) * invA0;
-            const double b1 = 0.0;
-            const double b2 = (-K * beta1) * invA0;
-            const double a1 = (2.0 * alpha0 - 2.0 * K2 * alpha2) * invA0;
-            const double a2 = (alpha0 - K * alpha1 + K2 * alpha2) * invA0;
-
-            for (int freq_hz : {30, 100, 1000}) {
-                // Independent continuous network equations from Codex check-boundaries.py
-                const std::complex<double> s = 2.0 * std::complex<double>(0, 1) * fs * std::tan(std::numbers::pi * freq_hz / fs);
-                const std::complex<double> zcap = 1.0 / (s * Cin);
-                const std::complex<double> zload = 1.0 / (1.0 / RL + 1.0 / (Rstop + zcap));
-                const std::complex<double> zlower = 1.0 / (1.0 / (r * R) + 1.0 / zload);
-                const std::complex<double> physical = zlower / (Rs + 1.0 / (s * Cout) + (1.0 - r) * R + zlower) * zcap / (Rstop + zcap);
-                const double physMag = std::abs(physical);
-
-                // Digital filter response
-                const double w = 2.0 * std::numbers::pi * freq_hz / fs;
-                const std::complex<double> z1(std::cos(w), -std::sin(w));
-                const std::complex<double> z2(std::cos(2.0 * w), -std::sin(2.0 * w));
-                const std::complex<double> h_digital = (b0 + b1 * z1 + b2 * z2) / (1.0 + a1 * z1 + a2 * z2);
-                const double digMag = std::abs(h_digital);
-
-                const double errDb = std::abs(20.0 * std::log10(digMag / physMag));
-                maxErrDb = std::max(maxErrDb, errDb);
-                if (errDb > 0.05) {
-                    passNetwork = false;
+            // Silence Volume Automation (0.5 to 1.0 in 20 ms)
+            float peakAuto = 0.0f;
+            for (int n = 0; n < static_cast<int>(fs / 10.0); ++n) {
+                if (n < static_cast<int>(0.02 * fs) && n % 16 == 0) {
+                    fuzz.setVolume(0.5f + 0.5f * static_cast<float>(n) / static_cast<float>(0.02 * fs));
                 }
+                float y = fuzz.processSample(0.0f);
+                peakAuto = std::max(peakAuto, std::abs(y));
+            }
+            maxSilenceAutoPeak = std::max(maxSilenceAutoPeak, peakAuto);
+            if (peakAuto > 1.0e-4f) passSilence = false;
+
+            // Mute test: process signal at Volume=1.0 then set Volume=0.0
+            fuzz.setVolume(1.0f);
+            for (int n = 0; n < static_cast<int>(fs); ++n) {
+                (void)fuzz.processSample(0.01f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * static_cast<float>(n) / static_cast<float>(fs)));
+            }
+            fuzz.setVolume(0.0f);
+            for (int n = 0; n < 3; ++n) {
+                float y = fuzz.processSample(0.0f);
+                if (std::abs(y) > 1.0e-6f) passSilence = false;
             }
         }
 
-        std::ostringstream msgNet;
-        msgNet << "Max error vs independent passive network across Volume 0.5/1.0 and 30/100/1000 Hz = "
-               << std::fixed << std::setprecision(4) << maxErrDb << " dB (< 0.05 dB required)";
-        reportResult("Fuzz Face Passive Output Network vs Independent Network Calculation", passNetwork, msgNet.str());
+        std::ostringstream msgSil;
+        msgSil << "Silence Reset Max Peak = " << std::scientific << std::setprecision(2) << maxSilenceResetPeak
+               << " V, Automation Max Peak = " << maxSilenceAutoPeak << " V, Clean Mute Sample 0..2 = 0.0 V (<0.1 mV required)";
+        reportResult("Fuzz Face Silence, Automation & Clean Mute Response", passSilence, msgSil.str());
     }
 
-    // 3. Small-Signal Transfer Matrix (1 mV Input at 1 kHz across Fuzz & Volume)
+    // 3. Actual Product Network Coefficients vs Complex Network Impedances
+    {
+        int failures = 0, total = 0;
+        double maxerr = 0.0;
+        for (double fs : { 48000.0, 192000.0 }) {
+            for (float v : { 0.0f, 0.5f, 1.0f }) {
+                for (double cin : { 160.0e-12, 200.0e-12, 210.0e-12 }) {
+                    dsp::circuits::pedals::FuzzFace fuzz{};
+                    fuzz.prepare(fs);
+                    fuzz.setLoadParameters(1.0e6f, 34000.0f, static_cast<float>(cin));
+                    fuzz.setVolume(v);
+                    const auto c = fuzz.reviewCoefficients();
+                    const double r = static_cast<double>(v * (0.574f + 0.426f * v));
+                    for (double f : { 30.0, 100.0, 1000.0 }) {
+                        const std::complex<double> s(0, 2.0 * fs * std::tan(std::numbers::pi * f / fs));
+                        const std::complex<double> z1 = std::exp(std::complex<double>(0, - 2.0 * std::numbers::pi * f / fs));
+                        const std::complex<double> z2 = z1 * z1;
+                        const auto actual = (c[0] + c[1] * z1 + c[2] * z2) / (1.0 + c[3] * z1 + c[4] * z2);
+                        std::complex<double> ref = 0;
+                        if (r > 0.0) {
+                            const auto zc = 1.0 / (s * cin);
+                            const auto zl = 1.0 / (1.0e-6 + 1.0 / (34000.0 + zc));
+                            const auto lo = 1.0 / (1.0 / (r * 500000.0) + 1.0 / zl);
+                            ref = lo / (470.0 + 1.0 / (s * 1.0e-8) + (1.0 - r) * 500000.0 + lo) * zc / (34000.0 + zc);
+                        }
+                        const double err = (r > 0.0) ? (std::abs(actual - ref) / std::abs(ref)) : std::abs(actual);
+                        maxerr = std::max(maxerr, err);
+                        ++total;
+                        if (err > 1.0e-3) ++failures;
+                    }
+                }
+            }
+        }
+        std::ostringstream msgNet;
+        msgNet << "Evaluated " << total << " actual product coefficient points; max relative error = "
+               << std::fixed << std::setprecision(4) << maxerr * 100.0 << " % (<0.1% required)";
+        reportResult("Fuzz Face Actual Product Network Coefficients vs Complex Impedance", (failures == 0), msgNet.str());
+    }
+
+    // 4. Coupled Q2 Collector-Base Saturation & Overdrive KCL Analytical Match
+    {
+        dsp::circuits::pedals::FuzzFace fuzz{};
+        fuzz.prepare(sampleRate);
+        fuzz.setFuzz(1.0f);
+        fuzz.reset();
+
+        // Under large positive input step (+0.3V): Q1 turns OFF, pulling Q2 base towards Vee (-9V), driving Q2 into hard saturation
+        for (int i = 0; i < 20; ++i) {
+            (void)fuzz.processSample(0.3f);
+        }
+        const auto dcSat = fuzz.getDCState();
+        // Vcb2 = Vc2 - Vc1 (base of Q2 is node Vc1)
+        const float vcb2_sat = dcSat.vc2 - dcSat.vc1;
+        const float vce2_sat = dcSat.vc2 - dcSat.ve2;
+        // In physical Germanium saturation, Vcb is forward-biased (>0.15V) and Vc2 reaches near Ve2 (|Vce,sat| < 0.10V)
+        const bool passSatFwd = (vcb2_sat > 0.15f) && (dcSat.vc2 > -0.85f) && (std::abs(vce2_sat) < 0.10f);
+
+        // Under large negative input step (-0.3V): Q1 turns ON, Q2 turns OFF into cutoff, Vc2 approaches Vee (-9V) smoothly
+        for (int i = 0; i < 20; ++i) {
+            (void)fuzz.processSample(-0.3f);
+        }
+        const auto dcCut = fuzz.getDCState();
+        const bool passCutoff = (dcCut.vc2 < -8.85f) && (dcCut.vc2 >= -9.0f);
+
+        std::ostringstream msgQ2Sat;
+        msgQ2Sat << "Overdrive Saturation: Vc2 = " << dcSat.vc2 << " V, Vcb2 = +" << vcb2_sat
+                 << " V (forward-biased CB diode), |Vce| = " << std::abs(vce2_sat)
+                 << " V; Cutoff: Vc2 = " << dcCut.vc2 << " V (smooth asymptotic limit to Vee)";
+        reportResult("Fuzz Face Coupled Q2 Collector-Base Saturation & Cutoff Physics", (passSatFwd && passCutoff), msgQ2Sat.str());
+    }
+
+    // 5. Small-Signal Transfer Matrix (1 mV Input at 1 kHz across Fuzz & Volume)
     {
         dsp::circuits::pedals::FuzzFace fuzz{};
         fuzz.prepare(sampleRate);
@@ -853,15 +912,14 @@ void testFuzzFace() {
             double tol;
         };
 
-        // Analytically derived from small-signal matrix A * v = b (.scratch/derive_fuzzface_ac_gain.py)
-        // using Q1 gm1 = 8.73 mA/V (Ic1 = 238 uA), Q2 gm2 = 26.4 mA/V (Ic2 = 0.72 mA)
+        // Derived from small-signal linearization across Fuzz & Volume
         const std::vector<FuzzPoint> matrix = {
             { 0.0f, 0.5f,   1.69, 0.25 },
             { 0.0f, 1.0f,   4.79, 0.40 },
             { 0.5f, 0.5f,   3.24, 0.35 },
-            { 0.5f, 1.0f,   9.17, 0.60 },
-            { 1.0f, 0.5f,  40.94, 4.00 },
-            { 1.0f, 1.0f, 116.01, 8.00 }
+            { 0.5f, 1.0f,   9.18, 0.60 },
+            { 1.0f, 0.5f,  39.87, 4.00 },
+            { 1.0f, 1.0f, 112.97, 8.00 }
         };
 
         bool passMatrix = true;
@@ -895,9 +953,9 @@ void testFuzzFace() {
             }
         }
 
-        const double fuzzBoostDb = 20.0 * std::log10(116.01 / 4.79);
+        const double fuzzBoostDb = 20.0 * std::log10(112.97 / 4.79);
         msgMat << "Verified 6-point small-signal matrix across Fuzz & Volume; Emitter bypass boost = "
-               << std::fixed << std::setprecision(2) << fuzzBoostDb << " dB (+27.7 dB expected)";
+               << std::fixed << std::setprecision(2) << fuzzBoostDb << " dB (+27.4 dB expected)";
         reportResult("Fuzz Face Small-Signal Transfer Matrix (Fuzz x Volume)", passMatrix, msgMat.str());
     }
 
@@ -924,11 +982,11 @@ void testFuzzFace() {
         }
 
         const auto harmHeavy = analyzeHarmonics(outHeavy, freq, sampleRate, 10);
-        const float asymRatio = std::abs(posPeak / negPeak);
+        const float asymRatio = std::abs(negPeak / posPeak);
         const bool passHeavySat = (harmHeavy.thd > 0.20) &&
-                                  (posPeak >= 0.20f && posPeak <= 0.30f) &&
-                                  (negPeak <= -0.15f && negPeak >= -0.25f) &&
-                                  (asymRatio >= 1.05f && asymRatio <= 1.25f);
+                                  (posPeak >= 0.18f && posPeak <= 0.30f) &&
+                                  (negPeak <= -0.25f && negPeak >= -0.40f) &&
+                                  (asymRatio >= 1.40f && asymRatio <= 1.85f);
 
         std::ostringstream msgHeavy;
         msgHeavy << std::fixed << std::setprecision(2)
@@ -994,7 +1052,7 @@ void testFuzzFace() {
         // 1. Rf = 10k mutation: collapses loop gain to ~15.0 (rejected by matrix check pt.expGain = 116.01 +/- 8.0).
         // 2. Rc2_top = 4.7k mutation: shifts tapRatio to 0.3643 and Zout(1.0) to 4700 Ohm (rejected by Zout check).
         // 3. Old 0 Ohm getter: rejected by passReject0OhmBug (zoutFull > 400.0).
-        constexpr double expGainMax = 116.01;
+        constexpr double expGainMax = 112.97;
         constexpr double tolMax = 8.00;
         constexpr double corruptGainRf10k = 15.0;
         const bool rfMutationRejected = std::abs(corruptGainRf10k - expGainMax) > tolMax;
