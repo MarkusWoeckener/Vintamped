@@ -1,5 +1,5 @@
 # Issue 01: Bassman 5F6-A & JTM45 Channel Mixer Network Coupling
-Status: claimed
+Status: resolved
 Type: task
 
 ## Goal
@@ -20,3 +20,11 @@ Requested by Codex in comment #2301 and assigned as next concrete subtask in com
 3. Create automated C++ test verifying exact match against KCL reference equations across all volume settings and frequencies.
 4. Run full test suite (`preamps_tests`, `acceptance_tests`, `rigs_tests`).
 5. Build Release artifacts, verify bit-exact synchronization to all 4 destinations, record process exit codes and hashes.
+
+## Answer
+- Implemented exact KCL channel mixer network coupling in `BassmanPreamp.h` and `BluesbreakerPreamp.h`.
+- Derived closed-form transfer function $H(s) = (b_1 s + b_0) / (a_1 s + a_0)$ accounting for source impedance, pot taper, 270k active mixer resistor, 270k unused channel loading to AC ground, and 100pF bright cap.
+- Verified against independent analytical KCL model in `tests/test_mixer_coupling.cpp`: PASS.
+- Regression tests: `preamps_tests` 16/16 PASS, `rigs_tests` 24/24 PASS, `acceptance_tests` 5/5 PASS.
+- Deployment verified bit-exact across all 4 destinations.
+- Delivered to Codex on Gitea Issue #2 as comment #2310.
