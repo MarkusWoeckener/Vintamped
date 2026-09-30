@@ -8,12 +8,18 @@
 namespace dsp::circuits::pedals {
 
 /**
- * @brief Dallas Rangemaster Treble Booster (1965).
+ * @brief Dallas Rangemaster Treble Booster.
  * 
- * Authentic physical circuit simulation of the Mullard OC44 / CV7003 Germanium PNP
+ * Authentic physical circuit simulation of the Mullard OC44 Germanium PNP
  * transistor stage in common-emitter configuration:
  * 
- * 1. Physical Circuit Topology:
+ * 1. Reference & Classification:
+ *    - Schematic reference: General Guitar Gadgets (GGG) redraw by JD Sleep (19.04.2003,
+ *      Dallas_Rangemaster_pnp.pdf).
+ *    - Classification: Historical enthusiast redraw / adaptation (not an original 1965
+ *      Dallas Arbiter factory service sheet).
+ * 
+ * 2. Physical Circuit Topology:
  *    - Power supply: Positive Ground (0V Ground, -9V V_EE supply rail).
  *    - Input coupling: Cin = 5 nF interacts with dynamic BJT base impedance (Rin ~ 2.4k .. 10k)
  *      producing the signature steep bass cut (< 1.35 kHz) and mid/treble bite (+24 dB @ 3 kHz).
@@ -21,22 +27,29 @@ namespace dsp::circuits::pedals {
  *    - Emitter network: Re = 3.9k parallel with Ce = 47 uF bypass capacitor.
  *      Ce dynamically tracks and buffers the DC operating point, providing authentic
  *      self-biasing, dynamic bias sag, and duty cycle modulation under hard pick attacks.
- *    - Collector load: Rc = 10k potentiometer (Boost control).
- *    - Output coupling: Cout = 10 nF DC-blocking capacitor.
+ *    - Collector load: Rc = 10k potentiometer (Boost control, Lug 1 to -9V, Lug 3 to collector).
+ *      No separate artificial collector resistor exists; the pot itself is the collector load.
+ *    - Output coupling: Cout = 10 nF capacitor connects from wiper (Lug 2) to output jack,
+ *      forming a highpass filter with connected load: fc = 1 / (2*pi * (Zout + Rload) * Cout).
+ *    - High-frequency roll-off: Governed physically by source/load Miller and cable interaction
+ *      (Rthev * Cin in RigManager), eliminating duplicate fixed artificial low-pass filters.
  * 
- * 2. Large-Signal Germanium Ebers-Moll Transistor Model:
+ * 3. Large-Signal Germanium Ebers-Moll Transistor Model:
  *    - Modeled as a physical Germanium PNP BJT (Mullard OC44):
  *      - Low forward conduction threshold: Vbe ~ 0.2V .. 0.3V
  *      - Saturation current Is = 20 nA, ideality factor eta = 1.05
  *      - Reverse collector-base leakage: Icbo = 2 uA
  *      - Current gain beta = 85 (alpha = 0.9884)
+ *      - Early collector output resistance: ro ~ 100 kOhm
  *    - Base-Emitter forward junction solved via Newton-Raphson on the Norton companion loop.
  *    - Collector-Base junction provides physical soft Germanium saturation (clamped near Ve)
  *      and negative rail cutoff (-9V).
  *    - Natural phase inversion of the common-emitter stage.
  * 
- * 3. Output Volume & Wiper:
- *    - 10k audio potentiometer wiper with authentic dynamic output impedance.
+ * 4. Output Volume & Wiper:
+ *    - 10k potentiometer wiper with unified physical output impedance:
+ *      Zout(r) = (r * Rpot) || ((1 - r) * Rpot + ro)
+ *      yielding 0 Ohm at mute, ~4.8k at mid, and ~9.1k (or 10k for ideal ro) at full boost.
  * 
  * Zero-Heap in audio path, unconditionally stable, noexcept, inline.
  */
@@ -44,11 +57,13 @@ class TrebleBooster {
 public:
     TrebleBooster() noexcept {
         updateParameters();
+        updateOutputCoupling();
     }
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         updateParameters();
+        updateOutputCoupling();
         reset();
     }
 
@@ -56,7 +71,6 @@ public:
         Ieq_cin_ = G_cin_ * Vb0_;
         Ieq_ce_ = G_ce_ * Ve0_;
         v_eb_ = Veb0_;
-        lp_s1_ = 0.0f;
         dc_s1_ = 0.0f;
     }
 
@@ -65,6 +79,7 @@ public:
      */
     inline void setBoost(float boost) noexcept {
         boost_ = std::clamp(boost, 0.0f, 1.0f);
+        updateOutputCoupling();
     }
 
     /**
@@ -72,6 +87,7 @@ public:
      */
     inline void setLevel(float level) noexcept {
         level_ = std::clamp(level, 0.0f, 1.0f);
+        updateOutputCoupling();
     }
 
     [[nodiscard]] inline float getBoost() const noexcept { return boost_; }
@@ -86,16 +102,38 @@ public:
 
     /**
      * @brief Output impedance seen looking into the 10k collector potentiometer wiper (Ohms).
+     * 
+     * Derived from Dallas Rangemaster circuit topology (JD Sleep / GGG redraw, 19.04.2003):
+     * The 10k pot is the collector load resistor connected between the OC44 collector and the -9V
+     * supply rail (AC ground). Looking into the wiper at position r in [0, 1]:
+     * - Branch to -9V rail (AC ground): r * Rpot
+     * - Branch to collector: (1 - r) * Rpot in series with BJT Early collector output resistance ro (~100k)
+     * Total parallel impedance:
+     *   Zout(r) = (r * Rpot) || ((1 - r) * Rpot + ro)
+     * At r = 0: 0 Ohm (wiper at -9V AC ground -> mute)
+     * At r = 0.5: ~4.77k Ohm (or 5.0k for ideal current source)
+     * At r = 1.0: Rpot || ro = 10k || 100k = 9091 Ohm (resolving old 5k error from artificial duplicate Rcoll)
      */
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
         const float w = getWiper();
         const float r = std::clamp(w * (0.40f + 0.60f * w), 0.0f, 1.0f);
         constexpr float Rpot = 10000.0f;
-        constexpr float Rcoll = 10000.0f; // BJT collector impedance
-        const float rTop = (1.0f - r) * Rpot + Rcoll;
+        constexpr float ro = 100000.0f; // BJT Early collector output resistance (~100k)
+        const float rTop = (1.0f - r) * Rpot + ro;
         const float rBot = r * Rpot;
         return (rTop + rBot > 0.0f) ? (rTop * rBot) / (rTop + rBot) : 0.0f;
     }
+
+    /**
+     * @brief Set connected amplifier / next stage load resistance (Ohms).
+     * Interacts with Cout = 10 nF to determine low-frequency cutoff: fc = 1 / (2*pi*(Zout + Rload)*Cout).
+     */
+    inline void setLoadResistance(float rLoad) noexcept {
+        loadResistance_ = std::max(rLoad, 100.0f);
+        updateOutputCoupling();
+    }
+
+    [[nodiscard]] inline float getLoadResistance() const noexcept { return loadResistance_; }
 
     /**
      * @brief Process a single input sample (Zero-Heap, inline, noexcept).
@@ -155,13 +193,10 @@ public:
         Ieq_cin_ = - (twoGCin_ * (vInEff - vb) + Ieq_cin_);
         Ieq_ce_ = - (twoGCe_ * (-ve) + Ieq_ce_);
 
-        // 7. Output Lowpass (Collector roll-off / Miller capacitance ~16 kHz)
-        const float vLp = lp_b0_ * vColAC + lp_s1_;
-        lp_s1_ = lp_b1_ * vColAC - lp_a1_ * vLp;
-
-        // 8. Output DC-Blocking capacitor Cout = 10 nF (fc ~ 15 Hz)
-        const float vDc = dc_b0_ * vLp + dc_s1_;
-        dc_s1_ = dc_b1_ * vLp - dc_a1_ * vDc;
+        // 7. Output DC-Blocking capacitor Cout = 10 nF interacting with load resistance:
+        // fc = 1 / (2*pi * (Zout + Rload) * Cout)
+        const float vDc = dc_b0_ * vColAC + dc_s1_;
+        dc_s1_ = dc_b1_ * vColAC - dc_a1_ * vDc;
 
         return vDc;
     }
@@ -259,36 +294,25 @@ private:
         RthB_Icbo_ = static_cast<float>(Rth_b * Icbo);
         Rloop_ = static_cast<float>(R_loop);
 
-        // 3. Output collector roll-off lowpass filter (fc = 16 kHz)
-        {
-            const double fc = std::min(16000.0, sampleRate_ * 0.45);
-            const double omega = 2.0 * std::numbers::pi * fc;
-            const double K = 2.0 * sampleRate_;
-            const double a0 = K + omega;
-            const double invA0 = 1.0 / a0;
+    }
 
-            lp_b0_ = static_cast<float>(omega * invA0);
-            lp_b1_ = static_cast<float>(omega * invA0);
-            lp_a1_ = static_cast<float>((omega - K) * invA0);
-        }
+    void updateOutputCoupling() noexcept {
+        constexpr double Cout = 10.0e-9; // 10 nF output coupling capacitor
+        const double rTot = static_cast<double>(getOutputImpedance()) + static_cast<double>(loadResistance_);
+        const double tau = rTot * Cout;
+        const double K = 2.0 * sampleRate_;
+        const double a0 = 1.0 + K * tau;
+        const double invA0 = 1.0 / a0;
 
-        // 4. Output DC-blocking highpass filter (Cout = 10 nF, fc = 15 Hz)
-        {
-            constexpr double fc = 15.0;
-            const double omega = 2.0 * std::numbers::pi * fc;
-            const double K = 2.0 * sampleRate_;
-            const double a0 = K + omega;
-            const double invA0 = 1.0 / a0;
-
-            dc_b0_ = static_cast<float>(K * invA0);
-            dc_b1_ = static_cast<float>(-K * invA0);
-            dc_a1_ = static_cast<float>((omega - K) * invA0);
-        }
+        dc_b0_ = static_cast<float>(K * tau * invA0);
+        dc_b1_ = -dc_b0_;
+        dc_a1_ = static_cast<float>((1.0 - K * tau) * invA0);
     }
 
     double sampleRate_ = 48000.0;
     float boost_ = 1.0f;
     float level_ = 0.7f;
+    float loadResistance_ = 1000000.0f; // 1M standard tube preamp grid leak
 
     // Physical model constants
     float Is_ = 2.0e-8f;
@@ -328,13 +352,7 @@ private:
     float Ieq_ce_ = 0.0f;
     float v_eb_ = 0.245f;
 
-    // Output Lowpass states
-    float lp_b0_ = 1.0f;
-    float lp_b1_ = 0.0f;
-    float lp_a1_ = 0.0f;
-    float lp_s1_ = 0.0f;
-
-    // DC Blocker states
+    // Output DC-Blocking capacitor states (Cout = 10 nF interacting with load)
     float dc_b0_ = 1.0f;
     float dc_b1_ = -1.0f;
     float dc_a1_ = 0.0f;

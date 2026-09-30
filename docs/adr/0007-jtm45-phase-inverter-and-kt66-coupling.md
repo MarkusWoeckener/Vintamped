@@ -61,12 +61,12 @@ The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a h
    - Component time constants vs. composite circuit relaxation:
      - Isolated coupling highpass RC constant: $\tau_{\text{RC}} = R_g C_c = 220\,\text{k}\Omega \times 0.1\,\mu\text{F} = 22\,\text{ms}$.
      - Composite stage recovery in circuit (including $C_{g2}$ relaxation $\tau_{g2} = 100\,\text{ms}$ and B+ sag):
-       After 500 ms overdrive burst (3.0V / 200 Hz): peak bias shift to $-92.41\,\text{V}$, recovering to $-61.24\,\text{V}$ at $250\,\text{ms}$, and settling fully to $-38.27\,\text{V}$ at $1000\,\text{ms}$.
+        In isolated test suite under 500 ms overdrive burst ($10.0\,\text{V} / 200\,\text{Hz}$, fixed rail): peak bias shift to $-92.41\,\text{V}$, recovering to $-61.24\,\text{V}$ at $100\,\text{ms}$, and settling to $-38.25\,\text{V}$ at $450\,\text{ms}$.
    - Dynamic load conductance $G_{\text{load}} = G_c \frac{G_g + g_g}{G_c + G_g + g_g}$ feeds directly into PI plate KCL, compressing plate voltage swing under heavy drive.
 6. **Power Supply Sag Coupling to PI Rail**:
    - In JTM45, Phase Inverter is fed from decoupled Node C ($10\,\text{k}\Omega$ drop resistor from screen rail, nominal $390\,\text{V}$ from $400\,\text{V}$ B+):
      $$V_{\text{supply,PI}}(t) = V_{\text{supply}}(t) \times \frac{390.0\,\text{V}}{400.0\,\text{V}} = 0.975 \times V_{\text{supply}}(t)$$
-   - Tracks power supply sag dynamically while maintaining nominal operating point consistency at idle.
+   - *Model Approximation Note*: This proportional scaling is an accepted simplified direct supply coupling approximation (not a separately simulated dynamical RC ladder for Node C), maintaining nominal operating point consistency at idle and dynamic sag response under drive.
 
 ## Real-Time DSP Boundaries & Approximations
 1. **Miller Capacitance**:
@@ -78,7 +78,7 @@ The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a h
 - Validated against Marshall original scan (title: "BASIC SCHEMATIC FOR MARSHALL TREM AMPS TYPES 1961, 1962, 1987/T", SHA-256 `c27eff23...`) and Fender Bassman 5F6-A scan (SHA-256 `5ad1f6e4...`).
 - Quiescent DC voltages match Marshall Valve Voltage Chart ($V_k \approx 42.76\,\text{V}$ vs 40V, $V_p \approx 254-262\,\text{V}$ vs 250V).
 - Two-sided frequency response bounds verified in `tests/test_jtm45_pi.cpp`.
-- Stored charge, negative bias shift, and recovery trajectory verified against independent differential node equations.
+- Stored charge, negative bias shift, observed product recovery trajectory, and independently verified node/charge balance documented.
 - Dynamic PI supply tracking verified in `tests/test_poweramps.cpp`: PI rail sags under load, and a constant static supply is strictly rejected.
 - Exact single grid voltage transfer verified: KT66 current equation receives solved $v_{\text{gk}}$ without duplicate non-linear compression.
 - Strict mutation counter-tests reject bypassed highpass, runtime common-mode NFB mutation (disconnected $C_{g2}$), uncompensated plates, frozen capacitor charge, and missing load back-reaction.

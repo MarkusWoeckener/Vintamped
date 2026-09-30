@@ -607,6 +607,85 @@ void testTrebleBooster() {
     reportResult("Treble Booster Level Knob Dynamic Attenuation & Boost", passLevel,
                  "Mute = " + std::to_string(outMute) + ", Boost = " + std::to_string(outBoost));
 
+    // Independent Small-Signal Output Impedance Verification (GGG JD Sleep 2003 Derivation)
+    {
+        constexpr float Rpot = 10000.0f;
+        constexpr float ro = 100000.0f;
+        auto analyticalZout = [](float w) -> float {
+            const float r = std::clamp(w * (0.40f + 0.60f * w), 0.0f, 1.0f);
+            const float rTop = (1.0f - r) * Rpot + ro;
+            const float rBot = r * Rpot;
+            return (rTop + rBot > 0.0f) ? (rTop * rBot) / (rTop + rBot) : 0.0f;
+        };
+
+        tb.setBoost(1.0f);
+        tb.setLevel(0.0f);
+        const float zOut0 = tb.getOutputImpedance();
+        const float zRef0 = analyticalZout(0.0f);
+
+        tb.setLevel(0.5f);
+        const float zOutMid = tb.getOutputImpedance();
+        const float zRefMid = analyticalZout(0.5f);
+
+        tb.setLevel(1.0f);
+        const float zOut1 = tb.getOutputImpedance();
+        const float zRef1 = analyticalZout(1.0f);
+
+        const bool passZOutValues = (std::abs(zOut0 - zRef0) < 1.0f) &&
+                                    (std::abs(zOutMid - zRefMid) < 5.0f) &&
+                                    (std::abs(zOut1 - zRef1) < 5.0f);
+
+        // Counter-check / Mutation: Strictly reject the false 5.0k output impedance bug
+        const bool passReject5kBug = (zOut1 > 8500.0f && std::abs(zOut1 - 5000.0f) > 3000.0f);
+
+        std::ostringstream msgZ;
+        msgZ << std::fixed << std::setprecision(1)
+             << "Zout: w=0.0 -> " << zOut0 << " Ohm (ref " << zRef0 << " Ohm), "
+             << "w=0.5 -> " << zOutMid << " Ohm (ref " << zRefMid << " Ohm), "
+             << "w=1.0 -> " << zOut1 << " Ohm (ref " << zRef1 << " Ohm, strictly != 5k)";
+        reportResult("Treble Booster Wiper Output Impedance (GGG/Sleep Derivation, Rejects 5k Bug)",
+                     (passZOutValues && passReject5kBug), msgZ.str());
+    }
+
+    // Independent Cout = 10 nF Coupling and Connected Load Interaction Test
+    {
+        // Compare 100 Hz transmission with standard 1M preamp load vs 10k heavy load
+        tb.prepare(sampleRate);
+        tb.setBoost(1.0f);
+        tb.setLevel(1.0f);
+
+        // Case A: 1M preamp load (fc ~ 15.8 Hz)
+        tb.setLoadResistance(1.0e6f);
+        const float gain1M_100 = measureRmsGain(100.0);
+        const float gain1M_3000 = measureRmsGain(3000.0);
+
+        // Case B: 10k heavy load (fc ~ 834 Hz)
+        tb.setLoadResistance(10.0e3f);
+        const float gain10k_100 = measureRmsGain(100.0);
+        const float gain10k_3000 = measureRmsGain(3000.0);
+
+        // Attenuation at 100 Hz due to 10k load shifting highpass cutoff up into audible range
+        const double deltaLoad100HzDb = 20.0 * std::log10(gain10k_100 / std::max(gain1M_100, 1.0e-6f));
+        const double deltaLoad3000HzDb = 20.0 * std::log10(gain10k_3000 / std::max(gain1M_3000, 1.0e-6f));
+
+        // Theoretical highpass attenuation shift:
+        // At 100 Hz: 10k load has ~ -18.5 dB attenuation compared to 1M load
+        // At 3000 Hz: both loads are well above cutoff (< -1 dB difference)
+        const bool passLoadCoupling = (deltaLoad100HzDb < -15.0 && deltaLoad3000HzDb > -3.0);
+
+        std::ostringstream msgLoad;
+        msgLoad << std::fixed << std::setprecision(2)
+                << "100 Hz: 1M Gain = " << gain1M_100 << ", 10k Gain = " << gain10k_100
+                << " (Delta = " << deltaLoad100HzDb << " dB, < -15 dB expected); "
+                << "3 kHz: 1M Gain = " << gain1M_3000 << ", 10k Gain = " << gain10k_3000
+                << " (Delta = " << deltaLoad3000HzDb << " dB)";
+        reportResult("Treble Booster Cout (10 nF) Physical Load Interaction (1M Preamp vs 10k Load)",
+                     passLoadCoupling, msgLoad.str());
+
+        // Restore default 1M load
+        tb.setLoadResistance(1.0e6f);
+    }
+
     // Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
     bool passMultiRate = true;
     for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {

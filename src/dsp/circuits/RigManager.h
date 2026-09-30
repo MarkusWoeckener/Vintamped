@@ -1225,6 +1225,8 @@ private:
         const float rOut = getCurrentPedalOutputImpedance();
         const auto spec = getPreampInputSpec();
 
+        pedalTrebleBooster_.setLoadResistance(spec.rLeak);
+
         const float rSum = rOut + spec.rLeak;
         const float hDiv = spec.rLeak / std::max(rSum, 1.0f);
         const float rParallel = (rOut * spec.rLeak) / std::max(rSum, 1.0f);
@@ -1282,6 +1284,7 @@ private:
         pedalSD1_.setDrive(val);
         pedalFuzzFace_.setFuzz(val);
         pedalTrebleBooster_.setBoost(val);
+        updateInputCoupling();
     }
 
     inline void applyPedalTone(float val) noexcept {
