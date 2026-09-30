@@ -61,7 +61,7 @@ The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a h
    - Component time constants vs. composite circuit relaxation:
      - Isolated coupling highpass RC constant: $\tau_{\text{RC}} = R_g C_c = 220\,\text{k}\Omega \times 0.1\,\mu\text{F} = 22\,\text{ms}$.
      - Composite stage recovery in circuit (including $C_{g2}$ relaxation $\tau_{g2} = 100\,\text{ms}$ and B+ sag):
-        In isolated test suite under 500 ms overdrive burst ($10.0\,\text{V} / 200\,\text{Hz}$, fixed rail): peak bias shift to $-92.41\,\text{V}$, recovering to $-61.24\,\text{V}$ at $100\,\text{ms}$, and settling to $-38.25\,\text{V}$ at $450\,\text{ms}$.
+       Observed dynamic recovery trajectory and node/charge balance verified against isolated test suite (`tests/test_jtm45_pi.cpp`, Test 5).
    - Dynamic load conductance $G_{\text{load}} = G_c \frac{G_g + g_g}{G_c + G_g + g_g}$ feeds directly into PI plate KCL, compressing plate voltage swing under heavy drive.
 6. **Power Supply Sag Coupling to PI Rail**:
    - In JTM45, Phase Inverter is fed from decoupled Node C ($10\,\text{k}\Omega$ drop resistor from screen rail, nominal $390\,\text{V}$ from $400\,\text{V}$ B+):

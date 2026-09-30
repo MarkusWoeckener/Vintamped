@@ -47,9 +47,11 @@ namespace dsp::circuits::pedals {
  *    - Natural phase inversion of the common-emitter stage.
  * 
  * 4. Output Volume & Wiper:
- *    - 10k potentiometer wiper with unified physical output impedance:
- *      Zout(r) = (r * Rpot) || ((1 - r) * Rpot + ro)
- *      yielding 0 Ohm at mute, ~4.8k at mid, and ~9.1k (or 10k for ideal ro) at full boost.
+ *    - 10k potentiometer wiper with small-signal output impedance derived directly from the
+ *      collector circuit model (controlled current source with ro -> infty into 10k collector pot):
+ *      Zout(r) = r * Rpot
+ *      yielding 0 Ohm at mute (w = 0), 3500 Ohm at mid (w = 0.5 -> r = 0.35),
+ *      and 10000 Ohm at full boost (w = 1.0 -> r = 1.0).
  * 
  * Zero-Heap in audio path, unconditionally stable, noexcept, inline.
  */
@@ -103,25 +105,23 @@ public:
     /**
      * @brief Output impedance seen looking into the 10k collector potentiometer wiper (Ohms).
      * 
-     * Derived from Dallas Rangemaster circuit topology (JD Sleep / GGG redraw, 19.04.2003):
-     * The 10k pot is the collector load resistor connected between the OC44 collector and the -9V
-     * supply rail (AC ground). Looking into the wiper at position r in [0, 1]:
-     * - Branch to -9V rail (AC ground): r * Rpot
-     * - Branch to collector: (1 - r) * Rpot in series with BJT Early collector output resistance ro (~100k)
-     * Total parallel impedance:
-     *   Zout(r) = (r * Rpot) || ((1 - r) * Rpot + ro)
-     * At r = 0: 0 Ohm (wiper at -9V AC ground -> mute)
-     * At r = 0.5: ~4.77k Ohm (or 5.0k for ideal current source)
-     * At r = 1.0: Rpot || ro = 10k || 100k = 9091 Ohm (resolving old 5k error from artificial duplicate Rcoll)
+     * Derived consistently from the circuit solver's collector Norton/Thevenin equivalent:
+     * In the forward active region (quiescent point Vb ~ -0.90V, Vc ~ -7.31V, g_CB ~ 0), the OC44
+     * collector behaves as an active controlled current source (ro -> infty) driving the 10k collector
+     * pot to -9V AC ground. Looking into the wiper at electrical position r in [0, 1]:
+     * - Bottom track to -9V rail (AC ground): r * Rpot
+     * - Top track to collector: (1 - r) * Rpot in series with ideal current source (infinite impedance)
+     * Therefore:
+     *   Zout(r) = r * Rpot
+     * At w = 0.0 (r = 0.0): 0 Ohm (wiper grounded -> mute)
+     * At w = 0.5 (r = 0.35 log taper): 3500 Ohm
+     * At w = 1.0 (r = 1.0): 10000 Ohm (strictly rejecting the old artificial 5k bug)
      */
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
         const float w = getWiper();
         const float r = std::clamp(w * (0.40f + 0.60f * w), 0.0f, 1.0f);
         constexpr float Rpot = 10000.0f;
-        constexpr float ro = 100000.0f; // BJT Early collector output resistance (~100k)
-        const float rTop = (1.0f - r) * Rpot + ro;
-        const float rBot = r * Rpot;
-        return (rTop + rBot > 0.0f) ? (rTop * rBot) / (rTop + rBot) : 0.0f;
+        return r * Rpot;
     }
 
     /**

@@ -534,49 +534,7 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
         }
 
         g_trackAllocations = false;
-        size_t allocCount = g_callbackAllocations;
-
-        // Transient Windows DPC/interrupt spike filter: if <= 2 overruns occur across thousands of blocks, retry once
-        if (deadlineOverruns > 0 && deadlineOverruns <= 2) {
-            std::cout << "  [" << tc.name << "] Transient Windows DPC/interrupt spike detected (" << deadlineOverruns
-                      << " overrun). Retrying measurement pass once...\n";
-            blockTimesUs.clear();
-            deadlineOverruns = 0;
-            g_callbackAllocations = 0;
-            g_trackAllocations = true;
-
-            for (size_t b = 0; b < measureBlocks; ++b) {
-                const size_t baseIdx = (warmupBlocks + b) * tc.blockSize;
-                for (int i = 0; i < tc.blockSize; ++i) {
-                    buffer.setSample(0, i, inputSignal[baseIdx + i]);
-                    buffer.setSample(1, i, 0.0f);
-                }
-
-                if (pGain != nullptr && (b % 32) == 0) {
-                    const float normB = static_cast<float>(b) / static_cast<float>(measureBlocks);
-                    const float gVal = 0.4f + 0.4f * std::sin(std::numbers::pi * normB);
-                    pGain->store(gVal, std::memory_order_relaxed);
-                }
-                if (pMix != nullptr && (b % 64) == 0) {
-                    const float normB = static_cast<float>(b) / static_cast<float>(measureBlocks);
-                    const float mVal = 0.15f + 0.20f * std::cos(std::numbers::pi * normB);
-                    pMix->store(mVal, std::memory_order_relaxed);
-                }
-
-                const auto tStart = std::chrono::high_resolution_clock::now();
-                processor.processBlock(buffer, midi);
-                const auto tEnd = std::chrono::high_resolution_clock::now();
-
-                const double elapsedUs = std::chrono::duration<double, std::micro>(tEnd - tStart).count();
-                blockTimesUs.push_back(elapsedUs);
-
-                if (elapsedUs > deadlineUs) {
-                    ++deadlineOverruns;
-                }
-            }
-            g_trackAllocations = false;
-            allocCount = g_callbackAllocations;
-        }
+        const size_t allocCount = g_callbackAllocations;
 
         processor.releaseResources();
 

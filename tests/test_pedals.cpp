@@ -607,43 +607,43 @@ void testTrebleBooster() {
     reportResult("Treble Booster Level Knob Dynamic Attenuation & Boost", passLevel,
                  "Mute = " + std::to_string(outMute) + ", Boost = " + std::to_string(outBoost));
 
-    // Independent Small-Signal Output Impedance Verification (GGG JD Sleep 2003 Derivation)
+    // Independent Small-Signal Output Impedance Verification (Active Current Source Collector Model)
     {
         constexpr float Rpot = 10000.0f;
-        constexpr float ro = 100000.0f;
+        // Independent derivation from collector KCL:
+        // Transistor acts as active controlled current source (ro -> infty, g_CB ~ 0 at idle).
+        // Wiper at position r sees track resistance r * Rpot to -9V AC ground.
         auto analyticalZout = [](float w) -> float {
             const float r = std::clamp(w * (0.40f + 0.60f * w), 0.0f, 1.0f);
-            const float rTop = (1.0f - r) * Rpot + ro;
-            const float rBot = r * Rpot;
-            return (rTop + rBot > 0.0f) ? (rTop * rBot) / (rTop + rBot) : 0.0f;
+            return r * Rpot;
         };
 
         tb.setBoost(1.0f);
         tb.setLevel(0.0f);
         const float zOut0 = tb.getOutputImpedance();
-        const float zRef0 = analyticalZout(0.0f);
+        const float zRef0 = analyticalZout(0.0f); // 0.0 Ohm
 
         tb.setLevel(0.5f);
         const float zOutMid = tb.getOutputImpedance();
-        const float zRefMid = analyticalZout(0.5f);
+        const float zRefMid = analyticalZout(0.5f); // 3500.0 Ohm
 
         tb.setLevel(1.0f);
         const float zOut1 = tb.getOutputImpedance();
-        const float zRef1 = analyticalZout(1.0f);
+        const float zRef1 = analyticalZout(1.0f); // 10000.0 Ohm
 
         const bool passZOutValues = (std::abs(zOut0 - zRef0) < 1.0f) &&
-                                    (std::abs(zOutMid - zRefMid) < 5.0f) &&
-                                    (std::abs(zOut1 - zRef1) < 5.0f);
+                                    (std::abs(zOutMid - zRefMid) < 1.0f) &&
+                                    (std::abs(zOut1 - zRef1) < 1.0f);
 
         // Counter-check / Mutation: Strictly reject the false 5.0k output impedance bug
-        const bool passReject5kBug = (zOut1 > 8500.0f && std::abs(zOut1 - 5000.0f) > 3000.0f);
+        const bool passReject5kBug = (zOut1 > 9500.0f && std::abs(zOut1 - 5000.0f) > 4000.0f);
 
         std::ostringstream msgZ;
         msgZ << std::fixed << std::setprecision(1)
              << "Zout: w=0.0 -> " << zOut0 << " Ohm (ref " << zRef0 << " Ohm), "
              << "w=0.5 -> " << zOutMid << " Ohm (ref " << zRefMid << " Ohm), "
              << "w=1.0 -> " << zOut1 << " Ohm (ref " << zRef1 << " Ohm, strictly != 5k)";
-        reportResult("Treble Booster Wiper Output Impedance (GGG/Sleep Derivation, Rejects 5k Bug)",
+        reportResult("Treble Booster Wiper Output Impedance (Active Current Source Model, Rejects 5k Bug)",
                      (passZOutValues && passReject5kBug), msgZ.str());
     }
 
@@ -675,11 +675,11 @@ void testTrebleBooster() {
 
         std::ostringstream msgLoad;
         msgLoad << std::fixed << std::setprecision(2)
-                << "100 Hz: 1M Gain = " << gain1M_100 << ", 10k Gain = " << gain10k_100
+                << "Isolated Cout Highpass Pole Shift: 100 Hz 1M = " << gain1M_100 << ", 10k = " << gain10k_100
                 << " (Delta = " << deltaLoad100HzDb << " dB, < -15 dB expected); "
-                << "3 kHz: 1M Gain = " << gain1M_3000 << ", 10k Gain = " << gain10k_3000
-                << " (Delta = " << deltaLoad3000HzDb << " dB)";
-        reportResult("Treble Booster Cout (10 nF) Physical Load Interaction (1M Preamp vs 10k Load)",
+                << "3 kHz: 1M = " << gain1M_3000 << ", 10k = " << gain10k_3000
+                << " (Delta = " << deltaLoad3000HzDb << " dB; note: resistive division in RigManager)";
+        reportResult("Treble Booster Cout (10 nF) High-Pass Pole Shift (1M Preamp vs 10k Load)",
                      passLoadCoupling, msgLoad.str());
 
         // Restore default 1M load
