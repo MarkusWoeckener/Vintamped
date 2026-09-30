@@ -102,6 +102,9 @@ public:
     [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return vp2a_; }
     [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
     [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
+    [[nodiscard]] inline float getGainB0() const noexcept { return gain_b0_; }
+    [[nodiscard]] inline float getGainB1() const noexcept { return gain_b1_; }
+    [[nodiscard]] inline float getGainA1() const noexcept { return gain_a1_; }
 
     /**
      * @brief Process a single input sample (Vin in Volts).
@@ -135,19 +138,28 @@ private:
         v1Stage_.setCathodeResistor(1640.0f);
         v1Stage_.setCathodeCapacitor(125.0e-6f);
 
-        if (w <= 1.0e-4) {
+        if (w <= 0.0) {
             gain_b0_ = 0.0f;
             gain_b1_ = 0.0f;
             gain_a1_ = 0.0f;
+            gain_s1_ = 0.0f; // Flush filter state on full attenuation
             return;
         }
 
-        // Authentic JTM45 / 1962 Bluesbreaker Passive Channel Mixer Network (1965/1966):
-        //  - Rp = 1 MOhm Audio Loudness/Gain Potentiometer (active channel)
-        //  - Cb = 100 pF Bright Capacitor across upper track (High Treble / Bright channel)
-        //  - Rmix1 = 270 kOhm active channel mixer resistor
-        //  - Rmix2 = 270 kOhm unselected channel mixer resistor to AC ground (grounded wiper)
-        //  - Rs = Ra || rp = 100k || 62.5k = 38.4615 kOhm (12AX7 input stage source resistance)
+        // Schematic Reference:
+        //  - Marshall Amplification Ltd., JTM45 / Model 1962 Bluesbreaker Schematic (1962/1965, Sheet 1).
+        //  - Preamp topology reference: docs/adr/ (Marshall JTM45 preamp architecture).
+        // Physical Circuit Topology & Component Values:
+        //  - V1: 12AX7 input stage with Ra = 100k, nominal dynamic plate resistance rp ≈ 62.5k.
+        //  - Rp = 1 MOhm Audio Loudness/Gain Potentiometer (active channel).
+        //  - Cb = 100 pF Bright Capacitor across upper track (High Treble / Bright channel).
+        //  - Rmix1 = 270 kOhm active channel mixer resistor.
+        //  - Rmix2 = 270 kOhm unselected channel mixer resistor to AC ground (grounded wiper).
+        // Model Boundaries & Assumptions:
+        //  - Fixed Rs = Ra || rp = 100k || 62.5k = 38.4615 kOhm linear source resistance.
+        //  - Second channel wiper is assumed grounded (w2 = 0) in single-channel processing.
+        //  - Downstream V2a grid loading is assumed high impedance (standard real-time model boundary).
+        //  - Confirms linear equivalent network; dynamic V1 load coupling back to plate and non-linear tube impedance variations are preserved per existing accepted real-time boundaries.
         constexpr double Rp = 1000000.0;
         constexpr double Rs = 38461.53846; // 100k * 62.5k / 162.5k
         constexpr double Rmix1 = 270000.0;
@@ -158,7 +170,7 @@ private:
         const double b0 = gainScale * Rmix2 * Rp * w;
         const double a0 = Rload * (Rp + Rs) + Rp * Rp * w * (1.0 - w) + Rp * Rs * w;
 
-        if (brightChannel_ && w < 0.9999) {
+        if (brightChannel_ && w < 1.0) {
             constexpr double Cb = 100.0e-12; // 100 pF Bright Cap
             const double b1 = gainScale * Cb * Rmix2 * Rp * Rp * w * (1.0 - w);
             const double a1 = Cb * Rp * (1.0 - w) * (Rload * (w * Rp + Rs) + w * Rp * Rs);

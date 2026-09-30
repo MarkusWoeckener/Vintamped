@@ -94,6 +94,9 @@ public:
     [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return vp2a_; }
     [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
     [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
+    [[nodiscard]] inline float getVolB0() const noexcept { return vol_b0_; }
+    [[nodiscard]] inline float getVolB1() const noexcept { return vol_b1_; }
+    [[nodiscard]] inline float getVolA1() const noexcept { return vol_a1_; }
 
     /**
      * @brief Process a single input sample (Vin in Volts).
@@ -121,19 +124,28 @@ private:
     void updateVolumeFilter() noexcept {
         const double w = static_cast<double>(std::clamp(volume_ * volume_, 0.0f, 1.0f));
 
-        if (w <= 1.0e-4) {
+        if (w <= 0.0) {
             vol_b0_ = 0.0f;
             vol_b1_ = 0.0f;
             vol_a1_ = 0.0f;
+            vol_s1_ = 0.0f; // Flush filter state on full attenuation
             return;
         }
 
-        // Authentic 5F6-A Tweed Bassman Passive Channel Mixer Network (1959):
-        //  - Rp = 1 MOhm Audio Volume Potentiometer (active channel)
-        //  - Cb = 100 pF Bright Capacitor across upper track (Bright channel)
-        //  - Rmix1 = 270 kOhm active channel mixer resistor
-        //  - Rmix2 = 270 kOhm unselected channel mixer resistor to AC ground (grounded wiper)
-        //  - Rs = Ra || rp = 100k || 25k = 20 kOhm (12AY7 input stage source resistance)
+        // Schematic Reference:
+        //  - Fender Musical Instruments Corp., Tweed Bassman Schematic 5F6-A (1958/1960, Sheet 1).
+        //  - Preamp topology reference: docs/adr/ (Tweed Bassman 5F6-A architecture).
+        // Physical Circuit Topology & Component Values:
+        //  - V1: 12AY7 input stage with Ra = 100k, nominal dynamic plate resistance rp ≈ 25k.
+        //  - Rp = 1 MOhm Audio Volume Potentiometer (active channel).
+        //  - Cb = 100 pF Bright Capacitor across upper track (Bright channel).
+        //  - Rmix1 = 270 kOhm active channel mixer resistor.
+        //  - Rmix2 = 270 kOhm unselected channel mixer resistor to AC ground (grounded wiper).
+        // Model Boundaries & Assumptions:
+        //  - Fixed Rs = Ra || rp = 100k || 25k = 20 kOhm linear source resistance.
+        //  - Second channel wiper is assumed grounded (w2 = 0) in single-channel processing.
+        //  - Downstream V2a grid loading is assumed high impedance (standard real-time model boundary).
+        //  - Confirms linear equivalent network; dynamic V1 load coupling back to plate and non-linear tube impedance variations are preserved per existing accepted real-time boundaries.
         constexpr double Rp = 1000000.0;
         constexpr double Rs = 20000.0;
         constexpr double Rmix1 = 270000.0;
@@ -144,7 +156,7 @@ private:
         const double b0 = gainScale * Rmix2 * Rp * w;
         const double a0 = Rload * (Rp + Rs) + Rp * Rp * w * (1.0 - w) + Rp * Rs * w;
 
-        if (bright_ && w < 0.9999) {
+        if (bright_ && w < 1.0) {
             constexpr double Cb = 100.0e-12; // 100 pF Bright Cap
             const double b1 = gainScale * Cb * Rmix2 * Rp * Rp * w * (1.0 - w);
             const double a1 = Cb * Rp * (1.0 - w) * (Rload * (w * Rp + Rs) + w * Rp * Rs);
