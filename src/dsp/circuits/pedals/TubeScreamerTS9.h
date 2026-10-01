@@ -53,6 +53,15 @@ public:
             b1_ = -b0_;
             a1_ = (1.0 - K * tau) * inv;
         }
+        void setCutoffWithDivider(double R_series, double R_pull, double C, double fs) noexcept {
+            const double R_tot = R_series + R_pull;
+            const double K = 2.0 * fs;
+            const double a0 = K * R_tot * C + 1.0;
+            const double inv = 1.0 / a0;
+            b0_ = (K * R_pull * C) * inv;
+            b1_ = -b0_;
+            a1_ = (1.0 - K * R_tot * C) * inv;
+        }
         void reset() noexcept { s1_ = 0.0; }
         [[nodiscard]] inline float process(float in) noexcept {
             const double y = b0_ * static_cast<double>(in) + s1_;
@@ -80,6 +89,7 @@ public:
         sCz_ = 0.0;
         Ieq_Cc_ = 0.0;
         tone_s1_ = tone_s2_ = 0.0;
+        lev_s1_ = lev_s2_ = 0.0;
         out_s1_ = out_s2_ = 0.0;
     }
 
@@ -87,15 +97,19 @@ public:
      * @brief Set Drive parameter [0.0 .. 1.0].
      */
     inline void setDrive(float drive) noexcept {
-        drive_ = std::clamp(drive, 0.0f, 1.0f);
-        updateParameters();
+        const float clamped = std::clamp(drive, 0.0f, 1.0f);
+        if (std::abs(drive_ - clamped) < 1.0e-5f) return;
+        drive_ = clamped;
+        updateClippingStage();
     }
 
     /**
      * @brief Set Tone parameter [0.0 .. 1.0].
      */
     inline void setTone(float tone) noexcept {
-        tone_ = std::clamp(tone, 0.0f, 1.0f);
+        const float clamped = std::clamp(tone, 0.0f, 1.0f);
+        if (std::abs(tone_ - clamped) < 1.0e-5f) return;
+        tone_ = clamped;
         updateToneNetwork();
     }
 
@@ -103,7 +117,10 @@ public:
      * @brief Set Level parameter [0.0 .. 1.0].
      */
     inline void setLevel(float level) noexcept {
-        level_ = std::clamp(level, 0.0f, 1.0f);
+        const float clamped = std::clamp(level, 0.0f, 1.0f);
+        if (std::abs(level_ - clamped) < 1.0e-5f) return;
+        level_ = clamped;
+        updateLevelNetwork();
     }
 
     /**
@@ -112,7 +129,7 @@ public:
     inline void setCleanMod(bool enabled) noexcept {
         if (cleanMod_ != enabled) {
             cleanMod_ = enabled;
-            updateParameters();
+            updateClippingStage();
         }
     }
 
@@ -153,7 +170,7 @@ public:
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
         // --- 0. Input Buffer & Coupling ---
-        // C1 = 22 nF, R1 = 510k (fc ~ 14.2 Hz)
+        // R1 = 1k, C1 = 22 nF, R2 = 510k (fc ~ 14.2 Hz, teiler 510/511)
         const float vQ1 = c1_.process(vIn);
         // C2 = 1 uF, Rbias = 10k (fc ~ 15.9 Hz)
         const float vInClip = c2_.process(vQ1);
@@ -178,15 +195,15 @@ public:
         sCz_ += twoRCz_ * iz;
 
         // --- 2 & 3. Joint Pre-Tone Low-Pass & Active Tone Filter Stage (IC1B) ---
-        // Authentic TS9 coupled 2nd-order topology (Direct Form II Transposed)
+        // Authentic TS9 coupled 2nd-order topology with 10k tone bias (Direct Form II Transposed)
         const double vTone = tone_b0_ * vOpAmp + tone_s1_;
         tone_s1_ = tone_b1_ * vOpAmp - tone_a1_ * vTone + tone_s2_;
         tone_s2_ = tone_b2_ * vOpAmp - tone_a2_ * vTone;
 
-        // --- 4. Output Level & Buffer Stage (Q2 Emitter Follower) ---
-        // Authentic passive 100k audio log potentiometer (level = 1.0 -> 1.0x / 0 dB, unity at 12 o'clock ~0.30x)
-        const double levelScale = static_cast<double>(level_) * (0.20 + 0.80 * static_cast<double>(level_));
-        const double vQ2base = vTone * levelScale;
+        // --- 4. Loaded Level Stage (C8 = 1uF, R11 = 1k, VR3 = 100k, C7 = 100nF, R13 = 510k) ---
+        const double vQ2base = lev_b0_ * vTone + lev_s1_;
+        lev_s1_ = lev_b1_ * vTone - lev_a1_ * vQ2base + lev_s2_;
+        lev_s2_ = lev_b2_ * vTone - lev_a2_ * vQ2base;
 
         // --- 5. Output Termination Biquad (R14 = 470, C9 = 10 uF, R15 = 100k, rLeak, rStopper, cIn) ---
         const double vOut = out_b0_ * vQ2base + out_s1_;
@@ -203,25 +220,19 @@ private:
     void updateParameters() noexcept {
         // --- 0. Input Stage Coupling ---
         constexpr double C1 = 22.0e-9;
-        constexpr double R1 = 510000.0;
-        c1_.setCutoff(R1 * C1, sampleRate_);
+        constexpr double R1_series = 1000.0;
+        constexpr double R2_pull = 510000.0;
+        c1_.setCutoffWithDivider(R1_series, R2_pull, C1, sampleRate_);
 
         constexpr double C2 = 1.0e-6;
         constexpr double Rbias = 10000.0;
         c2_.setCutoff(Rbias * C2, sampleRate_);
 
         // --- 1. Clipping Stage Components ---
-        const double driveTaper = 1.0 - std::pow(1.0 - static_cast<double>(drive_), 2.5);
-        const double rMin = cleanMod_ ? 4700.0 : 51000.0;
-        rFeedback_ = rMin + driveTaper * 500000.0;
-
         constexpr double Cc = 51.0e-12;
         const double RCc = 1.0 / (2.0 * Cc * sampleRate_);
         RCc_ = RCc;
         invRCc_ = 1.0 / RCc;
-
-        Rp_ = (rFeedback_ * RCc) / (rFeedback_ + RCc);
-        clipper_.setPortResistance(static_cast<float>(Rp_));
 
         constexpr double Cz = 47.0e-9;
         constexpr double R3 = 4700.0;
@@ -229,8 +240,18 @@ private:
         twoRCz_ = 2.0 * RCz;
         invRzEq_ = 1.0 / (R3 + RCz);
 
+        updateClippingStage();
         updateToneNetwork();
+        updateLevelNetwork();
         updateOutputNetwork();
+    }
+
+    void updateClippingStage() noexcept {
+        const double driveTaper = 1.0 - std::pow(1.0 - static_cast<double>(drive_), 2.5);
+        const double rMin = cleanMod_ ? 4700.0 : 51000.0;
+        rFeedback_ = rMin + driveTaper * 500000.0;
+        Rp_ = (rFeedback_ * RCc_) / (rFeedback_ + RCc_);
+        clipper_.setPortResistance(static_cast<float>(Rp_));
     }
 
     void updateToneNetwork() noexcept {
@@ -240,6 +261,8 @@ private:
         constexpr double R8 = 220.0;
         constexpr double C6 = 220.0e-9;
         constexpr double R9 = 1000.0;
+        constexpr double Rbias = 10000.0;
+        constexpr double kin = 1.0 + R5 / Rbias; // 1.10
 
         const double delta = static_cast<double>(tone_) - 0.5;
         const double sign = (delta >= 0.0) ? 1.0 : -1.0;
@@ -248,18 +271,18 @@ private:
         const double p1 = w * P_tone;
         const double p2 = (1.0 - w) * P_tone;
 
-        const double B1 = P_tone * C6 * R8 + C6 * p1 * (p2 + R9);
+        const double B1 = C6 * (P_tone * R8 + p1 * (p2 + R9));
         const double B0 = P_tone;
 
-        const double A2 = R5 * C4 * (P_tone * C6 * R8 + C6 * p1 * p2);
-        const double A1 = P_tone * C6 * R8 + C6 * p1 * p2 + R5 * C4 * P_tone + R5 * C6 * p2;
-        const double A0 = P_tone;
+        const double A2 = R5 * C4 * C6 * (P_tone * R8 + p1 * p2);
+        const double A1 = kin * C6 * (P_tone * R8 + p1 * p2) + R5 * C4 * P_tone + R5 * C6 * p2;
+        const double A0 = kin * P_tone;
 
         const double K = 2.0 * sampleRate_;
         const double K2 = K * K;
 
         const double a0_raw = A2 * K2 + A1 * K + A0;
-        const double invA0 = (std::abs(a0_raw) > 1.0e-15) ? (1.0 / a0_raw) : 1.0;
+        const double invA0 = (std::abs(a0_raw) > 1.0e-25) ? (1.0 / a0_raw) : 1.0;
 
         tone_b0_ = (B1 * K + B0) * invA0;
         tone_b1_ = (2.0 * B0) * invA0;
@@ -267,6 +290,45 @@ private:
 
         tone_a1_ = (-2.0 * A2 * K2 + 2.0 * A0) * invA0;
         tone_a2_ = (A2 * K2 - A1 * K + A0) * invA0;
+    }
+
+    void updateLevelNetwork() noexcept {
+        if (level_ <= 1.0e-6f) {
+            lev_b0_ = lev_b1_ = lev_b2_ = 0.0;
+            lev_a1_ = lev_a2_ = 0.0;
+            return;
+        }
+
+        constexpr double Ca = 1.0e-6;      // C8 (1.0 uF)
+        constexpr double Ra = 1000.0;      // R11 (1.0 k)
+        constexpr double Rpot = 100000.0;  // VR3 (100 k)
+        constexpr double Cb = 100.0e-9;    // C7 (100 nF)
+        constexpr double Rb = 510000.0;    // R13 (510 k)
+
+        const double l = static_cast<double>(level_);
+        const double w = std::clamp(l * (0.20 + 0.80 * l), 1.0e-4, 0.9999);
+
+        const double R1 = (1.0 - w) * Rpot;
+        const double R2 = w * Rpot;
+        const double Rs = Ra + R1;
+
+        const double B2 = Ca * Cb * R2 * Rb;
+        const double A2 = Ca * Cb * (Rs * (R2 + Rb) + R2 * Rb);
+        const double A1 = Ca * (Ra + Rpot) + Cb * (R2 + Rb);
+        constexpr double A0 = 1.0;
+
+        const double K = 2.0 * sampleRate_;
+        const double K2 = K * K;
+
+        const double a0_raw = A2 * K2 + A1 * K + A0;
+        const double invA0 = (std::abs(a0_raw) > 1.0e-25) ? (1.0 / a0_raw) : 1.0;
+
+        lev_b0_ = (B2 * K2) * invA0;
+        lev_b1_ = (-2.0 * B2 * K2) * invA0;
+        lev_b2_ = lev_b0_;
+
+        lev_a1_ = (-2.0 * A2 * K2 + 2.0 * A0) * invA0;
+        lev_a2_ = (A2 * K2 - A1 * K + A0) * invA0;
     }
 
     void updateOutputNetwork() noexcept {
@@ -341,6 +403,14 @@ private:
     double tone_a2_ = 0.0;
     double tone_s1_ = 0.0;
     double tone_s2_ = 0.0;
+
+    double lev_b0_ = 1.0;
+    double lev_b1_ = 0.0;
+    double lev_b2_ = 0.0;
+    double lev_a1_ = 0.0;
+    double lev_a2_ = 0.0;
+    double lev_s1_ = 0.0;
+    double lev_s2_ = 0.0;
 
     double out_b0_ = 0.0;
     double out_b1_ = 0.0;

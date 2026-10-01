@@ -622,7 +622,7 @@ void testTubeScreamerTS9() {
         auto ts9Reference = [](C s, double fs, float drive, float tone, float level, bool cleanMod,
                                double rLeak = 1000000.0, double rStopper = 0.0, double cIn = 0.0) -> C {
             (void)fs;
-            const C h_c1 = 510000.0 / (510000.0 + 1.0 / (s * 22.0e-9));
+            const C h_c1 = 510000.0 / (511000.0 + 1.0 / (s * 22.0e-9));
             const C h_c2 = 10000.0 / (10000.0 + 1.0 / (s * 1.0e-6));
             const C h_in = h_c1 * h_c2;
 
@@ -645,23 +645,29 @@ void testTubeScreamerTS9() {
             constexpr double R8 = 220.0;
             constexpr double C6 = 220.0e-9;
             constexpr double R9 = 1000.0;
+            constexpr double Rbias = 10000.0;
+            constexpr double kin = 1.0 + R5 / Rbias; // 1.10
 
             const double delta = static_cast<double>(tone) - 0.5;
             const double sign = (delta >= 0.0) ? 1.0 : -1.0;
-            const double w = std::clamp(0.5 + 0.5 * sign * std::pow(std::abs(2.0 * delta), 1.6), 0.0001, 0.9999);
+            const double w_t = std::clamp(0.5 + 0.5 * sign * std::pow(std::abs(2.0 * delta), 1.6), 0.0001, 0.9999);
 
-            const double p1 = w * P_tone;
-            const double p2 = (1.0 - w) * P_tone;
+            const double p1 = w_t * P_tone;
+            const double p2 = (1.0 - w_t) * P_tone;
 
-            const double B1 = P_tone * C6 * R8 + C6 * p1 * (p2 + R9);
+            const double B1 = C6 * (P_tone * R8 + p1 * (p2 + R9));
             const double B0 = P_tone;
-            const double A2 = R5 * C4 * (P_tone * C6 * R8 + C6 * p1 * p2);
-            const double A1 = P_tone * C6 * R8 + C6 * p1 * p2 + R5 * C4 * P_tone + R5 * C6 * p2;
-            const double A0 = P_tone;
+            const double A2 = R5 * C4 * C6 * (P_tone * R8 + p1 * p2);
+            const double A1 = kin * C6 * (P_tone * R8 + p1 * p2) + R5 * C4 * P_tone + R5 * C6 * p2;
+            const double A0 = kin * P_tone;
 
             const C h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
 
-            const double levelScale = static_cast<double>(level) * (0.20 + 0.80 * static_cast<double>(level));
+            const double l = static_cast<double>(level);
+            const double w_l = std::clamp(l * (0.20 + 0.80 * l), 1.0e-4, 0.9999);
+            const C z_l = 1.0 / (s * 100.0e-9) + 510000.0;
+            const C low_l = (w_l * 100000.0 * z_l) / (w_l * 100000.0 + z_l);
+            const C h_level = (low_l / (1.0 / (s * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l)) * (510000.0 / z_l);
 
             constexpr double R14 = 470.0;
             constexpr double C9 = 10.0e-6;
@@ -680,7 +686,7 @@ void testTubeScreamerTS9() {
                 h_out = (Rp / routTot) * (s * routTot * C9) / (s * routTot * C9 + 1.0);
             }
 
-            return h_in * h_clip * h_tone * levelScale * h_out;
+            return h_in * h_clip * h_tone * h_level * h_out;
         };
 
         double maxRelErr = 0.0;
@@ -689,34 +695,36 @@ void testTubeScreamerTS9() {
             for (float drvVal : {0.0f, 0.5f, 1.0f}) {
                 for (float toneVal : {0.0f, 0.5f, 1.0f}) {
                     for (float levVal : {0.5f, 1.0f}) {
-                        for (double fVal : {30.0, 100.0, 1000.0, 4000.0}) {
-                            dsp::circuits::pedals::TubeScreamerTS9 pedal{};
-                            pedal.prepare(fsVal);
-                            pedal.setDrive(drvVal);
-                            pedal.setTone(toneVal);
-                            pedal.setLevel(levVal);
-                            pedal.setCleanMod(false);
+                        for (bool cleanVal : {false, true}) {
+                            for (double fVal : {30.0, 100.0, 1000.0, 4000.0}) {
+                                dsp::circuits::pedals::TubeScreamerTS9 pedal{};
+                                pedal.prepare(fsVal);
+                                pedal.setDrive(drvVal);
+                                pedal.setTone(toneVal);
+                                pedal.setLevel(levVal);
+                                pedal.setCleanMod(cleanVal);
 
-                            constexpr float ampIn = 1.0e-5f;
-                            std::complex<double> sum{0.0, 0.0};
-                            const int totalSamples = static_cast<int>(fsVal * 0.6);
-                            const int startSamples = static_cast<int>(fsVal * 0.4);
-                            for (int n = 0; n < totalSamples; ++n) {
-                                const double phase = 2.0 * std::numbers::pi * fVal * static_cast<double>(n) / fsVal;
-                                const float vin = ampIn * static_cast<float>(std::sin(phase));
-                                const float out = pedal.processSample(vin);
-                                if (n >= startSamples) {
-                                    sum += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
+                                constexpr float ampIn = 1.0e-5f;
+                                std::complex<double> sum{0.0, 0.0};
+                                const int totalSamples = static_cast<int>(fsVal * 0.6);
+                                const int startSamples = static_cast<int>(fsVal * 0.4);
+                                for (int n = 0; n < totalSamples; ++n) {
+                                    const double phase = 2.0 * std::numbers::pi * fVal * static_cast<double>(n) / fsVal;
+                                    const float vin = ampIn * static_cast<float>(std::sin(phase));
+                                    const float out = pedal.processSample(vin);
+                                    if (n >= startSamples) {
+                                        sum += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
+                                    }
                                 }
+                                const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
+
+                                const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
+                                const C ref = ts9Reference(s, fsVal, drvVal, toneVal, levVal, cleanVal);
+
+                                const double relErr = std::abs(meas - ref) / std::abs(ref) * 100.0;
+                                maxRelErr = std::max(maxRelErr, relErr);
+                                ++count;
                             }
-                            const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
-
-                            const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
-                            const C ref = ts9Reference(s, fsVal, drvVal, toneVal, levVal, false);
-
-                            const double relErr = std::abs(meas - ref) / std::abs(ref) * 100.0;
-                            maxRelErr = std::max(maxRelErr, relErr);
-                            ++count;
                         }
                     }
                 }
@@ -727,7 +735,7 @@ void testTubeScreamerTS9() {
         std::ostringstream msgMat;
         msgMat << "Max complex relative error vs physical model across all " << count << " operating points = "
                << std::fixed << std::setprecision(5) << maxRelErr << "% (<2.0% required)";
-        reportResult("TS9 Complete Small-Signal Discrete Transfer Matrix (30-4k Hz x 144 Pts)", passMatrix, msgMat.str());
+        reportResult("TS9 Complete Small-Signal Discrete Transfer Matrix (30-4k Hz x 288 Pts)", passMatrix, msgMat.str());
     }
 
     // 6. Silence, Automation & Clean Mute Response (DC Decay & Reopen Check)
@@ -838,7 +846,7 @@ void testTubeScreamerTS9() {
                     const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
 
                     const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
-                    const C h_c1 = 510000.0 / (510000.0 + 1.0 / (s * 22.0e-9));
+                    const C h_c1 = 510000.0 / (511000.0 + 1.0 / (s * 22.0e-9));
                     const C h_c2 = 10000.0 / (10000.0 + 1.0 / (s * 1.0e-6));
                     const C h_in = h_c1 * h_c2;
                     const C z_z = 4700.0 + 1.0 / (s * 47.0e-9);
@@ -850,14 +858,22 @@ void testTubeScreamerTS9() {
                     const C h_clip = 1.0 + z_fb / z_z;
 
                     constexpr double P_tone = 20000.0, R5 = 1000.0, C4 = 220.0e-9, R8 = 220.0, C6 = 220.0e-9, R9 = 1000.0;
+                    constexpr double Rbias = 10000.0;
+                    constexpr double kin = 1.0 + R5 / Rbias;
                     const double p1 = 0.5 * P_tone, p2 = 0.5 * P_tone;
-                    const double B1 = P_tone * C6 * R8 + C6 * p1 * (p2 + R9), B0 = P_tone;
-                    const double A2 = R5 * C4 * (P_tone * C6 * R8 + C6 * p1 * p2);
-                    const double A1 = P_tone * C6 * R8 + C6 * p1 * p2 + R5 * C4 * P_tone + R5 * C6 * p2, A0 = P_tone;
+                    const double B1 = C6 * (P_tone * R8 + p1 * (p2 + R9)), B0 = P_tone;
+                    const double A2 = R5 * C4 * C6 * (P_tone * R8 + p1 * p2);
+                    const double A1 = kin * C6 * (P_tone * R8 + p1 * p2) + R5 * C4 * P_tone + R5 * C6 * p2, A0 = kin * P_tone;
                     const C h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
 
+                    constexpr double l = 1.0;
+                    const double w_l = std::clamp(l * (0.20 + 0.80 * l), 1.0e-4, 0.9999);
+                    const C z_l = 1.0 / (s * 100.0e-9) + 510000.0;
+                    const C low_l = (w_l * 100000.0 * z_l) / (w_l * 100000.0 + z_l);
+                    const C h_level = (low_l / (1.0 / (s * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l)) * (510000.0 / z_l);
+
                     const C hOut = outputRef(s, amp.rStopper, amp.cIn, amp.rLeak);
-                    const C ref = h_in * h_clip * h_tone * 1.0 * hOut;
+                    const C ref = h_in * h_clip * h_tone * h_level * hOut;
 
                     const double relErr = std::abs(meas - ref) / std::abs(ref) * 100.0;
                     maxGridRelErr = std::max(maxGridRelErr, relErr);
@@ -872,7 +888,8 @@ void testTubeScreamerTS9() {
         reportResult("TS9 Preamp Grid Termination Frequency Match Across All 5 Presets (30-4k Hz)", passGrid, msgGrid.str());
     }
 
-    // 9. Mutation Rejection: Verifies actual pedal output rejects corrupted models (missing C2 or bypassed grid load)
+    // 9. Mutation Rejection: Verifies actual pedal output rejects corrupted models
+    // (missing C2, bypassed grid load, missing level coupling network, missing tone bias)
     {
         dsp::circuits::pedals::TubeScreamerTS9 pedal{};
         pedal.prepare(48000.0);
@@ -895,30 +912,75 @@ void testTubeScreamerTS9() {
                 sum += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
             }
         }
-        const std::complex<double> meas = std::complex<double>(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
+        const std::complex<double> meas30 = std::complex<double>(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
 
-        // Mutated reference: C2 missing (only C1 highpass, missing ~13% attenuation from C2=1uF/10k at 30Hz)
+        // Mutated reference A: C2 missing (only C1 highpass, missing ~13% attenuation from C2=1uF/10k at 30Hz)
         const std::complex<double> s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
-        const std::complex<double> h_c1 = 510000.0 / (510000.0 + 1.0 / (s * 22.0e-9));
+        const std::complex<double> h_c1 = 510000.0 / (511000.0 + 1.0 / (s * 22.0e-9));
         const std::complex<double> z_z = 4700.0 + 1.0 / (s * 47.0e-9);
         constexpr double is_d = 2.52e-9, eta = 1.752, vt = 0.02585;
         constexpr double gd0 = 2.0 * is_d / (eta * vt);
         const std::complex<double> z_fb = 1.0 / (1.0 / 4700.0 + s * 51.0e-12 + gd0);
         const std::complex<double> h_clip = 1.0 + z_fb / z_z;
         constexpr double P_tone = 20000.0, R5 = 1000.0, C4 = 220.0e-9, R8 = 220.0, C6 = 220.0e-9, R9 = 1000.0;
+        constexpr double Rbias = 10000.0;
+        constexpr double kin = 1.0 + R5 / Rbias;
         const double p1 = 0.5 * P_tone, p2 = 0.5 * P_tone;
-        const double B1 = P_tone * C6 * R8 + C6 * p1 * (p2 + R9), B0 = P_tone;
-        const double A2 = R5 * C4 * (P_tone * C6 * R8 + C6 * p1 * p2);
-        const double A1 = P_tone * C6 * R8 + C6 * p1 * p2 + R5 * C4 * P_tone + R5 * C6 * p2, A0 = P_tone;
+        const double B1 = C6 * (P_tone * R8 + p1 * (p2 + R9)), B0 = P_tone;
+        const double A2 = R5 * C4 * C6 * (P_tone * R8 + p1 * p2);
+        const double A1 = kin * C6 * (P_tone * R8 + p1 * p2) + R5 * C4 * P_tone + R5 * C6 * p2, A0 = kin * P_tone;
         const std::complex<double> h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
+
+        constexpr double l = 1.0;
+        const double w_l = std::clamp(l * (0.20 + 0.80 * l), 1.0e-4, 0.9999);
+        const std::complex<double> z_l = 1.0 / (s * 100.0e-9) + 510000.0;
+        const std::complex<double> low_l = (w_l * 100000.0 * z_l) / (w_l * 100000.0 + z_l);
+        const std::complex<double> h_level = (low_l / (1.0 / (s * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l)) * (510000.0 / z_l);
+
         const double routTot = 470.0 + 100000.0;
         const std::complex<double> h_out = (100000.0 / routTot) * (s * routTot * 10.0e-6) / (s * routTot * 10.0e-6 + 1.0);
 
-        const std::complex<double> ref_mutated_no_C2 = h_c1 * h_clip * h_tone * 1.0 * h_out;
-        const double errMissingC2 = std::abs(meas - ref_mutated_no_C2) / std::abs(meas) * 100.0;
+        const std::complex<double> ref_mutated_no_C2 = h_c1 * h_clip * h_tone * h_level * h_out;
+        const double errMissingC2 = std::abs(meas30 - ref_mutated_no_C2) / std::abs(meas30) * 100.0;
         const bool passRejectMissingC2 = (errMissingC2 > 10.0);
 
-        // Test B: Verify actual pedal with JCM800 load rejects unloaded reference at 4000 Hz
+        // Mutated reference B: Level network bypassed (replaced by uncoupled scalar levelScale)
+        const std::complex<double> h_c2 = 10000.0 / (10000.0 + 1.0 / (s * 1.0e-6));
+        const std::complex<double> ref_mutated_scalar_level = (h_c1 * h_c2) * h_clip * h_tone * 1.0 * h_out;
+        const double errScalarLevel = std::abs(meas30 - ref_mutated_scalar_level) / std::abs(meas30) * 100.0;
+        const bool passRejectScalarLevel = (errScalarLevel > 5.0);
+
+        // Mutated reference C: Tone bias 10k omitted (kin = 1.0) tested at 1000 Hz
+        pedal.reset();
+        constexpr double f1k = 1000.0;
+        std::complex<double> sum1k{0.0, 0.0};
+        for (int n = 0; n < totalSamples; ++n) {
+            const double phase = 2.0 * std::numbers::pi * f1k * static_cast<double>(n) / fsVal;
+            const float vin = ampIn * static_cast<float>(std::sin(phase));
+            const float out = pedal.processSample(vin);
+            if (n >= startSamples) {
+                sum1k += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
+            }
+        }
+        const std::complex<double> meas1k = std::complex<double>(0.0, 2.0) * sum1k / (static_cast<double>(totalSamples - startSamples) * ampIn);
+        const std::complex<double> s1k(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * f1k / fsVal));
+        const std::complex<double> h_c1_1k = 510000.0 / (511000.0 + 1.0 / (s1k * 22.0e-9));
+        const std::complex<double> h_c2_1k = 10000.0 / (10000.0 + 1.0 / (s1k * 1.0e-6));
+        const std::complex<double> z_z_1k = 4700.0 + 1.0 / (s1k * 47.0e-9);
+        const std::complex<double> z_fb_1k = 1.0 / (1.0 / 4700.0 + s1k * 51.0e-12 + gd0);
+        const std::complex<double> h_clip_1k = 1.0 + z_fb_1k / z_z_1k;
+        const double A1_noBias = 1.0 * C6 * (P_tone * R8 + p1 * p2) + R5 * C4 * P_tone + R5 * C6 * p2;
+        const double A0_noBias = 1.0 * P_tone;
+        const std::complex<double> h_tone_noBias = (B1 * s1k + B0) / (A2 * s1k * s1k + A1_noBias * s1k + A0_noBias);
+        const std::complex<double> z_l_1k = 1.0 / (s1k * 100.0e-9) + 510000.0;
+        const std::complex<double> low_l_1k = (w_l * 100000.0 * z_l_1k) / (w_l * 100000.0 + z_l_1k);
+        const std::complex<double> h_level_1k = (low_l_1k / (1.0 / (s1k * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l_1k)) * (510000.0 / z_l_1k);
+        const std::complex<double> h_out_1k = (100000.0 / routTot) * (s1k * routTot * 10.0e-6) / (s1k * routTot * 10.0e-6 + 1.0);
+        const std::complex<double> ref_no_bias = (h_c1_1k * h_c2_1k) * h_clip_1k * h_tone_noBias * h_level_1k * h_out_1k;
+        const double errNoBias = std::abs(meas1k - ref_no_bias) / std::abs(meas1k) * 100.0;
+        const bool passRejectNoBias = (errNoBias > 2.0);
+
+        // Mutated reference D: Verify actual pedal with JCM800 load rejects unloaded reference at 4000 Hz
         pedal.reset();
         pedal.setLoadParameters(1000000.0f, 68000.0f, 210.0e-12f);
         constexpr double f4k = 4000.0;
@@ -933,26 +995,29 @@ void testTubeScreamerTS9() {
         }
         const std::complex<double> measLoaded = std::complex<double>(0.0, 2.0) * sum4k / (static_cast<double>(totalSamples - startSamples) * ampIn);
 
-        // Reference without grid load (unloaded 100k pull-down only)
         const std::complex<double> s4k(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * f4k / fsVal));
-        const std::complex<double> h_c1_4k = 510000.0 / (510000.0 + 1.0 / (s4k * 22.0e-9));
+        const std::complex<double> h_c1_4k = 510000.0 / (511000.0 + 1.0 / (s4k * 22.0e-9));
         const std::complex<double> h_c2_4k = 10000.0 / (10000.0 + 1.0 / (s4k * 1.0e-6));
         const std::complex<double> z_z_4k = 4700.0 + 1.0 / (s4k * 47.0e-9);
         const std::complex<double> z_fb_4k = 1.0 / (1.0 / 4700.0 + s4k * 51.0e-12 + gd0);
         const std::complex<double> h_clip_4k = 1.0 + z_fb_4k / z_z_4k;
         const std::complex<double> h_tone_4k = (B1 * s4k + B0) / (A2 * s4k * s4k + A1 * s4k + A0);
+        const std::complex<double> z_l_4k = 1.0 / (s4k * 100.0e-9) + 510000.0;
+        const std::complex<double> low_l_4k = (w_l * 100000.0 * z_l_4k) / (w_l * 100000.0 + z_l_4k);
+        const std::complex<double> h_level_4k = (low_l_4k / (1.0 / (s4k * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l_4k)) * (510000.0 / z_l_4k);
         const std::complex<double> h_out_unloaded = (100000.0 / routTot) * (s4k * routTot * 10.0e-6) / (s4k * routTot * 10.0e-6 + 1.0);
-        const std::complex<double> ref_unloaded = h_c1_4k * h_c2_4k * h_clip_4k * h_tone_4k * 1.0 * h_out_unloaded;
+        const std::complex<double> ref_unloaded = (h_c1_4k * h_c2_4k) * h_clip_4k * h_tone_4k * h_level_4k * h_out_unloaded;
 
         const double errUnloaded = std::abs(measLoaded - ref_unloaded) / std::abs(measLoaded) * 100.0;
         const bool passRejectUnloaded = (errUnloaded > 2.0);
 
         std::ostringstream msgMut;
-        msgMut << "Detected and rejected missing C2 (Discrepancy = " << std::fixed << std::setprecision(2)
-               << errMissingC2 << "% > 10.0%) and bypassed grid load (Discrepancy = "
-               << errUnloaded << "% > 2.0%)";
-        reportResult("TS9 Mutation Rejection (Rejects Missing C2 and Bypassed Grid Termination)",
-                     passRejectMissingC2 && passRejectUnloaded, msgMut.str());
+        msgMut << "Detected and rejected missing C2 (" << std::fixed << std::setprecision(1) << errMissingC2 << "% err), "
+               << "bypassed level net (" << errScalarLevel << "% err), "
+               << "missing tone bias (" << errNoBias << "% err), "
+               << "bypassed grid load (" << errUnloaded << "% err)";
+        reportResult("TS9 Mutation Rejection (Rejects Corrupted Circuit Topologies)",
+                     passRejectMissingC2 && passRejectScalarLevel && passRejectNoBias && passRejectUnloaded, msgMut.str());
     }
 
     // 10. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
