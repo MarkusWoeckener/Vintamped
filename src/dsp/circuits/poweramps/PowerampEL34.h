@@ -2,6 +2,7 @@
 
 #include "PowerampBase.h"
 #include "PhaseInverterJCM800.h"
+#include "NFBNetworkJCM800.h"
 #include <algorithm>
 #include <cmath>
 
@@ -34,7 +35,7 @@ public:
         transformer_.setSecondaryImpedance(8.0f);
         transformer_.setSaturationVoltage(420.0f);
         transformer_.setNominalSupplyVoltage(460.0f);
-        nfb_.setFeedbackFactor(0.0318f); // Authentic 2203: 100k NFB from 4-Ohm tap (0.0449 / sqrt(2) ~ 0.0318 referenced to 8-Ohm secondary)
+        // Authentic 2203 NFB & Presence network per Drawing 2 (nominal ~0.02622 at DC)
         nfb_.setPresence(0.5f);
         nfb_.setResonance(0.0f); // Authentic stock 2203 has no Resonance / Depth control
     }
@@ -132,7 +133,8 @@ public:
     [[nodiscard]] PhaseInverterJCM800& getPhaseInverter() noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
     [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
-    [[nodiscard]] const NFBNetwork& getNFB() const noexcept { return nfb_; }
+    [[nodiscard]] const NFBNetworkJCM800& getNFB() const noexcept { return nfb_; }
+    [[nodiscard]] NFBNetworkJCM800& getNFB() noexcept { return nfb_; }
     [[nodiscard]] inline float getPhaseInverterSupplyVoltage() const noexcept {
         return phaseInverter_.getCurrentSupplyVoltage();
     }
@@ -210,7 +212,7 @@ private:
     PhaseInverterJCM800 phaseInverter_;
     PowerSupplySag sag_{460.0f, 0.04f, 0.005f, 0.050f};
     OutputTransformer transformer_{1750.0f, 8.0f, 420.0f};
-    NFBNetwork nfb_{0.090f, 0.25f};
+    NFBNetworkJCM800 nfb_;
 };
 
 } // namespace dsp::circuits::poweramps

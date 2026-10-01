@@ -5,10 +5,80 @@
 #include <numbers>
 #include <algorithm>
 #include <cassert>
+#include <complex>
 
 #include "dsp/circuits/poweramps/PhaseInverterJCM800.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
 #include "dsp/circuits/poweramps/PowerampBase.h"
+#include "dsp/circuits/poweramps/NFBNetworkJCM800.h"
+
+// =============================================================================
+// Independent Physical / Analytical Reference for JCM800 NFB & Presence Network
+// Solves exact complex node admittance and frequency response per Drawing 2
+// =============================================================================
+struct JCM800NFBReference {
+    static constexpr double R22 = 100000.0;
+    static constexpr double Rsource = 0.2; // OT secondary winding DCR
+    static constexpr double R22_eff = R22 + Rsource;
+    static constexpr double R23 = 4700.0;
+    static constexpr double C17_nom = 100.0e-9;
+    static constexpr double Rpot = 22000.0;
+    static constexpr double ktap = 0.7071067811865475244; // 1 / sqrt(2)
+    static constexpr double Y_PI = 4.69327e-5;
+
+    struct Response {
+        double mag_db;
+        double phase_deg;
+    };
+
+    static Response evaluateAnalog(double freq, double presence, double c17 = C17_nom, bool invertPot = false) {
+        const double Rp = invertPot ? (presence * Rpot) : ((1.0 - presence) * Rpot);
+        const double G22 = 1.0 / R22_eff;
+        const double G23 = 1.0 / R23;
+        const double G0 = G22 + G23 + Y_PI;
+
+        const double w = 2.0 * std::numbers::pi * freq;
+        const std::complex<double> s(0.0, w);
+
+        const std::complex<double> num = G22 * (1.0 + s * Rp * c17);
+        const std::complex<double> den = G0 + s * c17 * (1.0 + G0 * Rp);
+        const std::complex<double> H_sec = ktap * (num / den);
+
+        const double mag_db = 20.0 * std::log10(std::abs(H_sec));
+        const double phase_deg = std::arg(H_sec) * 180.0 / std::numbers::pi;
+        return { mag_db, phase_deg };
+    }
+
+    static Response evaluateDiscrete(double freq, double presence, double sampleRate, double c17 = C17_nom, bool invertPot = false) {
+        const double Rp = invertPot ? (presence * Rpot) : ((1.0 - presence) * Rpot);
+        const double G22 = 1.0 / R22_eff;
+        const double G23 = 1.0 / R23;
+        const double G0 = G22 + G23 + Y_PI;
+
+        const double b0 = G22;
+        const double b1 = G22 * Rp * c17;
+        const double a0 = G0;
+        const double a1 = c17 * (1.0 + G0 * Rp);
+
+        const double K = 2.0 * sampleRate;
+        const double B0 = b0 + b1 * K;
+        const double B1 = b0 - b1 * K;
+        const double A0 = a0 + a1 * K;
+        const double A1 = a0 - a1 * K;
+
+        const double beta0 = ktap * (B0 / A0);
+        const double beta1 = ktap * (B1 / A0);
+        const double alpha1 = A1 / A0;
+
+        const double w = 2.0 * std::numbers::pi * freq;
+        const std::complex<double> z = std::polar(1.0, w / sampleRate);
+        const std::complex<double> H_discrete = (beta0 + beta1 / z) / (1.0 + alpha1 / z);
+
+        const double mag_db = 20.0 * std::log10(std::abs(H_discrete));
+        const double phase_deg = std::arg(H_discrete) * 180.0 / std::numbers::pi;
+        return { mag_db, phase_deg };
+    }
+};
 
 // =============================================================================
 // Independent Physical / Analytical Reference Calculator for JCM800 2203 LTP
@@ -183,6 +253,8 @@ int main(int argc, char* argv[]) {
     bool mutateFreeze = false;
     bool mutateNfb = false;
     bool mutateC18 = false;
+    bool mutateC17 = false;
+    bool mutatePotWiring = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--mutate-highpass") {
@@ -197,6 +269,12 @@ int main(int argc, char* argv[]) {
         } else if (arg == "--mutate-c18") {
             mutateC18 = true;
             std::cout << ">>> MUTATION ACTIVE: Placing C18 Across Plates Instead of u2-u1 <---\n";
+        } else if (arg == "--mutate-c17") {
+            mutateC17 = true;
+            std::cout << ">>> MUTATION ACTIVE: Mutating C17 from 100 nF to 10 nF <---\n";
+        } else if (arg == "--mutate-pot-wiring") {
+            mutatePotWiring = true;
+            std::cout << ">>> MUTATION ACTIVE: Inverting Presence Potentiometer Wiring <---\n";
         }
     }
 
@@ -528,6 +606,8 @@ int main(int argc, char* argv[]) {
         const float peakNeg = std::max(maxNeg_pos, std::abs(maxNeg_neg));
         const float vCc1_charged = piStage.getCapacitorNegVoltage();
         const float vCc2_charged = piStage.getCapacitorPosVoltage();
+        (void)vCc1_charged;
+        (void)vCc2_charged;
         const float effBias1_charged = piStage.getEffectiveBiasPos();
         const float effBias2_charged = piStage.getEffectiveBiasNeg();
 
@@ -744,6 +824,176 @@ int main(int argc, char* argv[]) {
                       << plateDelta << " V).\n";
         } else {
             std::cerr << "  [FAIL] Gegenprobe F: Missing plate load back-reaction was not detected!\n";
+            allTestsPassed = false;
+        }
+
+        // Gegenprobe G: Mutated C17 Value (10 nF instead of 100 nF)
+        {
+            dsp::circuits::poweramps::NFBNetworkJCM800 mutC17Net;
+            mutC17Net.prepare(192000.0);
+            mutC17Net.setPresence(1.0f);
+            mutC17Net.setMutateC17ForTest(10.0e-9);
+
+            const auto nominalRef = JCM800NFBReference::evaluateAnalog(1000.0, 1.0);
+            const double b0 = mutC17Net.getB0();
+            const double b1 = mutC17Net.getB1();
+            const double a1 = mutC17Net.getA1();
+            const double w = 2.0 * std::numbers::pi * 1000.0;
+            const std::complex<double> z = std::polar(1.0, w / 192000.0);
+            const std::complex<double> H_mut = (b0 + b1 / z) / (1.0 + a1 / z);
+            const double magMut = 20.0 * std::log10(std::abs(H_mut));
+            const double discrepancy = std::abs(magMut - nominalRef.mag_db);
+
+            std::cout << "  Counter-Test G (Mutated C17 = 10 nF): Discrepancy at 1 kHz / Pres 1.0 = "
+                      << discrepancy << " dB\n";
+            if (discrepancy > 5.0) {
+                std::cout << "  [PASS] Gegenprobe G: Mutated C17 capacitor value strictly distinguished & rejected (error = "
+                          << discrepancy << " dB > 0.1 dB bound).\n";
+            } else {
+                std::cerr << "  [FAIL] Gegenprobe G: Mutated C17 was not detected!\n";
+                allTestsPassed = false;
+            }
+        }
+
+        // Gegenprobe H: Mutated Potentiometer Wiring (Inverted LIN taper)
+        {
+            dsp::circuits::poweramps::NFBNetworkJCM800 mutPotNet;
+            mutPotNet.prepare(192000.0);
+            mutPotNet.setPresence(1.0f);
+            mutPotNet.setMutatePotWiringForTest(true);
+
+            const auto nominalRef = JCM800NFBReference::evaluateAnalog(10000.0, 1.0);
+            const double b0 = mutPotNet.getB0();
+            const double b1 = mutPotNet.getB1();
+            const double a1 = mutPotNet.getA1();
+            const double w = 2.0 * std::numbers::pi * 10000.0;
+            const std::complex<double> z = std::polar(1.0, w / 192000.0);
+            const std::complex<double> H_mut = (b0 + b1 / z) / (1.0 + a1 / z);
+            const double magMut = 20.0 * std::log10(std::abs(H_mut));
+            const double discrepancy = std::abs(magMut - nominalRef.mag_db);
+
+            std::cout << "  Counter-Test H (Inverted Presence Potentiometer Wiring): Discrepancy at 10 kHz / Pres 1.0 = "
+                      << discrepancy << " dB\n";
+            if (discrepancy > 15.0) {
+                std::cout << "  [PASS] Gegenprobe H: Inverted pot wiring strictly distinguished & rejected (error = "
+                          << discrepancy << " dB > 0.1 dB bound).\n";
+            } else {
+                std::cerr << "  [FAIL] Gegenprobe H: Inverted pot wiring was not detected!\n";
+                allTestsPassed = false;
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // TEST 7: Authentic JCM800 NFB & Presence Network Verification (Drawing 2)
+    // -------------------------------------------------------------------------
+    std::cout << "\n--- TEST 7: Authentic JCM800 NFB & Presence Network Verification (Drawing 2) ---\n";
+    {
+        bool test7Passed = true;
+        const std::vector<double> rates = { 192000.0, 384000.0 };
+        const std::vector<double> presences = { 0.0, 0.5, 1.0 };
+        const std::vector<double> freqs = { 20.0, 100.0, 1000.0, 5000.0, 10000.0 };
+
+        double globalMaxMagErrDiscrete = 0.0;
+        double globalMaxPhaseErrDiscrete = 0.0;
+        double globalMaxMagErrAnalog = 0.0;
+        double globalMaxPhaseErrAnalog = 0.0;
+
+        for (double fs : rates) {
+            std::cout << "\n  [Rate fs = " << static_cast<int>(fs / 1000.0) << " kHz]\n";
+
+            for (double p : presences) {
+                dsp::circuits::poweramps::NFBNetworkJCM800 net;
+                net.prepare(fs);
+                net.setPresence(static_cast<float>(p));
+
+                if (mutateC17) {
+                    net.setMutateC17ForTest(10.0e-9);
+                }
+                if (mutatePotWiring) {
+                    net.setMutatePotWiringForTest(true);
+                }
+
+                std::cout << "    Presence = " << p << ":\n";
+
+                for (double f : freqs) {
+                    // 1. Independent complex analytical references
+                    const auto refAnalog = JCM800NFBReference::evaluateAnalog(f, p);
+                    const auto refDiscrete = JCM800NFBReference::evaluateDiscrete(f, p, fs);
+
+                    // 2. Product filter evaluation (Direct Form II z-domain response)
+                    const double b0 = net.getB0();
+                    const double b1 = net.getB1();
+                    const double a1 = net.getA1();
+
+                    const double w = 2.0 * std::numbers::pi * f;
+                    const std::complex<double> z = std::polar(1.0, w / fs);
+                    const std::complex<double> H_prod = (b0 + b1 / z) / (1.0 + a1 / z);
+
+                    const double magProd = 20.0 * std::log10(std::abs(H_prod));
+                    const double phaseProd = std::arg(H_prod) * 180.0 / std::numbers::pi;
+
+                    // Also verify sample processing consistency
+                    net.reset();
+                    constexpr int burstSamples = 2000;
+                    double sumCos = 0.0, sumSin = 0.0;
+                    for (int i = 0; i < burstSamples; ++i) {
+                        const double t = static_cast<double>(i) / fs;
+                        const float in = static_cast<float>(std::sin(w * t));
+                        const float out = net.processSample(in, 0.0f);
+                        if (i >= 1000) {
+                            sumCos += out * std::cos(w * t);
+                            sumSin += out * std::sin(w * t);
+                        }
+                    }
+                    const double measMag = 2.0 * std::hypot(sumCos, sumSin) / 1000.0;
+                    const double sampleProcDiffDb = std::abs(20.0 * std::log10(measMag) - magProd);
+                    (void)sampleProcDiffDb;
+                    assert(sampleProcDiffDb < 0.05);
+
+                    // Deviations
+                    const double errMagDisc = std::abs(magProd - refDiscrete.mag_db);
+                    const double errPhaseDisc = std::abs(phaseProd - refDiscrete.phase_deg);
+                    const double errMagAnalog = std::abs(magProd - refAnalog.mag_db);
+                    const double errPhaseAnalog = std::abs(phaseProd - refAnalog.phase_deg);
+
+                    globalMaxMagErrDiscrete = std::max(globalMaxMagErrDiscrete, errMagDisc);
+                    globalMaxPhaseErrDiscrete = std::max(globalMaxPhaseErrDiscrete, errPhaseDisc);
+                    globalMaxMagErrAnalog = std::max(globalMaxMagErrAnalog, errMagAnalog);
+                    globalMaxPhaseErrAnalog = std::max(globalMaxPhaseErrAnalog, errPhaseAnalog);
+
+                    std::cout << "      f = " << std::setw(5) << static_cast<int>(f) << " Hz: "
+                              << "Prod = " << std::setw(6) << magProd << " dB, " << std::setw(6) << phaseProd << " deg | "
+                              << "DiscRef = " << std::setw(6) << refDiscrete.mag_db << " dB | "
+                              << "AnaRef = " << std::setw(6) << refAnalog.mag_db << " dB | "
+                              << "dMagAna = " << std::setw(6) << errMagAnalog << " dB, "
+                              << "dPhAna = " << std::setw(6) << errPhaseAnalog << " deg\n";
+
+                    // Strict criteria per Codex:
+                    // Discrete deviation: |dMag| <= 0.01 dB, |dPhase| <= 0.05 deg
+                    // Analog deviation:   |dMag| <= 0.10 dB, |dPhase| <= 1.00 deg
+                    if (errMagDisc > 0.01 || errPhaseDisc > 0.05) {
+                        std::cerr << "      [FAIL] Discrete model discrepancy at " << f << " Hz, Presence " << p << "!\n";
+                        test7Passed = false;
+                    }
+                    if (errMagAnalog > 0.10 || errPhaseAnalog > 1.00) {
+                        std::cerr << "      [FAIL] Analog tolerance exceeded (>0.1 dB or >1.0 deg) at " << f << " Hz, Presence " << p << "!\n";
+                        test7Passed = false;
+                    }
+                }
+            }
+        }
+
+        std::cout << "\n  --- JCM800 NFB & Presence Global Error Summary ---\n";
+        std::cout << "  Max Deviation from Discrete Reference: Mag = " << globalMaxMagErrDiscrete
+                  << " dB (bound: <= 0.01 dB), Phase = " << globalMaxPhaseErrDiscrete << " deg (bound: <= 0.05 deg)\n";
+        std::cout << "  Max Deviation from Analog Reference:   Mag = " << globalMaxMagErrAnalog
+                  << " dB (bound: <= 0.10 dB), Phase = " << globalMaxPhaseErrAnalog << " deg (bound: <= 1.00 deg)\n";
+
+        if (test7Passed) {
+            std::cout << "  [PASS] JCM800 NFB and Presence network matches analytical reference across all frequencies and rates.\n";
+        } else {
+            std::cerr << "  [FAIL] JCM800 NFB and Presence network failed verification criteria!\n";
             allTestsPassed = false;
         }
     }
