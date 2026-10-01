@@ -115,6 +115,25 @@ public:
     [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
     [[nodiscard]] const wdf::TriodeStage& getV1bColdClipper() const noexcept { return v1bColdClipper_; }
 
+    // Test accessors and public coefficients for direct filter inspection & verification
+    float gain_b0_ = 1.0f;
+    float gain_b1_ = 0.0f;
+    float gain_b2_ = 0.0f;
+    float gain_a1_ = 0.0f;
+    float gain_a2_ = 0.0f;
+    float interstage_b0_ = 0.5f;
+    float interstage_b1_ = 0.0f;
+    float interstage_a1_ = 0.0f;
+
+    [[nodiscard]] inline float getGainB0() const noexcept { return gain_b0_; }
+    [[nodiscard]] inline float getGainB1() const noexcept { return gain_b1_; }
+    [[nodiscard]] inline float getGainB2() const noexcept { return gain_b2_; }
+    [[nodiscard]] inline float getGainA1() const noexcept { return gain_a1_; }
+    [[nodiscard]] inline float getGainA2() const noexcept { return gain_a2_; }
+    [[nodiscard]] inline float getInterstageB0() const noexcept { return interstage_b0_; }
+    [[nodiscard]] inline float getInterstageB1() const noexcept { return interstage_b1_; }
+    [[nodiscard]] inline float getInterstageA1() const noexcept { return interstage_a1_; }
+
     /**
      * @brief Process a single input sample (Vin in Volts).
      * @return Preamp output voltage in Volts.
@@ -150,22 +169,16 @@ private:
     void updatePrePeakerFilter() noexcept {}
 
     void updateGainFilter() noexcept {
-        if (preampGain_ <= 1.0e-6f) {
-            gain_b0_ = 0.0f;
-            gain_b1_ = 0.0f;
-            gain_b2_ = 0.0f;
-            gain_a1_ = 0.0f;
-            gain_a2_ = 0.0f;
-            return;
-        }
-
+        // Taper: Continuous smooth quadratic approximation w = gain^2 of the 1M Audio Log pot (VR1).
+        // Mute clamp: When w <= 1.0e-4 (preampGain <= 0.01 / 1% rotation), wiper is grounded,
+        // clamping all biquad coefficients to 0 for an exact clean mute.
         const double w = static_cast<double>(std::clamp(preampGain_ * preampGain_, 0.0f, 1.0f));
 
         if (w > 0.0001) {
-            constexpr double Rs = 470000.0;    // 470k Treble Peaker Resistor
-            constexpr double Cs = 470.0e-12;   // 470pF Treble Peaker Capacitor
-            constexpr double Rp = 1000000.0;   // 1M Pre-Amp Gain Potentiometer
-            constexpr double Cb = 1000.0e-12;  // 1000pF Bright Cap
+            constexpr double Rs = 470000.0;    // 470k Treble Peaker Resistor (R5)
+            constexpr double Cs = 470.0e-12;   // 470pF Treble Peaker Capacitor (C4)
+            constexpr double Rp = 1000000.0;   // 1M Pre-Amp Gain Potentiometer (VR1)
+            constexpr double Cb = 1000.0e-12;  // 1000pF Bright Cap (C3)
 
             const double tau_s = Rs * Cs;
             const double tau_u = (1.0 - w) * Rp * Cb;
@@ -200,9 +213,9 @@ private:
     }
 
     void updateInterstageFilter() noexcept {
-        constexpr double Rdiv1 = 470000.0;
-        constexpr double Rdiv2 = 470000.0;
-        constexpr double Cdiv = 470.0e-12;
+        constexpr double Rdiv1 = 470000.0; // R10 (470k)
+        constexpr double Rdiv2 = 470000.0; // R11 (470k to ground)
+        constexpr double Cdiv = 470.0e-12; // C8 (470pF)
 
         constexpr double tau1 = Rdiv1 * Cdiv; // 220.9 us (zero time constant: tau_z = Rdiv1 * Cdiv)
         constexpr double tau2 = ((Rdiv1 * Rdiv2) / (Rdiv1 + Rdiv2)) * Cdiv; // 110.45 us (pole time constant: tau_p = (Rdiv1 || Rdiv2) * Cdiv)
@@ -220,7 +233,8 @@ private:
         if (masterVolume_ <= 1.0e-6f) {
             masterScale_ = 0.0f;
         } else {
-            // Authentic 1M Audio Log potentiometer taper (VR2 1M LOG)
+            // Taper: Smooth quadratic approximation w = vol * (0.2 + 0.8 * vol)
+            // of the authentic 1M Audio Log potentiometer (VR2 1M LOG).
             masterScale_ = masterVolume_ * (0.2f + 0.8f * masterVolume_);
         }
     }
@@ -334,6 +348,8 @@ private:
             const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
             const float F3 = vk2b - Rk2b * (ia2b + ig2b);
 
+            if (std::abs(F1) < 1.0e-3f && std::abs(F2) < 1.0e-2f && std::abs(F3) < 1.0e-2f) break;
+
             const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
             const float J12 = -Rk2a * gp2a;
             const float J21 = -Ra * (gm2a + gp2a);
@@ -379,21 +395,15 @@ private:
     float masterVolume_ = 0.8f;
     float masterScale_ = 0.672f;
 
-    // Joint Pre-Gain Treble Peaker & Gain Pot biquad filter state
-    float gain_b0_ = 1.0f;
-    float gain_b1_ = 0.0f;
-    float gain_b2_ = 0.0f;
-    float gain_a1_ = 0.0f;
-    float gain_a2_ = 0.0f;
+    // Filter state delay registers
     float gain_s1_ = 0.0f;
     float gain_s2_ = 0.0f;
-
-    // Interstage Treble-Peaker bilinear filter state
-    float interstage_b0_ = 0.5f;
-    float interstage_b1_ = 0.0f;
-    float interstage_a1_ = 0.0f;
     float interstage_s1_ = 0.0f;
 
+    // Real-time Load Approximations:
+    // In TriodeStage, next-stage DC/AC loads (RL = 1.47M for V1a, RL = 940k for V1b) are modeled in
+    // the linear output AC coupling highpass filter: H(s) = s*RL*Cout / (1 + s*((Ra || rp) + RL)*Cout),
+    // rather than feeding dynamic frequency-dependent peaker/pot loading back into the 2D non-linear tube solver.
     // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Rg = 68k (authentic 2203 R1 single input resistor), Vb = 350V, Cout = 22nF, RL = 1.47M (R5 470k + VR1 1M)
     wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 350.0f, 22.0e-9f, 1470000.0f};
 
@@ -410,8 +420,8 @@ private:
     float vk2b0_ = 202.0f;
     float ig2b_ = 0.0f;
 
-    // Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid)
-    ToneStack toneStack_{ToneStackType::Marshall};
+    // Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid, 220k treble pot, 22k mid pot per 24-4-81 SG)
+    ToneStack toneStack_{ToneStackType::JCM800};
 };
 
 } // namespace dsp::circuits::preamps

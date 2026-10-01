@@ -557,7 +557,7 @@ public:
         smoothedPowerampMaster_.setTargetValue(std::clamp(val, 0.0f, 1.0f));
     }
     [[nodiscard]] inline float getSmoothedMaster() const noexcept { return smoothedPowerampMaster_.getCurrentValue(); }
-    [[nodiscard]] inline float getMaster() const noexcept { return powerampKT66_.getMaster(); }
+    [[nodiscard]] inline float getMaster() const noexcept { return smoothedPowerampMaster_.getCurrentValue(); }
 
     // Backward-compatibility aliases
     inline void setMasterGain(float val) noexcept { setMaster(val); }

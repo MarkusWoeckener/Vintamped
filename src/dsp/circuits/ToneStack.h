@@ -11,7 +11,8 @@ namespace dsp::circuits {
  * @brief Tone stack circuit topology configuration.
  */
 enum class ToneStackType {
-    Marshall,       // JCM800 / Lead Plexi style (33k slope, 470pF treble, 22nF/22nF bass/mid)
+    Marshall,       // Lead Plexi style (33k slope, 470pF treble, 22nF/22nF bass/mid, 250k treble, 25k mid)
+    JCM800,         // JCM800 2203 1981 factory schematic (33k slope, 470pF treble, 22nF/22nF bass/mid, 220k treble, 22k mid)
     Bluesbreaker,   // JTM45 / Bluesbreaker style (56k slope, 250pF treble, 22nF/22nF bass/mid)
     Fender,         // 5F6-A Bassman / Twin style (56k slope, 250pF treble, 20nF/20nF bass/mid)
     Vox,            // AC30 Top Boost style (100k slope, 47pF treble, 22nF/22nF bass/mid, 1M treble, 10k mid)
@@ -106,6 +107,17 @@ private:
                 rTreble_ = 250000.0f;
                 rBass_ = 1000000.0f;
                 rMid_ = 25000.0f;
+                break;
+
+            case ToneStackType::JCM800:
+                // Marshall JCM800 2203 (Drawing 1, 24-4-81 SG): VR4 220k Treble, VR3 22k Mid, R12 33k Slope, C9 470pF, C10 22nF, C11 22nF, VR5 1M Bass
+                rSlope_ = 33000.0f;
+                cTreble_ = 470.0e-12f;
+                cBass_ = 22.0e-9f;
+                cMid_ = 22.0e-9f;
+                rTreble_ = 220000.0f;
+                rBass_ = 1000000.0f;
+                rMid_ = 22000.0f;
                 break;
 
             case ToneStackType::Bluesbreaker:
