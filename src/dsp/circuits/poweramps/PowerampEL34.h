@@ -71,10 +71,10 @@ public:
         prevSecOut_ = 0.0f;
         prevPIReturnCurrent_ = 0.0f;
         prevVnfb_ = 0.0f;
-        warmVAk1_ = 429.10f;
-        warmVSk1_ = 450.41f;
-        warmVAk2_ = 429.10f;
-        warmVSk2_ = 450.41f;
+        warmVAk1_ = 420.83f;
+        warmVSk1_ = 448.33f;
+        warmVAk2_ = 420.83f;
+        warmVSk2_ = 448.33f;
         lastBranch1_ = {};
         lastBranch2_ = {};
     }
@@ -150,8 +150,8 @@ public:
         const float ip1 = b1.iAnodeBranch;
         const float ip2 = b2.iAnodeBranch;
 
-        // Current demand for stiff power supply: includes anode and screen currents (159.6mA quiescent total)
-        constexpr float kQuiescentTotal = 0.1596f;
+        // Current demand for stiff power supply: includes anode and screen currents (102.88mA quiescent total for 4 tubes)
+        constexpr float kQuiescentTotal = 2.0f * (0.04477f + 0.00667f);
         const float totalCurrent = b1.iAnodeBranch + b2.iAnodeBranch + b1.iScreenBranch + b2.iScreenBranch;
         const float currentDemand = std::max(0.0f, (totalCurrent - kQuiescentTotal) / 0.400f);
         sag_.update(currentDemand);
@@ -198,12 +198,13 @@ public:
      *  - 4x EL34 in Class AB push-pull (2 tubes in parallel per branch).
      *  - Cathodes and suppressors (pins 1 & 8) grounded.
      *  - Screen grids (pin 4): R35, R36, R37, R38 = 1000 Ohm 5W per tube.
-     *  - Screen grid amplification factor: mu_g1g2 = 11.0.
-     *  - Cathode perveance: Gk = 7.16e-3 A/V^1.5.
-     *  - Nominal screen current ratio: k_screen0 = 0.115 (linear pentode region).
+     *  - Screen grid amplification factor: mu_g1g2 = 11.0 (Mullard Issue 2, Sheet 256-1 p. 1).
+     *  - Cathode perveance: Gk = 0.008961 A/V^1.5.
+     *  - Nominal screen current ratio: k_screen0 = 0.129678 (14.9 mA / 114.9 mA linear partition).
      *  - Knee voltage: V_knee = 38.0 V.
      *  - Space-charge deflection factor below knee: k_divert = 0.95.
-     *  - Thermal Boltzmann subthreshold parameter: Vt = 1.5 V.
+     *  - Thermal Boltzmann subthreshold parameter: Vt = 4.0138 V.
+     *  - Emission saturation factor: beta = 0.1375.
      *  - Output load per tube: R_L_tube = 875.0 Ohm (Zaa = 1750 Ohm / 2).
      * 
      * Solves the coupled 2D non-linear system via Newton-Raphson with analytical Jacobian:
@@ -220,11 +221,12 @@ public:
     {
         constexpr float mu_g1g2 = 11.0f;
         constexpr float V_knee = 38.0f;
-        constexpr float k_screen0 = 0.115f;
+        constexpr float k_screen0 = 0.129678f;
         constexpr float k_divert = 0.95f;
-        constexpr float Vt = 1.5f;
+        constexpr float Vt = 4.0138f;
+        constexpr float beta = 0.1375f;
         constexpr float R_L_tube = 875.0f;
-        constexpr float Gk = 7.16e-03f;
+        constexpr float Gk = 0.008961f;
         constexpr float V_bias = -38.0f;
 
         const float rScreen = mutateNoScreenFeedback ? 0.0f : 1000.0f;
@@ -241,24 +243,28 @@ public:
             vSk = std::clamp(vSk, 1.0f, vScreenRail);
 
             const float eRaw = vGk + vSk / mu_g1g2;
+            const float z = eRaw / Vt;
             float E = 0.0f;
             float dE_dvsk = 0.0f;
 
-            if (eRaw > 3.0f * Vt) {
+            if (z > 20.0f) {
                 E = eRaw;
                 dE_dvsk = 1.0f / mu_g1g2;
-            } else if (eRaw < -3.0f * Vt) {
-                E = Vt * std::exp(eRaw / Vt);
-                dE_dvsk = (1.0f / mu_g1g2) * std::exp(eRaw / Vt);
+            } else if (z < -20.0f) {
+                const float expTerm = std::exp(z);
+                E = Vt * expTerm;
+                dE_dvsk = (1.0f / mu_g1g2) * expTerm;
             } else {
-                const float expTerm = std::exp(eRaw / Vt);
+                const float expTerm = std::exp(z);
                 E = Vt * std::log1p(expTerm);
                 dE_dvsk = (1.0f / mu_g1g2) * (expTerm / (1.0f + expTerm));
             }
 
-            const float sqrtE = std::sqrt(E);
-            const float Ik = Gk * (E * sqrtE);
-            const float dIk_dvsk = 1.5f * Gk * sqrtE * dE_dvsk;
+            const float sqrtE = std::sqrt(std::max(0.0f, E));
+            const float denom = 1.0f + beta * E;
+            const float Ik = Gk * (E * sqrtE) / denom;
+            const float dIk_dE = Gk * sqrtE * (1.5f + 0.5f * beta * E) / (denom * denom);
+            const float dIk_dvsk = dIk_dE * dE_dvsk;
 
             const float th = std::tanh(vAk / V_knee);
             const float dth_dvak = (1.0f - th * th) / V_knee;
@@ -300,16 +306,19 @@ public:
 
         // Final evaluation of currents at converged operating point
         const float eRaw = vGk + vSk / mu_g1g2;
+        const float z = eRaw / Vt;
         float E = 0.0f;
-        if (eRaw > 3.0f * Vt) {
+        if (z > 20.0f) {
             E = eRaw;
-        } else if (eRaw < -3.0f * Vt) {
-            E = Vt * std::exp(eRaw / Vt);
+        } else if (z < -20.0f) {
+            E = Vt * std::exp(z);
         } else {
-            E = Vt * std::log1p(std::exp(eRaw / Vt));
+            E = Vt * std::log1p(std::exp(z));
         }
 
-        const float Ik = Gk * (E * std::sqrt(E));
+        const float sqrtE = std::sqrt(std::max(0.0f, E));
+        const float denom = 1.0f + beta * E;
+        const float Ik = Gk * (E * sqrtE) / denom;
         const float th = std::tanh(vAk / V_knee);
         const float Ia_p = (1.0f - k_screen0) * Ik;
         const float Ia = Ia_p * th;
@@ -337,10 +346,10 @@ private:
     bool mutateNoPIReturnForTest_ = false;
     bool mutateNoScreenFeedbackForTest_ = false;
 
-    float warmVAk1_ = 429.10f;
-    float warmVSk1_ = 450.41f;
-    float warmVAk2_ = 429.10f;
-    float warmVSk2_ = 450.41f;
+    float warmVAk1_ = 420.83f;
+    float warmVSk1_ = 448.33f;
+    float warmVAk2_ = 420.83f;
+    float warmVSk2_ = 448.33f;
     EL34BranchResult lastBranch1_{};
     EL34BranchResult lastBranch2_{};
 

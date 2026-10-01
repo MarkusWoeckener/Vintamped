@@ -1178,28 +1178,34 @@ int main(int argc, char* argv[]) {
         };
 
         const EL34TestPoint testPoints[] = {
+            // Point 0: Datasheet Characteristics Point (Mullard EL34 Issue 2, Sheet 256-1 p. 1: Va=250V, Vs=250V, Vgk=-13.5V -> Ia=100mA, Ig2=14.9mA)
+            { "Point 0: Datasheet Operating Point",
+              24.5f, 337.5f, 264.9f,
+              0.10009f, 0.01491f, 249.92f, 249.99f, 14.91f,
+              0.0050f, 0.50f },
+
             // Point 1: Quiescent Operating Point (Vgk = -38V, Vb = 460V, Vs_rail = 455V)
             { "Point 1: Quiescent Operating Point",
               0.0f, 460.0f, 455.0f,
-              0.03531f, 0.00459f, 429.10f, 450.41f, 4.59f,
+              0.04477f, 0.00667f, 420.83f, 448.33f, 6.67f,
               0.0020f, 0.50f },
 
             // Point 2: Moderate Dynamic Drive (Vgk = -28V, Vb = 455V, Vs_rail = 445V)
             { "Point 2: Moderate Dynamic Drive",
               10.0f, 455.0f, 445.0f,
-              0.20232f, 0.02629f, 277.97f, 418.71f, 26.29f,
+              0.11470f, 0.01709f, 354.64f, 427.91f, 17.09f,
               0.0050f, 1.00f },
 
             // Point 3: Overdrive Pentode Knee (Vgk = -18V, Vb = 440V, Vs_rail = 425V)
             { "Point 3: Overdrive Pentode Knee",
               20.0f, 440.0f, 425.0f,
-              0.38842f, 0.05481f, 100.13f, 370.19f, 54.81f,
-              0.0100f, 2.00f },
+              0.17381f, 0.02590f, 287.91f, 399.10f, 25.90f,
+              0.0050f, 1.00f },
 
             // Point 4: Lowered Screen Supply Rail (Vgk = -28V, Vb = 455V, Vs_rail = 350V)
             { "Point 4: Lowered Screen Supply Rail",
               10.0f, 455.0f, 350.0f,
-              0.04124f, 0.00536f, 418.92f, 344.64f, 5.36f,
+              0.04795f, 0.00714f, 413.05f, 342.86f, 7.14f,
               0.0030f, 0.50f }
         };
 
@@ -1241,11 +1247,11 @@ int main(int argc, char* argv[]) {
             std::cout << "\n  --- Counter-Test (Gegenprobe J): Missing Screen Resistor Feedback (Rscreen = 0) ---\n";
             // Tested at Overdrive point: Vgk = -18V (vDrive = +20V), Vb = 440V, Vs_rail = 425V
             const auto nomRes = dsp::circuits::poweramps::PowerampEL34::solveBranch(
-                20.0f, 440.0f, 425.0f, 100.13f, 370.19f, false);
+                20.0f, 440.0f, 425.0f, 287.91f, 399.10f, false);
             const auto mutRes = dsp::circuits::poweramps::PowerampEL34::solveBranch(
-                20.0f, 440.0f, 425.0f, 100.13f, 370.19f, true);
+                20.0f, 440.0f, 425.0f, 287.91f, 399.10f, true);
 
-            const float expectedScreenDrop = 54.81f;
+            const float expectedScreenDrop = 25.90f;
             const float mutDropDiscrepancy = std::abs(mutRes.screenDrop - expectedScreenDrop);
             const float uncompressedCurrentError = (mutRes.iAnodeSingle - nomRes.iAnodeSingle) * 1000.0f;
 
@@ -1259,18 +1265,18 @@ int main(int argc, char* argv[]) {
 
             if (mutateNoScreenFeedback) {
                 // When CLI flag --mutate-no-screen-feedback is passed:
-                // Measured screen drop is 0.00 V, which must fail the required bound <= 2.0 V against expected 54.81 V.
+                // Measured screen drop is 0.00 V, which must fail the required bound <= 2.0 V against expected 25.90 V.
                 if (activeDiscrepancy > 2.0f) {
                     std::cerr << "    [FAIL] Mutation strictly rejected: Screen drop discrepancy = "
                               << activeDiscrepancy << " V (expected <= 2.0 V) due to missing R35-R38 feedback!\n";
                     test8Passed = false;
                 }
             } else {
-                // In nominal test run: verify that mutated model exhibits massive discrepancy (> 50 V and > 50 mA)
-                if (mutDropDiscrepancy > 50.0f && uncompressedCurrentError > 50.0f) {
+                // In nominal test run: verify that mutated model exhibits massive discrepancy (> 20 V and > 15 mA)
+                if (mutDropDiscrepancy > 20.0f && uncompressedCurrentError > 15.0f) {
                     std::cout << "    [PASS] Gegenprobe J: Missing screen resistor feedback strictly distinguished & rejected\n"
-                              << "           (Drop discrepancy = " << mutDropDiscrepancy << " V > 50 V, Uncompressed Ia excess = "
-                              << uncompressedCurrentError << " mA > 50 mA).\n";
+                              << "           (Drop discrepancy = " << mutDropDiscrepancy << " V > 20 V, Uncompressed Ia excess = "
+                              << uncompressedCurrentError << " mA > 15 mA).\n";
                 } else {
                     std::cerr << "    [FAIL] Gegenprobe J: Missing screen resistor feedback was not properly distinguished!\n";
                     test8Passed = false;
