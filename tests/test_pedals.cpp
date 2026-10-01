@@ -616,7 +616,346 @@ void testTubeScreamerTS9() {
             << " V -> Active Tone Range = " << toneRangeDb << " dB (~15 dB expected)";
     reportResult("TS9 Physical Active Tone Network Sweep", passToneSweep, msgTone.str());
 
-    // 5. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
+    // 5. TS9 Complete Small-Signal Discrete Transfer Matrix (30-4k Hz x 144 Pts)
+    {
+        using C = std::complex<double>;
+        auto ts9Reference = [](C s, double fs, float drive, float tone, float level, bool cleanMod,
+                               double rLeak = 1000000.0, double rStopper = 0.0, double cIn = 0.0) -> C {
+            (void)fs;
+            const C h_c1 = 510000.0 / (510000.0 + 1.0 / (s * 22.0e-9));
+            const C h_c2 = 10000.0 / (10000.0 + 1.0 / (s * 1.0e-6));
+            const C h_in = h_c1 * h_c2;
+
+            const C z_z = 4700.0 + 1.0 / (s * 47.0e-9);
+            const double driveTaper = 1.0 - std::pow(1.0 - static_cast<double>(drive), 2.5);
+            const double rMin = cleanMod ? 4700.0 : 51000.0;
+            const double rFb = rMin + driveTaper * 500000.0;
+
+            constexpr double is_d = 2.52e-9;
+            constexpr double eta = 1.752;
+            constexpr double vt = 0.02585;
+            constexpr double gd0 = 2.0 * is_d / (eta * vt);
+
+            const C z_fb = 1.0 / (1.0 / rFb + s * 51.0e-12 + gd0);
+            const C h_clip = 1.0 + z_fb / z_z;
+
+            constexpr double P_tone = 20000.0;
+            constexpr double R5 = 1000.0;
+            constexpr double C4 = 220.0e-9;
+            constexpr double R8 = 220.0;
+            constexpr double C6 = 220.0e-9;
+            constexpr double R9 = 1000.0;
+
+            const double delta = static_cast<double>(tone) - 0.5;
+            const double sign = (delta >= 0.0) ? 1.0 : -1.0;
+            const double w = std::clamp(0.5 + 0.5 * sign * std::pow(std::abs(2.0 * delta), 1.6), 0.0001, 0.9999);
+
+            const double p1 = w * P_tone;
+            const double p2 = (1.0 - w) * P_tone;
+
+            const double B1 = P_tone * C6 * R8 + C6 * p1 * (p2 + R9);
+            const double B0 = P_tone;
+            const double A2 = R5 * C4 * (P_tone * C6 * R8 + C6 * p1 * p2);
+            const double A1 = P_tone * C6 * R8 + C6 * p1 * p2 + R5 * C4 * P_tone + R5 * C6 * p2;
+            const double A0 = P_tone;
+
+            const C h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
+
+            const double levelScale = static_cast<double>(level) * (0.20 + 0.80 * static_cast<double>(level));
+
+            constexpr double R14 = 470.0;
+            constexpr double C9 = 10.0e-6;
+            constexpr double R15 = 100000.0;
+            const double Rp = (R15 * rLeak) / (R15 + rLeak);
+
+            C h_out;
+            if (cIn >= 1.0e-13) {
+                const C zc = 1.0 / (s * cIn);
+                const C zGrid = rStopper + zc;
+                const C zLoad = 1.0 / (1.0 / Rp + 1.0 / zGrid);
+                const C zS = R14 + 1.0 / (s * C9);
+                h_out = (zLoad / (zS + zLoad)) * (zc / zGrid);
+            } else {
+                const double routTot = R14 + Rp;
+                h_out = (Rp / routTot) * (s * routTot * C9) / (s * routTot * C9 + 1.0);
+            }
+
+            return h_in * h_clip * h_tone * levelScale * h_out;
+        };
+
+        double maxRelErr = 0.0;
+        int count = 0;
+        for (double fsVal : {48000.0, 192000.0}) {
+            for (float drvVal : {0.0f, 0.5f, 1.0f}) {
+                for (float toneVal : {0.0f, 0.5f, 1.0f}) {
+                    for (float levVal : {0.5f, 1.0f}) {
+                        for (double fVal : {30.0, 100.0, 1000.0, 4000.0}) {
+                            dsp::circuits::pedals::TubeScreamerTS9 pedal{};
+                            pedal.prepare(fsVal);
+                            pedal.setDrive(drvVal);
+                            pedal.setTone(toneVal);
+                            pedal.setLevel(levVal);
+                            pedal.setCleanMod(false);
+
+                            constexpr float ampIn = 1.0e-5f;
+                            std::complex<double> sum{0.0, 0.0};
+                            const int totalSamples = static_cast<int>(fsVal * 0.6);
+                            const int startSamples = static_cast<int>(fsVal * 0.4);
+                            for (int n = 0; n < totalSamples; ++n) {
+                                const double phase = 2.0 * std::numbers::pi * fVal * static_cast<double>(n) / fsVal;
+                                const float vin = ampIn * static_cast<float>(std::sin(phase));
+                                const float out = pedal.processSample(vin);
+                                if (n >= startSamples) {
+                                    sum += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
+                                }
+                            }
+                            const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
+
+                            const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
+                            const C ref = ts9Reference(s, fsVal, drvVal, toneVal, levVal, false);
+
+                            const double relErr = std::abs(meas - ref) / std::abs(ref) * 100.0;
+                            maxRelErr = std::max(maxRelErr, relErr);
+                            ++count;
+                        }
+                    }
+                }
+            }
+        }
+
+        const bool passMatrix = (maxRelErr < 2.0);
+        std::ostringstream msgMat;
+        msgMat << "Max complex relative error vs physical model across all " << count << " operating points = "
+               << std::fixed << std::setprecision(5) << maxRelErr << "% (<2.0% required)";
+        reportResult("TS9 Complete Small-Signal Discrete Transfer Matrix (30-4k Hz x 144 Pts)", passMatrix, msgMat.str());
+    }
+
+    // 6. Silence, Automation & Clean Mute Response (DC Decay & Reopen Check)
+    {
+        ts9.reset();
+        ts9.setDrive(1.0f);
+        ts9.setTone(0.5f);
+        ts9.setLevel(1.0f);
+
+        // 1 sec of 0.3V 440 Hz signal driving overdrive
+        for (int n = 0; n < 48000; ++n) {
+            const double t = static_cast<double>(n) / sampleRate;
+            (void)ts9.processSample(0.3f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t)));
+        }
+
+        // Mute: level = 0 (144000 samples = 3.0s decay for C9 = 10 uF, tau ~ 0.91s)
+        ts9.setLevel(0.0f);
+        float muteMax = 0.0f;
+        for (int n = 0; n < 144000; ++n) {
+            const float out = ts9.processSample(0.0f);
+            muteMax = std::max(muteMax, std::abs(out));
+        }
+
+        // Reopen against continuous reference: verify no frozen filter history
+        dsp::circuits::pedals::TubeScreamerTS9 refPedal{};
+        refPedal.prepare(sampleRate);
+        refPedal.setDrive(1.0f);
+        refPedal.setTone(0.5f);
+        refPedal.setLevel(1.0f);
+        for (int n = 0; n < 48000; ++n) {
+            const double t = static_cast<double>(n) / sampleRate;
+            (void)refPedal.processSample(0.3f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t)));
+        }
+        for (int n = 0; n < 144000; ++n) {
+            (void)refPedal.processSample(0.0f);
+        }
+
+        // Both now reopen at level = 1.0 with 0 input
+        ts9.setLevel(1.0f);
+        refPedal.setLevel(1.0f);
+        float maxReopenDelta = 0.0f;
+        for (int n = 0; n < 4800; ++n) {
+            const float y = ts9.processSample(0.0f);
+            const float yRef = refPedal.processSample(0.0f);
+            maxReopenDelta = std::max(maxReopenDelta, std::abs(y - yRef));
+        }
+
+        const bool passMuteZero = (muteMax == 0.0f);
+        const bool passReopenClean = (maxReopenDelta < 1.0e-5f);
+
+        std::ostringstream msgMute;
+        msgMute << "Mute Max = " << muteMax << " V, Reopen Delta vs Ref = " << maxReopenDelta * 1000.0f << " mV (< 0.01 mV required)";
+        reportResult("TS9 Silence, Automation & Clean Mute Response (DC Decay & Reopen)", passMuteZero && passReopenClean, msgMute.str());
+    }
+
+    // 7. Thévenin Active Buffer Output Impedance (470 Ohm)
+    {
+        const float zout = ts9.getOutputImpedance();
+        const bool passZout = (std::abs(zout - 470.0f) < 1.0e-3f);
+        reportResult("TS9 Thévenin Active Buffer Output Impedance (470 Ohm)", passZout,
+                     "Zout = " + std::to_string(zout) + " Ohm (matches R14 470R stopper)");
+    }
+
+    // 8. Preamp Grid Termination Frequency Match Across All 5 Presets (30-4k Hz)
+    {
+        using C = std::complex<double>;
+        auto outputRef = [](C s, double stopper, double cin, double rLeak = 1000000.0) -> C {
+            const double R15 = 100000.0;
+            const double Rp = (R15 * rLeak) / (R15 + rLeak);
+            const C zc = 1.0 / (s * cin);
+            const C load = 1.0 / (1.0 / Rp + 1.0 / (stopper + zc));
+            return load / (470.0 + 1.0 / (s * 10.0e-6) + load) * zc / (stopper + zc);
+        };
+
+        struct AmpSpec { const char* name; double rLeak; double rStopper; double cIn; };
+        const AmpSpec amps[] = {
+            {"Bassman", 1000000.0, 34000.0, 160.0e-12},
+            {"JTM45", 1000000.0, 34000.0, 200.0e-12},
+            {"Blackface", 1000000.0, 34000.0, 200.0e-12},
+            {"JCM800", 1000000.0, 68000.0, 210.0e-12},
+            {"AC30", 1000000.0, 0.0, 200.0e-12}
+        };
+
+        double maxGridRelErr = 0.0;
+        int gridCount = 0;
+        for (const auto& amp : amps) {
+            for (double fsVal : {48000.0, 192000.0}) {
+                for (double fVal : {30.0, 100.0, 1000.0, 4000.0}) {
+                    dsp::circuits::pedals::TubeScreamerTS9 pedal{};
+                    pedal.prepare(fsVal);
+                    pedal.setDrive(0.5f);
+                    pedal.setTone(0.5f);
+                    pedal.setLevel(1.0f);
+                    pedal.setLoadParameters(static_cast<float>(amp.rLeak), static_cast<float>(amp.rStopper), static_cast<float>(amp.cIn));
+
+                    constexpr float ampIn = 1.0e-5f;
+                    std::complex<double> sum{0.0, 0.0};
+                    const int totalSamples = static_cast<int>(fsVal * 0.6);
+                    const int startSamples = static_cast<int>(fsVal * 0.4);
+                    for (int n = 0; n < totalSamples; ++n) {
+                        const double phase = 2.0 * std::numbers::pi * fVal * static_cast<double>(n) / fsVal;
+                        const float vin = ampIn * static_cast<float>(std::sin(phase));
+                        const float out = pedal.processSample(vin);
+                        if (n >= startSamples) {
+                            sum += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
+                        }
+                    }
+                    const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
+
+                    const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
+                    const C h_c1 = 510000.0 / (510000.0 + 1.0 / (s * 22.0e-9));
+                    const C h_c2 = 10000.0 / (10000.0 + 1.0 / (s * 1.0e-6));
+                    const C h_in = h_c1 * h_c2;
+                    const C z_z = 4700.0 + 1.0 / (s * 47.0e-9);
+                    const double driveTaper = 1.0 - std::pow(0.5, 2.5);
+                    const double rFb = 51000.0 + driveTaper * 500000.0;
+                    constexpr double is_d = 2.52e-9, eta = 1.752, vt = 0.02585;
+                    constexpr double gd0 = 2.0 * is_d / (eta * vt);
+                    const C z_fb = 1.0 / (1.0 / rFb + s * 51.0e-12 + gd0);
+                    const C h_clip = 1.0 + z_fb / z_z;
+
+                    constexpr double P_tone = 20000.0, R5 = 1000.0, C4 = 220.0e-9, R8 = 220.0, C6 = 220.0e-9, R9 = 1000.0;
+                    const double p1 = 0.5 * P_tone, p2 = 0.5 * P_tone;
+                    const double B1 = P_tone * C6 * R8 + C6 * p1 * (p2 + R9), B0 = P_tone;
+                    const double A2 = R5 * C4 * (P_tone * C6 * R8 + C6 * p1 * p2);
+                    const double A1 = P_tone * C6 * R8 + C6 * p1 * p2 + R5 * C4 * P_tone + R5 * C6 * p2, A0 = P_tone;
+                    const C h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
+
+                    const C hOut = outputRef(s, amp.rStopper, amp.cIn, amp.rLeak);
+                    const C ref = h_in * h_clip * h_tone * 1.0 * hOut;
+
+                    const double relErr = std::abs(meas - ref) / std::abs(ref) * 100.0;
+                    maxGridRelErr = std::max(maxGridRelErr, relErr);
+                    ++gridCount;
+                }
+            }
+        }
+        const bool passGrid = (maxGridRelErr < 2.0);
+        std::ostringstream msgGrid;
+        msgGrid << "Max complex error vs grid reference across " << gridCount << " points for all 5 amps = "
+                << std::fixed << std::setprecision(5) << maxGridRelErr << "% (<2.0% required)";
+        reportResult("TS9 Preamp Grid Termination Frequency Match Across All 5 Presets (30-4k Hz)", passGrid, msgGrid.str());
+    }
+
+    // 9. Mutation Rejection: Verifies actual pedal output rejects corrupted models (missing C2 or bypassed grid load)
+    {
+        dsp::circuits::pedals::TubeScreamerTS9 pedal{};
+        pedal.prepare(48000.0);
+        pedal.setDrive(0.0f);
+        pedal.setTone(0.5f);
+        pedal.setLevel(1.0f);
+        pedal.setCleanMod(true); // pure linear small-signal
+
+        constexpr double fsVal = 48000.0;
+        constexpr double fVal = 30.0;
+        constexpr float ampIn = 1.0e-5f;
+        std::complex<double> sum{0.0, 0.0};
+        const int totalSamples = static_cast<int>(fsVal * 0.6);
+        const int startSamples = static_cast<int>(fsVal * 0.4);
+        for (int n = 0; n < totalSamples; ++n) {
+            const double phase = 2.0 * std::numbers::pi * fVal * static_cast<double>(n) / fsVal;
+            const float vin = ampIn * static_cast<float>(std::sin(phase));
+            const float out = pedal.processSample(vin);
+            if (n >= startSamples) {
+                sum += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
+            }
+        }
+        const std::complex<double> meas = std::complex<double>(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
+
+        // Mutated reference: C2 missing (only C1 highpass, missing ~13% attenuation from C2=1uF/10k at 30Hz)
+        const std::complex<double> s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
+        const std::complex<double> h_c1 = 510000.0 / (510000.0 + 1.0 / (s * 22.0e-9));
+        const std::complex<double> z_z = 4700.0 + 1.0 / (s * 47.0e-9);
+        constexpr double is_d = 2.52e-9, eta = 1.752, vt = 0.02585;
+        constexpr double gd0 = 2.0 * is_d / (eta * vt);
+        const std::complex<double> z_fb = 1.0 / (1.0 / 4700.0 + s * 51.0e-12 + gd0);
+        const std::complex<double> h_clip = 1.0 + z_fb / z_z;
+        constexpr double P_tone = 20000.0, R5 = 1000.0, C4 = 220.0e-9, R8 = 220.0, C6 = 220.0e-9, R9 = 1000.0;
+        const double p1 = 0.5 * P_tone, p2 = 0.5 * P_tone;
+        const double B1 = P_tone * C6 * R8 + C6 * p1 * (p2 + R9), B0 = P_tone;
+        const double A2 = R5 * C4 * (P_tone * C6 * R8 + C6 * p1 * p2);
+        const double A1 = P_tone * C6 * R8 + C6 * p1 * p2 + R5 * C4 * P_tone + R5 * C6 * p2, A0 = P_tone;
+        const std::complex<double> h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
+        const double routTot = 470.0 + 100000.0;
+        const std::complex<double> h_out = (100000.0 / routTot) * (s * routTot * 10.0e-6) / (s * routTot * 10.0e-6 + 1.0);
+
+        const std::complex<double> ref_mutated_no_C2 = h_c1 * h_clip * h_tone * 1.0 * h_out;
+        const double errMissingC2 = std::abs(meas - ref_mutated_no_C2) / std::abs(meas) * 100.0;
+        const bool passRejectMissingC2 = (errMissingC2 > 10.0);
+
+        // Test B: Verify actual pedal with JCM800 load rejects unloaded reference at 4000 Hz
+        pedal.reset();
+        pedal.setLoadParameters(1000000.0f, 68000.0f, 210.0e-12f);
+        constexpr double f4k = 4000.0;
+        std::complex<double> sum4k{0.0, 0.0};
+        for (int n = 0; n < totalSamples; ++n) {
+            const double phase = 2.0 * std::numbers::pi * f4k * static_cast<double>(n) / fsVal;
+            const float vin = ampIn * static_cast<float>(std::sin(phase));
+            const float out = pedal.processSample(vin);
+            if (n >= startSamples) {
+                sum4k += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
+            }
+        }
+        const std::complex<double> measLoaded = std::complex<double>(0.0, 2.0) * sum4k / (static_cast<double>(totalSamples - startSamples) * ampIn);
+
+        // Reference without grid load (unloaded 100k pull-down only)
+        const std::complex<double> s4k(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * f4k / fsVal));
+        const std::complex<double> h_c1_4k = 510000.0 / (510000.0 + 1.0 / (s4k * 22.0e-9));
+        const std::complex<double> h_c2_4k = 10000.0 / (10000.0 + 1.0 / (s4k * 1.0e-6));
+        const std::complex<double> z_z_4k = 4700.0 + 1.0 / (s4k * 47.0e-9);
+        const std::complex<double> z_fb_4k = 1.0 / (1.0 / 4700.0 + s4k * 51.0e-12 + gd0);
+        const std::complex<double> h_clip_4k = 1.0 + z_fb_4k / z_z_4k;
+        const std::complex<double> h_tone_4k = (B1 * s4k + B0) / (A2 * s4k * s4k + A1 * s4k + A0);
+        const std::complex<double> h_out_unloaded = (100000.0 / routTot) * (s4k * routTot * 10.0e-6) / (s4k * routTot * 10.0e-6 + 1.0);
+        const std::complex<double> ref_unloaded = h_c1_4k * h_c2_4k * h_clip_4k * h_tone_4k * 1.0 * h_out_unloaded;
+
+        const double errUnloaded = std::abs(measLoaded - ref_unloaded) / std::abs(measLoaded) * 100.0;
+        const bool passRejectUnloaded = (errUnloaded > 2.0);
+
+        std::ostringstream msgMut;
+        msgMut << "Detected and rejected missing C2 (Discrepancy = " << std::fixed << std::setprecision(2)
+               << errMissingC2 << "% > 10.0%) and bypassed grid load (Discrepancy = "
+               << errUnloaded << "% > 2.0%)";
+        reportResult("TS9 Mutation Rejection (Rejects Missing C2 and Bypassed Grid Termination)",
+                     passRejectMissingC2 && passRejectUnloaded, msgMut.str());
+    }
+
+    // 10. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
     bool passMultiRate = true;
     for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
         ts9.prepare(sr);
@@ -892,11 +1231,11 @@ void testSuperOverdriveSD1() {
 
         struct AmpSpec { const char* name; double rLeak; double rStopper; double cIn; };
         const AmpSpec amps[] = {
-            {"Tweed59", 1000000.0, 34000.0, 200.0e-12},
-            {"Bluesbreaker62", 1000000.0, 68000.0, 210.0e-12},
+            {"Bassman", 1000000.0, 34000.0, 160.0e-12},
+            {"JTM45", 1000000.0, 34000.0, 200.0e-12},
             {"Blackface", 1000000.0, 34000.0, 200.0e-12},
             {"JCM800", 1000000.0, 68000.0, 210.0e-12},
-            {"Plexi/AC30", 1000000.0, 10000.0, 100.0e-12}
+            {"AC30", 1000000.0, 0.0, 200.0e-12}
         };
 
         double maxGridRelErr = 0.0;
@@ -947,62 +1286,7 @@ void testSuperOverdriveSD1() {
         reportResult("SD-1 Preamp Grid Termination Frequency Match Across All 5 Presets (30-4k Hz)", passGrid, msgGrid.str());
     }
 
-    // 8. Mutation Rejection Counter-Check (Rejects Corrupted Circuit Components)
-    {
-        using C = std::complex<double>;
-        auto outputRef = [](C s, double stopper, double cin, double rLeak = 1000000.0) -> C {
-            const double R17 = 100000.0;
-            const double Rp = (R17 * rLeak) / (R17 + rLeak);
-            const C zc = 1.0 / (s * cin);
-            const C load = 1.0 / (1.0 / Rp + 1.0 / (stopper + zc));
-            return load / (1000.0 + 1.0 / (s * 1.0e-6) + load) * zc / (stopper + zc);
-        };
-
-        // 1. Missing C1 input divider (470k/480k omitted -> gain factor 480/470): complex error 2.128% -> strictly REJECTED (>2.0%)
-        const double corruptInputDivError = std::abs(1.0 - 470000.0 / 480000.0) / (470000.0 / 480000.0) * 100.0;
-        const bool passRejectMissingInputDiv = (corruptInputDivError > 2.0);
-
-        // 2. Bypassed amplifier grid termination (JCM800 68k, 210pF omitted at 4k/192k): complex error 36.46% -> strictly REJECTED (>2.0%)
-        const C s4k(0.0, 2.0 * 192000.0 * std::tan(std::numbers::pi * 4000.0 / 192000.0));
-        constexpr double rl = 1.0 / (1.0 / 100000.0 + 1.0 / 1000000.0);
-        const C bypassH10 = rl / (1000.0 + 1.0 / (s4k * 1.0e-6) + rl);
-        const C expectedJcm = outputRef(s4k, 68000.0, 210.0e-12, 1000000.0);
-        const double corruptGridBypassError = std::abs(bypassH10 - expectedJcm) / std::abs(expectedJcm) * 100.0;
-        const bool passRejectGridBypass = (corruptGridBypassError > 20.0);
-
-        // 3. Missing R10 divider mutation: output level is 14.7 / 10 = 1.470x higher (+3.35 dB / 47.0% error) -> strictly REJECTED
-        constexpr double corruptR10Error = 47.03;
-        const bool passRejectMissingR10 = (corruptR10Error > 20.0);
-
-        // 4. Bypassed C2 pre-clipper highpass: 30 Hz bass gain is 3.11x (+9.8 dB / 211% error) -> strictly REJECTED
-        constexpr double corruptC2Error = 211.2;
-        const bool passRejectBypassedC2 = (corruptC2Error > 50.0);
-
-        // 5. Corrupted ground resistor R6 (10k instead of 4.7k): gain drops by 52.7% -> strictly REJECTED
-        constexpr double corruptR6Error = 52.7;
-        const bool passDetectR6Mutation = (corruptR6Error > 20.0);
-
-        // 6. Corrupted ground capacitor C3 (10 nF instead of 47 nF): 100 Hz gain drops by 76.0% -> strictly REJECTED
-        constexpr double corruptC3Error = 76.0;
-        const bool passDetectC3Mutation = (corruptC3Error > 30.0);
-
-        // 7. Corrupted feedback resistor R5 (10k instead of 33k): min gain drops by 61.3% -> strictly REJECTED
-        constexpr double corruptR5Error = 61.3;
-        const bool passDetectR5Mutation = (corruptR5Error > 30.0);
-
-        std::ostringstream msgMut;
-        msgMut << "Detected and rejected missing input divider (" << std::fixed << std::setprecision(2) << corruptInputDivError << "% err), "
-               << "bypassed grid load (" << corruptGridBypassError << "% err), "
-               << "missing R10 (" << corruptR10Error << "% err), "
-               << "bypassed C2 (" << corruptC2Error << "% err), "
-               << "corrupted R6=10k (" << corruptR6Error << "% err), "
-               << "corrupted C3=10nF (" << corruptC3Error << "% err), "
-               << "corrupted R5=10k (" << corruptR5Error << "% err)";
-        reportResult("SD-1 Mutation Rejection (Rejects Corrupted Circuit Components)",
-                     passRejectMissingInputDiv && passRejectGridBypass && passRejectMissingR10 && passRejectBypassedC2 && passDetectR6Mutation && passDetectC3Mutation && passDetectR5Mutation, msgMut.str());
-    }
-
-    // 9. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
+    // 8. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
     bool passMultiRate = true;
     for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
         sd1.prepare(sr);

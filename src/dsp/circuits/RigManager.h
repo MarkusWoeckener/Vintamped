@@ -1232,10 +1232,11 @@ private:
         pedalTrebleBooster_.setLoadResistance(spec.rLeak);
         pedalFuzzFace_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalSD1_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalTS9_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
 
-        if (!pedalBypass_ && (pedalType_ == PedalType::FuzzFace || pedalType_ == PedalType::SD1)) {
-            // FuzzFace and SD-1 internal output networks directly model the entire passive network
-            // (including R16, C10, R17 and connected preamp grid leak/load).
+        if (!pedalBypass_ && (pedalType_ == PedalType::FuzzFace || pedalType_ == PedalType::SD1 || pedalType_ == PedalType::TS9)) {
+            // FuzzFace, SD-1, and TS9 internal output networks directly model the entire passive network
+            // (including series stopper, coupling cap, pull-down and connected preamp grid load).
             // Pass-through coupling avoids double-counting the load filter.
             couplingB0_ = 1.0f;
             couplingB1_ = 0.0f;

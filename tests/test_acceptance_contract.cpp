@@ -654,6 +654,8 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
         testDesc += " (Fuzz Face Active)";
     } else if (forcedPedal == dsp::circuits::PedalType::SD1 && forcePedalActive) {
         testDesc += " (Boss SD-1 Active)";
+    } else if (forcedPedal == dsp::circuits::PedalType::TS9 && forcePedalActive) {
+        testDesc += " (Ibanez TS9 Active)";
     } else if (testedPreset == dsp::circuits::RigPreset::Tweed59) {
         testDesc += " (Tweed59)";
     } else if (testedPreset == dsp::circuits::RigPreset::Bluesbreaker62) {
@@ -786,6 +788,7 @@ int main(int argc, char* argv[]) {
     }
 
     bool p4 = checkCallback(dsp::circuits::RigPreset::Tweed59);
+    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::TS9, true) && p4;
     p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::SD1, true) && p4;
 
     if (runAllCallbacks) {
