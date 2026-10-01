@@ -169,8 +169,11 @@ private:
     void updateFilter() noexcept {
         const double G22 = 1.0 / kR22_eff;
         const double G23 = 1.0 / kR23;
-        const double G0 = G22 + G23 + kY_PI;
-        nominalDCGain_ = kTapScale * (G22 / G0); // ~0.026218
+        // Pure passive admittance of Node F (R22 in parallel with R23, plus presence branch).
+        // The LTP Phase Inverter loading and dynamic return current (including tail and C15/R19)
+        // is dynamically injected via iFromPI into Node F as a Norton equivalent source.
+        const double G0 = G22 + G23;
+        nominalDCGain_ = kTapScale * (G22 / G0); // ~0.031742
 
         const double c17 = (mutatedC17_ > 0.0) ? mutatedC17_ : kC17;
 

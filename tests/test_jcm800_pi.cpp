@@ -31,11 +31,11 @@ struct JCM800NFBReference {
         double phase_deg;
     };
 
-    static Response evaluateAnalog(double freq, double presence, double y_pi = kY_PI_nominal, double c17 = C17_nom, bool invertPot = false) {
+    static Response evaluateAnalog(double freq, double presence, double c17 = C17_nom, bool invertPot = false) {
         const double Rp = invertPot ? (presence * Rpot) : ((1.0 - presence) * Rpot);
         const double G22 = 1.0 / R22_eff;
         const double G23 = 1.0 / R23;
-        const double G0 = G22 + G23 + y_pi;
+        const double G0 = G22 + G23;
 
         const double w = 2.0 * std::numbers::pi * freq;
         const std::complex<double> s(0.0, w);
@@ -49,11 +49,11 @@ struct JCM800NFBReference {
         return { mag_db, phase_deg };
     }
 
-    static Response evaluateDiscrete(double freq, double presence, double sampleRate, double y_pi = kY_PI_nominal, double c17 = C17_nom, bool invertPot = false) {
+    static Response evaluateDiscrete(double freq, double presence, double sampleRate, double c17 = C17_nom, bool invertPot = false) {
         const double Rp = invertPot ? (presence * Rpot) : ((1.0 - presence) * Rpot);
         const double G22 = 1.0 / R22_eff;
         const double G23 = 1.0 / R23;
-        const double G0 = G22 + G23 + y_pi;
+        const double G0 = G22 + G23;
 
         const double b0 = G22;
         const double b1 = G22 * Rp * c17;
@@ -949,10 +949,6 @@ int main(int argc, char* argv[]) {
                 std::cerr << "  [FAIL] Gegenprobe I: Missing PI return current was not detected!\n";
                 allTestsPassed = false;
             }
-            if (mutateNoPiReturn) {
-                std::cerr << ">>> MUTATION ACTIVE: Missing PI return current triggered expected failure <<<\n";
-                allTestsPassed = false;
-            }
         }
     }
 
@@ -989,9 +985,9 @@ int main(int argc, char* argv[]) {
                 std::cout << "    Presence = " << p << ":\n";
 
                 for (double f : freqs) {
-                    // 1. Independent complex analytical references using derived Y_PI
-                    const auto refAnalog = JCM800NFBReference::evaluateAnalog(f, p, ref.expected_Y_PI);
-                    const auto refDiscrete = JCM800NFBReference::evaluateDiscrete(f, p, fs, ref.expected_Y_PI);
+                    // 1. Independent complex analytical references (passive network)
+                    const auto refAnalog = JCM800NFBReference::evaluateAnalog(f, p);
+                    const auto refDiscrete = JCM800NFBReference::evaluateDiscrete(f, p, fs);
 
                     // 2. Product filter evaluation (Direct Form II z-domain response)
                     const double b0 = net.getB0();
@@ -1059,6 +1055,82 @@ int main(int argc, char* argv[]) {
                 }
             }
         }
+
+        // ---------------------------------------------------------------------
+        // Part B: Connected Node F KCL Port Balance (Bilateral PI Dynamic Coupling)
+        // Solves independent passive balance:
+        // (G22 + G23 + Y_C17/VR6) * F = k_tap * G22 * Vsec + I_PI,z^-1
+        // ---------------------------------------------------------------------
+        std::cout << "\n  --- Part B: Connected Node F KCL Balance with Dynamic PI Return Current ---\n";
+        double maxKclErrorDb = 0.0;
+        double maxKclPhaseDeg = 0.0;
+        for (double fs : rates) {
+            for (double p : presences) {
+                dsp::circuits::poweramps::PhaseInverterJCM800 stage;
+                stage.prepare(fs);
+                dsp::circuits::poweramps::NFBNetworkJCM800 net;
+                net.prepare(fs);
+                net.setPresence(static_cast<float>(p));
+                if (mutateC17) {
+                    net.setMutateC17ForTest(10.0e-9);
+                }
+                if (mutatePotWiring) {
+                    net.setMutatePotWiringForTest(true);
+                }
+
+                constexpr double f = 1000.0;
+                const double pi = std::numbers::pi;
+                double previousReturn = 0.0;
+                std::complex<double> sf{}, sr{}, ss{};
+                const int n = static_cast<int>(fs);
+
+                for (int i = 0; i < 2 * n; ++i) {
+                    const double w = 2.0 * pi * f * static_cast<double>(i) / fs;
+                    const float sec = static_cast<float>(std::sin(w));
+                    const float retIn = mutateNoPiReturn ? 0.0f : static_cast<float>(previousReturn);
+                    const float vf = net.processSample(sec, retIn);
+                    (void)stage.processSample(0.0f, vf);
+
+                    // Reconstruct physical return current from stage
+                    const double ret = stage.getReturnCurrentToNodeF(vf);
+                    if (i >= n) {
+                        const std::complex<double> basis(std::sin(w), std::cos(w));
+                        sf += static_cast<double>(vf) * basis;
+                        sr += static_cast<double>(ret) * basis;
+                        ss += static_cast<double>(sec) * basis;
+                    }
+                    previousReturn = ret;
+                }
+                sf *= 2.0 / n;
+                sr *= 2.0 / n;
+                ss *= 2.0 / n;
+
+                // Independent passive Node F KCL target balance:
+                // (G22 + G23 + Y_C17/VR6) * F = k_tap * G22 * Vsec + I_PI,z^-1
+                const std::complex<double> s(0.0, 2.0 * fs * std::tan(pi * f / fs));
+                const std::complex<double> yp = 1.0 / (22000.0 * (1.0 - p) + 1.0 / (s * 100.0e-9));
+                const std::complex<double> passive = 1.0 / 100000.2 + 1.0 / 4700.0 + yp;
+                const std::complex<double> expected = (ss * (std::sqrt(0.5) / 100000.2) + sr) / passive;
+                const double kclErrDb = std::abs(20.0 * std::log10(std::abs(sf / expected)));
+                const double kclPhaseErrDeg = std::abs(std::arg(sf / expected) * 180.0 / pi);
+
+                maxKclErrorDb = std::max(maxKclErrorDb, kclErrDb);
+                maxKclPhaseDeg = std::max(maxKclPhaseDeg, kclPhaseErrDeg);
+
+                std::cout << "    [fs = " << static_cast<int>(fs / 1000.0) << " kHz, Pres = " << p << "]: "
+                          << "Measured F = " << std::abs(sf) << " V, Expected F = " << std::abs(expected) << " V | "
+                          << "KCL Error = " << kclErrDb << " dB, Phase Error = " << kclPhaseErrDeg << " deg\n";
+
+                if (kclErrDb > 0.10 || kclPhaseErrDeg > 1.00) {
+                    std::cerr << "      [FAIL] Connected Node F KCL balance discrepancy: error = "
+                              << kclErrDb << " dB (bound: <= 0.10 dB), phase = "
+                              << kclPhaseErrDeg << " deg (bound: <= 1.00 deg) at fs = " << fs << ", Pres = " << p << "!\n";
+                    test7Passed = false;
+                }
+            }
+        }
+        std::cout << "  Max Connected Node F KCL Error: Mag = " << maxKclErrorDb
+                  << " dB (bound: <= 0.10 dB), Phase = " << maxKclPhaseDeg << " deg (bound: <= 1.00 deg)\n";
 
         std::cout << "\n  --- JCM800 NFB & Presence Global Error Summary ---\n";
         std::cout << "  Max Deviation from Discrete Reference: Mag = " << globalMaxMagErrDiscrete
