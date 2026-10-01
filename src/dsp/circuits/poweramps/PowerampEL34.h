@@ -72,6 +72,10 @@ public:
         nfb_.setResonance(resonance_);
     }
 
+    inline void setFeedbackFactor(float factor) noexcept {
+        nfb_.setFeedbackFactor(factor);
+    }
+
     [[nodiscard]] inline float getMaster() const noexcept { return master_; }
     [[nodiscard]] inline float getPresence() const noexcept { return presence_; }
     [[nodiscard]] inline float getResonance() const noexcept { return resonance_; }
