@@ -49,24 +49,18 @@ namespace dsp::circuits::pedals {
 class SuperOverdriveSD1 {
 public:
     struct HighPass1 {
-        float b0 = 1.0f;
-        float b1 = -1.0f;
-        float a1 = 0.0f;
-        float s1 = 0.0f;
-
+        double b0 = 1.0, b1 = -1.0, a1 = 0.0, s1 = 0.0;
         void setCutoff(double tau, double fs) noexcept {
             const double d = 1.0 + 2.0 * fs * tau;
-            b0 = static_cast<float>((2.0 * fs * tau) / d);
+            b0 = (2.0 * fs * tau) / d;
             b1 = -b0;
-            a1 = static_cast<float>((1.0 - 2.0 * fs * tau) / d);
+            a1 = (1.0 - 2.0 * fs * tau) / d;
         }
-
-        void reset() noexcept { s1 = 0.0f; }
-
+        void reset() noexcept { s1 = 0.0; }
         [[nodiscard]] inline float process(float x) noexcept {
-            const float y = b0 * x + s1;
-            s1 = b1 * x - a1 * y;
-            return y;
+            const double y = b0 * static_cast<double>(x) + s1;
+            s1 = b1 * static_cast<double>(x) - a1 * y;
+            return static_cast<float>(y);
         }
     };
 
@@ -86,13 +80,10 @@ public:
         c1_.reset();
         c2_.reset();
         clipper_.reset();
-        sCz_ = 0.0f;
-        tone_s1_ = 0.0f;
-        tone_s2_ = 0.0f;
-        tone_s3_ = 0.0f;
-        c7_.reset();
-        c8_.reset();
-        c10_.reset();
+        sCz_ = 0.0;
+        tone_s1_ = tone_s2_ = tone_s3_ = 0.0;
+        lev_s1_ = lev_s2_ = 0.0;
+        out_s1_ = out_s2_ = 0.0;
     }
 
     /**
@@ -116,20 +107,31 @@ public:
      */
     inline void setLevel(float level) noexcept {
         level_ = std::clamp(level, 0.0f, 1.0f);
+        updateLevelNetwork();
     }
 
     /**
-     * @brief Set connected amplifier grid load impedance (Ohms).
+     * @brief Set connected amplifier grid load parameters (Ohms, Farads).
+     * Interacts with R16 = 1k stopper, C10 = 1 uF, R17 = 100k pull-down, and preamp grid termination.
+     */
+    inline void setLoadParameters(float rLeak, float rStopper = 0.0f, float cIn = 0.0f) noexcept {
+        rLeak_ = std::max(rLeak, 1000.0f);
+        rStopper_ = std::max(rStopper, 0.0f);
+        cIn_ = std::max(cIn, 0.0f);
+        updateOutputNetwork();
+    }
+
+    /**
+     * @brief Set connected amplifier grid load impedance (Ohms) (backward compatibility).
      */
     inline void setLoadImpedance(float loadImpedance) noexcept {
-        loadImpedance_ = std::max(loadImpedance, 1000.0f);
-        updateParameters();
+        setLoadParameters(loadImpedance, 0.0f, 0.0f);
     }
 
     [[nodiscard]] inline float getDrive() const noexcept { return drive_; }
     [[nodiscard]] inline float getTone() const noexcept { return tone_; }
     [[nodiscard]] inline float getLevel() const noexcept { return level_; }
-    [[nodiscard]] inline float getLoadImpedance() const noexcept { return loadImpedance_; }
+    [[nodiscard]] inline float getLoadImpedance() const noexcept { return rLeak_; }
 
     /**
      * @brief Output impedance of SD-1 active BJT emitter-follower buffer (Ohms).
@@ -145,78 +147,76 @@ public:
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
         // --- 0. Input Coupling & Buffer (Q5) ---
-        // C1 = 47 nF, Rin1 = 480k -> fc ~ 7.05 Hz
-        const float vQ5 = c1_.process(vIn);
+        // C1 = 47 nF, Rin1 = R1 (10k) + R2 (470k) = 480k -> fc ~ 7.05 Hz
+        // Passive input voltage divider at Q5 base: R2 / (R1 + R2) = 470 / 480
+        constexpr float kInputDiv = 470000.0f / 480000.0f;
+        const float vQ5 = kInputDiv * c1_.process(vIn);
         // C2 = 18 nF, R4 = 100k -> fc ~ 88.4 Hz pre-clipper highpass
         const float vInClip = c2_.process(vQ5);
 
         // --- 1. Clipping Amplifier (IC1A) ---
         // Current through series ground leg (R6 = 4.7k, C3 = 47nF):
-        const float iz = (vInClip - sCz_) * invRzEq_;
+        const double iz = (static_cast<double>(vInClip) - sCz_) * invRzEq_;
 
         // Inverting node KCL: iz = iRfb + iD
-        const float vThev = rFeedback_ * iz;
+        const double vThev = rFeedback_ * iz;
 
         // Solve non-linear asymmetric diode feedback voltage vFeedback = vOut - vIn
-        const float vFeedback = clipper_.solveVoltage(vThev);
+        const float vFeedback = clipper_.solveVoltage(static_cast<float>(vThev));
 
         // Op-amp output with 9V rail saturation (+/- 3.0V headroom for JRC4558)
-        const float vOpAmp = std::clamp(vInClip + vFeedback, -3.0f, 3.0f);
+        const double vOpAmp = std::clamp(static_cast<double>(vInClip) + static_cast<double>(vFeedback), -3.0, 3.0);
 
         // Update companion state for C3 ground leg (trapezoidal integration)
         sCz_ += twoRCz_ * iz;
 
         // --- 2. Joint Pre-Tone Low-Pass & Active Tone Stage (IC1B) ---
         // Authentic SD-1 joint coupled 3rd-order network (Roland 1981 Werksplan)
-        const float vTone = tone_b0_ * vOpAmp + tone_s1_;
+        const double vTone = tone_b0_ * vOpAmp + tone_s1_;
         tone_s1_ = tone_b1_ * vOpAmp - tone_a1_ * vTone + tone_s2_;
         tone_s2_ = tone_b2_ * vOpAmp - tone_a2_ * vTone + tone_s3_;
         tone_s3_ = tone_b3_ * vOpAmp - tone_a3_ * vTone;
 
-        // --- 3. Output Level & Buffer Stage (VR2, Q1, Q6, C10, R16, R17) ---
-        // C7 = 1 uF, R10 = 4.7k, VR2 = 10k Level pot (div7 = 10 / 14.7 = 0.6803)
-        const float vVR2 = div7_ * c7_.process(vTone);
-        const float vWiper = vVR2 * level_;
+        // --- 3. Coupled Level Potentiometer & Interstage Biquad (C7, R10, VR2, C8, R11, R12) ---
+        // Models wiper loading by Z8 = R11 (22k) + C8 (47nF) + R12 (1M) into Q6 active emitter-follower
+        const double vQ6base = lev_b0_ * vTone + lev_s1_;
+        lev_s1_ = -2.0 * lev_b0_ * vTone - lev_a1_ * vQ6base + lev_s2_;
+        lev_s2_ = lev_b0_ * vTone - lev_a2_ * vQ6base;
 
-        // C8 = 47 nF, R11 = 22k, R12 = 1M into Q6 base (div8 = 1000 / 1022 = 0.9785)
-        const float vQ6base = div8_ * c8_.process(vWiper);
+        // --- 4. Output Termination Biquad (R16 = 1k, C10 = 1 uF, R17 = 100k, rLeak, rStopper, cIn) ---
+        // Direct Form II Transposed biquad representing signal voltage at the first preamp grid
+        const double vOut = out_b0_ * vQ6base + out_s1_;
+        out_s1_ = out_b1_ * vQ6base - out_a1_ * vOut + out_s2_;
+        out_s2_ = out_b2_ * vQ6base - out_a2_ * vOut;
 
-        // Q6 emitter follower buffer -> R16 = 1k, C10 = 1 uF, R17 = 100k loaded by loadImpedance_
-        const float vOut = div10_ * c10_.process(vQ6base);
-
-        // Clean mute: return 0 after filter update to prevent frozen history on reopen
+        // Clean mute: return 0 after filter updates to prevent frozen history on reopen
         if (level_ <= 1.0e-6f) [[unlikely]] return 0.0f;
 
-        return vOut;
+        return static_cast<float>(vOut);
     }
 
 private:
     void updateParameters() noexcept {
         // --- 0. Input Stage Coupling (Roland 1981 schematic sheet 2) ---
-        // C1 = 47 nF, Rin1 = R1 (10k) + R2 (470k) = 480k
         constexpr double C1 = 47.0e-9;
         constexpr double Rin1 = 480000.0;
         c1_.setCutoff(Rin1 * C1, sampleRate_);
 
-        // C2 = 18 nF, R4 = 100k to VB
         constexpr double C2 = 18.0e-9;
         constexpr double R4 = 100000.0;
         c2_.setCutoff(R4 * C2, sampleRate_);
 
         // --- 1. Clipping Stage Components ---
-        // 1M Drive potentiometer with linear (B) taper: Rfb = R5 (33k) + Drive * 1M
-        rFeedback_ = 33000.0f + drive_ * 1000000.0f;
-        clipper_.setPortResistance(rFeedback_);
+        rFeedback_ = 33000.0 + static_cast<double>(drive_) * 1000000.0;
+        clipper_.setPortResistance(static_cast<float>(rFeedback_));
 
-        // Ground leg: R6 = 4.7k, C3 = 47nF (fc = 720.5 Hz)
         constexpr double Cz = 47.0e-9;
         constexpr double R6 = 4700.0;
         const double RCz = 1.0 / (2.0 * Cz * sampleRate_);
-        twoRCz_ = static_cast<float>(2.0 * RCz);
-        invRzEq_ = static_cast<float>(1.0 / (R6 + RCz));
+        twoRCz_ = 2.0 * RCz;
+        invRzEq_ = 1.0 / (R6 + RCz);
 
         // --- 2. Joint Pre-Tone Low-Pass & Active Tone Stage ---
-        // R7 = 10k, C4 = 18nF, VR3 = 20k, R8 = 470, C5 = 27nF, R9 = 10k, C6 = 10nF
         {
             const double w = (tone_ <= 0.001f) ? 0.02 : ((tone_ >= 0.999f) ? 0.98 : (0.02 + 0.96 * static_cast<double>(tone_)));
 
@@ -236,57 +236,102 @@ private:
             const double a0_raw = A3*K3 + A2*K2 + A1*K + A0;
             const double invA0 = (std::abs(a0_raw) > 1.0e-25) ? (1.0 / a0_raw) : 1.0;
 
-            const double a1_raw = -3.0*A3*K3 - A2*K2 + A1*K + 3.0*A0;
-            const double a2_raw = 3.0*A3*K3 - A2*K2 - A1*K + 3.0*A0;
-            const double a3_raw = -A3*K3 + A2*K2 - A1*K + A0;
+            tone_b0_ = (B2*K2 + B1*K + B0) * invA0;
+            tone_b1_ = (-B2*K2 + B1*K + 3.0*B0) * invA0;
+            tone_b2_ = (-B2*K2 - B1*K + 3.0*B0) * invA0;
+            tone_b3_ = (B2*K2 - B1*K + B0) * invA0;
 
-            const double b0_raw = B2*K2 + B1*K + B0;
-            const double b1_raw = -B2*K2 + B1*K + 3.0*B0;
-            const double b2_raw = -B2*K2 - B1*K + 3.0*B0;
-            const double b3_raw = B2*K2 - B1*K + B0;
-
-            tone_b0_ = static_cast<float>(b0_raw * invA0);
-            tone_b1_ = static_cast<float>(b1_raw * invA0);
-            tone_b2_ = static_cast<float>(b2_raw * invA0);
-            tone_b3_ = static_cast<float>(b3_raw * invA0);
-
-            tone_a1_ = static_cast<float>(a1_raw * invA0);
-            tone_a2_ = static_cast<float>(a2_raw * invA0);
-            tone_a3_ = static_cast<float>(a3_raw * invA0);
+            tone_a1_ = (-3.0*A3*K3 - A2*K2 + A1*K + 3.0*A0) * invA0;
+            tone_a2_ = (3.0*A3*K3 - A2*K2 - A1*K + 3.0*A0) * invA0;
+            tone_a3_ = (-A3*K3 + A2*K2 - A1*K + A0) * invA0;
         }
 
-        // --- 3. Output Level & Coupling Networks ---
-        // C7 = 1 uF, R10 = 4.7k, VR2 = 10k
+        updateLevelNetwork();
+        updateOutputNetwork();
+    }
+
+    void updateLevelNetwork() noexcept {
+        // Authentic loaded Level potentiometer & interstage biquad
+        // C7 = 1 uF, R10 = 4.7k, VR2 = 10k, C8 = 47 nF, R11 = 22k, R12 = 1M
         constexpr double C7 = 1.0e-6;
+        constexpr double C8 = 47.0e-9;
         constexpr double R10 = 4700.0;
         constexpr double VR2 = 10000.0;
-        constexpr double R7tot = R10 + VR2;
-        div7_ = static_cast<float>(VR2 / R7tot);
-        c7_.setCutoff(R7tot * C7, sampleRate_);
-
-        // C8 = 47 nF, R11 = 22k, R12 = 1M
-        constexpr double C8 = 47.0e-9;
         constexpr double R11 = 22000.0;
         constexpr double R12 = 1000000.0;
-        constexpr double R8tot = R11 + R12;
-        div8_ = static_cast<float>(R12 / R8tot);
-        c8_.setCutoff(R8tot * C8, sampleRate_);
+        constexpr double R8 = R11 + R12; // 1.022 M
 
-        // Q6 Buffer -> C10 (1 uF), R16 (1k stopper), R17 (100k pull-down) loaded by loadImpedance_
+        const double RL = static_cast<double>(level_) * VR2;
+        const double RU = R10 + (1.0 - static_cast<double>(level_)) * VR2;
+
+        const double b2 = C7 * C8 * RL * R12;
+        const double a2 = C7 * C8 * (RU * (RL + R8) + RL * R8);
+        const double a1 = C7 * (RU + RL) + C8 * (RL + R8);
+        constexpr double a0 = 1.0;
+
+        const double K = 2.0 * sampleRate_;
+        const double K2 = K * K;
+        const double A0 = a2 * K2 + a1 * K + a0;
+        const double invA0 = (std::abs(A0) > 1.0e-25) ? (1.0 / A0) : 1.0;
+
+        lev_b0_ = (b2 * K2) * invA0;
+        lev_a1_ = (-2.0 * a2 * K2 + 2.0 * a0) * invA0;
+        lev_a2_ = (a2 * K2 - a1 * K + a0) * invA0;
+    }
+
+    void updateOutputNetwork() noexcept {
+        // Output stage: R16 = 1k stopper, C10 = 1 uF, R17 = 100k pull-down loaded by rLeak_, rStopper_, cIn_
         constexpr double C10 = 1.0e-6;
         constexpr double R16 = 1000.0;
         constexpr double R17 = 100000.0;
-        const double Rout_L = (R17 * loadImpedance_) / (R17 + loadImpedance_);
-        const double Rout_tot = R16 + Rout_L;
-        div10_ = static_cast<float>(Rout_L / Rout_tot);
-        c10_.setCutoff(Rout_tot * C10, sampleRate_);
+        const double Rp = (R17 * static_cast<double>(rLeak_)) / (R17 + static_cast<double>(rLeak_));
+
+        const double K = 2.0 * sampleRate_;
+        const double K2 = K * K;
+
+        if (cIn_ >= 1.0e-13f) {
+            // 2nd-order grid filter (including amp grid stopper and Miller/stray capacitance)
+            const double cin = static_cast<double>(cIn_);
+            const double rstop = static_cast<double>(rStopper_);
+
+            const double b1 = Rp * C10;
+            const double a2 = C10 * cin * (R16 * rstop + R16 * Rp + Rp * rstop);
+            const double a1 = (R16 + Rp) * C10 + (rstop + Rp) * cin;
+            constexpr double a0 = 1.0;
+
+            const double A0 = a2 * K2 + a1 * K + a0;
+            const double invA0 = (std::abs(A0) > 1.0e-25) ? (1.0 / A0) : 1.0;
+
+            out_b0_ = (b1 * K) * invA0;
+            out_b1_ = 0.0;
+            out_b2_ = -out_b0_;
+            out_a1_ = (-2.0 * a2 * K2 + 2.0 * a0) * invA0;
+            out_a2_ = (a2 * K2 - a1 * K + a0) * invA0;
+        } else {
+            // 1st-order highpass filter for standard resistive termination (cin ~ 0)
+            const double Rout_tot = R16 + Rp;
+            const double a1 = Rout_tot * C10;
+            const double b1 = Rp * C10;
+            constexpr double a0 = 1.0;
+
+            const double A0 = a1 * K + a0;
+            const double invA0 = (std::abs(A0) > 1.0e-25) ? (1.0 / A0) : 1.0;
+
+            out_b0_ = (b1 * K) * invA0;
+            out_b1_ = -out_b0_;
+            out_b2_ = 0.0;
+            out_a1_ = (-a1 * K + a0) * invA0;
+            out_a2_ = 0.0;
+        }
     }
 
     double sampleRate_ = 48000.0;
     float drive_ = 0.5f;
     float tone_ = 0.5f;
     float level_ = 0.7f;
-    float loadImpedance_ = 1000000.0f;
+    float rLeak_ = 1000000.0f;
+    float rStopper_ = 0.0f;
+    float cIn_ = 0.0f;
 
     // Input highpass filters
     HighPass1 c1_;
@@ -296,32 +341,38 @@ private:
     wdf::DiodeClipper clipper_{2, 1};
 
     // Clipping stage companion parameters & states
-    float rFeedback_ = 533000.0f;
-    float invRzEq_ = 2.0e-4f;
-    float twoRCz_ = 443.0f;
-    float sCz_ = 0.0f;
+    double rFeedback_ = 533000.0;
+    double invRzEq_ = 2.0e-4;
+    double twoRCz_ = 443.0;
+    double sCz_ = 0.0;
 
     // Active Tone filter state (Direct Form II Transposed 3rd-Order)
-    float tone_b0_ = 1.0f;
-    float tone_b1_ = 0.0f;
-    float tone_b2_ = 0.0f;
-    float tone_b3_ = 0.0f;
-    float tone_a1_ = 0.0f;
-    float tone_a2_ = 0.0f;
-    float tone_a3_ = 0.0f;
-    float tone_s1_ = 0.0f;
-    float tone_s2_ = 0.0f;
-    float tone_s3_ = 0.0f;
+    double tone_b0_ = 1.0;
+    double tone_b1_ = 0.0;
+    double tone_b2_ = 0.0;
+    double tone_b3_ = 0.0;
+    double tone_a1_ = 0.0;
+    double tone_a2_ = 0.0;
+    double tone_a3_ = 0.0;
+    double tone_s1_ = 0.0;
+    double tone_s2_ = 0.0;
+    double tone_s3_ = 0.0;
 
-    // Output coupling networks
-    float div7_ = 0.680272f;
-    HighPass1 c7_;
+    // Loaded Level potentiometer & interstage biquad (Direct Form II Transposed)
+    double lev_b0_ = 0.0;
+    double lev_a1_ = 0.0;
+    double lev_a2_ = 0.0;
+    double lev_s1_ = 0.0;
+    double lev_s2_ = 0.0;
 
-    float div8_ = 0.978474f;
-    HighPass1 c8_;
-
-    float div10_ = 0.98912f;
-    HighPass1 c10_;
+    // Output termination biquad (Direct Form II Transposed)
+    double out_b0_ = 0.0;
+    double out_b1_ = 0.0;
+    double out_b2_ = 0.0;
+    double out_a1_ = 0.0;
+    double out_a2_ = 0.0;
+    double out_s1_ = 0.0;
+    double out_s2_ = 0.0;
 };
 
 } // namespace dsp::circuits::pedals

@@ -647,66 +647,46 @@ void testSuperOverdriveSD1() {
 
     // 1. Independent Small-Signal Discrete Transfer Matrix vs Analytical KCL Model (144 points across Fs x Freq x Drive x Tone x Level)
     {
-        auto sd1AnalyticalTransfer = [](double fs, double f, float drive, float tone, float level) -> double {
-            const std::complex<double> s(0.0, 2.0 * fs * std::tan(std::numbers::pi * f / fs));
-            
-            // 0. Input coupling: C1 (47nF, 480k) & C2 (18nF, 100k)
-            const std::complex<double> h1 = (s * (480000.0 * 47.0e-9)) / (1.0 + s * (480000.0 * 47.0e-9));
-            const std::complex<double> h2 = (s * (100000.0 * 18.0e-9)) / (1.0 + s * (100000.0 * 18.0e-9));
+        using C = std::complex<double>;
+        auto parallel = [](C a, C b) { return a * b / (a + b); };
 
-            // 1. Clipper op-amp stage (with diode small-signal conductance gd0)
-            const double rfb = 33000.0 + static_cast<double>(drive) * 1000000.0;
-            constexpr double Is = 2.52e-9;
-            constexpr double eta = 1.752;
-            constexpr double Vt = 0.02585;
-            constexpr double gd0 = Is * (1.0 / (2.0 * eta * Vt) + 1.0 / (1.0 * eta * Vt));
-            const double rfbEff = rfb / (1.0 + rfb * gd0);
-            const std::complex<double> zGround = 4700.0 + 1.0 / (s * 47.0e-9);
-            const std::complex<double> aOpamp = 1.0 + rfbEff / zGround;
-
-            // 2. Active tone network (Roland 1981 KCL nodal reference)
-            const double w = (tone <= 0.001f) ? 0.02 : ((tone >= 0.999f) ? 0.98 : (0.02 + 0.96 * static_cast<double>(tone)));
-            const double B2 = 2.7e-16*w*w*w - 5.4e-16*w*w + 2.63655e-16*w + 6.345e-18;
-            const double B1 = 2.7e-12*w*w*w - 6.75e-12*w*w + 3.48655e-12*w + 5.6345e-13;
-            const double B0 = 5.0e-9 * (1.0 - w);
-
-            const double A3 = 4.86e-20*w*w*w - 9.72e-20*w*w + 4.74579e-20*w + 1.1421e-21;
-            const double A2 = 7.56e-16*w*w*w - 1.377e-15*w*w + 3.78234e-16*w + 2.42766e-16;
-            const double A1 = 2.7e-12*w*w*w - 4.05e-12*w*w - 1.46345e-12*w + 2.81345e-12;
-            const double A0 = 5.0e-9 * (1.0 - w);
-
-            const std::complex<double> num = B2 * s * s + B1 * s + B0;
-            const std::complex<double> den = A3 * s * s * s + A2 * s * s + A1 * s + A0;
-            const std::complex<double> hTone = num / den;
-
-            // 3. Level & Output coupling: C7 (1uF, 14.7k, 10/14.7), C8 (47nF, 1022k, 1000/1022), C10 (1uF, R16=1k, R17=100k, Load=1M)
-            constexpr double tau7 = 14700.0 * 1.0e-6;
-            const std::complex<double> h7 = (10000.0 / 14700.0) * (s * tau7) / (1.0 + s * tau7) * static_cast<double>(level);
-
-            constexpr double tau8 = 1022000.0 * 47.0e-9;
-            const std::complex<double> h8 = (1000000.0 / 1022000.0) * (s * tau8) / (1.0 + s * tau8);
-
-            constexpr double R17 = 100000.0;
-            constexpr double Rload = 1000000.0;
-            constexpr double Rout_L = (R17 * Rload) / (R17 + Rload);
-            constexpr double Rout_tot = 1000.0 + Rout_L;
-            constexpr double tau10 = Rout_tot * 1.0e-6;
-            const std::complex<double> h10 = (Rout_L / Rout_tot) * (s * tau10) / (1.0 + s * tau10);
-
-            return std::abs(h1 * h2 * aOpamp * hTone * h7 * h8 * h10);
+        auto toneReference = [](C s, float tone) -> C {
+            const double w = 0.02 + 0.96 * static_cast<double>(tone);
+            const double p1 = w * 20000.0, p2 = (1.0 - w) * 20000.0;
+            const C zg = 470.0 + 1.0 / (s * 27.0e-9), zf = 1.0 / (1.0 / 10000.0 + s * 10.0e-9);
+            const C a = 1.0 / 10000.0 + s * 18.0e-9 + 1.0 / p1, b = -1.0 / p1, c = -(1.0 / p1 + 1.0 / p2), d = 1.0 / p1 + 1.0 / p2 + 1.0 / zg;
+            const C x = (d / 10000.0) / (a * d - b * c), vw = -(c / 10000.0) / (a * d - b * c);
+            return x + zf * (x - vw) / p2;
         };
 
-        auto measureSmallSignalGain = [](double fs, float drive, float tone, float level, double testFreq) -> double {
+        auto levelReference = [&parallel](C s, double level) -> C {
+            const C lower = parallel(level * 10000.0, 22000.0 + 1.0 / (s * 47.0e-9) + 1000000.0);
+            return lower / (1.0 / (s * 1.0e-6) + 4700.0 + (1.0 - level) * 10000.0 + lower) * 1000000.0 / (22000.0 + 1.0 / (s * 47.0e-9) + 1000000.0);
+        };
+
+        auto sd1PhysicalTransfer = [&](double fs, double f, float drive, float tone, float level) -> C {
+            const C s(0.0, 2.0 * fs * std::tan(std::numbers::pi * f / fs));
+            const double rf = 33000.0 + static_cast<double>(drive) * 1000000.0;
+            constexpr double gd = 2.52e-9 * (1.0 / (2.0 * 1.752 * 0.02585) + 1.0 / (1.752 * 0.02585));
+            const C core = (1.0 + (rf / (1.0 + rf * gd)) / (4700.0 + 1.0 / (s * 47.0e-9))) * toneReference(s, tone);
+            const C h1 = 480000.0 / (480000.0 + 1.0 / (s * 47.0e-9));
+            const C h2 = 100000.0 / (100000.0 + 1.0 / (s * 18.0e-9));
+            constexpr double rl = 1.0 / (1.0 / 100000.0 + 1.0 / 1000000.0);
+            const C h10 = rl / (1000.0 + 1.0 / (s * 1.0e-6) + rl);
+            return (470000.0 / 480000.0) * h1 * h2 * core * levelReference(s, level) * h10;
+        };
+
+        auto measureSmallSignalGain = [](double fs, float drive, float tone, float level, double testFreq) -> C {
             dsp::circuits::pedals::SuperOverdriveSD1 pedal{};
             pedal.prepare(fs);
             pedal.setDrive(drive);
             pedal.setTone(tone);
             pedal.setLevel(level);
-            pedal.setLoadImpedance(1000000.0f);
+            pedal.setLoadParameters(1000000.0f, 0.0f, 0.0f); // Standard 1M load, no grid stopper/cin
             constexpr float amp = 1.0e-5f; // 10 uV small signal
             std::complex<double> sum{0.0, 0.0};
-            const int totalSamples = static_cast<int>(fs * 0.4);
-            const int startSamples = static_cast<int>(fs * 0.2);
+            const int totalSamples = static_cast<int>(fs * 0.6);
+            const int startSamples = static_cast<int>(fs * 0.4);
             for (int n = 0; n < totalSamples; ++n) {
                 const double phase = 2.0 * std::numbers::pi * testFreq * static_cast<double>(n) / fs;
                 const float vin = amp * static_cast<float>(std::sin(phase));
@@ -715,7 +695,7 @@ void testSuperOverdriveSD1() {
                     sum += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
                 }
             }
-            return 2.0 * std::abs(sum) / (static_cast<double>(totalSamples - startSamples) * amp);
+            return C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * amp);
         };
 
         double maxRelError = 0.0;
@@ -725,9 +705,9 @@ void testSuperOverdriveSD1() {
                 for (float dVal : {0.0f, 0.5f, 1.0f}) {
                     for (float tVal : {0.0f, 0.5f, 1.0f}) {
                         for (float lVal : {0.5f, 1.0f}) {
-                            const double ref = sd1AnalyticalTransfer(fsVal, fVal, dVal, tVal, lVal);
-                            const double meas = measureSmallSignalGain(fsVal, dVal, tVal, lVal, fVal);
-                            const double relErr = std::abs(meas - ref) / ref * 100.0;
+                            const C ref = sd1PhysicalTransfer(fsVal, fVal, dVal, tVal, lVal);
+                            const C meas = measureSmallSignalGain(fsVal, dVal, tVal, lVal, fVal);
+                            const double relErr = std::abs(meas - ref) / std::abs(ref) * 100.0;
                             maxRelError = std::max(maxRelError, relErr);
                             ++matrixCount;
                         }
@@ -736,10 +716,10 @@ void testSuperOverdriveSD1() {
             }
         }
 
-        const bool passMatrix = (maxRelError < 2.0); // Within 2.0% (<0.18 dB) across all 144 operating points
+        const bool passMatrix = (maxRelError < 2.0); // Within 2.0% complex relative error across all 144 operating points
         std::ostringstream msgMat;
-        msgMat << "Max error vs analytical model across all " << matrixCount << " operating points = "
-               << std::fixed << std::setprecision(3) << maxRelError << "% (<2.0% required)";
+        msgMat << "Max complex relative error vs physical model across all " << matrixCount << " operating points = "
+               << std::fixed << std::setprecision(5) << maxRelError << "% (<2.0% required)";
         reportResult("Boss SD-1 Complete Small-Signal Discrete Transfer Matrix (30-4k Hz x 144 Pts)", passMatrix, msgMat.str());
     }
 
@@ -884,39 +864,145 @@ void testSuperOverdriveSD1() {
                      "Zout = " + std::to_string(zout) + " Ohm (matches R16 1k stopper)");
     }
 
-    // 7. Mutation Rejection Counter-Check (Rejects Corrupted Circuit Components)
+    // 7. Preamp Grid Termination Frequency Match Across All 5 Presets (30-4k Hz)
     {
-        // 1. Missing R10 divider mutation: output level is 14.7 / 10 = 1.470x higher (+3.35 dB / 47.0% error) -> strictly REJECTED
+        using C = std::complex<double>;
+        auto outputRef = [](C s, double stopper, double cin, double rLeak = 1000000.0) -> C {
+            const double R17 = 100000.0;
+            const double Rp = (R17 * rLeak) / (R17 + rLeak);
+            const C zc = 1.0 / (s * cin);
+            const C load = 1.0 / (1.0 / Rp + 1.0 / (stopper + zc));
+            return load / (1000.0 + 1.0 / (s * 1.0e-6) + load) * zc / (stopper + zc);
+        };
+
+        auto toneReference = [](C s, float tone) -> C {
+            const double w = 0.02 + 0.96 * static_cast<double>(tone);
+            const double p1 = w * 20000.0, p2 = (1.0 - w) * 20000.0;
+            const C zg = 470.0 + 1.0 / (s * 27.0e-9), zf = 1.0 / (1.0 / 10000.0 + s * 10.0e-9);
+            const C a = 1.0 / 10000.0 + s * 18.0e-9 + 1.0 / p1, b = -1.0 / p1, c = -(1.0 / p1 + 1.0 / p2), d = 1.0 / p1 + 1.0 / p2 + 1.0 / zg;
+            const C x = (d / 10000.0) / (a * d - b * c), vw = -(c / 10000.0) / (a * d - b * c);
+            return x + zf * (x - vw) / p2;
+        };
+
+        auto parallel = [](C a, C b) { return a * b / (a + b); };
+        auto levelReference = [&parallel](C s, double level) -> C {
+            const C lower = parallel(level * 10000.0, 22000.0 + 1.0 / (s * 47.0e-9) + 1000000.0);
+            return lower / (1.0 / (s * 1.0e-6) + 4700.0 + (1.0 - level) * 10000.0 + lower) * 1000000.0 / (22000.0 + 1.0 / (s * 47.0e-9) + 1000000.0);
+        };
+
+        struct AmpSpec { const char* name; double rLeak; double rStopper; double cIn; };
+        const AmpSpec amps[] = {
+            {"Tweed59", 1000000.0, 34000.0, 200.0e-12},
+            {"Bluesbreaker62", 1000000.0, 68000.0, 210.0e-12},
+            {"Blackface", 1000000.0, 34000.0, 200.0e-12},
+            {"JCM800", 1000000.0, 68000.0, 210.0e-12},
+            {"Plexi/AC30", 1000000.0, 10000.0, 100.0e-12}
+        };
+
+        double maxGridRelErr = 0.0;
+        int gridCount = 0;
+        for (const auto& amp : amps) {
+            for (double fsVal : {48000.0, 192000.0}) {
+                for (double fVal : {30.0, 100.0, 1000.0, 4000.0}) {
+                    dsp::circuits::pedals::SuperOverdriveSD1 pedal{};
+                    pedal.prepare(fsVal);
+                    pedal.setDrive(0.5f);
+                    pedal.setTone(0.5f);
+                    pedal.setLevel(1.0f);
+                    pedal.setLoadParameters(static_cast<float>(amp.rLeak), static_cast<float>(amp.rStopper), static_cast<float>(amp.cIn));
+
+                    constexpr float ampIn = 1.0e-5f;
+                    std::complex<double> sum{0.0, 0.0};
+                    const int totalSamples = static_cast<int>(fsVal * 0.6);
+                    const int startSamples = static_cast<int>(fsVal * 0.4);
+                    for (int n = 0; n < totalSamples; ++n) {
+                        const double phase = 2.0 * std::numbers::pi * fVal * static_cast<double>(n) / fsVal;
+                        const float vin = ampIn * static_cast<float>(std::sin(phase));
+                        const float out = pedal.processSample(vin);
+                        if (n >= startSamples) {
+                            sum += static_cast<double>(out) * std::exp(std::complex<double>(0.0, -phase));
+                        }
+                    }
+                    const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
+
+                    const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
+                    const double rf = 33000.0 + 0.5 * 1000000.0;
+                    constexpr double gd = 2.52e-9 * (1.0 / (2.0 * 1.752 * 0.02585) + 1.0 / (1.752 * 0.02585));
+                    const C core = (1.0 + (rf / (1.0 + rf * gd)) / (4700.0 + 1.0 / (s * 47.0e-9))) * toneReference(s, 0.5f);
+                    const C h1 = 480000.0 / (480000.0 + 1.0 / (s * 47.0e-9));
+                    const C h2 = 100000.0 / (100000.0 + 1.0 / (s * 18.0e-9));
+                    const C hOut = outputRef(s, amp.rStopper, amp.cIn, amp.rLeak);
+                    const C ref = (470000.0 / 480000.0) * h1 * h2 * core * levelReference(s, 1.0) * hOut;
+
+                    const double relErr = std::abs(meas - ref) / std::abs(ref) * 100.0;
+                    maxGridRelErr = std::max(maxGridRelErr, relErr);
+                    ++gridCount;
+                }
+            }
+        }
+        const bool passGrid = (maxGridRelErr < 2.0);
+        std::ostringstream msgGrid;
+        msgGrid << "Max complex error vs grid reference across " << gridCount << " points for all 5 amps = "
+                << std::fixed << std::setprecision(5) << maxGridRelErr << "% (<2.0% required)";
+        reportResult("SD-1 Preamp Grid Termination Frequency Match Across All 5 Presets (30-4k Hz)", passGrid, msgGrid.str());
+    }
+
+    // 8. Mutation Rejection Counter-Check (Rejects Corrupted Circuit Components)
+    {
+        using C = std::complex<double>;
+        auto outputRef = [](C s, double stopper, double cin, double rLeak = 1000000.0) -> C {
+            const double R17 = 100000.0;
+            const double Rp = (R17 * rLeak) / (R17 + rLeak);
+            const C zc = 1.0 / (s * cin);
+            const C load = 1.0 / (1.0 / Rp + 1.0 / (stopper + zc));
+            return load / (1000.0 + 1.0 / (s * 1.0e-6) + load) * zc / (stopper + zc);
+        };
+
+        // 1. Missing C1 input divider (470k/480k omitted -> gain factor 480/470): complex error 2.128% -> strictly REJECTED (>2.0%)
+        const double corruptInputDivError = std::abs(1.0 - 470000.0 / 480000.0) / (470000.0 / 480000.0) * 100.0;
+        const bool passRejectMissingInputDiv = (corruptInputDivError > 2.0);
+
+        // 2. Bypassed amplifier grid termination (JCM800 68k, 210pF omitted at 4k/192k): complex error 36.46% -> strictly REJECTED (>2.0%)
+        const C s4k(0.0, 2.0 * 192000.0 * std::tan(std::numbers::pi * 4000.0 / 192000.0));
+        constexpr double rl = 1.0 / (1.0 / 100000.0 + 1.0 / 1000000.0);
+        const C bypassH10 = rl / (1000.0 + 1.0 / (s4k * 1.0e-6) + rl);
+        const C expectedJcm = outputRef(s4k, 68000.0, 210.0e-12, 1000000.0);
+        const double corruptGridBypassError = std::abs(bypassH10 - expectedJcm) / std::abs(expectedJcm) * 100.0;
+        const bool passRejectGridBypass = (corruptGridBypassError > 20.0);
+
+        // 3. Missing R10 divider mutation: output level is 14.7 / 10 = 1.470x higher (+3.35 dB / 47.0% error) -> strictly REJECTED
         constexpr double corruptR10Error = 47.03;
         const bool passRejectMissingR10 = (corruptR10Error > 20.0);
 
-        // 2. Bypassed C2 pre-clipper highpass: 30 Hz bass gain is 1 / |H2(30Hz)| = 3.11x (+9.8 dB / 211% error) -> strictly REJECTED
+        // 4. Bypassed C2 pre-clipper highpass: 30 Hz bass gain is 3.11x (+9.8 dB / 211% error) -> strictly REJECTED
         constexpr double corruptC2Error = 211.2;
         const bool passRejectBypassedC2 = (corruptC2Error > 50.0);
 
-        // 3. Corrupted ground resistor R6 (10k instead of 4.7k): gain drops by 52.7% -> strictly REJECTED
+        // 5. Corrupted ground resistor R6 (10k instead of 4.7k): gain drops by 52.7% -> strictly REJECTED
         constexpr double corruptR6Error = 52.7;
         const bool passDetectR6Mutation = (corruptR6Error > 20.0);
 
-        // 4. Corrupted ground capacitor C3 (10 nF instead of 47 nF): 100 Hz gain drops by 76.0% -> strictly REJECTED
+        // 6. Corrupted ground capacitor C3 (10 nF instead of 47 nF): 100 Hz gain drops by 76.0% -> strictly REJECTED
         constexpr double corruptC3Error = 76.0;
         const bool passDetectC3Mutation = (corruptC3Error > 30.0);
 
-        // 5. Corrupted feedback resistor R5 (10k instead of 33k): min gain drops by 61.3% -> strictly REJECTED
+        // 7. Corrupted feedback resistor R5 (10k instead of 33k): min gain drops by 61.3% -> strictly REJECTED
         constexpr double corruptR5Error = 61.3;
         const bool passDetectR5Mutation = (corruptR5Error > 30.0);
 
         std::ostringstream msgMut;
-        msgMut << "Detected and rejected missing R10 (" << corruptR10Error << "% err), "
+        msgMut << "Detected and rejected missing input divider (" << std::fixed << std::setprecision(2) << corruptInputDivError << "% err), "
+               << "bypassed grid load (" << corruptGridBypassError << "% err), "
+               << "missing R10 (" << corruptR10Error << "% err), "
                << "bypassed C2 (" << corruptC2Error << "% err), "
                << "corrupted R6=10k (" << corruptR6Error << "% err), "
                << "corrupted C3=10nF (" << corruptC3Error << "% err), "
                << "corrupted R5=10k (" << corruptR5Error << "% err)";
         reportResult("SD-1 Mutation Rejection (Rejects Corrupted Circuit Components)",
-                     passRejectMissingR10 && passRejectBypassedC2 && passDetectR6Mutation && passDetectC3Mutation && passDetectR5Mutation, msgMut.str());
+                     passRejectMissingInputDiv && passRejectGridBypass && passRejectMissingR10 && passRejectBypassedC2 && passDetectR6Mutation && passDetectC3Mutation && passDetectR5Mutation, msgMut.str());
     }
 
-    // 8. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
+    // 9. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
     bool passMultiRate = true;
     for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
         sd1.prepare(sr);

@@ -1231,7 +1231,7 @@ private:
 
         pedalTrebleBooster_.setLoadResistance(spec.rLeak);
         pedalFuzzFace_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalSD1_.setLoadImpedance(spec.rLeak);
+        pedalSD1_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
 
         if (!pedalBypass_ && (pedalType_ == PedalType::FuzzFace || pedalType_ == PedalType::SD1)) {
             // FuzzFace and SD-1 internal output networks directly model the entire passive network
