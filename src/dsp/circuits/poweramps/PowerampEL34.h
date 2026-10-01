@@ -55,6 +55,8 @@ public:
         transformer_.reset();
         nfb_.reset();
         prevSecOut_ = 0.0f;
+        prevPIReturnCurrent_ = 0.0f;
+        prevVnfb_ = 0.0f;
     }
 
     // --- Controls ---
@@ -93,8 +95,10 @@ public:
         // 1. Master volume scaling
         const float vInputMaster = vIn * master_;
 
-        // 2. Compute Negative Feedback voltage from previous sample's secondary output & Back-EMF
-        const float vNfb = nfb_.processSample(prevSecOut_, backEMF);
+        // 2. Compute Negative Feedback voltage from previous sample's secondary output,
+        // previous sample's PI return current, and Back-EMF
+        const float vNfb = nfb_.processSample(prevSecOut_, prevPIReturnCurrent_, backEMF);
+        prevVnfb_ = vNfb;
 
         // 3. Instantaneous B+ voltage from stiff power supply model
         const float vSupply = sag_.getSupplyVoltage();
@@ -105,7 +109,10 @@ public:
         // 4. JCM800 2203 12AX7 Long-Tailed Pair Phase Inverter
         const auto drive = phaseInverter_.processSample(vInputMaster, vNfb, vSupplyPI);
 
-        // 5. 100W EL34 Push-Pull Anode Currents (4x EL34, 2 tubes per branch)
+        // 5. Update PI return current into Node F for next sample
+        prevPIReturnCurrent_ = mutateNoPIReturnForTest_ ? 0.0f : phaseInverter_.getReturnCurrentToNodeF(vNfb);
+
+        // 6. 100W EL34 Push-Pull Anode Currents (4x EL34, 2 tubes per branch)
         const float ip1 = computeEL34Current(drive.drivePos, vSupply);
         const float ip2 = computeEL34Current(drive.driveNeg, vSupply);
 
@@ -114,10 +121,10 @@ public:
         const float currentDemand = std::max(0.0f, (ip1 + ip2 - kQuiescentTotal) / 0.360f);
         sag_.update(currentDemand);
 
-        // 6. Output Transformer with core saturation
+        // 7. Output Transformer with core saturation
         const float vThev = transformer_.processSample(ip1, ip2, vSupply);
 
-        // 7. Dynamic voice-coil impedance loading (Thévenin terminal voltage)
+        // 8. Dynamic voice-coil impedance loading (Thévenin terminal voltage)
         // High impedance at resonance reduces coil current, lifting terminal voltage
         const float vSec = vThev + kLoadImpedance * backEMF;
         prevSecOut_ = vSec;
@@ -138,6 +145,9 @@ public:
     [[nodiscard]] inline float getPhaseInverterSupplyVoltage() const noexcept {
         return phaseInverter_.getCurrentSupplyVoltage();
     }
+    [[nodiscard]] inline float getVnfb() const noexcept { return prevVnfb_; }
+    [[nodiscard]] inline float getPIReturnCurrent() const noexcept { return prevPIReturnCurrent_; }
+    void setMutateNoPIReturnForTest(bool mutate) noexcept { mutateNoPIReturnForTest_ = mutate; }
 
 private:
     /**
@@ -208,6 +218,9 @@ private:
     float presence_ = 0.5f;
     float resonance_ = 0.0f; // Authentic stock 2203 has no Resonance / Depth control
     float prevSecOut_ = 0.0f;
+    float prevPIReturnCurrent_ = 0.0f;
+    float prevVnfb_ = 0.0f;
+    bool mutateNoPIReturnForTest_ = false;
 
     PhaseInverterJCM800 phaseInverter_;
     PowerSupplySag sag_{460.0f, 0.04f, 0.005f, 0.050f};

@@ -48,7 +48,7 @@ public:
     static constexpr double kC17 = 100.0e-9;
     static constexpr double kRpot = 22000.0;
     static constexpr double kTapScale = 0.7071067811865475244; // 1 / sqrt(2)
-    static constexpr double kY_PI = 4.69327e-5;                // LTP loading admittance
+    static constexpr double kY_PI = 4.87867e-5;                // Authentic LTP loading admittance including C15/R19
 
     explicit NFBNetworkJCM800() noexcept {
         updateFilter();
@@ -112,18 +112,20 @@ public:
     }
 
     /**
-     * @brief Process single sample of secondary voltage through JCM800 NFB and Presence network.
+     * @brief Process single sample through JCM800 NFB and Presence network.
      * @param vSec Instantaneous secondary voltage across speaker (Volts).
+     * @param iFromPI Instantaneous return current from LTP Phase Inverter into Node F (Amperes).
      * @param backEMF Instantaneous back-EMF from speaker voice coil (Volts).
      * @return Instantaneous AC feedback voltage at node F (Volts).
      */
-    [[nodiscard]] inline float processSample(float vSec, [[maybe_unused]] float backEMF = 0.0f) noexcept {
+    [[nodiscard]] inline float processSample(float vSec, float iFromPI = 0.0f, [[maybe_unused]] float backEMF = 0.0f) noexcept {
         if (gainScale_ <= 1.0e-9f) {
             return 0.0f; // Open-loop / disconnected
         }
 
-        // Secondary terminal voltage across speaker
-        const float vIn = vSec;
+        // Secondary terminal voltage across speaker plus Norton equivalent voltage from PI return current
+        constexpr double kTapG22 = kTapScale * (1.0 / kR22_eff);
+        const float vIn = vSec + (iFromPI / static_cast<float>(kTapG22));
 
         // 1. Authentic JCM800 NFB & Presence filter (Direct Form II Transposed)
         const float vF = b0_ * vIn + s1_;

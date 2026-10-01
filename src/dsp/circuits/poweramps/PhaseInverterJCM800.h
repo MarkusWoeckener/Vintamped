@@ -455,6 +455,29 @@ public:
     }
 
     [[nodiscard]] inline float getCurrentSupplyVoltage() const noexcept { return currentSupplyVoltage_; }
+    [[nodiscard]] inline float getVC15() const noexcept { return vC15_; }
+
+    /**
+     * @brief Compute instantaneous return current from Phase Inverter into Node F (Amperes).
+     * @param vNfb Instantaneous AC voltage at Node F (Volts).
+     * @return Instantaneous AC current injected from PI into Node F (Amperes).
+     */
+    [[nodiscard]] inline float getReturnCurrentToNodeF(float vNfb) const noexcept {
+        constexpr float Rtail_ac = 10470.0f; // 470R + 10k
+        constexpr float Rk = 470.0f;
+        constexpr float R19 = 1000000.0f;    // 1 MOhm C15 reference to node T
+
+        const float vf = vf0_ + vNfb;
+        // Tail current:
+        const float itail = ((vk_ - vk0_) - vNfb) / Rtail_ac;
+
+        // C15 / R19 current from node T:
+        const float itot = (vk_ - vf) / Rtail_ac;
+        const float vt = vk_ - Rk * itot;
+        const float ic15 = (vt - (vf + vC15_)) / R19;
+
+        return itail + ic15;
+    }
 
     void setBypassHighpassForTest(bool bypass) noexcept { bypassHighpassForTest_ = bypass; }
     void setFreezeCapacitorChargeForTest(bool freeze) noexcept { freezeCapacitorChargeForTest_ = freeze; }

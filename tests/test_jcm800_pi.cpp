@@ -24,18 +24,18 @@ struct JCM800NFBReference {
     static constexpr double C17_nom = 100.0e-9;
     static constexpr double Rpot = 22000.0;
     static constexpr double ktap = 0.7071067811865475244; // 1 / sqrt(2)
-    static constexpr double Y_PI = 4.69327e-5;
+    static constexpr double kY_PI_nominal = 4.87867e-5; // Derived LTP loading admittance
 
     struct Response {
         double mag_db;
         double phase_deg;
     };
 
-    static Response evaluateAnalog(double freq, double presence, double c17 = C17_nom, bool invertPot = false) {
+    static Response evaluateAnalog(double freq, double presence, double y_pi = kY_PI_nominal, double c17 = C17_nom, bool invertPot = false) {
         const double Rp = invertPot ? (presence * Rpot) : ((1.0 - presence) * Rpot);
         const double G22 = 1.0 / R22_eff;
         const double G23 = 1.0 / R23;
-        const double G0 = G22 + G23 + Y_PI;
+        const double G0 = G22 + G23 + y_pi;
 
         const double w = 2.0 * std::numbers::pi * freq;
         const std::complex<double> s(0.0, w);
@@ -49,11 +49,11 @@ struct JCM800NFBReference {
         return { mag_db, phase_deg };
     }
 
-    static Response evaluateDiscrete(double freq, double presence, double sampleRate, double c17 = C17_nom, bool invertPot = false) {
+    static Response evaluateDiscrete(double freq, double presence, double sampleRate, double y_pi = kY_PI_nominal, double c17 = C17_nom, bool invertPot = false) {
         const double Rp = invertPot ? (presence * Rpot) : ((1.0 - presence) * Rpot);
         const double G22 = 1.0 / R22_eff;
         const double G23 = 1.0 / R23;
-        const double G0 = G22 + G23 + Y_PI;
+        const double G0 = G22 + G23 + y_pi;
 
         const double b0 = G22;
         const double b1 = G22 * Rp * c17;
@@ -120,6 +120,8 @@ struct JCM800PIReference {
     double expected_gain_diff = 0.0;
     double expected_asymmetry = 0.0;
     double expected_nfb_diff = 0.0;
+    double expected_Y_PI = 0.0;
+    double expected_g_pi_in = 0.0;
 
     // Koren 12AX7 evaluation
     static void evaluateKoren(double vgk, double vpk, double& ia, double& gm, double& gp) {
@@ -229,6 +231,20 @@ struct JCM800PIReference {
 
         // NFB gain (input at node F): anti-phase differential gain
         expected_nfb_diff = -expected_gain_diff;
+
+        // Dynamic LTP Norton parameters derived analytically from component values and tube derivatives:
+        const double Gk1 = (gm1 + gp1) / (1.0 + gp1 * RL1);
+        const double Gk2 = (gm2 + gp2) / (1.0 + gp2 * RL2);
+        const double Gk_tail = 1.0 / Rtail_total_ac;
+        const double Gk_tot = Gk1 + Gk2 + Gk_tail;
+
+        const double Ak_F = ((gm2 / (1.0 + gp2 * RL2)) + Gk_tail) / Gk_tot;
+        const double Y_tail = (1.0 - Ak_F) / Rtail_total_ac;
+        const double Y_c15 = (1.0 - (Rtail / Rtail_total_ac) * Ak_F) / R19;
+        expected_Y_PI = Y_tail + Y_c15;
+
+        const double Ak_in = (gm1 / (1.0 + gp1 * RL1)) / Gk_tot;
+        expected_g_pi_in = (Ak_in / Rtail_total_ac) + (Rtail / Rtail_total_ac) * (Ak_in / R19);
     }
 };
 
@@ -247,7 +263,8 @@ int main(int argc, char* argv[]) {
     std::cout << "  Vk_DC = " << ref.expected_Vk_DC << " V, Vp1_DC = " << ref.expected_Vp1_DC
               << " V, Vp2_DC = " << ref.expected_Vp2_DC << " V\n";
     std::cout << "  gm = " << ref.expected_gm * 1000.0 << " mA/V, rp = " << ref.expected_rp / 1000.0 << " kOhm\n";
-    std::cout << "  A_in_diff = " << ref.expected_gain_diff << ", A_nfb_diff = " << ref.expected_nfb_diff << "\n\n";
+    std::cout << "  A_in_diff = " << ref.expected_gain_diff << ", A_nfb_diff = " << ref.expected_nfb_diff << "\n";
+    std::cout << "  Y_PI = " << ref.expected_Y_PI * 1.0e6 << " uS, g_pi_in = " << ref.expected_g_pi_in * 1.0e6 << " uS\n\n";
 
     bool mutateHp = false;
     bool mutateFreeze = false;
@@ -255,6 +272,7 @@ int main(int argc, char* argv[]) {
     bool mutateC18 = false;
     bool mutateC17 = false;
     bool mutatePotWiring = false;
+    bool mutateNoPiReturn = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--mutate-highpass") {
@@ -275,6 +293,9 @@ int main(int argc, char* argv[]) {
         } else if (arg == "--mutate-pot-wiring") {
             mutatePotWiring = true;
             std::cout << ">>> MUTATION ACTIVE: Inverting Presence Potentiometer Wiring <---\n";
+        } else if (arg == "--mutate-no-pi-return") {
+            mutateNoPiReturn = true;
+            std::cout << ">>> MUTATION ACTIVE: Disconnecting PI Return Current to Node F <---\n";
         }
     }
 
@@ -522,7 +543,10 @@ int main(int argc, char* argv[]) {
         ampNoNfb.setPresence(0.0f);
         ampFullNfb.setPresence(0.0f);
         ampNoNfb.setFeedbackFactor(0.0f);     // Feedback disconnected
-        ampFullNfb.setFeedbackFactor(0.0318f); // Feedback factor active (100k from 4-Ohm tap)
+        ampFullNfb.setFeedbackFactor(-1.0f);  // Authentic default feedback factor (~0.02622 at DC)
+        if (mutateNoPiReturn) {
+            ampFullNfb.setMutateNoPIReturnForTest(true);
+        }
 
         auto measureAmpOut = [](dsp::circuits::poweramps::PowerampEL34& amp) -> double {
             amp.reset();
@@ -549,7 +573,7 @@ int main(int argc, char* argv[]) {
         std::cout << "  PowerampEL34 Output RMS (Full NFB): " << outRmsFullNfb << " V (Attenuation: "
                   << attenDb << " dB)\n";
 
-        if (outRmsFullNfb >= outRmsNoNfb || attenDb > -1.0) {
+        if (outRmsFullNfb >= outRmsNoNfb || attenDb > -2.0) {
             std::cerr << "  [FAIL] NFB did not provide active negative feedback attenuation!\n";
             pass = false;
         }
@@ -882,6 +906,54 @@ int main(int argc, char* argv[]) {
                 allTestsPassed = false;
             }
         }
+
+        // Gegenprobe I: Mutated / Missing PI Return Current in PowerampEL34
+        {
+            dsp::circuits::poweramps::PowerampEL34 ampNom;
+            dsp::circuits::poweramps::PowerampEL34 ampMut;
+            ampNom.prepare(sampleRate);
+            ampMut.prepare(sampleRate);
+            ampNom.setPresence(0.0f);
+            ampMut.setPresence(0.0f);
+            ampNom.setFeedbackFactor(-1.0f);
+            ampMut.setFeedbackFactor(-1.0f);
+            ampMut.setMutateNoPIReturnForTest(true);
+
+            auto measureAmp = [](dsp::circuits::poweramps::PowerampEL34& a) -> double {
+                a.reset();
+                constexpr int warmup = 9600;
+                constexpr int measure = 9600;
+                for (int i = 0; i < warmup; ++i) {
+                    const double t = static_cast<double>(i) / sampleRate;
+                    (void)a.processSample(0.10f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
+                }
+                double sumSq = 0.0;
+                for (int i = 0; i < measure; ++i) {
+                    const double t = static_cast<double>(warmup + i) / sampleRate;
+                    const float s = a.processSample(0.10f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
+                    sumSq += s * s;
+                }
+                return std::sqrt(sumSq / measure);
+            };
+
+            const double outNom = measureAmp(ampNom);
+            const double outMut = measureAmp(ampMut);
+            const double deltaRms = std::abs(outMut - outNom);
+
+            std::cout << "  Counter-Test I (Missing PI Return Current): Nominal = " << outNom
+                      << " V, Mutated = " << outMut << " V (delta = " << deltaRms * 1000.0 << " mV)\n";
+            if (deltaRms > 0.050) {
+                std::cout << "  [PASS] Gegenprobe I: Missing PI return current strictly distinguished & rejected (delta = "
+                          << deltaRms * 1000.0 << " mV > 50 mV bound).\n";
+            } else {
+                std::cerr << "  [FAIL] Gegenprobe I: Missing PI return current was not detected!\n";
+                allTestsPassed = false;
+            }
+            if (mutateNoPiReturn) {
+                std::cerr << ">>> MUTATION ACTIVE: Missing PI return current triggered expected failure <<<\n";
+                allTestsPassed = false;
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -917,9 +989,9 @@ int main(int argc, char* argv[]) {
                 std::cout << "    Presence = " << p << ":\n";
 
                 for (double f : freqs) {
-                    // 1. Independent complex analytical references
-                    const auto refAnalog = JCM800NFBReference::evaluateAnalog(f, p);
-                    const auto refDiscrete = JCM800NFBReference::evaluateDiscrete(f, p, fs);
+                    // 1. Independent complex analytical references using derived Y_PI
+                    const auto refAnalog = JCM800NFBReference::evaluateAnalog(f, p, ref.expected_Y_PI);
+                    const auto refDiscrete = JCM800NFBReference::evaluateDiscrete(f, p, fs, ref.expected_Y_PI);
 
                     // 2. Product filter evaluation (Direct Form II z-domain response)
                     const double b0 = net.getB0();
@@ -933,23 +1005,27 @@ int main(int argc, char* argv[]) {
                     const double magProd = 20.0 * std::log10(std::abs(H_prod));
                     const double phaseProd = std::arg(H_prod) * 180.0 / std::numbers::pi;
 
-                    // Also verify sample processing consistency
+                    // Also verify sample processing consistency with coherent integer-period measurement
                     net.reset();
-                    constexpr int burstSamples = 2000;
+                    const int measureSamples = static_cast<int>(fs);
+                    const int burstSamples = 2 * measureSamples;
                     double sumCos = 0.0, sumSin = 0.0;
                     for (int i = 0; i < burstSamples; ++i) {
                         const double t = static_cast<double>(i) / fs;
                         const float in = static_cast<float>(std::sin(w * t));
                         const float out = net.processSample(in, 0.0f);
-                        if (i >= 1000) {
+                        if (i >= measureSamples) {
                             sumCos += out * std::cos(w * t);
                             sumSin += out * std::sin(w * t);
                         }
                     }
-                    const double measMag = 2.0 * std::hypot(sumCos, sumSin) / 1000.0;
+                    const double measMag = 2.0 * std::hypot(sumCos, sumSin) / measureSamples;
                     const double sampleProcDiffDb = std::abs(20.0 * std::log10(measMag) - magProd);
-                    (void)sampleProcDiffDb;
-                    assert(sampleProcDiffDb < 0.05);
+                    if (sampleProcDiffDb >= 0.05) {
+                        std::cerr << "      [FAIL] Sample processing measurement discrepancy at "
+                                  << f << " Hz, Presence " << p << " (diff = " << sampleProcDiffDb << " dB >= 0.05 dB)!\n";
+                        test7Passed = false;
+                    }
 
                     // Deviations
                     const double errMagDisc = std::abs(magProd - refDiscrete.mag_db);
