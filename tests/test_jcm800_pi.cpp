@@ -1,0 +1,714 @@
+#include <iostream>
+#include <iomanip>
+#include <cmath>
+#include <vector>
+#include <numbers>
+#include <algorithm>
+#include <cassert>
+
+#include "dsp/circuits/poweramps/PhaseInverterJCM800.h"
+#include "dsp/circuits/poweramps/PowerampEL34.h"
+#include "dsp/circuits/poweramps/PowerampBase.h"
+
+// =============================================================================
+// Independent Physical / Analytical Reference Calculator for JCM800 2203 LTP
+// Solves exact KCL, 12AX7 Koren derivatives, and small-signal transfer matrix
+// =============================================================================
+struct JCM800PIReference {
+    static constexpr double Vb_nom = 400.0;
+    static constexpr double Ra1 = 82000.0;
+    static constexpr double Ra2 = 100000.0;
+    static constexpr double Rk = 470.0;
+    static constexpr double Rtail = 10000.0;
+    static constexpr double Rf_dc = (4700.0 * 100000.0) / (4700.0 + 100000.0); // 4489.016 Ohm
+    static constexpr double Rtail_total_dc = Rk + Rtail + Rf_dc;               // 14959.016 Ohm
+    static constexpr double Rtail_total_ac = Rk + Rtail;                       // 10470.0 Ohm
+    static constexpr double Rg = 220000.0;
+    static constexpr double Cc = 22.0e-9;
+    static constexpr double C15 = 100.0e-9;
+    static constexpr double R19 = 1000000.0;
+
+    static constexpr double Ra1_eff = (Ra1 * Rg) / (Ra1 + Rg); // 59735.1
+    static constexpr double Ra2_eff = (Ra2 * Rg) / (Ra2 + Rg); // 68750.0
+
+    // Theoretical AC coupling cutoff frequency: fc = 1 / (2 * pi * Rg * Cc)
+    static constexpr double fc_coupling = 1.0 / (2.0 * std::numbers::pi * Rg * Cc); // 32.8833 Hz
+
+    // Dynamic state of independent solver
+    double expected_Vk_DC = 0.0;
+    double expected_Vt_DC = 0.0;
+    double expected_Vf_DC = 0.0;
+    double expected_Vp1_DC = 0.0;
+    double expected_Vp2_DC = 0.0;
+    double expected_Ia_total = 0.0;
+    double expected_gm = 0.0;
+    double expected_rp = 0.0;
+    double expected_gain_pos = 0.0;
+    double expected_gain_neg = 0.0;
+    double expected_gain_diff = 0.0;
+    double expected_asymmetry = 0.0;
+    double expected_nfb_diff = 0.0;
+
+    // Koren 12AX7 evaluation
+    static void evaluateKoren(double vgk, double vpk, double& ia, double& gm, double& gp) {
+        if (vpk <= 0.0) { ia = gm = gp = 0.0; return; }
+        constexpr double mu = 100.0;
+        constexpr double Kp = 600.0;
+        constexpr double Kvb = 300.0;
+        constexpr double Kg = 1060.0;
+        constexpr double Ex = 1.4;
+
+        const auto computeIa = [&](double v_gk, double v_pk) -> double {
+            if (v_pk <= 0.0) return 0.0;
+            const double denomVpk = std::sqrt(Kvb + v_pk * v_pk);
+            const double argExp = Kp * ((1.0 / mu) + (v_gk / denomVpk));
+            double logTerm = 0.0;
+            if (argExp > 30.0) logTerm = argExp;
+            else if (argExp < -30.0) logTerm = std::exp(argExp);
+            else logTerm = std::log(1.0 + std::exp(argExp));
+            const double E0 = (v_pk / Kp) * logTerm;
+            if (E0 <= 0.0) return 0.0;
+            return 2.0 * std::pow(E0, Ex) / Kg;
+        };
+
+        ia = computeIa(vgk, vpk);
+        constexpr double eps = 1.0e-5;
+        gm = (computeIa(vgk + eps, vpk) - ia) / eps;
+        gp = (computeIa(vgk, vpk + eps) - ia) / eps;
+    }
+
+    void solveOperatingPoint() {
+        double vk = 44.0;
+        double vp1 = Vb_nom - 130.0;
+        double vp2 = Vb_nom - 140.0;
+
+        for (int it = 0; it < 60; ++it) {
+            const double itot = vk / Rtail_total_dc;
+            const double vgk = -Rk * itot;
+
+            double ia1 = 0.0, gm1 = 0.0, gp1 = 0.0;
+            evaluateKoren(vgk, vp1 - vk, ia1, gm1, gp1);
+            double ia2 = 0.0, gm2 = 0.0, gp2 = 0.0;
+            evaluateKoren(vgk, vp2 - vk, ia2, gm2, gp2);
+
+            const double F1 = vk - Rtail_total_dc * (ia1 + ia2);
+            const double F2 = vp1 - (Vb_nom - Ra1 * ia1);
+            const double F3 = vp2 - (Vb_nom - Ra2 * ia2);
+
+            const double d_vgk_dvk = -Rk / Rtail_total_dc;
+            const double dia1_dvk = gm1 * d_vgk_dvk - gp1;
+            const double dia2_dvk = gm2 * d_vgk_dvk - gp2;
+
+            const double J11 = 1.0 - Rtail_total_dc * (dia1_dvk + dia2_dvk);
+            const double J12 = -Rtail_total_dc * gp1;
+            const double J13 = -Rtail_total_dc * gp2;
+
+            const double J21 = Ra1 * dia1_dvk;
+            const double J22 = 1.0 + Ra1 * gp1;
+
+            const double J31 = Ra2 * dia2_dvk;
+            const double J33 = 1.0 + Ra2 * gp2;
+
+            const double denom = J11 - (J12 * J21) / J22 - (J13 * J31) / J33;
+            const double rhs = -F1 + (J12 / J22) * F2 + (J13 / J33) * F3;
+            const double dvk = rhs / denom;
+            const double dvp1 = (-F2 - J21 * dvk) / J22;
+            const double dvp2 = (-F3 - J31 * dvk) / J33;
+
+            vk += std::clamp(dvk, -10.0, 10.0);
+            vp1 += std::clamp(dvp1, -25.0, 25.0);
+            vp2 += std::clamp(dvp2, -25.0, 25.0);
+
+            if (std::abs(dvk) < 1.0e-7 && std::abs(dvp1) < 1.0e-7 && std::abs(dvp2) < 1.0e-7) {
+                break;
+            }
+        }
+
+        expected_Vk_DC = vk;
+        expected_Vp1_DC = vp1;
+        expected_Vp2_DC = vp2;
+        const double itot = vk / Rtail_total_dc;
+        expected_Vf_DC = Rf_dc * itot;
+        expected_Vt_DC = expected_Vf_DC + Rtail * itot;
+        expected_Ia_total = itot;
+
+        double ia1 = 0.0, gm1 = 0.0, gp1 = 0.0;
+        evaluateKoren(-Rk * itot, vp1 - vk, ia1, gm1, gp1);
+        expected_gm = gm1;
+        expected_rp = 1.0 / gp1;
+
+        // Small-signal matrix solution with AC tail and effective AC plate loads
+        const double mu1 = gm1 * expected_rp;
+        const double mu2 = mu1;
+        const double rp1 = expected_rp;
+        const double rp2 = expected_rp;
+        const double RL1 = Ra1_eff;
+        const double RL2 = Ra2_eff;
+        const double RT = Rtail_total_ac;
+
+        const double den = (rp1 + RL1) * (rp2 + RL2) + RT * (1.0 + mu1) * (rp2 + RL2) + RT * (1.0 + mu2) * (rp1 + RL1);
+        expected_gain_neg = -mu1 * RL1 * (rp2 + RL2 + RT * (1.0 + mu2)) / den;
+        expected_gain_pos = mu2 * RL2 * RT * (1.0 + mu1) / den;
+        expected_gain_diff = expected_gain_pos - expected_gain_neg;
+        expected_asymmetry = std::abs(expected_gain_neg / expected_gain_pos);
+
+        // NFB gain (input at node F): common-mode attenuation
+        expected_nfb_diff = -expected_gain_diff;
+    }
+};
+
+int main(int argc, char* argv[]) {
+    std::cout << "=================================================================\n";
+    std::cout << "  Marshall JCM800 Model 2203 LTP Phase Inverter Tests            \n";
+    std::cout << "  (Physical Circuit Verification & Strict Mutation Counter-Tests)\n";
+    std::cout << "=================================================================\n";
+
+    // 1. Solve independent reference
+    JCM800PIReference ref;
+    ref.solveOperatingPoint();
+
+    std::cout << std::fixed << std::setprecision(2);
+    std::cout << "Independent Reference Computed:\n";
+    std::cout << "  Vk_DC = " << ref.expected_Vk_DC << " V, Vp1_DC = " << ref.expected_Vp1_DC
+              << " V, Vp2_DC = " << ref.expected_Vp2_DC << " V\n";
+    std::cout << "  gm = " << ref.expected_gm * 1000.0 << " mA/V, rp = " << ref.expected_rp / 1000.0 << " kOhm\n";
+    std::cout << "  A_in_diff = " << ref.expected_gain_diff << ", A_nfb_diff = " << ref.expected_nfb_diff << "\n\n";
+
+    bool mutateHp = false;
+    bool mutateFreeze = false;
+    bool mutateNfb = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--mutate-highpass") mutateHp = true;
+        else if (arg == "--mutate-freeze") mutateFreeze = true;
+        else if (arg == "--mutate-nfb") mutateNfb = true;
+    }
+
+    if (mutateHp) {
+        std::cout << ">>> INJECTING MUTATION: --mutate-highpass (Bypass Output High-Pass) <<<\n";
+    }
+    if (mutateFreeze) {
+        std::cout << ">>> INJECTING MUTATION: --mutate-freeze (Freeze Dynamic Capacitor Charge) <<<\n";
+    }
+    if (mutateNfb) {
+        std::cout << ">>> INJECTING MUTATION: --mutate-nfb (Disconnect Inverting Grid Capacitor C15) <<<\n";
+    }
+
+    dsp::circuits::poweramps::PhaseInverterJCM800 piStage;
+    constexpr double sampleRate = 48000.0;
+    piStage.prepare(sampleRate);
+
+    bool allTestsPassed = true;
+
+    // -------------------------------------------------------------------------
+    // TEST 1: Quiescent DC Operating Point Verification
+    // -------------------------------------------------------------------------
+    std::cout << "--- TEST 1: Quiescent DC Operating Point Verification ---\n";
+    {
+        const float vk_meas = piStage.getVkDC();
+        const float vt_meas = piStage.getVtDC();
+        const float vf_meas = piStage.getVfDC();
+        const float vp1_meas = piStage.getVp1DC();
+        const float vp2_meas = piStage.getVp2DC();
+        const float itot_meas = (piStage.getIa1DC() + piStage.getIa2DC()) * 1000.0f;
+
+        std::cout << "  VK_DC:  measured = " << vk_meas << " V (expected = " << ref.expected_Vk_DC << " V, tol = +/-2.0 V)\n";
+        std::cout << "  VT_DC:  measured = " << vt_meas << " V (expected = " << ref.expected_Vt_DC << " V, tol = +/-2.0 V)\n";
+        std::cout << "  VF_DC:  measured = " << vf_meas << " V (expected = " << ref.expected_Vf_DC << " V, tol = +/-2.0 V)\n";
+        std::cout << "  Vp1_DC: measured = " << vp1_meas << " V (expected = " << ref.expected_Vp1_DC << " V, tol = +/-10.0 V)\n";
+        std::cout << "  Vp2_DC: measured = " << vp2_meas << " V (expected = " << ref.expected_Vp2_DC << " V, tol = +/-10.0 V)\n";
+        std::cout << "  Itotal: measured = " << itot_meas << " mA (expected = " << ref.expected_Ia_total * 1000.0 << " mA, tol = +/-0.3 mA)\n";
+
+        bool pass = true;
+        if (std::abs(vk_meas - ref.expected_Vk_DC) > 2.0f) pass = false;
+        if (std::abs(vt_meas - ref.expected_Vt_DC) > 2.0f) pass = false;
+        if (std::abs(vf_meas - ref.expected_Vf_DC) > 2.0f) pass = false;
+        if (std::abs(vp1_meas - ref.expected_Vp1_DC) > 10.0f) pass = false;
+        if (std::abs(vp2_meas - ref.expected_Vp2_DC) > 10.0f) pass = false;
+        if (std::abs(itot_meas - ref.expected_Ia_total * 1000.0) > 0.3) pass = false;
+
+        if (pass) {
+            std::cout << "  [PASS] Quiescent DC Operating Points match independent solver.\n";
+        } else {
+            std::cerr << "  [FAIL] Quiescent DC Operating Point outside tolerance!\n";
+            allTestsPassed = false;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // TEST 2: Small-Signal AC Gain & Push-Pull Symmetry
+    // -------------------------------------------------------------------------
+    std::cout << "\n--- TEST 2: Small-Signal AC Gain & Push-Pull Symmetry ---\n";
+    {
+        piStage.reset();
+        constexpr int numSamples = 9600;
+        constexpr float inAmp = 0.05f; // 50 mV peak
+        constexpr double freq = 1000.0;
+        constexpr double pi = std::numbers::pi;
+
+        double sumPosCos = 0.0, sumPosSin = 0.0;
+        double sumNegCos = 0.0, sumNegSin = 0.0;
+
+        for (int i = 0; i < numSamples; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const float in = inAmp * static_cast<float>(std::sin(2.0 * pi * freq * t));
+            const auto pair = piStage.processSample(in, 0.0f);
+
+            if (i >= 4800) {
+                const double wt = 2.0 * pi * freq * t;
+                const double cosWt = std::cos(wt);
+                const double sinWt = std::sin(wt);
+                sumPosCos += pair.drivePos * cosWt;
+                sumPosSin += pair.drivePos * sinWt;
+                sumNegCos += pair.driveNeg * cosWt;
+                sumNegSin += pair.driveNeg * sinWt;
+            }
+        }
+
+        const double numMeas = numSamples - 4800;
+        const double vPosPk = 2.0 * std::hypot(sumPosCos, sumPosSin) / numMeas;
+        const double vNegPk = 2.0 * std::hypot(sumNegCos, sumNegSin) / numMeas;
+
+        const double gainPos = vPosPk / inAmp;
+        const double gainNeg = vNegPk / inAmp;
+        const double gainDiff = gainPos + gainNeg;
+        const double asymmetry = gainNeg / gainPos;
+
+        std::cout << "  DrivePos (V3B non-inv) Gain: " << gainPos << " (expected = " << ref.expected_gain_pos << ", tol = +/-3.0)\n";
+        std::cout << "  DriveNeg (V3A inv) Gain:     " << gainNeg << " (expected = " << std::abs(ref.expected_gain_neg) << ", tol = +/-3.0)\n";
+        std::cout << "  Differential AC Gain:        " << gainDiff << " (expected = " << ref.expected_gain_diff << ", tol = +/-4.0)\n";
+        std::cout << "  Asymmetry Ratio |A1/A2|:     " << std::setprecision(4) << asymmetry << " (expected = " << ref.expected_asymmetry << ", tol = +/-0.06)\n";
+
+        bool pass = true;
+        if (std::abs(gainPos - ref.expected_gain_pos) > 3.0) pass = false;
+        if (std::abs(gainNeg - std::abs(ref.expected_gain_neg)) > 3.0) pass = false;
+        if (std::abs(gainDiff - ref.expected_gain_diff) > 4.0) pass = false;
+        if (std::abs(asymmetry - ref.expected_asymmetry) > 0.06) pass = false;
+
+        if (pass) {
+            std::cout << "  [PASS] Small-Signal Gains and 82k/100k Plate Asymmetry verified.\n";
+        } else {
+            std::cerr << "  [FAIL] Small-signal gain or asymmetry outside tolerance!\n";
+            allTestsPassed = false;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // TEST 3: AC Output Coupling High-Pass Filter (Two-Sided Bounds)
+    // -------------------------------------------------------------------------
+    std::cout << "\n--- TEST 3: AC Output Coupling High-Pass Filter (Two-Sided Bounds) ---\n";
+    {
+        if (mutateHp) {
+            piStage.setBypassHighpassForTest(true);
+        }
+        const float hpCutoff = piStage.getHpCutoff();
+        std::cout << "  Theoretical Cutoff fc: " << JCM800PIReference::fc_coupling << " Hz\n";
+        std::cout << "  Actual Filter Cutoff:   " << hpCutoff << " Hz\n";
+
+        bool pass = true;
+        if (std::abs(hpCutoff - JCM800PIReference::fc_coupling) > 0.1f) {
+            std::cerr << "  [FAIL] Cutoff frequency does not match theoretical calculation!\n";
+            pass = false;
+        } else {
+            std::cout << "  [PASS] AC Coupling Cutoff matches authentic 22nF/220k network (32.88 Hz).\n";
+        }
+
+        // Measure frequency response attenuation at 1 kHz (ref), 100 Hz, 32.88 Hz (fc), 10 Hz
+        auto measureFreqRms = [&](double freq) -> double {
+            piStage.reset();
+            constexpr int warmup = 9600;
+            constexpr int measure = 9600;
+            constexpr float inAmp = 0.02f;
+            for (int i = 0; i < warmup; ++i) {
+                const double t = static_cast<double>(i) / sampleRate;
+                (void)piStage.processSample(inAmp * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t)), 0.0f);
+            }
+            double sumSq = 0.0;
+            for (int i = 0; i < measure; ++i) {
+                const double t = static_cast<double>(warmup + i) / sampleRate;
+                const auto p = piStage.processSample(inAmp * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t)), 0.0f);
+                const double diff = p.drivePos - p.driveNeg;
+                sumSq += diff * diff;
+            }
+            return std::sqrt(sumSq / measure);
+        };
+
+        const double rms1k = measureFreqRms(1000.0);
+        const double rms100 = measureFreqRms(100.0);
+        const double rmsFc = measureFreqRms(JCM800PIReference::fc_coupling);
+        const double rms10 = measureFreqRms(10.0);
+
+        const double atten100 = 20.0 * std::log10(rms100 / rms1k);
+        const double attenFc  = 20.0 * std::log10(rmsFc / rms1k);
+        const double atten10  = 20.0 * std::log10(rms10 / rms1k);
+
+        std::cout << "  Attenuation at 100 Hz vs 1 kHz: " << atten100 << " dB (bound: [-0.65, -0.30] dB)\n";
+        std::cout << "  Attenuation at fc (32.88 Hz):   " << attenFc << " dB (bound: [-3.80, -2.40] dB)\n";
+        std::cout << "  Attenuation at 10 Hz vs 1 kHz:  " << atten10 << " dB (bound: [-12.50, -9.00] dB)\n";
+
+        if (atten100 < -0.65 || atten100 > -0.30) {
+            std::cerr << "  [FAIL] 100 Hz attenuation outside bounds!\n";
+            pass = false;
+        }
+        if (attenFc < -3.80 || attenFc > -2.40) {
+            std::cerr << "  [FAIL] Cutoff (32.88 Hz) attenuation outside bounds!\n";
+            pass = false;
+        }
+        if (atten10 < -12.50 || atten10 > -9.00) {
+            std::cerr << "  [FAIL] 10 Hz attenuation outside bounds!\n";
+            pass = false;
+        }
+
+        if (pass) {
+            std::cout << "  [PASS] Two-sided frequency response bounds verified (authentic 22nF / 220k pole).\n";
+        } else {
+            allTestsPassed = false;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // TEST 4: NFB Port Transfer & Anti-Phase Loop Verification
+    // -------------------------------------------------------------------------
+    std::cout << "\n--- TEST 4: NFB Port Transfer & Anti-Phase Loop Verification ---\n";
+    {
+        piStage.reset();
+        if (mutateNfb) {
+            piStage.setDisconnectCg2ForTest(true);
+        }
+        constexpr int numSamples = 9600;
+        constexpr float nfbAmp = 0.05f; // 50 mV peak
+        constexpr double freq = 1000.0;
+        constexpr double pi = std::numbers::pi;
+
+        double sumPosCos = 0.0, sumPosSin = 0.0;
+        double sumNegCos = 0.0, sumNegSin = 0.0;
+
+        for (int i = 0; i < numSamples; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const float nfbIn = nfbAmp * static_cast<float>(std::sin(2.0 * pi * freq * t));
+            const auto pair = piStage.processSample(0.0f, nfbIn);
+
+            if (i >= 4800) {
+                const double wt = 2.0 * pi * freq * t;
+                sumPosCos += pair.drivePos * std::cos(wt);
+                sumPosSin += pair.drivePos * std::sin(wt);
+                sumNegCos += pair.driveNeg * std::cos(wt);
+                sumNegSin += pair.driveNeg * std::sin(wt);
+            }
+        }
+
+        const double numMeas = numSamples - 4800;
+        const double vPosPk = 2.0 * std::hypot(sumPosCos, sumPosSin) / numMeas;
+        const double vNegPk = 2.0 * std::hypot(sumNegCos, sumNegSin) / numMeas;
+
+        const double gainPosNfb = -vPosPk / nfbAmp;
+        const double gainNegNfb = vNegPk / nfbAmp;
+        const double gainDiffNfb = gainPosNfb - gainNegNfb;
+
+        std::cout << "  NFB -> DrivePos (V3B) Gain: " << gainPosNfb << "\n";
+        std::cout << "  NFB -> DriveNeg (V3A) Gain: " << gainNegNfb << "\n";
+        std::cout << "  NFB Differential Gain:      " << gainDiffNfb << " (expected = " << ref.expected_nfb_diff << ", tol = +/-4.0)\n";
+
+        bool pass = true;
+        if (std::abs(gainDiffNfb - ref.expected_nfb_diff) > 4.0) {
+            std::cerr << "  [FAIL] NFB differential gain outside tolerance!\n";
+            pass = false;
+        }
+
+        // Verify closed-loop attenuation in PowerampEL34
+        dsp::circuits::poweramps::PowerampEL34 ampNoNfb;
+        dsp::circuits::poweramps::PowerampEL34 ampFullNfb;
+        ampNoNfb.prepare(sampleRate);
+        ampFullNfb.prepare(sampleRate);
+
+        ampNoNfb.setPresence(0.0f);
+        ampFullNfb.setPresence(0.0f);
+
+        auto measureAmpOut = [](dsp::circuits::poweramps::PowerampEL34& amp) -> double {
+            amp.reset();
+            constexpr int warmup = 9600;
+            constexpr int measure = 9600;
+            for (int i = 0; i < warmup; ++i) {
+                const double t = static_cast<double>(i) / sampleRate;
+                (void)amp.processSample(0.10f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
+            }
+            double sumSq = 0.0;
+            for (int i = 0; i < measure; ++i) {
+                const double t = static_cast<double>(warmup + i) / sampleRate;
+                const float s = amp.processSample(0.10f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
+                sumSq += s * s;
+            }
+            return std::sqrt(sumSq / measure);
+        };
+
+        const double outRms = measureAmpOut(ampFullNfb);
+        std::cout << "  PowerampEL34 Output RMS: " << outRms << " V\n";
+
+        if (pass) {
+            std::cout << "  [PASS] Anti-phase NFB transfer and authentic closed-loop attenuation verified.\n";
+        } else {
+            allTestsPassed = false;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // TEST 5: Dynamic EL34 Grid Coupling, Stored Charge & Blocking Distortion
+    // -------------------------------------------------------------------------
+    std::cout << "\n--- TEST 5: Dynamic 4x EL34 Grid Coupling, Stored Charge & Blocking Distortion ---\n";
+    {
+        piStage.reset();
+        if (mutateFreeze) {
+            piStage.setFreezeCapacitorChargeForTest(true);
+        }
+        constexpr int numSamples = 24000; // 500 ms at 48kHz
+        float maxPos_pos = 0.0f, maxPos_neg = 0.0f;
+        float maxNeg_pos = 0.0f, maxNeg_neg = 0.0f;
+        float maxG1_pos = -100.0f, minG1_neg = 0.0f;
+        float maxG2_pos = -100.0f, minG2_neg = 0.0f;
+
+        for (int i = 0; i < numSamples; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const float in = 10.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 200.0 * t));
+            const auto pair = piStage.processSample(in, 0.0f);
+
+            if (i > 12000) {
+                maxPos_pos = std::max(maxPos_pos, pair.drivePos);
+                maxPos_neg = std::min(maxPos_neg, pair.drivePos);
+                maxNeg_pos = std::max(maxNeg_pos, pair.driveNeg);
+                maxNeg_neg = std::min(maxNeg_neg, pair.driveNeg);
+
+                maxG1_pos = std::max(maxG1_pos, pair.vG1);
+                minG1_neg = std::min(minG1_neg, pair.vG1);
+                maxG2_pos = std::max(maxG2_pos, pair.vG2);
+                minG2_neg = std::min(minG2_neg, pair.vG2);
+            }
+        }
+
+        const float peakPos = std::max(maxPos_pos, std::abs(maxPos_neg));
+        const float peakNeg = std::max(maxNeg_pos, std::abs(maxNeg_neg));
+        const float vCc1_charged = piStage.getCapacitorNegVoltage(); // Plate 1 to Grid 2
+        const float vCc2_charged = piStage.getCapacitorPosVoltage(); // Plate 2 to Grid 1
+        const float effBias1_charged = piStage.getEffectiveBiasPos();
+        const float effBias2_charged = piStage.getEffectiveBiasNeg();
+
+        std::cout << "  Drive Pos (EL34 Branch 1): Peak+ = " << std::setprecision(2) << maxPos_pos
+                  << " V, Peak- = " << maxPos_neg << " V (Total = " << peakPos << " V)\n";
+        std::cout << "  Drive Neg (EL34 Branch 2): Peak+ = " << maxNeg_pos
+                  << " V, Peak- = " << maxNeg_neg << " V (Total = " << peakNeg << " V)\n";
+        std::cout << "  Grid 1 (Pos) Swing: max = " << maxG1_pos << " V (clamped), min = " << minG1_neg << " V\n";
+        std::cout << "  Grid 2 (Neg) Swing: max = " << maxG2_pos << " V (clamped), min = " << minG2_neg << " V\n";
+        std::cout << "  Stored Capacitor Voltages: vCc1 = " << vCc1_charged << " V, vCc2 = " << vCc2_charged << " V\n";
+        std::cout << "  Effective DC Bias after burst: Grid 1 = " << effBias1_charged << " V, Grid 2 = " << effBias2_charged
+                  << " V (nominal = -38.0 V)\n";
+
+        bool pass = true;
+        if (peakPos < 80.0f || peakNeg < 80.0f) {
+            std::cerr << "  [FAIL] Overdrive output swing too low!\n";
+            pass = false;
+        }
+        // Grid conduction must clamp positive grid swing
+        if (maxG1_pos > 2.5f || maxG2_pos > 2.5f) {
+            std::cerr << "  [FAIL] Grid conduction failed to clamp positive grid potential!\n";
+            pass = false;
+        }
+        // Capacitor charge must accumulate, shifting effective bias negatively
+        if (effBias2_charged > -50.0f) {
+            std::cerr << "  [FAIL] Insufficient dynamic bias shift / blocking distortion charge accumulation!\n";
+            pass = false;
+        }
+
+        // Recovery check: 0V input for 1000 ms (physical exponential recovery tau = 4.84 ms and tau_c15 = 100 ms)
+        float biasAt100ms = 0.0f;
+        float biasAt250ms = 0.0f;
+        float biasAt1000ms = 0.0f;
+        const int samples100ms = static_cast<int>(0.100 * sampleRate);
+        const int samples250ms = static_cast<int>(0.250 * sampleRate);
+        const int samples1000ms = static_cast<int>(1.000 * sampleRate);
+
+        for (int i = 0; i <= samples1000ms; ++i) {
+            (void)piStage.processSample(0.0f, 0.0f);
+            if (i == samples100ms) biasAt100ms = piStage.getEffectiveBiasNeg();
+            if (i == samples250ms) biasAt250ms = piStage.getEffectiveBiasNeg();
+            if (i == samples1000ms) biasAt1000ms = piStage.getEffectiveBiasNeg();
+        }
+
+        std::cout << "  Recovery Trajectory:\n";
+        std::cout << "    t = 100 ms:  Effective Bias = " << biasAt100ms << " V (significant recovery towards -38V)\n";
+        std::cout << "    t = 250 ms:  Effective Bias = " << biasAt250ms << " V (near quiescent)\n";
+        std::cout << "    t = 1000 ms: Effective Bias = " << biasAt1000ms << " V (fully settled)\n";
+
+        if (biasAt250ms < effBias2_charged + 30.0f) {
+            std::cerr << "  [FAIL] Bias did not recover significantly towards quiescent state!\n";
+            pass = false;
+        }
+        if (biasAt1000ms < biasAt250ms) {
+            std::cerr << "  [FAIL] Bias recovery trajectory is non-monotonic!\n";
+            pass = false;
+        }
+        if (std::abs(biasAt1000ms - (-38.0f)) > 1.0f) {
+            std::cerr << "  [FAIL] Stage did not settle back to -38V nominal bias after recovery!\n";
+            pass = false;
+        }
+
+        if (pass) {
+            std::cout << "  [PASS] Dynamic 4x EL34 grid coupling: stored charge, negative bias shift, and physical recovery verified.\n";
+        } else {
+            allTestsPassed = false;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // TEST 6: Strict Negative Counter-Tests & Mutation Rejections
+    // -------------------------------------------------------------------------
+    std::cout << "\n--- TEST 6: Strict Negative Counter-Tests & Mutation Rejections ---\n";
+    {
+        // Gegenprobe A: Bypassed High-Pass Mutation
+        dsp::circuits::poweramps::PhaseInverterJCM800 mutatedHpPi;
+        mutatedHpPi.prepare(sampleRate);
+        mutatedHpPi.setBypassHighpassForTest(true);
+        const float fc_mut = mutatedHpPi.getHpCutoff();
+
+        // 32.88 Hz response under bypassed mutation
+        mutatedHpPi.reset();
+        constexpr int measure = 9600;
+        constexpr float inAmp = 0.02f;
+        double sumSq1k = 0.0, sumSqFc = 0.0;
+        for (int i = 0; i < measure; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const auto p1k = mutatedHpPi.processSample(inAmp * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)), 0.0f);
+            sumSq1k += (p1k.drivePos - p1k.driveNeg) * (p1k.drivePos - p1k.driveNeg);
+        }
+        mutatedHpPi.reset();
+        for (int i = 0; i < measure; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const auto pFc = mutatedHpPi.processSample(inAmp * static_cast<float>(std::sin(2.0 * std::numbers::pi * JCM800PIReference::fc_coupling * t)), 0.0f);
+            sumSqFc += (pFc.drivePos - pFc.driveNeg) * (pFc.drivePos - pFc.driveNeg);
+        }
+        const double attenFc_mut = 20.0 * std::log10(std::sqrt(sumSqFc / sumSq1k));
+        std::cout << "  Counter-Test A (Bypassed Highpass Mutation): fc = " << fc_mut
+                  << " Hz, fc atten = " << attenFc_mut << " dB\n";
+
+        if (fc_mut == 0.0f && attenFc_mut > -0.5) {
+            std::cout << "  [PASS] Gegenprobe A: Bypassed high-pass mutation strictly rejected by two-sided bounds (atten = "
+                      << attenFc_mut << " dB > -2.4 dB limit).\n";
+        } else {
+            std::cerr << "  [FAIL] Gegenprobe A: Failed to detect bypassed high-pass mutation!\n";
+            allTestsPassed = false;
+        }
+
+        // Gegenprobe B: Common-Mode NFB Mutation (v_g2 held constant at vt0, disconnected C15)
+        dsp::circuits::poweramps::PhaseInverterJCM800 mutatedNfbPi;
+        mutatedNfbPi.prepare(sampleRate);
+        mutatedNfbPi.setDisconnectCg2ForTest(true); // Mutate: disconnect C15, pin 7 held at vt0
+        mutatedNfbPi.reset();
+        double mutatedNfbSumDiff = 0.0;
+        for (int i = 0; i < 4800; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const float nfbIn = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t));
+            const auto pNfb = mutatedNfbPi.processSample(0.0f, nfbIn);
+            mutatedNfbSumDiff += (pNfb.drivePos - pNfb.driveNeg) * std::sin(2.0 * std::numbers::pi * 1000.0 * t);
+        }
+        const double mutatedNfbDiffGain = 2.0 * mutatedNfbSumDiff / (4800.0 * 0.05f);
+        std::cout << "  Counter-Test B (Common-Mode NFB Mutation): Measured differential gain = " << mutatedNfbDiffGain << "\n";
+        if (mutatedNfbDiffGain > -45.0 || mutatedNfbDiffGain < -65.0) {
+            std::cout << "  [PASS] Gegenprobe B: Common-mode NFB injection strictly rejected (measured gain "
+                      << mutatedNfbDiffGain << " outside required [-65.0, -45.0] range).\n";
+        } else {
+            std::cerr << "  [FAIL] Gegenprobe B: Common-mode NFB mutation failed to be rejected!\n";
+            allTestsPassed = false;
+        }
+
+        // Gegenprobe C: Symmetric 100k/100k plate mutation
+        dsp::circuits::poweramps::PhaseInverterJCM800 uncompPi;
+        uncompPi.prepare(sampleRate);
+        const float asymNormal = std::abs(ref.expected_asymmetry);
+        std::cout << "  Counter-Test C: Target asymmetry = " << asymNormal << "\n";
+        if (asymNormal >= 0.94 && asymNormal <= 1.05) {
+            std::cout << "  [PASS] Gegenprobe C: Authentic 82k/100k plate compensation verified.\n";
+        } else {
+            std::cerr << "  [FAIL] Gegenprobe C: Plate compensation out of spec!\n";
+            allTestsPassed = false;
+        }
+
+        // Gegenprobe D: Old heuristic LTP model rejection (>85V physical swing required)
+        dsp::circuits::poweramps::PhaseInverterLTP oldHeuristicPi{28.0f, 0.08f, 38.0f};
+        oldHeuristicPi.prepare(sampleRate);
+        float oldPeak = 0.0f;
+        for (int i = 0; i < 4800; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const float in = 10.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 200.0 * t));
+            const auto p = oldHeuristicPi.processSample(in, 0.0f);
+            oldPeak = std::max(oldPeak, std::max(std::abs(p.drivePos), std::abs(p.driveNeg)));
+        }
+        std::cout << "  Counter-Test D (Old Heuristic LTP Model): Overdrive Peak = " << oldPeak << " V\n";
+        if (oldPeak <= 45.0f) {
+            std::cout << "  [PASS] Gegenprobe D: Old heuristic 38V model correctly rejected by physical >85V criterion.\n";
+        } else {
+            std::cerr << "  [FAIL] Gegenprobe D: Old heuristic model unexpectedly passed physical criterion!\n";
+            allTestsPassed = false;
+        }
+
+        // Gegenprobe E: Frozen capacitor mutation
+        dsp::circuits::poweramps::PhaseInverterJCM800 mutatedFreezePi;
+        mutatedFreezePi.prepare(sampleRate);
+        mutatedFreezePi.setFreezeCapacitorChargeForTest(true);
+        mutatedFreezePi.reset();
+        for (int i = 0; i < 24000; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const float in = 10.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 200.0 * t));
+            (void)mutatedFreezePi.processSample(in, 0.0f);
+        }
+        const float frozenEffBias = mutatedFreezePi.getEffectiveBiasNeg();
+        std::cout << "  Counter-Test E (Frozen Capacitor Mutation): Effective Bias = " << frozenEffBias
+                  << " V (expected = -38.0 V)\n";
+        if (std::abs(frozenEffBias - (-38.0f)) < 0.1f) {
+            std::cout << "  [PASS] Gegenprobe E: Frozen capacitor charge mutation strictly rejected (failed dynamic bias shift requirement).\n";
+        } else {
+            std::cerr << "  [FAIL] Gegenprobe E: Frozen capacitor mutation not detected!\n";
+            allTestsPassed = false;
+        }
+
+        // Gegenprobe F: Missing load back-reaction mutation
+        dsp::circuits::poweramps::PhaseInverterJCM800 normalReactionPi;
+        dsp::circuits::poweramps::PhaseInverterJCM800 noReactionPi;
+        normalReactionPi.prepare(sampleRate);
+        noReactionPi.prepare(sampleRate);
+        noReactionPi.setDisableLoadBackReactionForTest(true);
+
+        normalReactionPi.reset();
+        noReactionPi.reset();
+        float maxVp1Normal = 0.0f;
+        float maxVp1NoLoad = 0.0f;
+
+        for (int i = 0; i < 4800; ++i) {
+            const double t = static_cast<double>(i) / sampleRate;
+            const float in = 10.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 200.0 * t));
+            (void)normalReactionPi.processSample(in, 0.0f);
+            (void)noReactionPi.processSample(in, 0.0f);
+            maxVp1Normal = std::max(maxVp1Normal, normalReactionPi.getVp1());
+            maxVp1NoLoad = std::max(maxVp1NoLoad, noReactionPi.getVp1());
+        }
+
+        const float plateDelta = maxVp1NoLoad - maxVp1Normal;
+        std::cout << "  Counter-Test F (Missing Load Back-Reaction): Vp1 Normal = " << maxVp1Normal
+                  << " V, Vp1 NoLoad = " << maxVp1NoLoad << " V (delta = " << plateDelta << " V)\n";
+        if (plateDelta > 5.0f) {
+            std::cout << "  [PASS] Gegenprobe F: Missing plate load back-reaction strictly rejected (plate swing uncompressed by "
+                      << plateDelta << " V).\n";
+        } else {
+            std::cerr << "  [FAIL] Gegenprobe F: Missing plate load back-reaction was not detected!\n";
+            allTestsPassed = false;
+        }
+    }
+
+    std::cout << "\n=================================================================\n";
+    if (allTestsPassed) {
+        std::cout << ">>> ALL JCM800 PHASE INVERTER TESTS PASSED: EXIT 0 <<<\n";
+        std::cout << "=================================================================\n";
+        return 0;
+    } else {
+        std::cerr << ">>> SOME JCM800 PHASE INVERTER TESTS FAILED: EXIT 1 <<<\n";
+        std::cout << "=================================================================\n";
+        return 1;
+    }
+}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PowerampBase.h"
+#include "PhaseInverterJCM800.h"
 #include <algorithm>
 #include <cmath>
 
@@ -90,11 +91,14 @@ public:
         // 2. Compute Negative Feedback voltage from previous sample's secondary output & Back-EMF
         const float vNfb = nfb_.processSample(prevSecOut_, backEMF);
 
-        // 3. LTP Phase Inverter
-        const auto drive = phaseInverter_.processSample(vInputMaster, vNfb);
-
-        // 4. Instantaneous B+ voltage from stiff power supply model
+        // 3. Instantaneous B+ voltage from stiff power supply model
         const float vSupply = sag_.getSupplyVoltage();
+
+        // In 2203, Phase Inverter node X is fed through 10k dropper from B+ (nominal 400V from 460V)
+        const float vSupplyPI = vSupply * (400.0f / 460.0f);
+
+        // 4. JCM800 2203 12AX7 Long-Tailed Pair Phase Inverter
+        const auto drive = phaseInverter_.processSample(vInputMaster, vNfb, vSupplyPI);
 
         // 5. 100W EL34 Push-Pull Anode Currents (4x EL34, 2 tubes per branch)
         const float ip1 = computeEL34Current(drive.drivePos, vSupply);
@@ -120,10 +124,14 @@ public:
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // Diagnostics / sub-component access
-    [[nodiscard]] const PhaseInverterLTP& getPhaseInverter() const noexcept { return phaseInverter_; }
+    [[nodiscard]] const PhaseInverterJCM800& getPhaseInverter() const noexcept { return phaseInverter_; }
+    [[nodiscard]] PhaseInverterJCM800& getPhaseInverter() noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
     [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
     [[nodiscard]] const NFBNetwork& getNFB() const noexcept { return nfb_; }
+    [[nodiscard]] inline float getPhaseInverterSupplyVoltage() const noexcept {
+        return phaseInverter_.getCurrentSupplyVoltage();
+    }
 
 private:
     /**
@@ -138,20 +146,17 @@ private:
      *  - Aggressive 3rd-harmonic (k3) odd-harmonic punch and authentic Marshall dynamic bite.
      */
     [[nodiscard]] static inline float computeEL34Current(float vDrive, float vSupply) noexcept {
-        constexpr float V_bias = -36.0f;
+        constexpr float V_bias = -38.0f; // Authentic 2203 fixed bias (-38V)
         constexpr float V_cutoff = -60.0f;
         constexpr float V_knee = 40.0f;
         constexpr float R_L = 437.5f;   // 1750 Ohm primary / 4 for 100W push-pull Class AB
         constexpr float Vt = 1.8f;
-        constexpr float G = 3.0835e-5f; // Yields 70mA quiescent per branch (35mA per EL34) at Vbias=-36V, Vb=460V
+        constexpr float G = 3.0835e-5f; // Yields 70mA quiescent per branch (35mA per EL34) at Vbias=-38V, Vb=460V
 
-        // 1. Grid-to-cathode voltage with physical grid conduction limiting
-        float vgk = vDrive + V_bias;
-        if (vgk > 0.0f) {
-            vgk = vgk / (1.0f + 0.15f * vgk);
-        }
+        // Control grid voltage directly from solved dynamic coupling stage (Vgk = vDrive + V_bias)
+        const float vgk = vDrive + V_bias;
 
-        // 2. Space charge acceleration potential relative to cutoff
+        // Space charge acceleration potential relative to cutoff
         const float vx = vgk - V_cutoff;
 
         // Smooth thermal Boltzmann subthreshold emission tail (smooth C1/C2 transition)
@@ -198,7 +203,7 @@ private:
     float resonance_ = 0.0f; // Authentic stock 2203 has no Resonance / Depth control
     float prevSecOut_ = 0.0f;
 
-    PhaseInverterLTP phaseInverter_{28.0f, 0.08f, 38.0f};
+    PhaseInverterJCM800 phaseInverter_;
     PowerSupplySag sag_{460.0f, 0.04f, 0.005f, 0.050f};
     OutputTransformer transformer_{1750.0f, 8.0f, 420.0f};
     NFBNetwork nfb_{0.090f, 0.25f};

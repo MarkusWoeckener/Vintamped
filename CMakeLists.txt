@@ -208,6 +208,19 @@ if(NOT MSVC)
     target_compile_options(jtm45_pi_tests PRIVATE -O3 -mavx2 -mfma)
 endif()
 
+# Marshall JCM800 Model 2203 Long-Tailed Pair Phase Inverter & EL34 Grid Coupling Verification
+add_executable(jcm800_pi_tests
+    tests/test_jcm800_pi.cpp
+)
+target_include_directories(jcm800_pi_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(jcm800_pi_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(jcm800_pi_tests PRIVATE -O3 -mavx2 -mfma)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================
