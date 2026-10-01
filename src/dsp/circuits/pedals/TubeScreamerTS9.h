@@ -98,7 +98,7 @@ public:
      */
     inline void setDrive(float drive) noexcept {
         const float clamped = std::clamp(drive, 0.0f, 1.0f);
-        if (std::abs(drive_ - clamped) < 1.0e-5f) return;
+        if (drive_ == clamped) return;
         drive_ = clamped;
         updateClippingStage();
     }
@@ -108,7 +108,7 @@ public:
      */
     inline void setTone(float tone) noexcept {
         const float clamped = std::clamp(tone, 0.0f, 1.0f);
-        if (std::abs(tone_ - clamped) < 1.0e-5f) return;
+        if (tone_ == clamped) return;
         tone_ = clamped;
         updateToneNetwork();
     }
@@ -118,7 +118,7 @@ public:
      */
     inline void setLevel(float level) noexcept {
         const float clamped = std::clamp(level, 0.0f, 1.0f);
-        if (std::abs(level_ - clamped) < 1.0e-5f) return;
+        if (level_ == clamped) return;
         level_ = clamped;
         updateLevelNetwork();
     }
