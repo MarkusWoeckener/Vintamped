@@ -24,10 +24,10 @@ namespace dsp::circuits::poweramps {
  *  - Secondary Tap Scaling:
  *    NFB is tapped from the 4-Ohm tap of the secondary winding.
  *    Relative to 8-Ohm speaker load terminal: k_tap = sqrt(4 / 8) = 1 / sqrt(2) ~ 0.70710678.
- *  - LTP Phase Inverter Node F Loading:
- *    Node F connects to tail resistor R20 = 10 kOhm and AC-coupling capacitor C15 = 0.1 uF (to V3B grid).
- *    Small-signal tail admittance Y_PI = (1 - vk/vf) / Rtail_ac ~ 4.69327e-5 S (Z_PI ~ 21.3 kOhm).
- *    Total node F conductance: G0 = G22 + G23 + Y_PI ~ 2.69699e-4 S.
+ *  - Passive Node F Conductance:
+ *    R22 (100 kOhm) in parallel with R23 (4.7 kOhm): G0 = G22 + G23 ~ 2.22765e-4 S.
+ *    Nominal DC gain: k_tap * (G22 / G0) ~ 0.031742.
+ *    Dynamic Phase Inverter loading and return current is injected directly as a Norton equivalent source.
  * 
  * Continuous-Time Transfer Function:
  *    H_sec(s) = k_tap * [ G22 * (1 + s * Rp * C17) ] / [ G0 + s * C17 * (1 + G0 * Rp) ]

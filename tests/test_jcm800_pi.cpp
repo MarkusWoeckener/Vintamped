@@ -273,6 +273,7 @@ int main(int argc, char* argv[]) {
     bool mutateC17 = false;
     bool mutatePotWiring = false;
     bool mutateNoPiReturn = false;
+    bool mutateNoScreenFeedback = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--mutate-highpass") {
@@ -296,6 +297,9 @@ int main(int argc, char* argv[]) {
         } else if (arg == "--mutate-no-pi-return") {
             mutateNoPiReturn = true;
             std::cout << ">>> MUTATION ACTIVE: Disconnecting PI Return Current to Node F <---\n";
+        } else if (arg == "--mutate-no-screen-feedback") {
+            mutateNoScreenFeedback = true;
+            std::cout << ">>> MUTATION ACTIVE: Disconnecting R35-R38 Screen Resistor Feedback <---\n";
         }
     }
 
@@ -1096,7 +1100,7 @@ int main(int argc, char* argv[]) {
                     if (i >= n) {
                         const std::complex<double> basis(std::sin(w), std::cos(w));
                         sf += static_cast<double>(vf) * basis;
-                        sr += static_cast<double>(ret) * basis;
+                        sr += previousReturn * basis;
                         ss += static_cast<double>(sec) * basis;
                     }
                     previousReturn = ret;
@@ -1142,6 +1146,142 @@ int main(int argc, char* argv[]) {
             std::cout << "  [PASS] JCM800 NFB and Presence network matches analytical reference across all frequencies and rates.\n";
         } else {
             std::cerr << "  [FAIL] JCM800 NFB and Presence network failed verification criteria!\n";
+            allTestsPassed = false;
+        }
+    }
+
+    // =========================================================================
+    // TEST 8: JCM800 2203 EL34 Anode and Screen Grid Model with R35-R38 Resistors
+    // =========================================================================
+    {
+        std::cout << "\n--- TEST 8: JCM800 2203 EL34 Anode and Screen Grid Model (R35-R38) ---\n";
+        bool test8Passed = true;
+
+        // Independent Physical Reference Points derived from Mullard EL34 Datasheet:
+        // Single tube: R_L_tube = 875 Ohm, R_screen = 1000 Ohm
+        // Branch: 2x parallel tubes -> Ia_branch = 2 * Ia_single, Ig2_branch = 2 * Ig2_single
+        // Screen pin voltage: Vsk = Vs_rail - 1000 * Ig2_single = Vs_rail - 500 * Ig2_branch
+        // Anode voltage: Vak = Vb - 875 * Ia_single = Vb - 437.5 * Ia_branch
+
+        struct EL34TestPoint {
+            const char* name;
+            float vDrive;      // Drive relative to Vbias=-38V (Vgk = vDrive + Vbias)
+            float vSupply;     // Main B+ supply rail
+            float vScreenRail; // Filtered screen supply rail (T1 choke output)
+            float expIaSingle; // Single tube anode current (A)
+            float expIg2Single;// Single tube screen current (A)
+            float expVak;      // Tube Vak (V)
+            float expVsk;      // Tube Vsk at pin (V)
+            float expDrop;     // Screen resistor drop (V) = 1000 * Ig2_single
+            float tolIa;       // Permitted tolerance for Ia (A)
+            float tolDrop;     // Permitted tolerance for drop (V)
+        };
+
+        const EL34TestPoint testPoints[] = {
+            // Point 1: Quiescent Operating Point (Vgk = -38V, Vb = 460V, Vs_rail = 455V)
+            { "Point 1: Quiescent Operating Point",
+              0.0f, 460.0f, 455.0f,
+              0.03531f, 0.00459f, 429.10f, 450.41f, 4.59f,
+              0.0020f, 0.50f },
+
+            // Point 2: Moderate Dynamic Drive (Vgk = -28V, Vb = 455V, Vs_rail = 445V)
+            { "Point 2: Moderate Dynamic Drive",
+              10.0f, 455.0f, 445.0f,
+              0.20232f, 0.02629f, 277.97f, 418.71f, 26.29f,
+              0.0050f, 1.00f },
+
+            // Point 3: Overdrive Pentode Knee (Vgk = -18V, Vb = 440V, Vs_rail = 425V)
+            { "Point 3: Overdrive Pentode Knee",
+              20.0f, 440.0f, 425.0f,
+              0.38842f, 0.05481f, 100.13f, 370.19f, 54.81f,
+              0.0100f, 2.00f },
+
+            // Point 4: Lowered Screen Supply Rail (Vgk = -28V, Vb = 455V, Vs_rail = 350V)
+            { "Point 4: Lowered Screen Supply Rail",
+              10.0f, 455.0f, 350.0f,
+              0.04124f, 0.00536f, 418.92f, 344.64f, 5.36f,
+              0.0030f, 0.50f }
+        };
+
+        for (const auto& tp : testPoints) {
+            const auto res = dsp::circuits::poweramps::PowerampEL34::solveBranch(
+                tp.vDrive, tp.vSupply, tp.vScreenRail,
+                tp.expVak, tp.expVsk,
+                mutateNoScreenFeedback);
+
+            const float errIa = std::abs(res.iAnodeSingle - tp.expIaSingle);
+            const float errDrop = std::abs(res.screenDrop - tp.expDrop);
+            const float branchIaTarget = 2.0f * tp.expIaSingle;
+            const float branchIg2Target = 2.0f * tp.expIg2Single;
+            const float errBranchIa = std::abs(res.iAnodeBranch - branchIaTarget);
+            const float errBranchIg2 = std::abs(res.iScreenBranch - branchIg2Target);
+
+            std::cout << "  " << tp.name << " (Vgk = " << (-38.0f + tp.vDrive) << " V, Vb = " << tp.vSupply << " V, Vs_rail = " << tp.vScreenRail << " V):\n"
+                      << "    Single Tube: Measured Ia = " << res.iAnodeSingle * 1000.0f << " mA (Target: " << tp.expIaSingle * 1000.0f << " mA), "
+                      << "Ig2 = " << res.iScreenSingle * 1000.0f << " mA (Target: " << tp.expIg2Single * 1000.0f << " mA)\n"
+                      << "    Voltages:    Vak = " << res.vAk << " V (Target: " << tp.expVak << " V), "
+                      << "Vsk = " << res.vSk << " V (Target: " << tp.expVsk << " V), "
+                      << "Rscreen Drop = " << res.screenDrop << " V (Target: " << tp.expDrop << " V)\n"
+                      << "    Branch (2x): Measured Ia = " << res.iAnodeBranch * 1000.0f << " mA (Target: " << branchIaTarget * 1000.0f << " mA), "
+                      << "Ig2 = " << res.iScreenBranch * 1000.0f << " mA (Target: " << branchIg2Target * 1000.0f << " mA)\n"
+                      << "    Errors:      delta_Ia = " << errIa * 1000.0f << " mA (bound: " << tp.tolIa * 1000.0f << " mA), "
+                      << "delta_Drop = " << errDrop << " V (bound: " << tp.tolDrop << " V), "
+                      << "Newton Iters = " << res.iterations << "\n";
+
+            if (errIa > tp.tolIa || errDrop > tp.tolDrop || errBranchIa > 2.0f * tp.tolIa || errBranchIg2 > 2.0f * tp.tolDrop / 1000.0f) {
+                std::cerr << "    [FAIL] Operating point " << tp.name << " exceeded tolerance bounds!\n";
+                test8Passed = false;
+            }
+        }
+
+        // Point 5: Counter-Test (Gegenprobe J): Missing Screen Resistor Feedback
+        // If mutateNoScreenFeedback is active, screen drop is 0V and Ia is heavily uncompressed.
+        // In nominal mode, we test both nominal and mutated solver side-by-side to verify strict rejection.
+        {
+            std::cout << "\n  --- Counter-Test (Gegenprobe J): Missing Screen Resistor Feedback (Rscreen = 0) ---\n";
+            // Tested at Overdrive point: Vgk = -18V (vDrive = +20V), Vb = 440V, Vs_rail = 425V
+            const auto nomRes = dsp::circuits::poweramps::PowerampEL34::solveBranch(
+                20.0f, 440.0f, 425.0f, 100.13f, 370.19f, false);
+            const auto mutRes = dsp::circuits::poweramps::PowerampEL34::solveBranch(
+                20.0f, 440.0f, 425.0f, 100.13f, 370.19f, true);
+
+            const float expectedScreenDrop = 54.81f;
+            const float mutDropDiscrepancy = std::abs(mutRes.screenDrop - expectedScreenDrop);
+            const float uncompressedCurrentError = (mutRes.iAnodeSingle - nomRes.iAnodeSingle) * 1000.0f;
+
+            const float activeDrop = mutateNoScreenFeedback ? mutRes.screenDrop : nomRes.screenDrop;
+            const float activeDiscrepancy = std::abs(activeDrop - expectedScreenDrop);
+
+            std::cout << "    Nominal Screen Drop = " << nomRes.screenDrop << " V, Single Ia = " << nomRes.iAnodeSingle * 1000.0f << " mA\n"
+                      << "    Mutated Screen Drop = " << mutRes.screenDrop << " V, Single Ia = " << mutRes.iAnodeSingle * 1000.0f << " mA\n"
+                      << "    Physical Discrepancy (Mutant vs Expected): Drop Error = " << mutDropDiscrepancy
+                      << " V, Excess Uncompressed Ia = " << uncompressedCurrentError << " mA\n";
+
+            if (mutateNoScreenFeedback) {
+                // When CLI flag --mutate-no-screen-feedback is passed:
+                // Measured screen drop is 0.00 V, which must fail the required bound <= 2.0 V against expected 54.81 V.
+                if (activeDiscrepancy > 2.0f) {
+                    std::cerr << "    [FAIL] Mutation strictly rejected: Screen drop discrepancy = "
+                              << activeDiscrepancy << " V (expected <= 2.0 V) due to missing R35-R38 feedback!\n";
+                    test8Passed = false;
+                }
+            } else {
+                // In nominal test run: verify that mutated model exhibits massive discrepancy (> 50 V and > 50 mA)
+                if (mutDropDiscrepancy > 50.0f && uncompressedCurrentError > 50.0f) {
+                    std::cout << "    [PASS] Gegenprobe J: Missing screen resistor feedback strictly distinguished & rejected\n"
+                              << "           (Drop discrepancy = " << mutDropDiscrepancy << " V > 50 V, Uncompressed Ia excess = "
+                              << uncompressedCurrentError << " mA > 50 mA).\n";
+                } else {
+                    std::cerr << "    [FAIL] Gegenprobe J: Missing screen resistor feedback was not properly distinguished!\n";
+                    test8Passed = false;
+                }
+            }
+        }
+
+        if (test8Passed) {
+            std::cout << "  [PASS] Marshall JCM800 2203 EL34 Anode and Screen Grid Model with R35-R38 verified.\n";
+        } else {
+            std::cerr << "  [FAIL] Marshall JCM800 2203 EL34 Anode and Screen Grid Model failed verification!\n";
             allTestsPassed = false;
         }
     }

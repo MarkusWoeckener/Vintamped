@@ -25,6 +25,20 @@ namespace dsp::circuits::poweramps {
  * 
  * Zero-Heap in audio path, inline, noexcept, C++20.
  */
+/**
+ * @brief Solution state and currents for an EL34 push-pull branch (2 parallel tubes).
+ */
+struct EL34BranchResult {
+    float iAnodeBranch = 0.0f;     // Total branch anode current (2x tubes)
+    float iScreenBranch = 0.0f;    // Total branch screen current (2x tubes)
+    float iAnodeSingle = 0.0f;     // Single tube anode current
+    float iScreenSingle = 0.0f;    // Single tube screen current
+    float vAk = 460.0f;            // Anode-to-cathode voltage
+    float vSk = 455.0f;            // Screen pin-to-cathode voltage (at tube pin, after 1k drop)
+    float screenDrop = 0.0f;       // Drop across 1k screen resistor = 1000 * iScreenSingle
+    int iterations = 0;            // Number of Newton-Raphson iterations to converge
+};
+
 class PowerampEL34 {
 public:
     PowerampEL34() noexcept {
@@ -57,6 +71,12 @@ public:
         prevSecOut_ = 0.0f;
         prevPIReturnCurrent_ = 0.0f;
         prevVnfb_ = 0.0f;
+        warmVAk1_ = 429.10f;
+        warmVSk1_ = 450.41f;
+        warmVAk2_ = 429.10f;
+        warmVSk2_ = 450.41f;
+        lastBranch1_ = {};
+        lastBranch2_ = {};
     }
 
     // --- Controls ---
@@ -106,19 +126,34 @@ public:
         // In 2203, Phase Inverter node X is fed through 10k dropper from B+ (nominal 400V from 460V)
         const float vSupplyPI = vSupply * (400.0f / 460.0f);
 
+        // Screen rail is fed through choke T1 from main B+ (nominal 455V from 460V)
+        const float vScreenRail = vSupply * (455.0f / 460.0f);
+
         // 4. JCM800 2203 12AX7 Long-Tailed Pair Phase Inverter
         const auto drive = phaseInverter_.processSample(vInputMaster, vNfb, vSupplyPI);
 
         // 5. Update PI return current into Node F for next sample
         prevPIReturnCurrent_ = mutateNoPIReturnForTest_ ? 0.0f : phaseInverter_.getReturnCurrentToNodeF(vNfb);
 
-        // 6. 100W EL34 Push-Pull Anode Currents (4x EL34, 2 tubes per branch)
-        const float ip1 = computeEL34Current(drive.drivePos, vSupply);
-        const float ip2 = computeEL34Current(drive.driveNeg, vSupply);
+        // 6. 100W EL34 Push-Pull Anode and Screen Currents (4x EL34, 2 tubes per branch)
+        const auto b1 = solveBranch(drive.drivePos, vSupply, vScreenRail, warmVAk1_, warmVSk1_, mutateNoScreenFeedbackForTest_);
+        const auto b2 = solveBranch(drive.driveNeg, vSupply, vScreenRail, warmVAk2_, warmVSk2_, mutateNoScreenFeedbackForTest_);
 
-        // Current demand for stiff power supply (100W: 140mA quiescent total)
-        constexpr float kQuiescentTotal = 0.140f;
-        const float currentDemand = std::max(0.0f, (ip1 + ip2 - kQuiescentTotal) / 0.360f);
+        warmVAk1_ = b1.vAk;
+        warmVSk1_ = b1.vSk;
+        warmVAk2_ = b2.vAk;
+        warmVSk2_ = b2.vSk;
+
+        lastBranch1_ = b1;
+        lastBranch2_ = b2;
+
+        const float ip1 = b1.iAnodeBranch;
+        const float ip2 = b2.iAnodeBranch;
+
+        // Current demand for stiff power supply: includes anode and screen currents (159.6mA quiescent total)
+        constexpr float kQuiescentTotal = 0.1596f;
+        const float totalCurrent = b1.iAnodeBranch + b2.iAnodeBranch + b1.iScreenBranch + b2.iScreenBranch;
+        const float currentDemand = std::max(0.0f, (totalCurrent - kQuiescentTotal) / 0.400f);
         sag_.update(currentDemand);
 
         // 7. Output Transformer with core saturation
@@ -149,70 +184,149 @@ public:
     [[nodiscard]] inline float getPIReturnCurrent() const noexcept { return prevPIReturnCurrent_; }
     void setMutateNoPIReturnForTest(bool mutate) noexcept { mutateNoPIReturnForTest_ = mutate; }
 
-private:
+    [[nodiscard]] const EL34BranchResult& getLastBranch1() const noexcept { return lastBranch1_; }
+    [[nodiscard]] const EL34BranchResult& getLastBranch2() const noexcept { return lastBranch2_; }
+    [[nodiscard]] inline float getScreenVoltageBranch1() const noexcept { return lastBranch1_.vSk; }
+    [[nodiscard]] inline float getScreenDropBranch1() const noexcept { return lastBranch1_.screenDrop; }
+    void setMutateNoScreenFeedbackForTest(bool mutate) noexcept { mutateNoScreenFeedbackForTest_ = mutate; }
+    [[nodiscard]] bool getMutateNoScreenFeedbackForTest() const noexcept { return mutateNoScreenFeedbackForTest_; }
+
     /**
      * @brief Physical 100W Model 2203 EL34 Power Pentode Push-Pull Branch Current simulation.
      * 
-     * Circuit physics:
-     *  - 2x EL34 in parallel per push-pull branch (4x EL34 total).
-     *  - Quiescent bias V_bias = -36V with realistic cutoff V_cutoff = -58V to -60V (~24V dynamic headroom).
-     *  - Child-Langmuir space charge acceleration with smooth Boltzmann thermal subthreshold tail.
-     *  - Output load R_L = 437.5 Ohm (Zaa = 1750 Ohm / 4) per branch in Class AB.
-     *  - Sharp pentode knee Vknee = 40V solved via Newton-Raphson load-line intersection.
-     *  - Aggressive 3rd-harmonic (k3) odd-harmonic punch and authentic Marshall dynamic bite.
+     * Derived from Mullard EL34 / Philips Data Handbook:
+     *  - 4x EL34 in Class AB push-pull (2 tubes in parallel per branch).
+     *  - Cathodes and suppressors (pins 1 & 8) grounded.
+     *  - Screen grids (pin 4): R35, R36, R37, R38 = 1000 Ohm 5W per tube.
+     *  - Screen grid amplification factor: mu_g1g2 = 11.0.
+     *  - Cathode perveance: Gk = 7.16e-3 A/V^1.5.
+     *  - Nominal screen current ratio: k_screen0 = 0.115 (linear pentode region).
+     *  - Knee voltage: V_knee = 38.0 V.
+     *  - Space-charge deflection factor below knee: k_divert = 0.95.
+     *  - Thermal Boltzmann subthreshold parameter: Vt = 1.5 V.
+     *  - Output load per tube: R_L_tube = 875.0 Ohm (Zaa = 1750 Ohm / 2).
+     * 
+     * Solves the coupled 2D non-linear system via Newton-Raphson with analytical Jacobian:
+     *   f1(vAk, vSk) = vAk + Ia(vAk, vSk) * R_L_tube - vSupply = 0
+     *   f2(vAk, vSk) = vSk + Ig2(vAk, vSk) * rScreen - vScreenRail = 0
      */
-    [[nodiscard]] static inline float computeEL34Current(float vDrive, float vSupply) noexcept {
-        constexpr float V_bias = -38.0f; // Authentic 2203 fixed bias (-38V)
-        constexpr float V_cutoff = -60.0f;
-        constexpr float V_knee = 40.0f;
-        constexpr float R_L = 437.5f;   // 1750 Ohm primary / 4 for 100W push-pull Class AB
-        constexpr float Vt = 1.8f;
-        constexpr float G = 3.0835e-5f; // Yields 70mA quiescent per branch (35mA per EL34) at Vbias=-38V, Vb=460V
+    [[nodiscard]] static inline EL34BranchResult solveBranch(
+        float vDrive,
+        float vSupply,
+        float vScreenRail,
+        float warmVak,
+        float warmVsk,
+        bool mutateNoScreenFeedback = false) noexcept
+    {
+        constexpr float mu_g1g2 = 11.0f;
+        constexpr float V_knee = 38.0f;
+        constexpr float k_screen0 = 0.115f;
+        constexpr float k_divert = 0.95f;
+        constexpr float Vt = 1.5f;
+        constexpr float R_L_tube = 875.0f;
+        constexpr float Gk = 7.16e-03f;
+        constexpr float V_bias = -38.0f;
 
-        // Control grid voltage directly from solved dynamic coupling stage (Vgk = vDrive + V_bias)
-        const float vgk = vDrive + V_bias;
+        const float rScreen = mutateNoScreenFeedback ? 0.0f : 1000.0f;
+        const float vGk = vDrive + V_bias;
 
-        // Space charge acceleration potential relative to cutoff
-        const float vx = vgk - V_cutoff;
+        float vAk = std::clamp(warmVak, 1.0f, vSupply);
+        float vSk = std::clamp(warmVsk, 1.0f, vScreenRail);
 
-        // Smooth thermal Boltzmann subthreshold emission tail (smooth C1/C2 transition)
-        float vEff = 0.0f;
-        if (vx > 3.0f * Vt) {
-            vEff = vx;
-        } else if (vx < -3.0f * Vt) {
-            vEff = Vt * std::exp(vx / Vt);
+        EL34BranchResult res;
+
+        for (int it = 0; it < 6; ++it) {
+            res.iterations = it + 1;
+            vAk = std::clamp(vAk, 1.0f, vSupply);
+            vSk = std::clamp(vSk, 1.0f, vScreenRail);
+
+            const float eRaw = vGk + vSk / mu_g1g2;
+            float E = 0.0f;
+            float dE_dvsk = 0.0f;
+
+            if (eRaw > 3.0f * Vt) {
+                E = eRaw;
+                dE_dvsk = 1.0f / mu_g1g2;
+            } else if (eRaw < -3.0f * Vt) {
+                E = Vt * std::exp(eRaw / Vt);
+                dE_dvsk = (1.0f / mu_g1g2) * std::exp(eRaw / Vt);
+            } else {
+                const float expTerm = std::exp(eRaw / Vt);
+                E = Vt * std::log1p(expTerm);
+                dE_dvsk = (1.0f / mu_g1g2) * (expTerm / (1.0f + expTerm));
+            }
+
+            const float sqrtE = std::sqrt(E);
+            const float Ik = Gk * (E * sqrtE);
+            const float dIk_dvsk = 1.5f * Gk * sqrtE * dE_dvsk;
+
+            const float th = std::tanh(vAk / V_knee);
+            const float dth_dvak = (1.0f - th * th) / V_knee;
+
+            const float Ia_p = (1.0f - k_screen0) * Ik;
+            const float Ia = Ia_p * th;
+            const float Ig2 = k_screen0 * Ik + Ia_p * (1.0f - th) * k_divert;
+
+            const float f1 = vAk + Ia * R_L_tube - vSupply;
+            const float f2 = vSk + Ig2 * rScreen - vScreenRail;
+
+            const float dIa_dvak = Ia_p * dth_dvak;
+            const float dIa_dvsk = (1.0f - k_screen0) * dIk_dvsk * th;
+
+            const float dIg2_dvak = -Ia_p * k_divert * dth_dvak;
+            const float dIg2_dvsk = (k_screen0 + (1.0f - k_screen0) * (1.0f - th) * k_divert) * dIk_dvsk;
+
+            const float J11 = 1.0f + R_L_tube * dIa_dvak;
+            const float J12 = R_L_tube * dIa_dvsk;
+            const float J21 = rScreen * dIg2_dvak;
+            const float J22 = 1.0f + rScreen * dIg2_dvsk;
+
+            const float det = J11 * J22 - J12 * J21;
+            const float invDet = (det > 1e-6f) ? (1.0f / det) : 1.0f;
+
+            const float deltaAk = (J22 * f1 - J12 * f2) * invDet;
+            const float deltaSk = (-J21 * f1 + J11 * f2) * invDet;
+
+            vAk -= deltaAk;
+            vSk -= deltaSk;
+
+            if (std::max(std::abs(deltaAk), std::abs(deltaSk)) < 1e-4f) {
+                break;
+            }
+        }
+
+        vAk = std::clamp(vAk, 1.0f, vSupply);
+        vSk = std::clamp(vSk, 1.0f, vScreenRail);
+
+        // Final evaluation of currents at converged operating point
+        const float eRaw = vGk + vSk / mu_g1g2;
+        float E = 0.0f;
+        if (eRaw > 3.0f * Vt) {
+            E = eRaw;
+        } else if (eRaw < -3.0f * Vt) {
+            E = Vt * std::exp(eRaw / Vt);
         } else {
-            vEff = Vt * std::log1p(std::exp(vx / Vt));
+            E = Vt * std::log1p(std::exp(eRaw / Vt));
         }
 
-        const float iCmd = G * (vEff * vEff * std::sqrt(vEff));
+        const float Ik = Gk * (E * std::sqrt(E));
+        const float th = std::tanh(vAk / V_knee);
+        const float Ia_p = (1.0f - k_screen0) * Ik;
+        const float Ia = Ia_p * th;
+        const float Ig2 = k_screen0 * Ik + Ia_p * (1.0f - th) * k_divert;
 
-        // 3. Physical Pentode Knee Saturation:
-        // Solve Vak = Vsupply - Ia * R_L, with Ia = iCmd * tanh(Vak / V_knee).
-        // Let x = Vak / V_knee, x0 = Vsupply / V_knee, gamma = (iCmd * R_L) / V_knee.
-        // System: x + gamma * tanh(x) = x0.
-        const float invVknee = 1.0f / V_knee;
-        const float x0 = vSupply * invVknee;
-        const float gamma = (iCmd * R_L) * invVknee;
+        res.vAk = vAk;
+        res.vSk = vSk;
+        res.screenDrop = vScreenRail - vSk;
+        res.iAnodeSingle = Ia;
+        res.iScreenSingle = Ig2;
+        res.iAnodeBranch = 2.0f * Ia;
+        res.iScreenBranch = 2.0f * Ig2;
 
-        // Fast initial guess based on linear vs saturated region
-        float x = (gamma < x0 - 1.0f) ? (x0 - gamma) : (x0 / (1.0f + gamma));
-
-        // 2 Newton-Raphson iterations (converges to <0.1% error)
-        for (int iter = 0; iter < 2; ++iter) {
-            const float th = std::tanh(x);
-            const float f = x + gamma * th - x0;
-            const float df = 1.0f + gamma * (1.0f - th * th);
-            x -= f / df;
-        }
-
-        x = std::max(0.0f, x);
-        const float vAk = x * V_knee;
-        const float ia = std::max(0.0f, (vSupply - vAk) / R_L);
-
-        return ia;
+        return res;
     }
 
+private:
     double sampleRate_ = 48000.0;
     float master_ = 1.0f;
     float presence_ = 0.5f;
@@ -221,6 +335,14 @@ private:
     float prevPIReturnCurrent_ = 0.0f;
     float prevVnfb_ = 0.0f;
     bool mutateNoPIReturnForTest_ = false;
+    bool mutateNoScreenFeedbackForTest_ = false;
+
+    float warmVAk1_ = 429.10f;
+    float warmVSk1_ = 450.41f;
+    float warmVAk2_ = 429.10f;
+    float warmVSk2_ = 450.41f;
+    EL34BranchResult lastBranch1_{};
+    EL34BranchResult lastBranch2_{};
 
     PhaseInverterJCM800 phaseInverter_;
     PowerSupplySag sag_{460.0f, 0.04f, 0.005f, 0.050f};
@@ -229,3 +351,4 @@ private:
 };
 
 } // namespace dsp::circuits::poweramps
+
