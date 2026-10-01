@@ -33,6 +33,7 @@ public:
         updatePrePeakerFilter();
         updateGainFilter();
         updateInterstageFilter();
+        updateMasterVolume();
         computeV2OperatingPoint();
     }
 
@@ -44,6 +45,7 @@ public:
         updatePrePeakerFilter();
         updateGainFilter();
         updateInterstageFilter();
+        updateMasterVolume();
         reset();
     }
 
@@ -63,15 +65,21 @@ public:
      * @brief Set Preamp Gain [0.0 .. 1.0].
      */
     inline void setPreampGain(float gain) noexcept {
-        preampGain_ = std::clamp(gain, 0.0f, 1.0f);
+        const float clamped = std::clamp(gain, 0.0f, 1.0f);
+        if (preampGain_ == clamped) return;
+        preampGain_ = clamped;
         updateGainFilter();
     }
 
     /**
      * @brief Set Master Volume [0.0 .. 1.0].
+     * Models authentic 1M Audio Log potentiometer (VR2 1M LOG).
      */
     inline void setMasterVolume(float volume) noexcept {
-        masterVolume_ = std::clamp(volume, 0.0f, 1.0f);
+        const float clamped = std::clamp(volume, 0.0f, 1.0f);
+        if (masterVolume_ == clamped) return;
+        masterVolume_ = clamped;
+        updateMasterVolume();
     }
 
     /**
@@ -134,14 +142,23 @@ public:
         // 7. Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid)
         const float vTone = toneStack_.processSample(vToneIn);
 
-        // 8. Master Volume Control
-        return vTone * masterVolume_;
+        // 8. Master Volume Control (VR2 1M Audio Log pot)
+        return vTone * masterScale_;
     }
 
 private:
     void updatePrePeakerFilter() noexcept {}
 
     void updateGainFilter() noexcept {
+        if (preampGain_ <= 1.0e-6f) {
+            gain_b0_ = 0.0f;
+            gain_b1_ = 0.0f;
+            gain_b2_ = 0.0f;
+            gain_a1_ = 0.0f;
+            gain_a2_ = 0.0f;
+            return;
+        }
+
         const double w = static_cast<double>(std::clamp(preampGain_ * preampGain_, 0.0f, 1.0f));
 
         if (w > 0.0001) {
@@ -197,6 +214,15 @@ private:
         interstage_b0_ = static_cast<float>((1.0 + K * tau1) * invA0);
         interstage_b1_ = static_cast<float>((1.0 - K * tau1) * invA0);
         interstage_a1_ = static_cast<float>((1.0 - K * tau2) / (1.0 + K * tau2));
+    }
+
+    void updateMasterVolume() noexcept {
+        if (masterVolume_ <= 1.0e-6f) {
+            masterScale_ = 0.0f;
+        } else {
+            // Authentic 1M Audio Log potentiometer taper (VR2 1M LOG)
+            masterScale_ = masterVolume_ * (0.2f + 0.8f * masterVolume_);
+        }
     }
 
     /**
@@ -350,7 +376,8 @@ private:
 
     double sampleRate_ = 48000.0;
     float preampGain_ = 0.7f;
-    float masterVolume_ = 0.7f;
+    float masterVolume_ = 0.8f;
+    float masterScale_ = 0.672f;
 
     // Joint Pre-Gain Treble Peaker & Gain Pot biquad filter state
     float gain_b0_ = 1.0f;
@@ -367,11 +394,11 @@ private:
     float interstage_a1_ = 0.0f;
     float interstage_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Rg = 68k (authentic 2203 R1 single input resistor), Vb = 350V, Cout = 22nF
-    wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 350.0f, 22.0e-9f, 1000000.0f};
+    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Rg = 68k (authentic 2203 R1 single input resistor), Vb = 350V, Cout = 22nF, RL = 1.47M (R5 470k + VR1 1M)
+    wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 350.0f, 22.0e-9f, 1470000.0f};
 
-    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Rg = 0 (Gain wiper connects directly to pin 7), Vb = 350V, Cout = 22nF
-    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 0.0f, 350.0f, 22.0e-9f, 1000000.0f};
+    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Rg = 0 (Gain wiper connects directly to pin 7), Vb = 350V, Cout = 22nF, RL = 940k (R10 470k + R11 470k)
+    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 0.0f, 350.0f, 22.0e-9f, 940000.0f};
 
     // Shared 12AX7 2D LUT for V2a/V2b direct coupled solver
     wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};

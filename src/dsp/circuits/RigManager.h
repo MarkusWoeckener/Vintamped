@@ -1378,12 +1378,23 @@ private:
     }
 
     inline void applyMaster(float val) noexcept {
-        switch (powerampType_) {
-            case PowerampType::KT66_30W:  powerampKT66_.setMaster(val); break;
-            case PowerampType::_6L6_45W:  poweramp6L6_.setMaster(val); break;
-            case PowerampType::_6V6_22W:  poweramp6V6_.setMaster(val); break;
-            case PowerampType::EL34_50W:  powerampEL34_.setMaster(val); break;
-            case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
+        if (preampType_ == PreampType::JCM800) {
+            preampJCM800_.setMasterVolume(val);
+            // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface
+            powerampEL34_.setMaster(1.0f);
+            powerampKT66_.setMaster(1.0f);
+            poweramp6L6_.setMaster(1.0f);
+            poweramp6V6_.setMaster(1.0f);
+            powerampEL84_.setMaster(1.0f);
+        } else {
+            preampJCM800_.setMasterVolume(1.0f);
+            switch (powerampType_) {
+                case PowerampType::KT66_30W:  powerampKT66_.setMaster(val); break;
+                case PowerampType::_6L6_45W:  poweramp6L6_.setMaster(val); break;
+                case PowerampType::_6V6_22W:  poweramp6V6_.setMaster(val); break;
+                case PowerampType::EL34_50W:  powerampEL34_.setMaster(val); break;
+                case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
+            }
         }
     }
 

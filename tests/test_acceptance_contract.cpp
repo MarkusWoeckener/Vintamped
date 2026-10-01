@@ -790,6 +790,7 @@ int main(int argc, char* argv[]) {
     bool p4 = checkCallback(dsp::circuits::RigPreset::Tweed59);
     p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::TS9, true) && p4;
     p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::SD1, true) && p4;
+    p4 = checkCallback(dsp::circuits::RigPreset::JCM800HighGain) && p4;
 
     if (runAllCallbacks) {
         p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62) && p4;
