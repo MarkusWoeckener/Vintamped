@@ -248,40 +248,38 @@ public:
 
         const float G0_u = Gc_ + Gg_ + effGsnub;
 
-        for (int iter = 0; iter < 3; ++iter) {
-            // 1. Step post-coupling nodes (u2, u1) given current (currVp1, currVp2)
-            const float rhs2 = Gc_ * (currVp1 - vCc1_) + Gg_ * Vbias_ + (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
-            const float rhs1 = Gc_ * (currVp2 - vCc2_) + Gg_ * Vbias_ - (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
+        const float rhs2 = Gc_ * (-vCc1_) + Gg_ * Vbias_ + (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
+        const float rhs1 = Gc_ * (-vCc2_) + Gg_ * Vbias_ - (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
 
+        // Coupled Newton iterations with residual check (bounded to 4 iterations for real-time safety)
+        for (int iter = 0; iter < 4; ++iter) {
+            // 1. Solve tube grid conduction at current u2, u1
             float vg2_t, ig2, gstop2;
             float vg1_t, ig1, gstop1;
             solveVg(currU2, vg2_t, ig2, gstop2);
             solveVg(currU1, vg1_t, ig1, gstop1);
 
-            const float K2 = G0_u * currU2 - effGsnub * currU1 + ig2 - rhs2;
-            const float K1 = G0_u * currU1 - effGsnub * currU2 + ig1 - rhs1;
+            // 2. KCL residuals at u2, u1 (grid leak nodes)
+            const float Ku2 = Gc_ * currVp1 - (G0_u * currU2 - effGsnub * currU1 + ig2 - rhs2);
+            const float Ku1 = Gc_ * currVp2 - (G0_u * currU1 - effGsnub * currU2 + ig1 - rhs1);
 
+            // Sub-Jacobian M for (u2, u1)
             const float M11 = G0_u + gstop2;
             const float M22 = G0_u + gstop1;
             const float detM = M11 * M22 - effGsnub * effGsnub;
             const float invDetM = 1.0f / detM;
 
-            currU2 += (-K2 * M22 - K1 * effGsnub) * invDetM;
-            currU1 += (-K1 * M11 - K2 * effGsnub) * invDetM;
+            // Step in (u2, u1) holding Vp constant:
+            const float du2_0 = (Ku2 * M22 + Ku1 * effGsnub) * invDetM;
+            const float du1_0 = (Ku1 * M11 + Ku2 * effGsnub) * invDetM;
 
-            solveVg(currU2, vg2_t, ig2, gstop2);
-            solveVg(currU1, vg1_t, ig1, gstop1);
+            float Gload11 = Gc_ * (1.0f - Gc_ * M22 * invDetM);
+            float Gload22 = Gc_ * (1.0f - Gc_ * M11 * invDetM);
+            float Gcross = -Gc_ * Gc_ * effGsnub * invDetM;
 
+            // Plate currents
             float ic1 = Gc_ * (currVp1 - currU2 - vCc1_);
             float ic2 = Gc_ * (currVp2 - currU1 - vCc2_);
-            const float M11_u = G0_u + gstop2;
-            const float M22_u = G0_u + gstop1;
-            const float detM_u = M11_u * M22_u - effGsnub * effGsnub;
-            const float invDetM_u = 1.0f / detM_u;
-
-            float Gload11 = Gc_ * (1.0f - Gc_ * M22_u * invDetM_u);
-            float Gload22 = Gc_ * (1.0f - Gc_ * M11_u * invDetM_u);
-            float Gcross = -Gc_ * Gc_ * effGsnub * invDetM_u;
 
             if (disableLoadBackReactionForTest_) {
                 constexpr float G0 = Cc_ * 48000.0f + 1.0f / Rg_;
@@ -319,6 +317,19 @@ public:
             const float F2 = currVp1 - (Vb_actual - Ra1 * (ia1 + ic1 + isnubPlate));
             const float F3 = currVp2 - (Vb_actual - Ra2 * (ia2 + ic2 - isnubPlate));
 
+            // Check if current state already satisfies residuals
+            const float resP1 = std::abs(F2) / Ra1;
+            const float resP2 = std::abs(F3) / Ra2;
+            const float resU2 = std::abs(Ku2);
+            const float resU1 = std::abs(Ku1);
+
+            if (iter >= 2 && resP1 < 0.2e-6f && resP2 < 0.2e-6f && resU2 < 0.2e-6f && resU1 < 0.2e-6f) {
+                break;
+            }
+
+            const float rhs_F2 = -(F2 - (disableLoadBackReactionForTest_ ? 0.0f : (Ra1 * Gc_ * du2_0)));
+            const float rhs_F3 = -(F3 - (disableLoadBackReactionForTest_ ? 0.0f : (Ra2 * Gc_ * du1_0)));
+
             const float J11 = 1.0f + Rtail_ac * (gm1 + gp1 + gg1_pi + gm2 + gp2 + gg2_pi);
             const float J12 = -Rtail_ac * gp1;
             const float J13 = -Rtail_ac * gp2;
@@ -340,8 +351,8 @@ public:
             const float invDetJ = (std::abs(detJ) > 1.0e-9f) ? (1.0f / detJ) : 1.0f;
 
             const float r1 = -F1;
-            const float r2 = -F2;
-            const float r3 = -F3;
+            const float r2 = rhs_F2;
+            const float r3 = rhs_F3;
 
             const float c21 = -(J12 * J33 - J13 * J32);
             const float c31 = J12 * J23 - J13 * J22;
@@ -355,11 +366,23 @@ public:
             const float c33 = J11 * J22 - J12 * J21;
             const float dvp2 = (r1 * c13 + r2 * c23 + r3 * c33) * invDetJ;
 
-            currVk += std::clamp(dvk, -15.0f, 15.0f);
-            currVp1 += std::clamp(dvp1, -30.0f, 30.0f);
-            currVp2 += std::clamp(dvp2, -30.0f, 30.0f);
+            const float clampedDvk = std::clamp(dvk, -15.0f, 15.0f);
+            const float clampedDvp1 = std::clamp(dvp1, -30.0f, 30.0f);
+            const float clampedDvp2 = std::clamp(dvp2, -30.0f, 30.0f);
 
-            if (std::abs(dvk) < 1.0e-4f && std::abs(dvp1) < 1.0e-4f && std::abs(dvp2) < 1.0e-4f) {
+            currVk += clampedDvk;
+            currVp1 += clampedDvp1;
+            currVp2 += clampedDvp2;
+
+            // Coupled update of u2, u1: dU = dU0 + dU_dV * dV
+            const float du2 = du2_0 + (Gc_ * M22 * clampedDvp1 + Gc_ * effGsnub * clampedDvp2) * invDetM;
+            const float du1 = du1_0 + (Gc_ * effGsnub * clampedDvp1 + Gc_ * M11 * clampedDvp2) * invDetM;
+
+            currU2 += du2;
+            currU1 += du1;
+
+            if (std::abs(dvk) < 1.0e-5f && std::abs(dvp1) < 1.0e-5f && std::abs(dvp2) < 1.0e-5f &&
+                std::abs(du2) < 1.0e-5f && std::abs(du1) < 1.0e-5f) {
                 break;
             }
         }
@@ -367,31 +390,6 @@ public:
         vk_ = currVk;
         vp1_ = currVp1;
         vp2_ = currVp2;
-
-        // Final precise solve of (u2, u1) for final (vp1, vp2)
-        const float rhs2_final = Gc_ * (vp1_ - vCc1_) + Gg_ * Vbias_ + (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
-        const float rhs1_final = Gc_ * (vp2_ - vCc2_) + Gg_ * Vbias_ - (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
-        for (int itU = 0; itU < 2; ++itU) {
-            float vg2_t, ig2, gstop2;
-            float vg1_t, ig1, gstop1;
-            solveVg(currU2, vg2_t, ig2, gstop2);
-            solveVg(currU1, vg1_t, ig1, gstop1);
-
-            const float K2 = G0_u * currU2 - effGsnub * currU1 + ig2 - rhs2_final;
-            const float K1 = G0_u * currU1 - effGsnub * currU2 + ig1 - rhs1_final;
-
-            const float M11 = G0_u + gstop2;
-            const float M22 = G0_u + gstop1;
-            const float detM = M11 * M22 - effGsnub * effGsnub;
-            const float invDetM = 1.0f / detM;
-
-            const float du2 = (-K2 * M22 - K1 * effGsnub) * invDetM;
-            const float du1 = (-K1 * M11 - K2 * effGsnub) * invDetM;
-
-            currU2 += du2;
-            currU1 += du1;
-        }
-
         u2_ = currU2;
         u1_ = currU1;
 

@@ -748,11 +748,6 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // If CLI mutation was specified, fail if nominal passed
-    if (mutateHp || mutateFreeze || mutateNfb || mutateC18) {
-        std::cerr << ">>> CLI MUTATION FAILED AS EXPECTED: EXIT 1 <<<\n";
-        return 1;
-    }
 
     std::cout << "\n=================================================================\n";
     if (allTestsPassed) {
