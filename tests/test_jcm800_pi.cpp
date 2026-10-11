@@ -1197,11 +1197,12 @@ int main(int argc, char* argv[]) {
               0.11470f, 0.01709f, 354.64f, 427.91f, 17.09f,
               0.0050f, 1.00f },
 
-            // Point 3: Physical Anode Knee & Screen Diversion Operating Point
-            // Source: Mullard EL34 Issue 2, Sheet 357-7 (Curve at Vg2=250V, Vg1=-13.5V in the steep anode knee at Vak=35V < V_knee=38V)
-            // Demonstrates active space-charge diversion from anode to screen grid (tanh(35/38) = 0.726, Ig2 rises to 40.93mA)
+            // Point 3: Model Anode Knee & Screen Diversion Coupling (Regression Baseline: Vak=35V < V_knee=38V, Vsk=250V, Vgk=-13.5V)
+            // Evaluates numerical 2D solver coupling in the modeled knee region where space-charge screen diversion is active.
+            // Note: Stated currents (72.71mA / 40.93mA) and constructed rails are internal model regression baselines,
+            // not an independently validated primary source knee operating point (Mullard Sheet 357-7 lacks Ig2 curves).
             // Constructed rails: vSupply = 35 + 875 * 0.07271 = 98.62V, vScreenRail = 250 + 1000 * 0.04093 = 290.93V, vDrive = 24.5V
-            { "Point 3: Physical Anode Knee & Screen Diversion Point (Mullard Sheet 357-7)",
+            { "Point 3: Model Knee & Screen Diversion Coupling (Regression Baseline)",
               24.5f, 98.62f, 290.93f,
               0.07271f, 0.04093f, 35.00f, 250.00f, 40.93f,
               0.0050f, 1.00f },
