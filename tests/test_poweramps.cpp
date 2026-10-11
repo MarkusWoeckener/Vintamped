@@ -633,6 +633,41 @@ void testJTM45PIRailSagAndKT66SingleGridTransfer() {
                  gridPassed, msgGrid.str());
 }
 
+// =============================================================================
+// Test 9: JCM800 2203 4x EL34 Quiescent Current Baseline & Silence Sag Invariance
+// =============================================================================
+void testEL34IdleSilenceSag() {
+    std::cout << "\n=== Test 9: JCM800 4x EL34 Idle Silence Sag Invariance (1s at 192kHz) ===\n";
+
+    constexpr double sampleRate = 192000.0;
+    constexpr int numSamples = 192000;
+    dsp::circuits::poweramps::PowerampEL34 amp;
+    amp.prepare(sampleRate);
+    amp.setPresence(0.5f);
+
+    double firstTotal = 0.0, lastTotal = 0.0;
+    for (int i = 0; i < numSamples; ++i) {
+        (void)amp.processSample(0.0f);
+        const auto b1 = amp.getLastBranch1();
+        const auto b2 = amp.getLastBranch2();
+        lastTotal = b1.iAnodeBranch + b2.iAnodeBranch + b1.iScreenBranch + b2.iScreenBranch;
+        if (i == 0) firstTotal = lastTotal;
+    }
+
+    const float vBplus = amp.getSupplyVoltage();
+    const float vSag = amp.getSagVoltage();
+
+    std::ostringstream msg;
+    msg << "1s Silence (192kHz): firstTotal = " << std::fixed << std::setprecision(6) << firstTotal
+        << " A, lastTotal = " << lastTotal << " A, B+ = " << std::setprecision(3) << vBplus
+        << " V, Sag = " << vSag << " V (bound < 0.010 V)";
+
+    // Quiescent current must accurately balance the stiff power supply model baseline.
+    // 1 second of silence must create zero artificial sag (allow max 10 mV rounding margin).
+    const bool passed = (vSag < 0.010f) && (vBplus > 459.90f) && (firstTotal > 0.18f && firstTotal < 0.23f);
+    reportResult("JCM800 4x EL34 Quiescent Current Baseline & Silence Sag Invariance", passed, msg.str());
+}
+
 } // anonymous namespace
 
 int main() {
@@ -648,6 +683,7 @@ int main() {
     testFullChainIntegration();
     testPoweramp6L6Tweed();
     testJTM45PIRailSagAndKT66SingleGridTransfer();
+    testEL34IdleSilenceSag();
 
     std::cout << "\n====================================================\n";
     std::cout << "POWER AMPS SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED.\n";
