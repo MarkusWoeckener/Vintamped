@@ -150,8 +150,8 @@ public:
         const float ip1 = b1.iAnodeBranch;
         const float ip2 = b2.iAnodeBranch;
 
-        // Current demand for stiff power supply: includes anode and screen currents (102.88mA quiescent total for 4 tubes)
-        constexpr float kQuiescentTotal = 2.0f * (0.04477f + 0.00667f);
+        // Current demand for stiff power supply: includes anode and screen currents (205.76mA quiescent total for 4 tubes)
+        constexpr float kQuiescentTotal = 4.0f * (0.04477f + 0.00667f);
         const float totalCurrent = b1.iAnodeBranch + b2.iAnodeBranch + b1.iScreenBranch + b2.iScreenBranch;
         const float currentDemand = std::max(0.0f, (totalCurrent - kQuiescentTotal) / 0.400f);
         sag_.update(currentDemand);

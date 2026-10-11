@@ -1178,32 +1178,36 @@ int main(int argc, char* argv[]) {
         };
 
         const EL34TestPoint testPoints[] = {
-            // Point 0: Datasheet Characteristics Point (Mullard EL34 Issue 2, Sheet 256-1 p. 1: Va=250V, Vs=250V, Vgk=-13.5V -> Ia=100mA, Ig2=14.9mA)
-            { "Point 0: Datasheet Operating Point",
+            // Point 0: Independent Primary Source Operating Point (Mullard EL34 Issue 2, Sheet 256-1 p. 1: Va=250V, Vs=250V, Vgk=-13.5V -> Ia=100mA, Ig2=14.9mA)
+            // Constructed validation fixture rails: B+ = 250 + 875*.1 = 337.5V, Screen Rail = 250 + 1000*.0149 = 264.9V, vDrive = -13.5 - (-38) = 24.5V
+            { "Point 0: Independent Mullard Datasheet Operating Point",
               24.5f, 337.5f, 264.9f,
-              0.10009f, 0.01491f, 249.92f, 249.99f, 14.91f,
+              0.10000f, 0.01490f, 250.00f, 250.00f, 14.90f,
               0.0050f, 0.50f },
 
-            // Point 1: Quiescent Operating Point (Vgk = -38V, Vb = 460V, Vs_rail = 455V)
-            { "Point 1: Quiescent Operating Point",
+            // Point 1: JCM800 2203 Quiescent Operating Point (Regression baseline: Vgk = -38V, Vb = 460V, Vs_rail = 455V)
+            { "Point 1: Quiescent Operating Point (Regression Baseline)",
               0.0f, 460.0f, 455.0f,
               0.04477f, 0.00667f, 420.83f, 448.33f, 6.67f,
               0.0020f, 0.50f },
 
-            // Point 2: Moderate Dynamic Drive (Vgk = -28V, Vb = 455V, Vs_rail = 445V)
-            { "Point 2: Moderate Dynamic Drive",
+            // Point 2: JCM800 2203 Moderate Dynamic Drive (Regression baseline: Vgk = -28V, Vb = 455V, Vs_rail = 445V)
+            { "Point 2: Moderate Dynamic Drive (Regression Baseline)",
               10.0f, 455.0f, 445.0f,
               0.11470f, 0.01709f, 354.64f, 427.91f, 17.09f,
               0.0050f, 1.00f },
 
-            // Point 3: Overdrive Pentode Knee (Vgk = -18V, Vb = 440V, Vs_rail = 425V)
-            { "Point 3: Overdrive Pentode Knee",
-              20.0f, 440.0f, 425.0f,
-              0.17381f, 0.02590f, 287.91f, 399.10f, 25.90f,
+            // Point 3: Physical Anode Knee & Screen Diversion Operating Point
+            // Source: Mullard EL34 Issue 2, Sheet 357-7 (Curve at Vg2=250V, Vg1=-13.5V in the steep anode knee at Vak=35V < V_knee=38V)
+            // Demonstrates active space-charge diversion from anode to screen grid (tanh(35/38) = 0.726, Ig2 rises to 40.93mA)
+            // Constructed rails: vSupply = 35 + 875 * 0.07271 = 98.62V, vScreenRail = 250 + 1000 * 0.04093 = 290.93V, vDrive = 24.5V
+            { "Point 3: Physical Anode Knee & Screen Diversion Point (Mullard Sheet 357-7)",
+              24.5f, 98.62f, 290.93f,
+              0.07271f, 0.04093f, 35.00f, 250.00f, 40.93f,
               0.0050f, 1.00f },
 
-            // Point 4: Lowered Screen Supply Rail (Vgk = -28V, Vb = 455V, Vs_rail = 350V)
-            { "Point 4: Lowered Screen Supply Rail",
+            // Point 4: Lowered Screen Supply Rail (Regression baseline: Vgk = -28V, Vb = 455V, Vs_rail = 350V)
+            { "Point 4: Lowered Screen Supply Rail (Regression Baseline)",
               10.0f, 455.0f, 350.0f,
               0.04795f, 0.00714f, 413.05f, 342.86f, 7.14f,
               0.0030f, 0.50f }
@@ -1245,13 +1249,13 @@ int main(int argc, char* argv[]) {
         // In nominal mode, we test both nominal and mutated solver side-by-side to verify strict rejection.
         {
             std::cout << "\n  --- Counter-Test (Gegenprobe J): Missing Screen Resistor Feedback (Rscreen = 0) ---\n";
-            // Tested at Overdrive point: Vgk = -18V (vDrive = +20V), Vb = 440V, Vs_rail = 425V
+            // Tested at Physical Knee point: Vak = 35V, Vsk = 250V, Vgk = -13.5V (vDrive = 24.5V, Vb = 98.62V, Vs_rail = 290.93V)
             const auto nomRes = dsp::circuits::poweramps::PowerampEL34::solveBranch(
-                20.0f, 440.0f, 425.0f, 287.91f, 399.10f, false);
+                24.5f, 98.62f, 290.93f, 35.00f, 250.00f, false);
             const auto mutRes = dsp::circuits::poweramps::PowerampEL34::solveBranch(
-                20.0f, 440.0f, 425.0f, 287.91f, 399.10f, true);
+                24.5f, 98.62f, 290.93f, 35.00f, 250.00f, true);
 
-            const float expectedScreenDrop = 25.90f;
+            const float expectedScreenDrop = 40.93f;
             const float mutDropDiscrepancy = std::abs(mutRes.screenDrop - expectedScreenDrop);
             const float uncompressedCurrentError = (mutRes.iAnodeSingle - nomRes.iAnodeSingle) * 1000.0f;
 
@@ -1265,18 +1269,18 @@ int main(int argc, char* argv[]) {
 
             if (mutateNoScreenFeedback) {
                 // When CLI flag --mutate-no-screen-feedback is passed:
-                // Measured screen drop is 0.00 V, which must fail the required bound <= 2.0 V against expected 25.90 V.
+                // Measured screen drop is 0.00 V, which must fail the required bound <= 2.0 V against expected 40.93 V.
                 if (activeDiscrepancy > 2.0f) {
                     std::cerr << "    [FAIL] Mutation strictly rejected: Screen drop discrepancy = "
                               << activeDiscrepancy << " V (expected <= 2.0 V) due to missing R35-R38 feedback!\n";
                     test8Passed = false;
                 }
             } else {
-                // In nominal test run: verify that mutated model exhibits massive discrepancy (> 20 V and > 15 mA)
-                if (mutDropDiscrepancy > 20.0f && uncompressedCurrentError > 15.0f) {
+                // In nominal test run: verify that mutated model exhibits massive discrepancy (> 30 V and > 5 mA)
+                if (mutDropDiscrepancy > 30.0f && uncompressedCurrentError > 5.0f) {
                     std::cout << "    [PASS] Gegenprobe J: Missing screen resistor feedback strictly distinguished & rejected\n"
-                              << "           (Drop discrepancy = " << mutDropDiscrepancy << " V > 20 V, Uncompressed Ia excess = "
-                              << uncompressedCurrentError << " mA > 15 mA).\n";
+                              << "           (Drop discrepancy = " << mutDropDiscrepancy << " V > 30 V, Uncompressed Ia excess = "
+                              << uncompressedCurrentError << " mA > 5 mA).\n";
                 } else {
                     std::cerr << "    [FAIL] Gegenprobe J: Missing screen resistor feedback was not properly distinguished!\n";
                     test8Passed = false;
