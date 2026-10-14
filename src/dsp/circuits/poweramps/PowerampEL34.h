@@ -211,6 +211,38 @@ public:
      *   f1(vAk, vSk) = vAk + Ia(vAk, vSk) * R_L_tube - vSupply = 0
      *   f2(vAk, vSk) = vSk + Ig2(vAk, vSk) * rScreen - vScreenRail = 0
      */
+    static inline void evaluatePinCurrents(
+        float vAk, float vSk, float vGk,
+        float& outIa, float& outIg2) noexcept
+    {
+        constexpr float mu_g1g2 = 11.0f;
+        constexpr float V_knee = 38.0f;
+        constexpr float k_screen0 = 0.129678f;
+        constexpr float k_divert = 0.95f;
+        constexpr float Vt = 4.0138f;
+        constexpr float beta = 0.1375f;
+        constexpr float Gk = 0.008961f;
+
+        const float eRaw = vGk + vSk / mu_g1g2;
+        const float z = eRaw / Vt;
+        float E = 0.0f;
+        if (z > 20.0f) {
+            E = eRaw;
+        } else if (z < -20.0f) {
+            E = Vt * std::exp(z);
+        } else {
+            E = Vt * std::log1p(std::exp(z));
+        }
+
+        const float sqrtE = std::sqrt(std::max(0.0f, E));
+        const float denom = 1.0f + beta * E;
+        const float Ik = Gk * (E * sqrtE) / denom;
+        const float th = std::tanh(vAk / V_knee);
+        const float Ia_p = (1.0f - k_screen0) * Ik;
+        outIa = Ia_p * th;
+        outIg2 = k_screen0 * Ik + Ia_p * (1.0f - th) * k_divert;
+    }
+
     [[nodiscard]] static inline EL34BranchResult solveBranch(
         float vDrive,
         float vSupply,

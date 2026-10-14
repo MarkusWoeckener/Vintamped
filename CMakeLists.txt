@@ -234,6 +234,21 @@ target_include_directories(render_demo PRIVATE
 target_compile_features(render_demo PRIVATE cxx_std_20)
 
 # ==============================================================================
+# EL34 Reference & Model Deviation Audit Tool
+# ==============================================================================
+add_executable(el34_reference_audit
+    tools/el34_reference_audit.cpp
+)
+target_include_directories(el34_reference_audit PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(el34_reference_audit PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(el34_reference_audit PRIVATE -O3 -mavx2 -mfma)
+endif()
+
+# ==============================================================================
 # JUCE Audio Plugin Target (VST3 / CLAP / Standalone)
 # ==============================================================================
 option(BUILD_PLUGIN "Build JUCE plugin target" ON)
