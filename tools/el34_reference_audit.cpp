@@ -14,7 +14,7 @@ struct AuditRow {
     int pdfPage;                 // 1, 2, 6, 7, 8
     std::string curveOrDesc;     // e.g. "Characteristics (Anchor)"
     std::string plottedDomain;   // Plotted curve range or table specification
-    std::string pixelCoords;     // Pixel coordinates in calibrated image
+    std::string pixelCoords;     // Pixel coordinates and uncertainty derivation in calibrated image
     float Vak;                   // V (anode to cathode)
     float Vsk;                   // V (screen grid to cathode)
     float Vgk;                   // V (control grid to cathode)
@@ -171,79 +171,80 @@ int main(int argc, char** argv) {
     // =========================================================================
     // SECTION 3: Sheet 1056-6 p. 6 Va = Vg2 Kennlinien (Ia & Ig2 vs Vg1)
     // Calibrated on .scratch/annotated_p6.png (1400x2440):
-    //   x(0V)=1236, x(-20V)=905, x(-40V)=574, x(-60V)=243 (16.55 px/V)
-    //   y(0mA)=2018, y(50mA)=1691, y(100mA)=1363, y(150mA)=1035, y(200mA)=707 (6.555 px/mA)
+    //   X grid lines (2V/div): 0V=1234.0, -8V=1105.0, -10V=1070.5, -15V=989.5, -20V=907.5, -24V=840.0, -30V=744.0, -38V=612.0 (~16.37 px/V)
+    //   Y grid lines (5mA/div): 0mA=2022.0, 50mA=1696.5, 100mA=1372.5, 150mA=1044.5, 200mA=720.5 (~6.508 px/mA)
+    //   Uncertainty formula: tol = round_0.5( sqrt((0.5*w_y)^2 + (slope*dx_pos)^2 + dy_grid^2) / 6.508 )
     // =========================================================================
-    verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 1 (Va=Vg2=250V, Vg1=-6V)",
-                    "Vg1 in [-32V, -6V] (Vg1=0V/-5V nicht gezeichnet)",
-                    "annotated_p6.png: x=1137, y_Ia=773, y_Ig2=1821",
-                    250.0f, 250.0f, -6.0f, "Single",
-                    190.0f, 3.0f,
-                    true, 30.0f, 1.5f,
-                    "S. 6 Kurve 1 oberer gezeichneter Endpunkt bei Vg1=-6V");
+    verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 1 (Va=Vg2=250V, Vg1=-8V)",
+                    "Vg1 in [-32V, -6.5V] (oberster gesicherter 2V-Rasterpunkt -8V)",
+                    "annotated_p6.png: x=1105, y_Ia=996 (w=30px, dx=1.5px), y_Ig2=1897 (w=6px)",
+                    250.0f, 250.0f, -8.0f, "Single",
+                    157.5f, 3.0f,
+                    true, 19.2f, 1.0f,
+                    "S. 6 Kurve 1 oberster gesicherter 2V-Rasterschnittpunkt (Kurve endet bei -6.5V/188mA)");
 
     verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 1 (Va=Vg2=250V, Vg1=-10V)",
-                    "Vg1 in [-32V, -6V]",
-                    "annotated_p6.png: x=1070, y_Ia=1120, y_Ig2=1884",
+                    "Vg1 in [-32V, -6.5V]",
+                    "annotated_p6.png: x=1071, y_Ia=1215 (w=27px, dx=1.5px), y_Ig2=1925 (w=6px)",
                     250.0f, 250.0f, -10.0f, "Single",
-                    137.0f, 3.0f,
-                    true, 20.5f, 1.5f,
-                    "S. 6 Kurve 1");
+                    124.1f, 2.5f,
+                    true, 14.9f, 1.0f,
+                    "S. 6 Kurve 1 (vgl. S. 7 Sheet 357-7 bei Va=250V: Ia=128.0mA)");
 
     verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 1 (Va=Vg2=250V, Vg1=-15V)",
-                    "Vg1 in [-32V, -6V]",
-                    "annotated_p6.png: x=988, y_Ia=1494, y_Ig2=1943",
+                    "Vg1 in [-32V, -6.5V]",
+                    "annotated_p6.png: x=990, y_Ia=1590 (w=18px, dx=2.0px Halbraster), y_Ig2=1973 (w=6px)",
                     250.0f, 250.0f, -15.0f, "Single",
-                    80.0f, 3.0f,
-                    true, 11.5f, 1.5f,
-                    "S. 6 Kurve 1 (Hinweis: Werksdifferenz zu S. 7 Sheet 357-7, dort 68mA)");
+                    66.4f, 2.0f,
+                    true, 7.6f, 1.0f,
+                    "S. 6 Kurve 1 (konsistent mit S. 7 Sheet 357-7 bei Va=250V: Ia=68.0mA)");
 
     verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 1 (Va=Vg2=250V, Vg1=-20V)",
-                    "Vg1 in [-32V, -6V]",
-                    "annotated_p6.png: x=905, y_Ia=1769, y_Ig2=1982",
+                    "Vg1 in [-32V, -6.5V]",
+                    "annotated_p6.png: x=908, y_Ia=1838 (w=9px, dx=1.5px), y_Ig2=2001 (w=6px)",
                     250.0f, 250.0f, -20.0f, "Single",
-                    38.0f, 2.5f,
-                    true, 5.5f, 1.0f,
-                    "S. 6 Kurve 1 (Hinweis: Werksdifferenz zu S. 7 Sheet 357-7, dort 29mA)");
+                    28.4f, 1.5f,
+                    true, 3.2f, 1.0f,
+                    "S. 6 Kurve 1 (konsistent mit S. 7 Sheet 357-7 bei Va=250V: Ia=29.0mA)");
 
     verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 2 (Va=Vg2=375V, Vg1=-20V)",
                     "Vg1 in [-46V, -16.5V]",
-                    "annotated_p6.png: x=905, y_Ia=1087, y_Ig2=1877",
+                    "annotated_p6.png: x=908, y_Ia=1136 (w=24px, dx=1.5px), y_Ig2=1913 (w=6px)",
                     375.0f, 375.0f, -20.0f, "Single",
-                    142.0f, 3.0f,
-                    true, 21.5f, 1.5f,
+                    136.0f, 2.5f,
+                    true, 16.8f, 1.0f,
                     "S. 6 Kurve 2");
 
     verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 2 (Va=Vg2=375V, Vg1=-30V)",
                     "Vg1 in [-46V, -16.5V]",
-                    "annotated_p6.png: x=740, y_Ia=1690, y_Ig2=1972",
+                    "annotated_p6.png: x=744, y_Ia=1728 (w=12px, dx=1.5px), y_Ig2=1985 (w=6px)",
                     375.0f, 375.0f, -30.0f, "Single",
-                    50.0f, 2.5f,
-                    true, 7.0f, 1.0f,
+                    45.2f, 1.5f,
+                    true, 5.7f, 1.0f,
                     "S. 6 Kurve 2");
 
     verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 3 (Va=Vg2=425V, Vg1=-24V)",
                     "Vg1 in [-53V, -21.5V] (Vg1=-20V nicht gezeichnet)",
-                    "annotated_p6.png: x=839, y_Ia=982, y_Ig2=1864",
+                    "annotated_p6.png: x=840, y_Ia=1077 (w=24px, dx=1.5px), y_Ig2=1898 (w=6px)",
                     425.0f, 425.0f, -24.0f, "Single",
-                    158.0f, 3.0f,
-                    true, 23.5f, 1.5f,
+                    145.1f, 2.5f,
+                    true, 19.1f, 1.0f,
                     "S. 6 Kurve 3 (oberer gezeichneter Rasterpunkt Vg1=-24V; Kurve endet bei -21.5V)");
 
     verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 3 (Va=Vg2=425V, Vg1=-30V)",
                     "Vg1 in [-53V, -21.5V]",
-                    "annotated_p6.png: x=740, y_Ia=1349, y_Ig2=1923",
+                    "annotated_p6.png: x=744, y_Ia=1478 (w=15px, dx=1.5px), y_Ig2=1956 (w=6px)",
                     425.0f, 425.0f, -30.0f, "Single",
-                    102.0f, 3.0f,
-                    true, 14.5f, 1.5f,
+                    83.8f, 2.0f,
+                    true, 10.2f, 1.0f,
                     "S. 6 Kurve 3");
 
     verifyAndAddRow("Sheet 1056-6 p. 6", 6, "Curve 3 (Va=Vg2=425V, Vg1=-38V)",
                     "Vg1 in [-53V, -21.5V]",
-                    "annotated_p6.png: x=607, y_Ia=1743, y_Ig2=1979",
+                    "annotated_p6.png: x=612, y_Ia=1797 (w=12px, dx=1.5px), y_Ig2=1995 (w=6px)",
                     425.0f, 425.0f, -38.0f, "Single",
-                    42.0f, 2.5f,
-                    true, 6.0f, 1.0f,
+                    34.6f, 1.5f,
+                    true, 4.2f, 1.0f,
                     "S. 6 Kurve 3 (direkt bei Vg2=425V ohne Rg2-Abfall)");
 
     // =========================================================================
@@ -255,7 +256,7 @@ int main(int argc, char** argv) {
     // Vg1 = 0V (drawn for Va in [10V, 250V]; dashed above Pa=25W)
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=0V (vor Knie)",
                     "Va in [10V, 250V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=150, y=723",
+                    "annotated_p7.png: x=150, y=723 (w=24px, steile Flanke)",
                     20.0f, 250.0f, 0.0f, "Single",
                     134.0f, 4.0f,
                     false, 0.0f, 0.0f,
@@ -263,7 +264,7 @@ int main(int argc, char** argv) {
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=0V (im Knie)",
                     "Va in [10V, 250V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=199, y=561",
+                    "annotated_p7.png: x=199, y=561 (w=18px, Halbraster 35V)",
                     35.0f, 250.0f, 0.0f, "Single",
                     183.0f, 4.0f,
                     false, 0.0f, 0.0f,
@@ -271,24 +272,24 @@ int main(int argc, char** argv) {
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=0V (nach Knie)",
                     "Va in [10V, 250V] (Pa>25W gestrichelt)",
-                    "annotated_p7.png: x=410, y=345",
+                    "annotated_p7.png: x=410, y=345 (w=19px)",
                     100.0f, 250.0f, 0.0f, "Single",
                     248.0f, 4.0f,
                     false, 0.0f, 0.0f,
                     "Nach Knie (Vak=100V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=0V (Pentodenbereich)",
-                    "Va in [10V, 250V] (Pa>25W gestrichelt; S. 6 endet bei -6V)",
-                    "annotated_p7.png: x=900, y=255",
+                    "Va in [10V, 250V] (Pa>25W gestrichelt; S. 6 endet bei -6.5V)",
+                    "annotated_p7.png: x=900, y=255 (w=9px)",
                     250.0f, 250.0f, 0.0f, "Single",
-                    275.0f, 4.0f,
+                    275.0f, 3.0f,
                     false, 0.0f, 0.0f,
                     "Pentodenbereich (Vak=250V). Ig2(0V,250V) weder auf S. 7 noch S. 6 gezeichnet: [OFFEN]");
 
     // Vg1 = -10V (drawn for Va in [10V, 500V])
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-10V (vor Knie)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=150, y=991",
+                    "annotated_p7.png: x=150, y=991 (w=11px)",
                     20.0f, 250.0f, -10.0f, "Single",
                     53.0f, 3.0f,
                     false, 0.0f, 0.0f,
@@ -296,7 +297,7 @@ int main(int argc, char** argv) {
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-10V (im Knie)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=199, y=937",
+                    "annotated_p7.png: x=199, y=937 (w=9px, Halbraster 35V)",
                     35.0f, 250.0f, -10.0f, "Single",
                     69.5f, 3.0f,
                     false, 0.0f, 0.0f,
@@ -304,24 +305,24 @@ int main(int argc, char** argv) {
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-10V (nach Knie)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=410, y=810",
+                    "annotated_p7.png: x=410, y=810 (w=7px)",
                     100.0f, 250.0f, -10.0f, "Single",
-                    108.0f, 3.0f,
+                    108.0f, 2.5f,
                     false, 0.0f, 0.0f,
                     "Nach Knie (Vak=100V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-10V (Pentodenbereich)",
                     "Va in [10V, 500V] (Pa>25W gestrichelt)",
-                    "annotated_p7.png: x=900, y=743",
+                    "annotated_p7.png: x=900, y=743 (w=7px)",
                     250.0f, 250.0f, -10.0f, "Single",
-                    128.0f, 3.0f,
+                    128.0f, 2.5f,
                     false, 0.0f, 0.0f,
-                    "Pentodenbereich S. 7 (128mA; vgl. S. 6 Kurve 1: Ia=137mA, Ig2=20.5mA)");
+                    "Pentodenbereich S. 7 (128.0mA; vgl. S. 6 Kurve 1: Ia=124.1mA, Ig2=14.9mA)");
 
     // Vg1 = -15V (drawn for Va in [10V, 500V])
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-15V (vor Knie)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=150, y=1087",
+                    "annotated_p7.png: x=150, y=1087 (w=8px)",
                     20.0f, 250.0f, -15.0f, "Single",
                     24.0f, 2.0f,
                     false, 0.0f, 0.0f,
@@ -329,7 +330,7 @@ int main(int argc, char** argv) {
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-15V (im Knie)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=199, y=1070",
+                    "annotated_p7.png: x=199, y=1070 (w=7px, Halbraster 35V)",
                     35.0f, 250.0f, -15.0f, "Single",
                     29.0f, 2.0f,
                     false, 0.0f, 0.0f,
@@ -337,7 +338,7 @@ int main(int argc, char** argv) {
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-15V (nach Knie)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=410, y=988",
+                    "annotated_p7.png: x=410, y=988 (w=8px)",
                     100.0f, 250.0f, -15.0f, "Single",
                     54.0f, 2.0f,
                     false, 0.0f, 0.0f,
@@ -345,16 +346,16 @@ int main(int argc, char** argv) {
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-15V (Pentodenbereich)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=900, y=942",
+                    "annotated_p7.png: x=900, y=942 (w=7px)",
                     250.0f, 250.0f, -15.0f, "Single",
                     68.0f, 2.0f,
                     false, 0.0f, 0.0f,
-                    "Pentodenbereich S. 7 (68mA bei Va=250V; 80mA erst am rechten Rand Va=500V; vgl. S. 6: 80mA)");
+                    "Pentodenbereich S. 7 (68.0mA bei Va=250V; vgl. S. 6 Kurve 1: Ia=66.4mA, Ig2=7.6mA)");
 
     // Vg1 = -20V (drawn for Va in [10V, 500V])
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-20V (vor Knie)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=150, y=1126",
+                    "annotated_p7.png: x=150, y=1126 (w=7px)",
                     20.0f, 250.0f, -20.0f, "Single",
                     12.0f, 1.5f,
                     false, 0.0f, 0.0f,
@@ -362,7 +363,7 @@ int main(int argc, char** argv) {
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-20V (im Knie)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=199, y=1124",
+                    "annotated_p7.png: x=199, y=1124 (w=7px, Halbraster 35V)",
                     35.0f, 250.0f, -20.0f, "Single",
                     12.5f, 1.5f,
                     false, 0.0f, 0.0f,
@@ -370,122 +371,122 @@ int main(int argc, char** argv) {
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-20V (nach Knie)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=410, y=1100",
+                    "annotated_p7.png: x=410, y=1100 (w=7px)",
                     100.0f, 250.0f, -20.0f, "Single",
-                    20.0f, 2.0f,
+                    20.0f, 1.5f,
                     false, 0.0f, 0.0f,
                     "Nach Knie (Vak=100V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-7 p. 7", 7, "Vg2=250V, Vg1=-20V (Pentodenbereich)",
                     "Va in [10V, 500V] (nur Ia gezeichnet)",
-                    "annotated_p7.png: x=900, y=1070",
+                    "annotated_p7.png: x=900, y=1070 (w=8px)",
                     250.0f, 250.0f, -20.0f, "Single",
                     29.0f, 2.0f,
                     false, 0.0f, 0.0f,
-                    "Pentodenbereich S. 7 (29mA bei Va=250V; vgl. S. 6 Kurve 1: Ia=38mA, Ig2=5.5mA)");
+                    "Pentodenbereich S. 7 (29.0mA bei Va=250V; vgl. S. 6 Kurve 1: Ia=28.4mA, Ig2=3.2mA)");
 
     // =========================================================================
     // SECTION 5: Sheet 357-8 p. 8 (Vg2 = 360V Kennlinien Ia vs Va)
     // Calibrated on .scratch/annotated_p8.png (2172x1218):
     //   x(0V)=271.5, x(100V)=490.5, x(200V)=710.5, x(300V)=931.0, x(400V)=1150.0, x(700V)=1809.5 (2.197 px/V)
-    //   y(0mA)=1132.0, y(100mA)=913.0, y(200mA)=692.5, y(300mA)=470.5, y(400mA)=254.5 (~2.20 px/mA)
+    //   y(0mA)=1153.0, y(100mA)=934.0, y(200mA)=715.0, y(300mA)=493.0, y(400mA)=274.0 (2.195 px/mA)
     // =========================================================================
     // Vg1 = -12V (drawn for Va in [10V, 495V], dashed for Pa>25W)
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-12V (vor Knie)",
                     "Va in [10V, 495V] (nur Ia gezeichnet)",
-                    "annotated_p8.png: x=326, y=914",
+                    "annotated_p8.png: x=326, y=915 (w=12px, Halbraster 25V)",
                     25.0f, 360.0f, -12.0f, "Single",
-                    99.5f, 4.0f,
+                    108.9f, 3.5f,
                     false, 0.0f, 0.0f,
                     "Vor Knie (Vak=25V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-12V (im Knie)",
                     "Va in [10V, 495V] (nur Ia gezeichnet)",
-                    "annotated_p8.png: x=381, y=837",
+                    "annotated_p8.png: x=381, y=837 (w=9px)",
                     50.0f, 360.0f, -12.0f, "Single",
-                    134.5f, 4.0f,
+                    144.5f, 2.5f,
                     false, 0.0f, 0.0f,
                     "Im Knie (Vak=50V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-12V (nach Knie)",
                     "Va in [10V, 495V] (Pa>25W gestrichelt)",
-                    "annotated_p8.png: x=601, y=692",
+                    "annotated_p8.png: x=601, y=693 (w=6px)",
                     150.0f, 360.0f, -12.0f, "Single",
-                    200.0f, 4.0f,
+                    210.1f, 2.5f,
                     false, 0.0f, 0.0f,
                     "Nach Knie (Vak=150V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-12V (Pentodenbereich)",
                     "Va in [10V, 495V] (Pa>25W gestrichelt)",
-                    "annotated_p8.png: x=1062, y=621",
+                    "annotated_p8.png: x=1062, y=622 (w=9px)",
                     360.0f, 360.0f, -12.0f, "Single",
-                    232.0f, 4.0f,
+                    241.9f, 2.5f,
                     false, 0.0f, 0.0f,
                     "Linearer Bereich (Vak=360V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     // Vg1 = -20V (drawn for Va in [10V, 750V], dashed for Pa>25W)
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-20V (vor Knie)",
                     "Va in [10V, 750V] (nur Ia gezeichnet)",
-                    "annotated_p8.png: x=326, y=1044",
+                    "annotated_p8.png: x=326, y=1045 (w=9px, Halbraster 25V)",
                     25.0f, 360.0f, -20.0f, "Single",
-                    40.0f, 3.0f,
+                    49.3f, 2.5f,
                     false, 0.0f, 0.0f,
                     "Vor Knie (Vak=25V, Beamdioden-Buckel). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-20V (im Knie)",
                     "Va in [10V, 750V] (nur Ia gezeichnet)",
-                    "annotated_p8.png: x=381, y=1040",
+                    "annotated_p8.png: x=381, y=1041 (w=6px)",
                     50.0f, 360.0f, -20.0f, "Single",
-                    42.0f, 3.0f,
+                    51.4f, 2.0f,
                     false, 0.0f, 0.0f,
                     "Im Knie (Vak=50V, lokale Einsattelung). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-20V (nach Knie)",
                     "Va in [10V, 750V] (nur Ia gezeichnet)",
-                    "annotated_p8.png: x=601, y=929",
+                    "annotated_p8.png: x=601, y=930 (w=12px)",
                     150.0f, 360.0f, -20.0f, "Single",
-                    92.5f, 3.0f,
+                    102.1f, 3.0f,
                     false, 0.0f, 0.0f,
                     "Nach Knie (Vak=150V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-20V (Pentodenbereich)",
                     "Va in [10V, 750V] (Pa>25W gestrichelt)",
-                    "annotated_p8.png: x=1062, y=881",
+                    "annotated_p8.png: x=1062, y=882 (w=6px)",
                     360.0f, 360.0f, -20.0f, "Single",
-                    114.5f, 3.0f,
+                    124.0f, 2.0f,
                     false, 0.0f, 0.0f,
                     "Linearer Bereich (Vak=360V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     // Vg1 = -28V (drawn for Va in [10V, 750V])
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-28V (vor Knie)",
                     "Va in [10V, 750V] (nur Ia gezeichnet)",
-                    "annotated_p8.png: x=326, y=1104",
+                    "annotated_p8.png: x=326, y=1104 (w=6px, Halbraster 25V)",
                     25.0f, 360.0f, -28.0f, "Single",
-                    13.0f, 2.0f,
+                    22.6f, 2.0f,
                     false, 0.0f, 0.0f,
                     "Vor Knie (Vak=25V, lokales Maximum). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-28V (im Knie)",
                     "Va in [10V, 750V] (nur Ia gezeichnet)",
-                    "annotated_p8.png: x=381, y=1109",
+                    "annotated_p8.png: x=381, y=1110 (w=6px)",
                     50.0f, 360.0f, -28.0f, "Single",
-                    10.5f, 2.0f,
+                    19.9f, 2.0f,
                     false, 0.0f, 0.0f,
                     "Im Knie (Vak=50V, lokale Einsattelung). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-28V (nach Knie)",
                     "Va in [10V, 750V] (nur Ia gezeichnet)",
-                    "annotated_p8.png: x=601, y=1066",
+                    "annotated_p8.png: x=601, y=1066 (w=9px)",
                     150.0f, 360.0f, -28.0f, "Single",
-                    30.0f, 2.0f,
+                    39.7f, 2.5f,
                     false, 0.0f, 0.0f,
                     "Nach Knie (Vak=150V). Ig2: [OFFEN / QUELLENLUECKE]");
 
     verifyAndAddRow("Sheet 357-8 p. 8", 8, "Vg2=360V, Vg1=-28V (Pentodenbereich)",
                     "Va in [10V, 750V] (nur Ia gezeichnet)",
-                    "annotated_p8.png: x=1062, y=1047",
+                    "annotated_p8.png: x=1062, y=1047 (w=6px)",
                     360.0f, 360.0f, -28.0f, "Single",
-                    39.0f, 2.0f,
+                    48.6f, 2.0f,
                     false, 0.0f, 0.0f,
                     "Linearer Bereich (Vak=360V). Ig2: [OFFEN / QUELLENLUECKE]");
 
@@ -552,6 +553,12 @@ int main(int argc, char** argv) {
     jsonFile << "    \"document\": \"Mullard EL34 Issue 2 (May 1954 / Handbook Book 2)\",\n";
     jsonFile << "    \"file\": \"C:/Users/MW-Guitars/Downloads/EL34.pdf\",\n";
     jsonFile << "    \"sha256\": \"ab92fdf8061940289a3f0999a88a63d1f8c05562beeb6ea12bb4f04109ceb42b\"\n";
+    jsonFile << "  },\n";
+    jsonFile << "  \"uncertainty_derivation\": {\n";
+    jsonFile << "    \"formula\": \"tol_mA = round_to_0.5( sqrt((0.5 * w_y)^2 + (dy_dx * dx_pos)^2 + dy_grid^2) / scale_px_per_mA )\",\n";
+    jsonFile << "    \"page_6_scale_px_per_mA\": 6.508,\n";
+    jsonFile << "    \"page_7_scale_px_per_mA\": 3.310,\n";
+    jsonFile << "    \"page_8_scale_px_per_mA\": 2.195\n";
     jsonFile << "  },\n";
     jsonFile << "  \"model_parameters\": {\n";
     jsonFile << "    \"mu_g1g2\": " << Poweramp::kMuG1G2 << ",\n";
