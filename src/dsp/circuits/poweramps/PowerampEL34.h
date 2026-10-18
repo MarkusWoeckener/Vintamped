@@ -211,36 +211,67 @@ public:
      *   f1(vAk, vSk) = vAk + Ia(vAk, vSk) * R_L_tube - vSupply = 0
      *   f2(vAk, vSk) = vSk + Ig2(vAk, vSk) * rScreen - vScreenRail = 0
      */
+    static constexpr float kMuG1G2 = 11.0f;
+    static constexpr float kVKnee = 38.0f;
+    static constexpr float kScreen0 = 0.129678f;
+    static constexpr float kDivert = 0.95f;
+    static constexpr float kVt = 4.0138f;
+    static constexpr float kBeta = 0.1375f;
+    static constexpr float kGk = 0.008961f;
+    static constexpr float kRLTube = 875.0f;
+    static constexpr float kVBias = -38.0f;
+
+    static inline void evaluateTubeLaw(
+        float vAk, float vSk, float vGk,
+        float& outIa, float& outIg2,
+        float* outDIaDVak = nullptr,
+        float* outDIaDVsk = nullptr,
+        float* outDIg2DVak = nullptr,
+        float* outDIg2DVsk = nullptr) noexcept
+    {
+        const float eRaw = vGk + vSk / kMuG1G2;
+        const float z = eRaw / kVt;
+        float E = 0.0f;
+        float dE_dvsk = 0.0f;
+
+        if (z > 20.0f) {
+            E = eRaw;
+            dE_dvsk = 1.0f / kMuG1G2;
+        } else if (z < -20.0f) {
+            const float expTerm = std::exp(z);
+            E = kVt * expTerm;
+            dE_dvsk = (1.0f / kMuG1G2) * expTerm;
+        } else {
+            const float expTerm = std::exp(z);
+            E = kVt * std::log1p(expTerm);
+            dE_dvsk = (1.0f / kMuG1G2) * (expTerm / (1.0f + expTerm));
+        }
+
+        const float sqrtE = std::sqrt(std::max(0.0f, E));
+        const float denom = 1.0f + kBeta * E;
+        const float Ik = kGk * (E * sqrtE) / denom;
+        const float th = std::tanh(vAk / kVKnee);
+        const float Ia_p = (1.0f - kScreen0) * Ik;
+        outIa = Ia_p * th;
+        outIg2 = kScreen0 * Ik + Ia_p * (1.0f - th) * kDivert;
+
+        if (outDIaDVak && outDIaDVsk && outDIg2DVak && outDIg2DVsk) {
+            const float dIk_dE = kGk * sqrtE * (1.5f + 0.5f * kBeta * E) / (denom * denom);
+            const float dIk_dvsk = dIk_dE * dE_dvsk;
+            const float dth_dvak = (1.0f - th * th) / kVKnee;
+
+            *outDIaDVak = Ia_p * dth_dvak;
+            *outDIaDVsk = (1.0f - kScreen0) * dIk_dvsk * th;
+            *outDIg2DVak = -Ia_p * kDivert * dth_dvak;
+            *outDIg2DVsk = (kScreen0 + (1.0f - kScreen0) * (1.0f - th) * kDivert) * dIk_dvsk;
+        }
+    }
+
     static inline void evaluatePinCurrents(
         float vAk, float vSk, float vGk,
         float& outIa, float& outIg2) noexcept
     {
-        constexpr float mu_g1g2 = 11.0f;
-        constexpr float V_knee = 38.0f;
-        constexpr float k_screen0 = 0.129678f;
-        constexpr float k_divert = 0.95f;
-        constexpr float Vt = 4.0138f;
-        constexpr float beta = 0.1375f;
-        constexpr float Gk = 0.008961f;
-
-        const float eRaw = vGk + vSk / mu_g1g2;
-        const float z = eRaw / Vt;
-        float E = 0.0f;
-        if (z > 20.0f) {
-            E = eRaw;
-        } else if (z < -20.0f) {
-            E = Vt * std::exp(z);
-        } else {
-            E = Vt * std::log1p(std::exp(z));
-        }
-
-        const float sqrtE = std::sqrt(std::max(0.0f, E));
-        const float denom = 1.0f + beta * E;
-        const float Ik = Gk * (E * sqrtE) / denom;
-        const float th = std::tanh(vAk / V_knee);
-        const float Ia_p = (1.0f - k_screen0) * Ik;
-        outIa = Ia_p * th;
-        outIg2 = k_screen0 * Ik + Ia_p * (1.0f - th) * k_divert;
+        evaluateTubeLaw(vAk, vSk, vGk, outIa, outIg2);
     }
 
     [[nodiscard]] static inline EL34BranchResult solveBranch(
@@ -251,18 +282,8 @@ public:
         float warmVsk,
         bool mutateNoScreenFeedback = false) noexcept
     {
-        constexpr float mu_g1g2 = 11.0f;
-        constexpr float V_knee = 38.0f;
-        constexpr float k_screen0 = 0.129678f;
-        constexpr float k_divert = 0.95f;
-        constexpr float Vt = 4.0138f;
-        constexpr float beta = 0.1375f;
-        constexpr float R_L_tube = 875.0f;
-        constexpr float Gk = 0.008961f;
-        constexpr float V_bias = -38.0f;
-
         const float rScreen = mutateNoScreenFeedback ? 0.0f : 1000.0f;
-        const float vGk = vDrive + V_bias;
+        const float vGk = vDrive + kVBias;
 
         float vAk = std::clamp(warmVak, 1.0f, vSupply);
         float vSk = std::clamp(warmVsk, 1.0f, vScreenRail);
@@ -274,48 +295,15 @@ public:
             vAk = std::clamp(vAk, 1.0f, vSupply);
             vSk = std::clamp(vSk, 1.0f, vScreenRail);
 
-            const float eRaw = vGk + vSk / mu_g1g2;
-            const float z = eRaw / Vt;
-            float E = 0.0f;
-            float dE_dvsk = 0.0f;
+            float Ia = 0.0f, Ig2 = 0.0f;
+            float dIa_dvak = 0.0f, dIa_dvsk = 0.0f, dIg2_dvak = 0.0f, dIg2_dvsk = 0.0f;
+            evaluateTubeLaw(vAk, vSk, vGk, Ia, Ig2, &dIa_dvak, &dIa_dvsk, &dIg2_dvak, &dIg2_dvsk);
 
-            if (z > 20.0f) {
-                E = eRaw;
-                dE_dvsk = 1.0f / mu_g1g2;
-            } else if (z < -20.0f) {
-                const float expTerm = std::exp(z);
-                E = Vt * expTerm;
-                dE_dvsk = (1.0f / mu_g1g2) * expTerm;
-            } else {
-                const float expTerm = std::exp(z);
-                E = Vt * std::log1p(expTerm);
-                dE_dvsk = (1.0f / mu_g1g2) * (expTerm / (1.0f + expTerm));
-            }
-
-            const float sqrtE = std::sqrt(std::max(0.0f, E));
-            const float denom = 1.0f + beta * E;
-            const float Ik = Gk * (E * sqrtE) / denom;
-            const float dIk_dE = Gk * sqrtE * (1.5f + 0.5f * beta * E) / (denom * denom);
-            const float dIk_dvsk = dIk_dE * dE_dvsk;
-
-            const float th = std::tanh(vAk / V_knee);
-            const float dth_dvak = (1.0f - th * th) / V_knee;
-
-            const float Ia_p = (1.0f - k_screen0) * Ik;
-            const float Ia = Ia_p * th;
-            const float Ig2 = k_screen0 * Ik + Ia_p * (1.0f - th) * k_divert;
-
-            const float f1 = vAk + Ia * R_L_tube - vSupply;
+            const float f1 = vAk + Ia * kRLTube - vSupply;
             const float f2 = vSk + Ig2 * rScreen - vScreenRail;
 
-            const float dIa_dvak = Ia_p * dth_dvak;
-            const float dIa_dvsk = (1.0f - k_screen0) * dIk_dvsk * th;
-
-            const float dIg2_dvak = -Ia_p * k_divert * dth_dvak;
-            const float dIg2_dvsk = (k_screen0 + (1.0f - k_screen0) * (1.0f - th) * k_divert) * dIk_dvsk;
-
-            const float J11 = 1.0f + R_L_tube * dIa_dvak;
-            const float J12 = R_L_tube * dIa_dvsk;
+            const float J11 = 1.0f + kRLTube * dIa_dvak;
+            const float J12 = kRLTube * dIa_dvsk;
             const float J21 = rScreen * dIg2_dvak;
             const float J22 = 1.0f + rScreen * dIg2_dvsk;
 
@@ -336,25 +324,8 @@ public:
         vAk = std::clamp(vAk, 1.0f, vSupply);
         vSk = std::clamp(vSk, 1.0f, vScreenRail);
 
-        // Final evaluation of currents at converged operating point
-        const float eRaw = vGk + vSk / mu_g1g2;
-        const float z = eRaw / Vt;
-        float E = 0.0f;
-        if (z > 20.0f) {
-            E = eRaw;
-        } else if (z < -20.0f) {
-            E = Vt * std::exp(z);
-        } else {
-            E = Vt * std::log1p(std::exp(z));
-        }
-
-        const float sqrtE = std::sqrt(std::max(0.0f, E));
-        const float denom = 1.0f + beta * E;
-        const float Ik = Gk * (E * sqrtE) / denom;
-        const float th = std::tanh(vAk / V_knee);
-        const float Ia_p = (1.0f - k_screen0) * Ik;
-        const float Ia = Ia_p * th;
-        const float Ig2 = k_screen0 * Ik + Ia_p * (1.0f - th) * k_divert;
+        float Ia = 0.0f, Ig2 = 0.0f;
+        evaluatePinCurrents(vAk, vSk, vGk, Ia, Ig2);
 
         res.vAk = vAk;
         res.vSk = vSk;
