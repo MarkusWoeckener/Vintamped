@@ -213,29 +213,11 @@ public:
         const float p01 = table[i][j + 1];
         const float p11 = table[i + 1][j + 1];
 
-#if WDF_USE_AVX2
-        // AVX2 / SSE optimized 4-weight bilinear blend
-        const __m128 p = _mm_set_ps(p11, p01, p10, p00);
-        const float w00 = (1.0f - fx) * (1.0f - fy);
-        const float w10 = fx * (1.0f - fy);
-        const float w01 = (1.0f - fx) * fy;
-        const float w11 = fx * fy;
-        const __m128 w = _mm_set_ps(w11, w01, w10, w00);
-        const __m128 prod = _mm_mul_ps(p, w);
-
-        // Sum components
-        __m128 shuf = _mm_movehdup_ps(prod);
-        __m128 sums = _mm_add_ps(prod, shuf);
-        shuf = _mm_movehl_ps(shuf, sums);
-        sums = _mm_add_ss(sums, shuf);
-        return _mm_cvtss_f32(sums);
-#else
         const float w00 = (1.0f - fx) * (1.0f - fy);
         const float w10 = fx * (1.0f - fy);
         const float w01 = (1.0f - fx) * fy;
         const float w11 = fx * fy;
         return (w00 * p00) + (w10 * p10) + (w01 * p01) + (w11 * p11);
-#endif
     }
 
     /**

@@ -5,11 +5,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Enable SIMD / AVX2 optimization
+# Enable SIMD / AVX2 optimization with strict floating-point semantics (Candidate D)
 if(MSVC)
-    add_compile_options(/W4 /arch:AVX2 /fp:fast)
+    add_compile_options(/W4 /arch:AVX2 /fp:strict)
 else()
-    add_compile_options(-Wall -Wextra -mavx2 -mfma -ffast-math)
+    add_compile_options(-Wall -Wextra -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # Global Include directories
@@ -192,7 +192,7 @@ target_include_directories(mixer_coupling_tests PRIVATE
 )
 target_compile_features(mixer_coupling_tests PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(mixer_coupling_tests PRIVATE -O3 -mavx2 -mfma)
+    target_compile_options(mixer_coupling_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # Marshall JTM45 / 1962 Long-Tailed Pair Phase Inverter Verification
@@ -205,7 +205,7 @@ target_include_directories(jtm45_pi_tests PRIVATE
 )
 target_compile_features(jtm45_pi_tests PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(jtm45_pi_tests PRIVATE -O3 -mavx2 -mfma)
+    target_compile_options(jtm45_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # Marshall JCM800 Model 2203 Long-Tailed Pair Phase Inverter & EL34 Grid Coupling Verification
@@ -218,7 +218,7 @@ target_include_directories(jcm800_pi_tests PRIVATE
 )
 target_compile_features(jcm800_pi_tests PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(jcm800_pi_tests PRIVATE -O3 -mavx2 -mfma)
+    target_compile_options(jcm800_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # ==============================================================================
@@ -245,7 +245,7 @@ target_include_directories(el34_reference_audit PRIVATE
 )
 target_compile_features(el34_reference_audit PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(el34_reference_audit PRIVATE -O3 -mavx2 -mfma)
+    target_compile_options(el34_reference_audit PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # ==============================================================================
@@ -289,8 +289,12 @@ if(BUILD_PLUGIN)
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
-        juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
+    )
+
+    target_compile_options(WDFGuitarRig PUBLIC
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off>
+        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
     )
 
     target_compile_definitions(WDFGuitarRig PRIVATE
@@ -342,8 +346,8 @@ if(BUILD_PLUGIN)
         src/dsp
     )
     target_compile_options(cpu_throughput_tests PRIVATE
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -mavx2 -mfma>
-        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2>
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off>
+        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
     )
     target_link_libraries(cpu_throughput_tests PRIVATE
         juce::juce_audio_utils
@@ -363,8 +367,8 @@ if(BUILD_PLUGIN)
         src/dsp
     )
     target_compile_options(denormal_rt_tests PRIVATE
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -mavx2 -mfma>
-        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2>
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off>
+        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
     )
     target_link_libraries(denormal_rt_tests PRIVATE
         juce::juce_audio_utils
@@ -384,9 +388,9 @@ if(BUILD_PLUGIN)
         src/dsp
     )
     if(MSVC)
-        target_compile_options(acceptance_tests PRIVATE /O2 /arch:AVX2)
+        target_compile_options(acceptance_tests PRIVATE /O2 /arch:AVX2 /fp:strict)
     else()
-        target_compile_options(acceptance_tests PRIVATE -O3 -mavx2 -mfma)
+        target_compile_options(acceptance_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
     endif()
     target_link_libraries(acceptance_tests PRIVATE
         juce::juce_audio_utils
