@@ -77,6 +77,8 @@ public:
         warmVSk2_ = 450.22f;
         lastBranch1_ = {};
         lastBranch2_ = {};
+        cache1_ = {};
+        cache2_ = {};
     }
 
     // --- Controls ---
@@ -136,8 +138,8 @@ public:
         prevPIReturnCurrent_ = mutateNoPIReturnForTest_ ? 0.0f : phaseInverter_.getReturnCurrentToNodeF(vNfb);
 
         // 6. 100W EL34 Push-Pull Anode and Screen Currents (4x EL34, 2 tubes per branch)
-        const auto b1 = solveBranch(drive.drivePos, vSupply, vScreenRail, warmVAk1_, warmVSk1_, mutateNoScreenFeedbackForTest_);
-        const auto b2 = solveBranch(drive.driveNeg, vSupply, vScreenRail, warmVAk2_, warmVSk2_, mutateNoScreenFeedbackForTest_);
+        const auto b1 = solveBranch(drive.drivePos, vSupply, vScreenRail, warmVAk1_, warmVSk1_, mutateNoScreenFeedbackForTest_, &cache1_);
+        const auto b2 = solveBranch(drive.driveNeg, vSupply, vScreenRail, warmVAk2_, warmVSk2_, mutateNoScreenFeedbackForTest_, &cache2_);
 
         warmVAk1_ = b1.vAk;
         warmVSk1_ = b1.vSk;
@@ -221,23 +223,30 @@ public:
     static constexpr float kRLTube = 875.0f;
     static constexpr float kVBias = -38.0f;
 
-    static inline void evaluateTubeLaw(
-        float vAk, float vSk, float vGk,
-        float& outIa, float& outIg2,
-        float* outDIaDVak = nullptr,
-        float* outDIaDVsk = nullptr,
-        float* outDIg2DVak = nullptr,
-        float* outDIg2DVsk = nullptr) noexcept
-    {
+    struct EL34BranchCache {
+        float vSk = -1.0e30f;
+        float vGk = -1.0e30f;
+        float Ik = 0.0f;
+        float Ia_p = 0.0f;
+        float dIk_dvsk = 0.0f;
+
+        float vAk = -1.0e30f;
+        float th = 0.0f;
+        float dth_dvak = 0.0f;
+    };
+
+    static inline void updateScreenLawCache(float vSk, float vGk, EL34BranchCache& cache) noexcept {
+        cache.vSk = vSk;
+        cache.vGk = vGk;
         const float eRaw = vGk + vSk / kMuG1G2;
         const float z = eRaw / kVt;
         float E = 0.0f;
         float dE_dvsk = 0.0f;
 
-        if (z > 20.0f) {
+        if (z > 20.0f) [[unlikely]] {
             E = eRaw;
             dE_dvsk = 1.0f / kMuG1G2;
-        } else if (z < -20.0f) {
+        } else if (z < -20.0f) [[unlikely]] {
             const float expTerm = std::exp(z);
             E = kVt * expTerm;
             dE_dvsk = (1.0f / kMuG1G2) * expTerm;
@@ -249,21 +258,37 @@ public:
 
         const float sqrtE = std::sqrt(std::max(0.0f, E));
         const float denom = 1.0f + kBeta * E;
-        const float Ik = kGk * (E * sqrtE) / denom;
-        const float th = std::tanh(vAk / kVKnee);
-        const float Ia_p = (1.0f - kScreen0) * Ik;
-        outIa = Ia_p * th;
-        outIg2 = kScreen0 * Ik + Ia_p * (1.0f - th) * kDivert;
+        cache.Ik = kGk * (E * sqrtE) / denom;
+        cache.Ia_p = (1.0f - kScreen0) * cache.Ik;
+        const float dIk_dE = kGk * sqrtE * (1.5f + 0.5f * kBeta * E) / (denom * denom);
+        cache.dIk_dvsk = dIk_dE * dE_dvsk;
+    }
+
+    static inline void updateAnodeLawCache(float vAk, EL34BranchCache& cache) noexcept {
+        cache.vAk = vAk;
+        cache.th = std::tanh(vAk / kVKnee);
+        cache.dth_dvak = (1.0f - cache.th * cache.th) / kVKnee;
+    }
+
+    static inline void evaluateTubeLaw(
+        float vAk, float vSk, float vGk,
+        float& outIa, float& outIg2,
+        float* outDIaDVak = nullptr,
+        float* outDIaDVsk = nullptr,
+        float* outDIg2DVak = nullptr,
+        float* outDIg2DVsk = nullptr) noexcept
+    {
+        EL34BranchCache c{};
+        updateScreenLawCache(vSk, vGk, c);
+        updateAnodeLawCache(vAk, c);
+        outIa = c.Ia_p * c.th;
+        outIg2 = kScreen0 * c.Ik + c.Ia_p * (1.0f - c.th) * kDivert;
 
         if (outDIaDVak && outDIaDVsk && outDIg2DVak && outDIg2DVsk) {
-            const float dIk_dE = kGk * sqrtE * (1.5f + 0.5f * kBeta * E) / (denom * denom);
-            const float dIk_dvsk = dIk_dE * dE_dvsk;
-            const float dth_dvak = (1.0f - th * th) / kVKnee;
-
-            *outDIaDVak = Ia_p * dth_dvak;
-            *outDIaDVsk = (1.0f - kScreen0) * dIk_dvsk * th;
-            *outDIg2DVak = -Ia_p * kDivert * dth_dvak;
-            *outDIg2DVsk = (kScreen0 + (1.0f - kScreen0) * (1.0f - th) * kDivert) * dIk_dvsk;
+            *outDIaDVak = c.Ia_p * c.dth_dvak;
+            *outDIaDVsk = (1.0f - kScreen0) * c.dIk_dvsk * c.th;
+            *outDIg2DVak = -c.Ia_p * kDivert * c.dth_dvak;
+            *outDIg2DVsk = (kScreen0 + (1.0f - kScreen0) * (1.0f - c.th) * kDivert) * c.dIk_dvsk;
         }
     }
 
@@ -280,7 +305,8 @@ public:
         float vScreenRail,
         float warmVak,
         float warmVsk,
-        bool mutateNoScreenFeedback = false) noexcept
+        bool mutateNoScreenFeedback = false,
+        EL34BranchCache* extCache = nullptr) noexcept
     {
         const float rScreen = mutateNoScreenFeedback ? 0.0f : 1000.0f;
         const float vGk = vDrive + kVBias;
@@ -288,16 +314,35 @@ public:
         float vAk = std::clamp(warmVak, 1.0f, vSupply);
         float vSk = std::clamp(warmVsk, 1.0f, vScreenRail);
 
+        EL34BranchCache localCache{};
+        EL34BranchCache& cache = (extCache != nullptr) ? *extCache : localCache;
+
         EL34BranchResult res;
+        float Ia = 0.0f, Ig2 = 0.0f;
 
         for (int it = 0; it < 6; ++it) {
             res.iterations = it + 1;
-            vAk = std::clamp(vAk, 1.0f, vSupply);
-            vSk = std::clamp(vSk, 1.0f, vScreenRail);
 
-            float Ia = 0.0f, Ig2 = 0.0f;
-            float dIa_dvak = 0.0f, dIa_dvsk = 0.0f, dIg2_dvak = 0.0f, dIg2_dvsk = 0.0f;
-            evaluateTubeLaw(vAk, vSk, vGk, Ia, Ig2, &dIa_dvak, &dIa_dvsk, &dIg2_dvak, &dIg2_dvsk);
+            if (vSk != cache.vSk || vGk != cache.vGk) {
+                updateScreenLawCache(vSk, vGk, cache);
+            }
+            if (vAk != cache.vAk) {
+                updateAnodeLawCache(vAk, cache);
+            }
+
+            const float Ik = cache.Ik;
+            const float Ia_p = cache.Ia_p;
+            const float dIk_dvsk = cache.dIk_dvsk;
+            const float th = cache.th;
+            const float dth_dvak = cache.dth_dvak;
+
+            Ia = Ia_p * th;
+            Ig2 = kScreen0 * Ik + Ia_p * (1.0f - th) * kDivert;
+
+            const float dIa_dvak = Ia_p * dth_dvak;
+            const float dIa_dvsk = (1.0f - kScreen0) * dIk_dvsk * th;
+            const float dIg2_dvak = -Ia_p * kDivert * dth_dvak;
+            const float dIg2_dvsk = (kScreen0 + (1.0f - kScreen0) * (1.0f - th) * kDivert) * dIk_dvsk;
 
             const float f1 = vAk + Ia * kRLTube - vSupply;
             const float f2 = vSk + Ig2 * rScreen - vScreenRail;
@@ -313,19 +358,24 @@ public:
             const float deltaAk = (J22 * f1 - J12 * f2) * invDet;
             const float deltaSk = (-J21 * f1 + J11 * f2) * invDet;
 
-            vAk -= deltaAk;
-            vSk -= deltaSk;
+            vAk = std::clamp(vAk - deltaAk, 1.0f, vSupply);
+            vSk = std::clamp(vSk - deltaSk, 1.0f, vScreenRail);
 
             if (std::max(std::abs(deltaAk), std::abs(deltaSk)) < 1e-4f) {
                 break;
             }
         }
 
-        vAk = std::clamp(vAk, 1.0f, vSupply);
-        vSk = std::clamp(vSk, 1.0f, vScreenRail);
-
-        float Ia = 0.0f, Ig2 = 0.0f;
-        evaluatePinCurrents(vAk, vSk, vGk, Ia, Ig2);
+        if (vSk != cache.vSk || vAk != cache.vAk) {
+            if (vSk != cache.vSk) {
+                updateScreenLawCache(vSk, vGk, cache);
+            }
+            if (vAk != cache.vAk) {
+                updateAnodeLawCache(vAk, cache);
+            }
+            Ia = cache.Ia_p * cache.th;
+            Ig2 = kScreen0 * cache.Ik + cache.Ia_p * (1.0f - cache.th) * kDivert;
+        }
 
         res.vAk = vAk;
         res.vSk = vSk;
@@ -355,6 +405,8 @@ private:
     float warmVSk2_ = 450.22f;
     EL34BranchResult lastBranch1_{};
     EL34BranchResult lastBranch2_{};
+    EL34BranchCache cache1_{};
+    EL34BranchCache cache2_{};
 
     PhaseInverterJCM800 phaseInverter_;
     PowerSupplySag sag_{460.0f, 0.04f, 0.005f, 0.050f};
