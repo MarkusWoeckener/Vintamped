@@ -2,6 +2,7 @@
 
 #include "dsp/wdf/Triode12AX7.h"
 #include "DualInputStage.h"
+#include "BluesbreakerTremolo.h"
 #include "dsp/circuits/ToneStack.h"
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,7 @@ public:
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         inputStage_.prepare(sampleRate_);
+        tremolo_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
         updateChannelConfig();
         reset();
@@ -28,10 +30,14 @@ public:
 
     void reset() noexcept {
         inputStage_.reset();
+        tremolo_.reset();
         toneStack_.reset();
         computeV2OperatingPoint();
     }
 
+    void setTremolo(float speed,float depth,bool enabled) noexcept {
+        tremolo_.setSpeed(speed);inputStage_.setTremoloDepth(depth);tremoloEnabled_=enabled;
+    }
     // --- Controls ---
     void setNormalVolume(float v) noexcept { normalVolume_=std::clamp(v,0.0f,1.0f); updateChannelConfig(); }
     void setInputChannel(int channel) noexcept { inputStage_.setInput(channel); }
@@ -99,6 +105,7 @@ public:
      * @return Preamp output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
+        inputStage_.setTremoloBase(tremolo_.process(),tremoloEnabled_);
         const float vMix = inputStage_.processSample(vIn);
 
         // 3 & 4. Physical V2a Gain Stage + V2b DC-coupled Cathode Follower
@@ -270,6 +277,8 @@ private:
     bool brightChannel_ = true;
 
     float normalVolume_ = 0.0f;
+    BluesbreakerTremolo tremolo_;
+    bool tremoloEnabled_=false;
     DualInputStage inputStage_{true};
 
     // 12AX7 2D-LUT for V2a/V2b solver

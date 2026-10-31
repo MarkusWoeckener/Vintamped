@@ -58,6 +58,9 @@ private:
     std::atomic<float>* pedalToneParam_ = nullptr;
     std::atomic<float>* pedalLevelParam_ = nullptr;
     std::atomic<float>* pedalTS9ModParam_ = nullptr;
+    std::atomic<float>* tremoloSpeedParam_=nullptr;
+    std::atomic<float>* tremoloIntensityParam_=nullptr;
+    std::atomic<float>* tremoloEnabledParam_=nullptr;
     std::atomic<float>* normalVolumeParam_ = nullptr;
     std::atomic<float>* inputChannelParam_ = nullptr;
     std::atomic<float>* gainParam_ = nullptr;

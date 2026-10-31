@@ -990,7 +990,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
                   { "None", "Bluesbreaker", "TS9", "SD1", "FuzzFace", "TrebleBooster" });
     setupComboBox(preampTypeBox_, "preamp_type", "PREAMP TYPE",
-                  { "Blackface AB763", "Bassman 5F6-A", "JTM45", "AC30 Top Boost", "JCM800 2203" });
+                  { "Blackface AB763", "Bassman 5F6-A", "Bluesbreaker Trem", "AC30 Top Boost", "JCM800 2203" });
     setupComboBox(powerampTypeBox_, "poweramp_type", "POWERAMP TYPE",
                   { "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "4x EL34 100W" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
@@ -1002,6 +1002,13 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupKnob(pedalLevelKnob_, "pedal_level", "LEVEL");
 
     setupKnob(gainKnob_, "gain", "GAIN");
+    setupKnob(tremoloSpeedKnob_, "tremolo_speed", "SPEED");
+    setupKnob(tremoloIntensityKnob_, "tremolo_intensity", "INTENSITY");
+    tremoloButton_.setButtonText("TREMOLO / FOOTSWITCH");
+    tremoloButton_.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
+    tremoloButton_.setTooltip("Original-Tremolo auf Kanal II (Normal); Speed und Intensity auf der Frontplatte.");
+    addAndMakeVisible(tremoloButton_);
+    tremoloAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"tremolo_enabled",tremoloButton_);
     setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOL");
     setupComboBox(inputChannelBox_, "amp_input", "EINGANG / KABEL", {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"});
     setupKnob(bassKnob_, "bass", "BASS");
@@ -2073,6 +2080,9 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     // Always hide Sag from the main vintage faceplate (kept in DSP)
     hideKnob(sagKnob_);
     hideKnob(normalVolumeKnob_);
+    hideKnob(tremoloSpeedKnob_);hideKnob(tremoloIntensityKnob_);
+    tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::JTM45);
+    tremoloButton_.setBounds(int(faceX+420*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
     const bool dual = preamp == dsp::circuits::PreampType::Tweed5F6A || preamp == dsp::circuits::PreampType::JTM45;
     inputChannelBox_.comboBox.setVisible(dual);
     inputChannelBox_.label.setVisible(dual);
@@ -2118,10 +2128,11 @@ void WDFGuitarRigAudioProcessorEditor::resized()
 
         if (dual) {
             hideKnob(masterKnob_);
-            const float gap = 10.0f*scale, width=(faceW-28.0f*scale-5*gap)/6;
+            const int count=preamp==dsp::circuits::PreampType::JTM45?8:6;
+            const float gap = 10.0f*scale, width=(faceW-28.0f*scale-(count-1)*gap)/count;
             const float start=faceX+14*scale;
-            KnobControl* controls[] = {&presenceKnob_, &bassKnob_, &middleKnob_, &trebleKnob_, &gainKnob_, &normalVolumeKnob_};
-            for (int i=0;i<6;++i) showAndLayoutKnob(*controls[i], start+i*(width+gap), width);
+            KnobControl* controls[] = {&presenceKnob_, &bassKnob_, &middleKnob_, &trebleKnob_, &gainKnob_, &normalVolumeKnob_, &tremoloSpeedKnob_, &tremoloIntensityKnob_};
+            for (int i=0;i<count;++i) showAndLayoutKnob(*controls[i], start+i*(width+gap), width);
         } else if (preamp == dsp::circuits::PreampType::AC30TopBoost) {
             // --- 5-Slot Layout: AC30 Top Boost ---
             // Slots: [TOP BOOST (Gain)] [BASS] [TREBLE] [CUT (Tone Cut)] [MASTER]
@@ -2228,6 +2239,7 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
 
     styleAmpKnob(gainKnob_);
     styleAmpKnob(normalVolumeKnob_);
+    styleAmpKnob(tremoloSpeedKnob_);styleAmpKnob(tremoloIntensityKnob_);
     styleAmpKnob(bassKnob_);
     styleAmpKnob(middleKnob_);
     styleAmpKnob(trebleKnob_);

@@ -452,6 +452,7 @@ void testOriginalDualChannels() {
         p->applySmartPresetDefaults(static_cast<dsp::circuits::RigPreset>(model));
         auto set=[&](const char* id,float v){auto* a=state.getParameter(id);a->setValueNotifyingHost(a->convertTo0to1(v));};
         set("rig_preset",float(model));set("volume_normal",.73f);set("amp_input",4);
+        set("tremolo_speed",.23f);set("tremolo_intensity",.87f);set("tremolo_enabled",1);
         auto e=std::make_unique<WDFGuitarRigAudioProcessorEditor>(*p);e->updateContextualUI();
         int knobs=0;bool master=false,normal=false,jack=false;
         for(auto* c:e->getChildren()) {
@@ -459,10 +460,11 @@ void testOriginalDualChannels() {
             if(auto* l=dynamic_cast<juce::Label*>(c)) if(l->isVisible()){master|=l->getText()=="MASTER";normal|=l->getText()=="NORMAL VOL"||l->getText()=="LOUDNESS II";}
             if(auto* b=dynamic_cast<juce::ComboBox*>(c)) if(b->isVisible()&&b->getText()=="Normal Low")jack=true;
         }
-        reportResult("Dual amp has six original amp pots, no extra master, selectable jack "+std::to_string(model),knobs==6&&!master&&normal&&jack);
+        reportResult("Dual amp has original amp pots (Bassman 6, Bluesbreaker 8), no extra master, selectable jack "+std::to_string(model),knobs==(model==2?8:6)&&!master&&normal&&jack);
         juce::MemoryBlock saved;p->getStateInformation(saved);
         auto q=std::make_unique<WDFGuitarRigAudioProcessor>();q->setStateInformation(saved.getData(),int(saved.getSize()));q->prepareToPlay(48000,128);
         juce::AudioBuffer<float> audio(2,128);audio.clear();juce::MidiBuffer midi;q->processBlock(audio,midi);
+        reportResult("Tremolo controls survive state restore and audio "+std::to_string(model),std::abs(q->getAPVTS().getRawParameterValue("tremolo_speed")->load()-.23f)<1e-6&&std::abs(q->getAPVTS().getRawParameterValue("tremolo_intensity")->load()-.87f)<1e-6&&q->getAPVTS().getRawParameterValue("tremolo_enabled")->load()==1);
         reportResult("Normal volume and jack survive restore and audio "+std::to_string(model),std::abs(q->getAPVTS().getRawParameterValue("volume_normal")->load()-.73f)<1e-6&&q->getAPVTS().getRawParameterValue("amp_input")->load()==4);
     }
 }

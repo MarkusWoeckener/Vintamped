@@ -84,3 +84,11 @@ Boundaries: ideal battery/source, ideal bypass/jacks, inherited polynomial log-p
 Independent six-node numerical finite-difference solution vs reduced product solver: 2000 samples,0.8V/997Hz, BOOST0.8,10k load +34k stopper +120pF; max node deviation0.228microV, reference max KCL0.199pA.48 stress cases:4rates44.1/48/96/192k,3loads1k/10k/1M,4wiper positions,2V/997Hz, all converged, finite, C3 current0. Output mute at fixed zero wiper. Instant wiper jumps correctly preserve C2 charge rather than erase it; UI parameter smoothing remains enabled.
 
 Model reference: https://ngspice.sourceforge.io/docs/ngspice-manual.pdf (BJT/Ebers-Moll). This is a mathematical network comparison, not SPICE device calibration. Raw evidence: task/work/verification-3733 and work/check_rm_reference.py.
+
+
+## Update 0.9.12 — Bluesbreaker combo selected
+Markus confirmed the combo including tremolo. Speed, Intensity and footswitch now
+control the reference-routed Normal-channel network; eight amp knobs. 6/8 work
+packages (75%), with full component mapping and original-reference acceptance open.
+See [release 0.9.12](releases/0.9.12.md) for nominal device curves, scan uncertainties,
+multirate/base-feedback approximation and the still-open original 2x12 cabinet.

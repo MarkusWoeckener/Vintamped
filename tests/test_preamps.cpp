@@ -216,6 +216,7 @@ void testBluesbreakerPreamp() {
     const auto cleanHarm = analyzeHarmonics(cleanSig, 440.0, sampleRate, 10);
 
     // Cranked gain with full guitar signal (0.1V)
+    bb.setBrightChannel(true); // Drive the channel whose Loudness is set below.
     bb.setGain(0.95f);
     bb.reset();
     for (int i = 0; i < warmup; ++i) {
@@ -263,6 +264,7 @@ void testBluesbreakerPreamp() {
     const float vp2a = bb.getV2aPlateVoltage();
     const float vk2b = bb.getV2bCathodeVoltage();
 
+    bb.setBrightChannel(true); // Drive the channel whose Loudness is set below.
     bb.setGain(0.95f);
     bb.reset();
     float maxIg = 0.0f;

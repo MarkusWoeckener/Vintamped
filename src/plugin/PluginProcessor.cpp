@@ -20,6 +20,9 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     pedalToneParam_ = apvts_.getRawParameterValue("pedal_tone");
     pedalLevelParam_ = apvts_.getRawParameterValue("pedal_level");
     pedalTS9ModParam_ = apvts_.getRawParameterValue("pedal_ts9_mod");
+    tremoloSpeedParam_=apvts_.getRawParameterValue("tremolo_speed");
+    tremoloIntensityParam_=apvts_.getRawParameterValue("tremolo_intensity");
+    tremoloEnabledParam_=apvts_.getRawParameterValue("tremolo_enabled");
     normalVolumeParam_ = apvts_.getRawParameterValue("volume_normal");
     inputChannelParam_ = apvts_.getRawParameterValue("amp_input");
     gainParam_ = apvts_.getRawParameterValue("gain");
@@ -221,6 +224,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     // Append only: preserve all existing host parameter indices.
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"volume_normal",1}, "Normal Volume", juce::NormalisableRange<float>(0.0f,1.0f,0.01f), 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"amp_input",1}, "Amp Input Jack", juce::StringArray{"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"}, 0));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"tremolo_speed",1}, "Tremolo Speed", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"tremolo_intensity",1}, "Tremolo Intensity", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"tremolo_enabled",1}, "Tremolo Footswitch", false));
     return { params.begin(), params.end() };
 }
 
@@ -375,6 +381,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
 
     for (auto& rig : rigManagers_) {
         rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
+        rig.setTremolo(tremoloSpeedParam_->load(),tremoloIntensityParam_->load(),tremoloEnabledParam_->load()>.5f);
         rig.setTargetNormalVolume(normalVolumeParam_->load(std::memory_order_relaxed));
         rig.setInputChannel(static_cast<int>(std::round(inputChannelParam_->load(std::memory_order_relaxed))));
     }
@@ -424,6 +431,9 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
 
     const auto cfg = dsp::circuits::getPresetConfig(preset);
     setParam("gain", cfg.gain);
+    setParam("tremolo_speed", .5f);
+    setParam("tremolo_intensity", .5f);
+    setParam("tremolo_enabled", 0.f);
     setParam("volume_normal", cfg.gain);
     setParam("amp_input", 0.0f);
     setParam("bass", cfg.bass);

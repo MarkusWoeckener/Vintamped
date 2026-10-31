@@ -207,6 +207,9 @@ private:
     // Preamp Controls
     KnobControl gainKnob_;
     KnobControl normalVolumeKnob_;
+    KnobControl tremoloSpeedKnob_, tremoloIntensityKnob_;
+    juce::ToggleButton tremoloButton_;
+    std::unique_ptr<ButtonAttachment> tremoloAttachment_;
     ComboBoxControl inputChannelBox_;
     KnobControl bassKnob_;
     KnobControl middleKnob_;

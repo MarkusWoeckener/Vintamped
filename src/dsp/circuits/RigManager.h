@@ -513,6 +513,7 @@ public:
         smoothedGain_.setCurrentAndTargetValue(val);
         applyGain(val);
     }
+    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBluesbreaker_.setTremolo(speed,intensity,enabled); }
     inline void setNormalVolume(float val) noexcept { smoothedNormalVolume_.setCurrentAndTargetValue(val); applyNormalVolume(val); }
     inline void setTargetNormalVolume(float val) noexcept { smoothedNormalVolume_.setTargetValue(val); }
     inline void setInputChannel(int channel) noexcept {

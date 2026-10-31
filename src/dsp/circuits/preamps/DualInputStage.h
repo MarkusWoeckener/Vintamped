@@ -18,33 +18,41 @@ public:
         vol_={std::clamp(bright,0.f,1.f),std::clamp(normal,0.f,1.f)};build(false);
     }
     // 0 Bright high,1 Normal high,2 both high (external Y cable),3 Bright low,4 Normal low.
+    void setTremoloDepth(float d) {d=std::clamp(d,0.f,1.f);if(d!=depth_){depth_=d;build(false);}}
+    void setTremoloBase(double base,bool enabled) noexcept {base_=base; tremolo_=enabled;
+        if(enabled)collectorOffset_=1.98e-9+.99e-9*std::expm1(std::clamp(-base_/.027,-40.,40.));}
     void setInput(int i){input_=std::clamp(i,0,4);}
     void reset(){
-        hist_.fill(0);build(true);x_={-1.5,180,-1.5,180};solve(0,true);
+        hist_.fill(0);build(true);x_={-1.5,180,-1.5,180,0};solve(0,true);
         auto dc=v_;build(false);
-        for(int i=0;i<5;++i)hist_[i]=-capG_[i]*(dc[ca_[i]]-(cb_[i]<0?0:dc[cb_[i]]));
+        for(int i=0;i<6;++i)hist_[i]=-capG_[i]*(dc[ca_[i]]-(cb_[i]<0?0:dc[cb_[i]]));
         failures_=0;
     }
     float processSample(float in){solve(in,false);
-        for(int i=0;i<5;++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
+        for(int i=0;i<6;++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
         return float(v_[7]);
     }
     double cathode()const{return v_[2];}
     double plate(int i)const{return v_[i];}
     unsigned failures()const{return failures_;}
 private:
-    static constexpr int N=10;
-    // Nodes Pbright,Pnormal,K,Tbright,Tnormal,Wbright,Wnormal,Mix,Gbright,Gnormal.
-    static constexpr std::array<int,5> ca_={2,0,1,3,5},cb_={-1,3,4,5,7};
-    static constexpr int pn_[4]={8,0,9,1},kn_=2;
+    static constexpr int N=12, Q=5;
+    // Nodes Pbright,Pnormal,K,Tbright,Tnormal,Wbright,Wnormal,Mix,
+    // Gbright,Gnormal,TremTap,TremCollector.
+    static constexpr std::array<int,6> ca_={2,0,1,3,5,6},cb_={-1,3,4,5,7,10};
+    static constexpr int pn_[Q]={8,0,9,1,11},kn_[Q]={2,2,2,2,-1};
     void build(bool dc){
         double a[N][2*N]{};
         auto branch=[&](int u,int v,double g){a[u][u]+=g;if(v>=0){a[v][v]+=g;a[u][v]-=g;a[v][u]-=g;}};
         branch(0,-1,1e-5);branch(1,-1,1e-5);branch(2,-1,1/820.0);
         branch(8,-1,1/34000.0);branch(9,-1,1/34000.0);
         for(int i=0;i<2;++i){double w=double(vol_[i])*vol_[i];branch(3+i,5+i,1/std::max(1e-3,1e6*(1-w)));branch(5+i,-1,1/std::max(1e-3,1e6*w));branch(5+i,7,1/270000.0);}
-        const double c[5]={250e-6,20e-9,20e-9,100e-12,marshall_?500e-12:0};
-        for(int i=0;i<5;++i){capG_[i]=dc?0:2*rate_*c[i];branch(ca_[i],cb_[i],capG_[i]);}
+        // Normal-wiper tap: 100n, 10k, full 50k Intensity track and 33k.
+        // Opening the original footswitch removes Q, not this passive load.
+        branch(10,11,marshall_?1./(10000+50000*(1-depth_)):1.);
+        branch(11,-1,marshall_?1./(33000+50000*depth_):1.);
+        const double c[6]={250e-6,20e-9,20e-9,100e-12,marshall_?500e-12:0,marshall_?100e-9:0};
+        for(int i=0;i<6;++i){capG_[i]=dc?0:2*rate_*c[i];branch(ca_[i],cb_[i],capG_[i]);}
         for(int i=0;i<N;++i)a[i][N+i]=1;
         for(int k=0;k<N;++k){int p=k;for(int j=k+1;j<N;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
             for(int j=0;j<2*N;++j) { std::swap(a[p][j],a[k][j]); }
@@ -52,44 +60,73 @@ private:
             for(int i=0;i<N;++i)if(i!=k){double m=a[i][k];for(int j=0;j<2*N;++j)a[i][j]-=m*a[k][j];}}
         for(int i=0;i<N;++i)for(int j=0;j<N;++j)inv_[i][j]=a[i][N+j];
         // Current order Ig1,Ia1,Ig2,Ia2, flowing from their terminal to shared K.
-        for(int i=0;i<N;++i)for(int j=0;j<4;++j)M_[i][j]=inv_[i][pn_[j]]-inv_[i][kn_];
-        for(int i=0;i<4;++i)for(int j=0;j<4;++j)R_[i][j]=M_[pn_[i]][j]-M_[kn_][j];
+        for(int i=0;i<N;++i)for(int j=0;j<Q;++j)M_[i][j]=inv_[i][pn_[j]]-(kn_[j]<0?0:inv_[i][kn_[j]]);
+        for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)R_[i][j]=M_[pn_[i]][j]-(kn_[i]<0?0:M_[kn_[i]][j]);
+        collectorLogG_=std::log(R_[4][4]*1.98e-9/.027);
     }
-    void currents(const std::array<double,4>& x,double* c,double J[4][4])const{
-        for(int i=0;i<2;++i){float ia,gm,gp;lut_.lookupIaAndDerivatives(float(x[2*i]),float(x[2*i+1]),ia,gm,gp);
-            c[2*i]=wdf::Triode2DLUT::computeGridCurrent(float(x[2*i]),1000);c[2*i+1]=ia;
-            J[2*i][2*i]=wdf::Triode2DLUT::computeGridConductance(float(x[2*i]),1000);
+    void currents(const std::array<double,Q>& x,double* c,double J[Q][Q])const{
+        for(int i=0;i<2;++i){double ia,gm,gp;lut_.lookupIaAndDerivativesDouble(x[2*i],x[2*i+1],ia,gm,gp);
+            c[2*i]=(x[2*i]>0?x[2*i]*x[2*i]/1000:0);c[2*i+1]=ia;
+            J[2*i][2*i]=(x[2*i]>0?2*x[2*i]/1000:0);
             J[2*i+1][2*i]=gm;J[2*i+1][2*i+1]=gp;}
     }
+    // Solve the monotone transistor/linear-port equation analytically through W.
+    // Log-domain Lambert W avoids exponent overflow at pedal-level input swings.
+    double collector(double target,double& slope) const noexcept {
+        slope=0;if(!marshall_||!tremolo_)return 0;
+        constexpr double vt=.027;
+        const double resistance=R_[4][4];
+        const double offset=collectorOffset_;
+        const double a=target+resistance*offset;
+        const double t=collectorLogG_+(a-base_)/vt;
+        double w;
+        if(t < -20) w=std::exp(t);
+        else {
+            w=t>1?t-std::log(t):std::exp(t);
+            // Halley converges cubically; four bounded steps cover this initial guess.
+            for(int k=0;k<4;++k){double f=w+std::log(w)-t;w-=f*w/(w+1+f/(2*(w+1)));}
+        }
+        slope=w/(resistance*(1+w));
+        return (vt*w)/resistance-offset;
+    }
     void solve(float input,bool dc){
-        double b[N]{},vlin[N]{},xl[4]{};
+        double b[N]{},vlin[N]{},xl[Q]{};
         b[0]=b[1]=(marshall_?310.:325.)/100000;
         const double in=dc?0:input*(input_>=3?.5:1.0);
         b[8]=(input_==0||input_==2||input_==3)?in/34000:0;
         b[9]=(input_==1||input_==2||input_==4)?in/34000:0;
-        if(!dc)for(int i=0;i<5;++i){b[ca_[i]]-=hist_[i];if(cb_[i]>=0)b[cb_[i]]+=hist_[i];}
+        if(!dc)for(int i=0;i<6;++i){b[ca_[i]]-=hist_[i];if(cb_[i]>=0)b[cb_[i]]+=hist_[i];}
         for(int i=0;i<N;++i)for(int j=0;j<N;++j)vlin[i]+=inv_[i][j]*b[j];
-        for(int i=0;i<4;++i)xl[i]=vlin[pn_[i]]-vlin[kn_];
-        double c[4]{},err=0;
-        for(int iter=0;iter<(dc?48:10);++iter){
-            double jac[4][4]{},a[4][5]{};currents(x_,c,jac);err=0;
-            for(int i=0;i<4;++i){a[i][4]=x_[i]-xl[i];for(int j=0;j<4;++j){a[i][4]+=R_[i][j]*c[j];a[i][j]=(i==j);for(int k=0;k<4;++k)a[i][j]+=R_[i][k]*jac[k][j];}err=std::max(err,std::abs(a[i][4]));}
+        for(int i=0;i<Q;++i)xl[i]=vlin[pn_[i]]-(kn_[i]<0?0:vlin[kn_[i]]);
+        double c[Q]{},err=0;
+        for(int iter=0;iter<(dc?48:20);++iter){
+            double jac[Q][Q]{},a[4][5]{};currents(x_,c,jac);err=0;
+            double target=xl[4];for(int j=0;j<4;++j)target-=R_[4][j]*c[j];
+            double slope=0;c[4]=collector(target,slope);
+            for(int i=0;i<4;++i){
+                a[i][4]=x_[i]-xl[i];for(int j=0;j<Q;++j)a[i][4]+=R_[i][j]*c[j];
+                for(int j=0;j<4;++j){a[i][j]=(i==j);for(int k=0;k<4;++k)a[i][j]+=(R_[i][k]-R_[i][4]*slope*R_[4][k])*jac[k][j];}
+                err=std::max(err,std::abs(a[i][4]));
+            }
             if(err<1e-5)break;
             for(int k=0;k<4;++k){int p=k;for(int j=k+1;j<4;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
-                for(int j=k;j<5;++j) { std::swap(a[p][j],a[k][j]); }
+                for(int j=k;j<5;++j)std::swap(a[p][j],a[k][j]);
                 for(int i=k+1;i<4;++i){double m=a[i][k]/a[k][k];for(int j=k;j<5;++j)a[i][j]-=m*a[k][j];}}
             double d[4];for(int i=3;i>=0;--i){double v=a[i][4];for(int j=i+1;j<4;++j)v-=a[i][j]*d[j];d[i]=v/a[i][i];}
             double scale=1;for(int i=0;i<4;++i)scale=std::min(scale,(i%2?30.:2.)/std::max(1e-10,std::abs(d[i])));
             for(int i=0;i<4;++i)x_[i]-=scale*d[i];
         }
-        double jac[4][4]{};currents(x_,c,jac);
-        for(int i=0;i<N;++i){v_[i]=vlin[i];for(int j=0;j<4;++j)v_[i]-=M_[i][j]*c[j];}
+        double jac[Q][Q]{};currents(x_,c,jac);
+        double target=xl[4];for(int j=0;j<4;++j)target-=R_[4][j]*c[j];
+        double slope;c[4]=collector(target,slope);
+        for(int i=0;i<N;++i){v_[i]=vlin[i];for(int j=0;j<Q;++j)v_[i]-=M_[i][j]*c[j];}
         if(err>=.01)++failures_;
     }
+    bool tremolo_=false;float depth_=.5f;double base_=0,collectorOffset_=1.98e-9,collectorLogG_=0;
     bool marshall_;wdf::Triode2DLUT lut_;
     double rate_=48000;int input_=0;std::array<float,2> vol_{.6f,0};
-    double inv_[N][N]{},M_[N][4]{},R_[4][4]{};
-    std::array<double,5> capG_{},hist_{};std::array<double,4>x_{};std::array<double,N>v_{};
+    double inv_[N][N]{},M_[N][Q]{},R_[Q][Q]{};
+    std::array<double,6> capG_{},hist_{};std::array<double,Q>x_{};std::array<double,N>v_{};
     unsigned failures_=0;
 };
 }

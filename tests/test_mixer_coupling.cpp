@@ -17,7 +17,7 @@ C reference(bool m,float volume,float normal,int input,double f,double fs) {
   double w=(i?normal:volume);w*=w;branch(3+i,5+i,1/std::max(.001,1e6*(1-w)));branch(5+i,-1,1/std::max(.001,1e6*w));branch(5+i,7,1./270000);
   a[i][i]+=gp;a[i][8+i]+=gm;a[i][2]-=gp+gm;a[2][i]-=gp;a[2][8+i]-=gm;a[2][2]+=gp+gm;
  }
- branch(2,-1,1./820+s*250e-6);branch(3,5,s*100e-12);if(m)branch(5,7,s*500e-12);
+ branch(2,-1,1./820+s*250e-6);branch(3,5,s*100e-12);if(m){branch(5,7,s*500e-12);branch(6,-1,1.0/(93000.0+1.0/(s*100e-9)));}
  a[8][10]=(input==0||input==2)?1./34000:0;a[9][10]=(input==1||input==2)?1./34000:0;
  for(int k=0;k<10;++k){int p=k;for(int i=k+1;i<10;++i)if(abs(a[i][k])>abs(a[p][k]))p=i;
   for(int j=k;j<11;++j)std::swap(a[p][j],a[k][j]);C d=a[k][k];for(int j=k;j<11;++j)a[k][j]/=d;

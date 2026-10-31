@@ -1,6 +1,6 @@
 # Aktueller Produktstand und nächste Arbeit
 
-Stand31.10.2026. Eigentümer Codex, Branch codex/playability-20261031. Antigravity-Auftrag3727 zurückgezogen; Übergang in Gitea3728. Keine weiteren Agentenaufträge vergeben.
+Stand31.10.2026, aktuelle Version0.9.12. Eigentümer Codex, Branch codex/playability-20261031. Antigravity-Auftrag3727 zurückgezogen; Übergang in Gitea3728. Keine weiteren Agentenaufträge vergeben.
 
 ## Erledigt und unabhängig geprüft
 - #3718 wurde am26.10. umgesetzt. Bericht scheiterte an Windows-Textkonvertierung bei ar-p-Binärextraktion. Korrekte ar-x-Extraktion identisch; D-Rendervergleich6Stereo-Fälle bitgleich. Das bedeutet keine Gesamtfreigabe.
@@ -11,10 +11,10 @@ Stand31.10.2026. Eigentümer Codex, Branch codex/playability-20261031. Antigravi
 ## Lieferung
 Version0.9.7 (ASIO-Ergänzung zu0.9.6). Eigener echter VST3-Host48kHz/128, alle fünf Rigs;57Preset-/UI- und27Rig-Tests bestanden. Laufdetails, Vorher/Nachher, negative Mutation, WAVs und Installationshashes: C:/Users/MW-Guitars/Documents/Codex/2026-09-18/s/work/verification-3718/. Maßgeblich für Installation: deployment.json, nicht allein ein erfolgreicher Build.
 
-## Nächste konkrete Arbeit (Codex, Nutzerpriorität31.10.)
-1. Originalschaltungen und Bedienelemente weiter vervollstaendigen. Rangemaster: C3-Versorgung und Grosssignal-Rueckwirkung anhand fester GGG2003-Referenz; genaue8/9-R/C/Q-Zuordnung in docs/implementation-status.md. Danach fehlender zweiter Kanal/Volume bei Bassman5F6-A und JTM45; deren Schaltplan-/Variantenkonflikte zuerst aufloesen. Keine zusätzlichen Tests als Ersatz fuer Produktfortschritt.
-2. Jede abgeschlossene Aenderung bauen, an alle4bekannten Orte liefern, Versionsnummer und eingebettete Releasezeit aktualisieren. Fuer Prozentanzeige nur belegte Pakete in src/plugin/ImplementationStatus.h setzen und docs/implementation-status.md abgleichen. Keine Genauigkeitsprozente erfinden.
-3.96kHz/128 und die3roten Modellreferenzsuiten gezielt neben der Produktarbeit weiterbearbeiten. Reale48k/128-Amps und Pedale sind begrenzt gemessen; Hoer-/physische Gitarreneingangsabnahme nicht behaupten.
+## Naechste konkrete Arbeit — Codex
+1. Bassman5F6-A: Originalscan erneut gelesen. V1-Versorgung325V ist eingezeichnet; Zielplattenpunkt150V mit +/-20%-Hinweis, Modell bisher193V. Versorgung nicht zum Kaschieren umstimmen. Nominale12AY7-Kennlinie anhand Herstellerkurven ueber mehrere Punkte abgleichen; danach Gesamt-BOM vervollstaendigen und spielbar liefern.
+2. Bluesbreaker1962-Combo bleibt gewaehlt, Variantenfrage beantwortet. Rest: schlecht lesbare Tremolo-/Mixerwerte verifizieren, Audio-Rueckwirkung auf die Germaniumbasis verbessern, originale2x12-Cabinet-Abbildung. Umgesetztes Tremolo nicht als vollstaendige Originalgeraeteabnahme werten.
+3. Danach weitere fehlende Originalkanaele/-regler (AB763, AC30, JCM800) und Schaltungszuordnung. Eigene technische Arbeit fortsetzen; keine neuen Antigravity-Auftraege. Jeden fertigen Schritt mit Version/Releasezeit an die vier bekannten Ziele liefern.
 
 ## Statuskorrektur
 Die ältere .scratch/dsp/map.md enthält historische Abschlussbehauptungen. Sie ist kein Nachweis für vollständige aktuelle Schaltungsabnahme. Der Gesamtauftrag ist offen. Stille Antigravity-Zustellungen nicht erneut als aktive Arbeit behandeln; Codex setzt selbst fort. Nicht auf Rückmeldungen von Markus oder Antigravity warten, solange unabhängige technische Arbeit möglich ist.
@@ -33,3 +33,7 @@ Rangemaster nominales Netz inklusive aller9R/C/Q und beider Transistoruebergaeng
 
 ## Aktuelle Arbeit0.9.11
 Bassman/JTM45 zweikanaliges V1-Netz, zweite Originallautstaerke und High/Low/Y-Eingangsauswahl integriert. docs/releases/0.9.11.md und task/work/verification-3734. Abschlusslieferung nach ASIO/Manifest. Offen: Marshall-Zielvariante (bisheriger Combo-Plan enthaelt Tremolo, UI/JTM45-Bezeichnung gemischt), Tremolo Speed/Intensity; Bassman12AY7-Arbeitspunktkalibrierung und Gesamtbauteilabgleich. Nicht als Gesamtprojektabschluss melden.
+
+
+## Lieferung 0.9.12
+Markus hat den Bluesbreaker-Combo einschliesslich Tremolo bestaetigt; die Variantenfrage ist beantwortet. Speed/Intensity/Fussschalter und Normal-Kanal-Tremolopfad implementiert. 0.9.12: Mono-/Stereo-ASIO48k/128 ohne Deadline-Ueberschreitung. Vier-Orte-Lieferung wird durch task/work/verification-3735/deployment.json nachgewiesen. Release-/Modellgrenzen: docs/releases/0.9.12.md; Task work/verification-3735. Noch keine Gesamtabnahme. Nach Lieferung: Scanwerte/Transistor-Basisrueckwirkung und Combo2x12 offen; daneben Bassman12AY7-Arbeitspunktkalibrierung und Gesamt-BOM weiterbearbeiten. Codex bleibt alleiniger Entwickler.
