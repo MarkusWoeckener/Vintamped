@@ -8,6 +8,7 @@
 #include <numbers>
 #include <string>
 #include <sstream>
+#include <memory>
 
 namespace {
 
@@ -752,6 +753,42 @@ void testPedalBypassAndImpedanceSwitching() {
                  "20k samples, 40 toggle events, max step delta = " + std::to_string(maxDelta));
 }
 
+
+void testSingleSpeakerCouplingAndOutputTrim() {
+    using dsp::circuits::RigManager;
+    using dsp::circuits::RigPreset;
+    auto zero=std::make_unique<RigManager>();auto held=std::make_unique<RigManager>();
+    zero->prepare(48000,128);held->prepare(48000,128);
+    zero->setRigPreset(RigPreset::AC30Chime);held->setRigPreset(RigPreset::AC30Chime);
+    double worst=0;
+    for(int i=0;i<4096;++i){
+        float in=0.01f*std::sin(float(i)*0.031f),emf=0.1f*std::sin(float(i)*0.077f);
+        // AC30 has no global NFB: its internal source must be independent of
+        // the held speaker EMF. The acoustic stage owns the one terminal sum.
+        float a=zero->processAmpSample(in,0),b=held->processAmpSample(in,emf);
+        worst=std::max(worst,double(std::abs(a-b)));
+    }
+    reportResult("AC30 source excludes duplicate held speaker voltage",worst<1e-5,"max difference="+std::to_string(worst));
+    zero.reset();held.reset();
+    for(bool stereo:{false,true}){
+        auto reference=std::make_unique<RigManager>();auto trimmed=std::make_unique<RigManager>();
+        trimmed->setOutputLevelDb(-15.0f);
+        reference->prepare(48000,128);trimmed->prepare(48000,128);
+        reference->setRigPreset(RigPreset::Blackface65);trimmed->setRigPreset(RigPreset::Blackface65);
+        float in[128],a[128],b[128],ar[128],br[128];double error=0,peak=0;
+        const double gain=std::pow(10.0,-15.0/20.0);
+        for(int start=0;start<48000;start+=128){
+            int n=std::min(128,48000-start);
+            for(int j=0;j<n;++j)in[j]=0.001f*std::sin(float(start+j)*0.0288f);
+            if(stereo){reference->processBlockStereo(in,a,ar,n);trimmed->processBlockStereo(in,b,br,n);}
+            else {std::copy(in,in+n,a);std::copy(in,in+n,b);reference->processBlock(a,n);trimmed->processBlock(b,n);}
+            for(int j=0;j<n;++j){peak=std::max(peak,double(std::abs(a[j])));error=std::max(error,std::abs(double(b[j])-gain*a[j]));if(stereo)error=std::max(error,std::abs(double(br[j])-gain*ar[j]));}
+        }
+        reportResult(stereo?"Stereo output trim preserves physical signal":"Mono output trim preserves physical signal",
+            peak>1e-5 && peak<0.69 && error<1e-6,"peak="+std::to_string(peak)+" ratio error="+std::to_string(error));
+    }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -759,6 +796,7 @@ int main() {
     std::cout << "  WDF GUITAR RIG - RIG MANAGER & 5 PRESETS (C++20)\n";
     std::cout << "====================================================\n";
 
+    testSingleSpeakerCouplingAndOutputTrim();
     testRig1Bluesbreaker();
     testRig2TweedBassman();
     testRig3BlackfaceDeluxe();

@@ -943,6 +943,19 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
 {
     setLookAndFeel(&lookAndFeel_);
 
+    outputLevelSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
+    outputLevelSlider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 90, 28);
+    outputLevelSlider_.setTextValueSuffix(" dB");
+    outputLevelSlider_.setTitle("Digital output level");
+    outputLevelSlider_.setTooltip("Recording level after amp, cabinet and reverb. Does not change amplifier drive.");
+    outputLevelSlider_.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+    outputLevelSlider_.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);
+    outputLevelSlider_.setColour(juce::Slider::trackColourId, juce::Colour(0xfff5c063));
+    outputLevelLabel_.setText("OUTPUT", juce::dontSendNotification);
+    outputLevelLabel_.setColour(juce::Label::textColourId, juce::Colours::white);
+    addAndMakeVisible(outputLevelSlider_);addAndMakeVisible(outputLevelLabel_);
+    outputLevelAttachment_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "output_db", outputLevelSlider_);
+
     // Setup Model and Preset Selectors
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
                   { "65 Blackface", "59 Tweed", "62 Bluesbreaker", "63 AC30", "81 JCM800", "Custom" });
@@ -1164,7 +1177,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("v" JucePlugin_VersionString " (Dual-Adversarial Audited) | Pure-Vector WDF", static_cast<int>(w - 450.0f * scale), 0, static_cast<int>(430.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
+    g.drawText("v" JucePlugin_VersionString, static_cast<int>(w - 120.0f * scale), 0, static_cast<int>(100.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
     // =========================================================================
     // Photorealistic Amp Headunit & Stompbox Hardware Renderers (Issue 33)
@@ -1859,6 +1872,10 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     const float w = static_cast<float>(getWidth());
     const float h = static_cast<float>(getHeight());
     const float scale = w / 980.0f;
+
+    outputLevelLabel_.setFont(juce::Font(16.0f * scale, juce::Font::bold));
+    outputLevelLabel_.setBounds(int(400*scale), int(8*scale), int(80*scale), int(32*scale));
+    outputLevelSlider_.setBounds(int(480*scale), int(8*scale), int(340*scale), int(32*scale));
 
     // 1. Section Top: Rig Preset & Topology Routing
     const float topCardX = 14.0f * scale;

@@ -150,6 +150,8 @@ public:
     void prepare(double sampleRate, size_t maxBlockSize = 64) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         maxBlockSize_ = std::max(maxBlockSize, size_t(1));
+        outputGainRamp_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.020)));
+        currentOutputGain_ = targetOutputGain_;
         const double ampRate = oversamplingEnabled_ ? (sampleRate_ * 4.0) : sampleRate_;
 
         // 1. Pedals
@@ -565,6 +567,11 @@ public:
     [[nodiscard]] inline float getSmoothedMasterGain() const noexcept { return getSmoothedMaster(); }
     [[nodiscard]] inline float getMasterGain() const noexcept { return getMaster(); }
 
+    // Digital recording level only; outside all physical amp/cab/reverb feedback.
+    inline void setOutputLevelDb(float db) noexcept {
+        targetOutputGain_ = std::pow(10.0f, std::clamp(db, -36.0f, 0.0f) / 20.0f);
+    }
+
     inline void setCabBypass(bool bypass) noexcept {
         cabBypass_ = bypass;
     }
@@ -716,6 +723,12 @@ public:
                 vPoweramp = powerampEL84_.processSample(vPreamp, backEMF);
                 break;
         }
+
+        // Poweramps return loaded terminal voltage for their internal NFB.
+        // Remove its held back-EMF term here: the acoustic stage adds that term
+        // once at base rate, after decimation. Adding it in both places creates
+        // excess positive feedback (especially with the zero-NFB AC30).
+        vPoweramp -= getLoadImpedance() * backEMF;
 
         // DC Blocker after Poweramp Stage
         const float vPowDc = vPoweramp - dcBlockerPowX_ + dcBlockerR_ * dcBlockerPowY_;
@@ -901,7 +914,8 @@ public:
             const float wet = 0.5f * (rawWetL + rawWetR) * kReverbReturnGain;
             const float dryGain = 1.0f - currentReverbMix_;
             const float wetGain = currentReverbMix_;
-            buffer[i] = applySafetyLimiter(dryGain * outClean + wetGain * wet);
+            currentOutputGain_ += outputGainRamp_ * (targetOutputGain_ - currentOutputGain_);
+            buffer[i] = applySafetyLimiter(currentOutputGain_ * (dryGain * outClean + wetGain * wet));
         }
     }
 
@@ -992,8 +1006,9 @@ public:
             const float wetR = rawWetR * kReverbReturnGain;
             const float dryGain = 1.0f - currentReverbMix_;
             const float wetGain = currentReverbMix_;
-            outL[i] = applySafetyLimiter(dryGain * outCleanL + wetGain * wetL);
-            outR[i] = applySafetyLimiter(dryGain * outCleanR + wetGain * wetR);
+            currentOutputGain_ += outputGainRamp_ * (targetOutputGain_ - currentOutputGain_);
+            outL[i] = applySafetyLimiter(currentOutputGain_ * (dryGain * outCleanL + wetGain * wetL));
+            outR[i] = applySafetyLimiter(currentOutputGain_ * (dryGain * outCleanR + wetGain * wetR));
         }
     }
 
@@ -1270,6 +1285,9 @@ private:
 
     // Zero-signal noise floor management
     float inputEnv_ = 0.0f;
+    float targetOutputGain_ = 1.0f;
+    float currentOutputGain_ = 1.0f;
+    float outputGainRamp_ = 0.001f;
     float envDecay_ = 0.000416f;
 
     // 50 ms Soft-Start Fade-In ramp

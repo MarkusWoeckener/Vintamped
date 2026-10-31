@@ -31,6 +31,43 @@ void reportResult(const std::string& testName, bool passed, const std::string& m
 // =============================================================================
 // Test 1: Smart Preset Default Parameter Values
 // =============================================================================
+
+// Session restoration must survive actual audio processing, not just XML reload.
+void testRestoredControlsSurviveAudio() {
+    const char* ids[] = {"gain", "bass", "treble", "master", "reverb_mix", "output_db"};
+    const float values[] = {0.23f, 0.37f, 0.61f, 0.42f, 0.17f, -9.0f};
+    juce::AudioBuffer<float> buffer(2,128);
+    juce::MidiBuffer midi;
+    auto prepare=[](auto& p){ p.setPlayConfigDetails(1,2,48000,128); p.prepareToPlay(48000,128); };
+    auto step=[&](auto& p){ buffer.clear(); midi.clear(); p.processBlock(buffer,midi); };
+    auto set=[](auto& p,const char* id,float v){auto* x=p.getAPVTS().getParameter(id);x->setValueNotifyingHost(x->convertTo0to1(v));};
+    auto matches=[&](auto& p){for(int i=0;i<6;++i)if(std::abs(p.getAPVTS().getRawParameterValue(ids[i])->load()-values[i])>1e-5f)return false;return true;};
+    for(int rig=0;rig<5;++rig){
+        auto source=std::make_unique<WDFGuitarRigAudioProcessor>();prepare(*source);
+        set(*source,"rig_preset",float(rig));step(*source);step(*source);
+        for(int i=0;i<6;++i) { set(*source,ids[i],values[i]); }
+        step(*source);
+        juce::MemoryBlock saved;source->getStateInformation(saved);
+        for(bool restoreBeforePrepare : {true,false}){
+            auto restored=std::make_unique<WDFGuitarRigAudioProcessor>();
+            if(restoreBeforePrepare)restored->setStateInformation(saved.getData(),int(saved.getSize()));
+            prepare(*restored);
+            if(!restoreBeforePrepare)restored->setStateInformation(saved.getData(),int(saved.getSize()));
+            step(*restored);step(*restored);
+            reportResult("Saved controls survive audio rig "+std::to_string(rig)+(restoreBeforePrepare?" load-first":" prepare-first"),matches(*restored));
+            restored->releaseResources();prepare(*restored);step(*restored);step(*restored);
+            reportResult("Controls survive audio restart rig "+std::to_string(rig),matches(*restored));
+            const int next=(rig+1)%5;set(*restored,"rig_preset",float(next));step(*restored);step(*restored);
+            const auto cfg=dsp::circuits::getPresetConfig(static_cast<dsp::circuits::RigPreset>(next));
+            reportResult("Explicit factory selection still loads defaults rig "+std::to_string(next),
+                std::abs(restored->getAPVTS().getRawParameterValue("gain")->load()-cfg.gain)<1e-5f &&
+                std::abs(restored->getAPVTS().getRawParameterValue("master")->load()-cfg.powerampMaster)<1e-5f);
+            restored->releaseResources();
+        }
+        source->releaseResources();
+    }
+}
+
 void testSmartPresetDefaults() {
     std::cout << "\n--- Test 1: Smart Default Preset Values ---\n";
 
@@ -399,6 +436,7 @@ int main() {
 
         std::cout << "Running testAPVTSStateSaveRestore()..." << std::endl;
         testAPVTSStateSaveRestore();
+        testRestoredControlsSurviveAudio();
         std::cout << "testAPVTSStateSaveRestore() done." << std::endl;
 
         std::cout << "Running testPedalBypassParameterAndState()..." << std::endl;

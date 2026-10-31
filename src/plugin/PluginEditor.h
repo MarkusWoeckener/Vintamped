@@ -174,6 +174,9 @@ private:
     void setupComboBox(ComboBoxControl& combo, const juce::String& paramId, const juce::String& labelText, const juce::StringArray& items);
 
     WDFGuitarRigAudioProcessor& processor_;
+    juce::Slider outputLevelSlider_;
+    juce::Label outputLevelLabel_;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outputLevelAttachment_;
     VintageChassisLookAndFeel lookAndFeel_;
 
     // Rig Preset & Circuit Model Selectors

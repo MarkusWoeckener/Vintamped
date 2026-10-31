@@ -27,6 +27,7 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     presenceParam_ = apvts_.getRawParameterValue("presence");
     sagAmountParam_ = apvts_.getRawParameterValue("sag_amount");
     masterParam_ = apvts_.getRawParameterValue("master");
+    outputLevelParam_ = apvts_.getRawParameterValue("output_db");
     cabBypassParam_ = apvts_.getRawParameterValue("cab_bypass");
     cabTypeParam_ = apvts_.getRawParameterValue("cab_type");
     oversamplingParam_ = apvts_.getRawParameterValue("oversampling_enabled");
@@ -210,6 +211,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0
     ));
 
+    // Global digital output trim is separate from original amplifier controls.
+    // -15 dB leaves headroom before the safety limiter without reducing amp drive.
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "output_db", 1 }, "Output Level",
+        juce::NormalisableRange<float>(-36.0f, 0.0f, 0.1f), -15.0f));
     return { params.begin(), params.end() };
 }
 
@@ -217,9 +223,14 @@ void WDFGuitarRigAudioProcessor::prepareToPlay(double sampleRate, int samplesPer
     const double validSampleRate = std::max(sampleRate, 1000.0);
     const size_t validBlockSize = static_cast<size_t>(std::max(samplesPerBlock, 64));
 
+    if (lastRigPreset_ >= 0) {
+        presetParametersToPreserve_.store(
+            static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed))));
+    }
     lastRigPreset_ = -1;
 
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
+        rigManagers_[ch].setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
         rigManagers_[ch].prepare(validSampleRate, validBlockSize);
     }
 
@@ -336,8 +347,10 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const auto powerampType = static_cast<dsp::circuits::PowerampType>(std::clamp(powerampTypeIdx, 0, 4));
     const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 4));
 
+    const bool preservePresetParameters =
+        presetParametersToPreserve_.exchange(-1) == rigPresetIdx;
     if (rigPresetIdx != lastRigPreset_) {
-        if (rigPreset != dsp::circuits::RigPreset::Custom) {
+        if (rigPreset != dsp::circuits::RigPreset::Custom && !preservePresetParameters) {
             applySmartPresetDefaults(rigPreset);
         }
         for (size_t ch = 0; ch < kMaxChannels; ++ch) {
@@ -355,6 +368,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         }
     }
 
+    for (auto& rig : rigManagers_) rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
                      pedalDrive, pedalTone, pedalLevel, pedalTS9Mod,
@@ -432,6 +446,8 @@ void WDFGuitarRigAudioProcessor::setStateInformation(const void* data, int sizeI
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
         apvts_.replaceState(juce::ValueTree::fromXml(*xmlState));
+        presetParametersToPreserve_.store(
+            static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed))));
     }
 }
 

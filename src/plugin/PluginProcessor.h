@@ -65,6 +65,7 @@ private:
     std::atomic<float>* presenceParam_ = nullptr;
     std::atomic<float>* sagAmountParam_ = nullptr;
     std::atomic<float>* masterParam_ = nullptr;
+    std::atomic<float>* outputLevelParam_ = nullptr;
     std::atomic<float>* cabBypassParam_ = nullptr;
     std::atomic<float>* cabTypeParam_ = nullptr;
     std::atomic<float>* oversamplingParam_ = nullptr;
@@ -73,6 +74,9 @@ private:
     std::atomic<float>* reverbTypeParam_ = nullptr;
 
     int lastRigPreset_ = -1;
+    // Restoring a session or restarting audio must not reapply factory controls.
+    // The preset index also distinguishes a later, explicit factory selection.
+    std::atomic<int> presetParametersToPreserve_{-1};
     bool lastOversamplingEnabled_ = false;
 
     // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
