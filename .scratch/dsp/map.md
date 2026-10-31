@@ -1,3 +1,5 @@
+> Statuskorrektur31.10.2026: Historische Übersicht, keine aktuelle Gesamtfreigabe. Die Aussage unten „alle100%fertig“ ist nicht durch vollständige Abnahme belegt. Aktuelle offene Arbeit und Codex-Zuständigkeit: [playability-codex/map.md](../playability-codex/map.md).
+
 # Map: DSP Physical Circuit Calibration, Dynamic Drive Staging & Impedance Coupling
 
 ## Destination

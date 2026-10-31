@@ -278,6 +278,16 @@ if(BUILD_PLUGIN)
         EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     )
 
+    # JUCE 7's RC generator omits Info.txt from its dependencies. Without this,
+    # incremental version bumps leave stale Windows File/ProductVersion data.
+    if(WIN32)
+        add_custom_command(
+            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/JuceLibraryCode/WDFGuitarRig_resources.rc"
+            APPEND
+            DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/JuceLibraryCode/Info.txt"
+        )
+    endif()
+
     target_sources(WDFGuitarRig PRIVATE
         src/plugin/PluginProcessor.cpp
         src/plugin/PluginProcessor.h
