@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(WDFGuitarRig VERSION 0.9.6 LANGUAGES CXX C)
+project(WDFGuitarRig VERSION 0.9.7 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -286,6 +286,24 @@ if(BUILD_PLUGIN)
             APPEND
             DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/JuceLibraryCode/Info.txt"
         )
+    endif()
+
+    # JUCE disables ASIO by default. Supply the SDK common/ directory explicitly;
+    # keep its headers external instead of depending on another project's tree.
+    if(WIN32)
+        set(WDF_ASIO_SDK_DIR "" CACHE PATH "ASIO SDK directory containing iasiodrv.h")
+        if(WDF_ASIO_SDK_DIR)
+            foreach(header iasiodrv.h asiosys.h asio.h)
+                if(NOT EXISTS "${WDF_ASIO_SDK_DIR}/${header}")
+                    message(FATAL_ERROR "WDF_ASIO_SDK_DIR is missing ${header}")
+                endif()
+            endforeach()
+            target_compile_definitions(WDFGuitarRig PRIVATE JUCE_ASIO=1)
+            target_include_directories(WDFGuitarRig PRIVATE "${WDF_ASIO_SDK_DIR}")
+            message(STATUS "WDF standalone: ASIO enabled")
+        else()
+            message(WARNING "WDF standalone: ASIO disabled; set WDF_ASIO_SDK_DIR for native ASIO drivers")
+        endif()
     endif()
 
     target_sources(WDFGuitarRig PRIVATE
