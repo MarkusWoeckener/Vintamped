@@ -1,363 +1,117 @@
 #pragma once
-
-#include "dsp/wdf/WDFNode.h"
 #include <algorithm>
 #include <cmath>
-#include <numbers>
+#include <array>
 
 namespace dsp::circuits::pedals {
-
-/**
- * @brief Dallas Rangemaster Treble Booster.
- * 
- * Authentic physical circuit simulation of the Mullard OC44 Germanium PNP
- * transistor stage in common-emitter configuration:
- * 
- * 1. Reference & Classification:
- *    - Schematic reference: General Guitar Gadgets (GGG) redraw by JD Sleep (19.04.2003,
- *      Dallas_Rangemaster_pnp.pdf).
- *    - Classification: Historical enthusiast redraw / adaptation (not an original 1965
- *      Dallas Arbiter factory service sheet).
- * 
- * 2. Physical Circuit Topology:
- *    - Power supply: Positive Ground (0V Ground, -9V V_EE supply rail).
- *    - Input coupling: Cin = 5 nF interacts with dynamic BJT base impedance (Rin ~ 2.4k .. 10k)
- *      producing the signature steep bass cut (< 1.35 kHz) and mid/treble bite (+24 dB @ 3 kHz).
- *    - Base bias network: R1 = 470k to negative rail (-9V), R2 = 68k to ground.
- *    - Emitter network: Re = 3.9k parallel with Ce = 47 uF bypass capacitor.
- *      Ce dynamically tracks and buffers the DC operating point, providing authentic
- *      self-biasing, dynamic bias sag, and duty cycle modulation under hard pick attacks.
- *    - Collector load: Rc = 10k potentiometer (Boost control, Lug 1 to -9V, Lug 3 to collector).
- *      No separate artificial collector resistor exists; the pot itself is the collector load.
- *    - Output coupling: Cout = 10 nF capacitor connects from wiper (Lug 2) to output jack,
- *      forming a highpass filter with connected load: fc = 1 / (2*pi * (Zout + Rload) * Cout).
- *    - High-frequency roll-off: Governed physically by source/load Miller and cable interaction
- *      (Rthev * Cin in RigManager), eliminating duplicate fixed artificial low-pass filters.
- * 
- * 3. Large-Signal Germanium Ebers-Moll Transistor Model:
- *    - Modeled as a physical Germanium PNP BJT (Mullard OC44):
- *      - Low forward conduction threshold: Vbe ~ 0.2V .. 0.3V
- *      - Saturation current Is = 20 nA, ideality factor eta = 1.05
- *      - Reverse collector-base leakage: Icbo = 2 uA
- *      - Current gain beta = 85 (alpha = 0.9884)
- *      - Active collector region: controlled current source (ro -> infty)
- *    - Base-Emitter forward junction solved via Newton-Raphson on the Norton companion loop.
- *    - Collector-Base junction provides physical soft Germanium saturation (clamped near Ve)
- *      and negative rail cutoff (-9V).
- *    - Natural phase inversion of the common-emitter stage.
- * 
- * 4. Output Volume & Wiper:
- *    - 10k potentiometer wiper with small-signal output impedance derived directly from the
- *      collector circuit model (controlled current source with ro -> infty into 10k collector pot):
- *      Zout(r) = r * Rpot
- *      yielding 0 Ohm at mute (w = 0), 3500 Ohm at mid (w = 0.5 -> r = 0.35),
- *      and 10000 Ohm at full boost (w = 1.0 -> r = 1.0).
- * 
- * Zero-Heap in audio path, unconditionally stable, noexcept, inline.
- */
+// JD Sleep/GGG 2003-04-19 PNP positive-ground circuit. All R/C/Q positions
+// retain their drawn nodes. B1 is an ideal -9 V battery; C3 is consequently
+// voltage-clamped, not an invented series sag resistor. Nominal germanium
+// Ebers-Moll parameters are an approximation, not measured OC44 data.
 class TrebleBooster {
 public:
-    TrebleBooster() noexcept {
-        updateParameters();
-        updateOutputCoupling();
+    TrebleBooster() noexcept { prepare(48000); }
+    void prepare(double rate) noexcept {
+        rate_=std::max(rate,1000.0);gi_=2*rate_*5e-9;ge_=2*rate_*47e-6;
+        go_=2*rate_*10e-9;gs_=2*rate_*47e-6;updateLoad();reset();
     }
-
-    void prepare(double sampleRate) noexcept {
-        sampleRate_ = std::max(sampleRate, 1000.0);
-        updateParameters();
-        updateOutputCoupling();
-        reset();
-    }
-
     void reset() noexcept {
-        Ieq_cin_ = G_cin_ * Vb0_;
-        Ieq_ce_ = G_ce_ * Ve0_;
-        v_eb_ = Veb0_;
-        dc_s1_ = 0.0f;
+        v_={-1.0,-0.75,-6.5};hi_=he_=ho_=hg_=0;
+        solve(0,true);
+        const double w=taper()*v_[2]+(1-taper())*rail_;
+        hi_=gi_*v_[0];he_=-ge_*v_[1];ho_=-go_*w;
+        hs_=-gs_*rail_;supplyCurrent_=0;output_=0;failures_=0;
     }
-
-    /**
-     * @brief Set Boost parameter [0.0 .. 1.0] (controls 10k collector pot wiper).
-     */
-    inline void setBoost(float boost) noexcept {
-        boost_ = std::clamp(boost, 0.0f, 1.0f);
-        updateOutputCoupling();
+    void setBoost(float x) noexcept { boost_=std::clamp(x,0.f,1.f); }
+    void setLevel(float x) noexcept { level_=std::clamp(x,0.f,1.f); }
+    float getBoost() const noexcept {return boost_;}
+    float getLevel() const noexcept {return level_;}
+    float getWiper() const noexcept {return boost_*level_;}
+    float getOutputImpedance() const noexcept {return float(10000*taper());}
+    void setLoadResistance(float x) noexcept {load_=std::max(double(x),100.0);updateLoad();}
+    float getLoadResistance() const noexcept {return float(load_);}
+    void setLoadParameters(float r,float stopper,float cap) noexcept {
+        load_=std::max(double(r),100.0);stopper_=std::max(double(stopper),0.0);
+        cap_=std::max(double(cap),0.0);updateLoad();
     }
-
-    /**
-     * @brief Set Level parameter [0.0 .. 1.0] (controls 10k collector pot wiper).
-     */
-    inline void setLevel(float level) noexcept {
-        level_ = std::clamp(level, 0.0f, 1.0f);
-        updateOutputCoupling();
+    std::array<double,3> getNodeVoltages() const noexcept {return v_;}
+    double getResidual() const noexcept {return residual_;}
+    unsigned getSolverFailures() const noexcept {return failures_;}
+    double getSupplyCapCurrent() const noexcept {return supplyCurrent_;}
+    float processSample(float input) noexcept {
+        solve(input,false);
+        const double w=wC_*v_[2]+wS_;
+        const double jack=(go_*w+ho_-qGrid_)/(go_+yJack_);
+        const double grid=(jack-stopper_*hg_)/(1+stopper_*gg_);
+        hi_=-2*gi_*(double(input)-v_[0])-hi_;
+        he_=-2*ge_*v_[1]-he_;
+        ho_=-2*go_*(w-jack)-ho_;
+        hg_=-2*gg_*grid-hg_;
+        // C3 between B1 negative rail and positive ground. With ideal B1 its
+        // steady current is exactly zero; keep its companion explicitly.
+        supplyCurrent_=gs_*rail_+hs_;hs_=-2*gs_*rail_-hs_;
+        output_=grid;return float(grid);
     }
-
-    [[nodiscard]] inline float getBoost() const noexcept { return boost_; }
-    [[nodiscard]] inline float getLevel() const noexcept { return level_; }
-
-    /**
-     * @brief Effective normalized wiper position of the 10k collector potentiometer [0.0 .. 1.0].
-     */
-    [[nodiscard]] inline float getWiper() const noexcept {
-        return std::clamp(boost_ * level_, 0.0f, 1.0f);
-    }
-
-    /**
-     * @brief Output impedance seen looking into the 10k collector potentiometer wiper (Ohms).
-     * 
-     * Derived consistently from the circuit solver's collector Norton/Thevenin equivalent:
-     * In the forward active region (quiescent point Vb ~ -0.90V, Vc ~ -7.31V, g_CB ~ 0), the OC44
-     * collector behaves as an active controlled current source (ro -> infty) driving the 10k collector
-     * pot to -9V AC ground. Looking into the wiper at electrical position r in [0, 1]:
-     * - Bottom track to -9V rail (AC ground): r * Rpot
-     * - Top track to collector: (1 - r) * Rpot in series with ideal current source (infinite impedance)
-     * Therefore:
-     *   Zout(r) = r * Rpot
-     * At w = 0.0 (r = 0.0): 0 Ohm (wiper grounded -> mute)
-     * At w = 0.5 (r = 0.35 log taper): 3500 Ohm
-     * At w = 1.0 (r = 1.0): 10000 Ohm (strictly rejecting the old artificial 5k bug)
-     */
-    [[nodiscard]] inline float getOutputImpedance() const noexcept {
-        const float w = getWiper();
-        const float r = std::clamp(w * (0.40f + 0.60f * w), 0.0f, 1.0f);
-        constexpr float Rpot = 10000.0f;
-        return r * Rpot;
-    }
-
-    /**
-     * @brief Set connected amplifier / next stage load resistance (Ohms).
-     * Interacts with Cout = 10 nF to determine low-frequency cutoff: fc = 1 / (2*pi*(Zout + Rload)*Cout).
-     */
-    inline void setLoadResistance(float rLoad) noexcept {
-        loadResistance_ = std::max(rLoad, 100.0f);
-        updateOutputCoupling();
-    }
-
-    [[nodiscard]] inline float getLoadResistance() const noexcept { return loadResistance_; }
-
-    /**
-     * @brief Process a single input sample (Zero-Heap, inline, noexcept).
-     * @param vIn Input voltage in Volts.
-     * @return Output voltage in Volts.
-     */
-    [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. Physical Rangemaster input: Guitar connects directly to Cin = 5 nF (no artificial pre-gain)
-        const float vInEff = vIn;
-
-        // 2. Base & Emitter Thévenin/Norton companion sources
-        const float iSrcB = G_cin_ * vInEff + Ieq_cin_ + Vee_G1_;
-        const float vThB = iSrcB * invGb_;
-        const float vThE = Ieq_ce_ * invGePrime_;
-        const float vTarget = (vThE - vThB) - RthB_Icbo_;
-
-        // 3. Newton-Raphson solve of BJT Base-Emitter junction: veb + Rloop * Ie(veb) = vTarget
-        float veb = v_eb_;
-        for (int iter = 0; iter < 4; ++iter) {
-            const float arg = std::clamp(veb * invVt_, -40.0f, 40.0f);
-            const float expArg = std::exp(arg);
-            const float ie = Is_ * (expArg - 1.0f);
-            const float f = veb + Rloop_ * ie - vTarget;
-            const float fPrime = 1.0f + Rloop_ * Is_invVt_ * expArg;
-            veb -= f / fPrime;
-        }
-        v_eb_ = veb;
-
-        const float arg = std::clamp(veb * invVt_, -40.0f, 40.0f);
-        const float expArg = std::exp(arg);
-        const float ie = Is_ * (expArg - 1.0f);
-        const float ib = ie * invBetaPlus1_ + Icbo_;
-
-        const float ve = vThE - RthE_ * ie;
-        const float vb = vThB + RthB_ * ib;
-
-        // 4. Ebers-Moll Collector junction:
-        // Solves Vc with physical Germanium collector-base diode for soft saturation:
-        // Vc + Rc * Ics * (exp((Vc - Vb)/Vt) - 1) = Vee + Rc * alpha * ie
-        const float vcThev = Vee_ + Rc_ * (alpha_ * ie + Ics_);
-        float vc = std::min(vcThev, vb + 0.1f);
-        for (int iter = 0; iter < 4; ++iter) {
-            const float argC = std::clamp((vc - vb) * invVt_, -40.0f, 40.0f);
-            const float expArgC = std::exp(argC);
-            const float fC = vc + Rc_ * Ics_ * (expArgC - 1.0f) - (Vee_ + Rc_ * alpha_ * ie);
-            const float fPrimeC = 1.0f + Rc_ * Ics_invVt_ * expArgC;
-            vc -= fC / fPrimeC;
-        }
-
-        // 5. AC collector output picked off at the 10k collector potentiometer wiper:
-        // Authentic 10k log pot taper from -9V rail (wiper = 0 -> mute) to collector (wiper = 1 -> full boost)
-        const float w = getWiper();
-        const float wiperTaper = w * (0.40f + 0.60f * w);
-        const float vColAC = wiperTaper * (vc - Vc0_);
-
-        // 6. Trapezoidal companion state updates for Cin and Ce
-        Ieq_cin_ = - (twoGCin_ * (vInEff - vb) + Ieq_cin_);
-        Ieq_ce_ = - (twoGCe_ * (-ve) + Ieq_ce_);
-
-        // 7. Output DC-Blocking capacitor Cout = 10 nF interacting with load resistance:
-        // fc = 1 / (2*pi * (Zout + Rload) * Cout)
-        const float vDc = dc_b0_ * vColAC + dc_s1_;
-        dc_s1_ = dc_b1_ * vColAC - dc_a1_ * vDc;
-
-        return vDc;
-    }
-
 private:
-    void updateParameters() noexcept {
-        constexpr double Cin = 5.0e-9;   // 5 nF input coupling capacitor
-        constexpr double Ce  = 47.0e-6;  // 47 uF emitter bypass capacitor
-        constexpr double R1  = 470.0e3;  // 470k bias resistor to -9V
-        constexpr double R2  = 68.0e3;   // 68k bias resistor to Ground
-        constexpr double Re  = 3900.0;   // 3.9k emitter degeneration resistor
-        constexpr double Rc  = 10000.0;  // 10k collector load potentiometer
-        constexpr double Vee = -9.0;     // -9V negative power rail
-
-        // Germanium PNP OC44 model parameters
-        constexpr double Is   = 2.0e-8;  // 20 nA saturation current
-        constexpr double eta  = 1.05;    // Ideality factor
-        constexpr double beta = 85.0;    // Forward current gain hFE
-        constexpr double Icbo = 2.0e-6;  // 2 uA reverse leakage current
-        constexpr double Ics  = Icbo;
-
-        constexpr double Vt   = 0.02585 * eta;
-        constexpr double alpha = beta / (beta + 1.0);
-
-        Is_ = static_cast<float>(Is);
-        Vt_ = static_cast<float>(Vt);
-        invVt_ = static_cast<float>(1.0 / Vt);
-        Is_invVt_ = static_cast<float>(Is / Vt);
-        beta_ = static_cast<float>(beta);
-        alpha_ = static_cast<float>(alpha);
-        invBetaPlus1_ = static_cast<float>(1.0 / (beta + 1.0));
-        Icbo_ = static_cast<float>(Icbo);
-        Ics_ = static_cast<float>(Ics);
-        Ics_invVt_ = static_cast<float>(Ics / Vt);
-        Vee_ = static_cast<float>(Vee);
-        Rc_ = static_cast<float>(Rc);
-
-        // 1. Solve exact continuous-time DC operating point via Newton-Raphson
-        const double Gb_dc = 1.0 / R1 + 1.0 / R2;
-        double veb = 0.25;
-        for (int iter = 0; iter < 50; ++iter) {
-            const double ie = Is * (std::exp(veb / Vt) - 1.0);
-            const double ib = ie / (beta + 1.0) + Icbo;
-            const double ve = -ie * Re;
-            const double vb = (Vee / R1 + ib) / Gb_dc;
-            const double f = ve - vb - veb;
-
-            const double dIe = (Is / Vt) * std::exp(veb / Vt);
-            const double dIb = dIe / (beta + 1.0);
-            const double dVe = -dIe * Re;
-            const double dVb = dIb / Gb_dc;
-            const double df = dVe - dVb - 1.0;
-            veb -= f / df;
+    double taper() const noexcept {double w=getWiper();return w*(.4+.6*w);}
+    void updateLoad() noexcept {gg_=2*rate_*cap_;}
+    void network(bool dc) noexcept {
+        double y=0,q=0;
+        if(!dc){
+            qGrid_=hg_/(1+stopper_*gg_);
+            yJack_=1/load_+gg_/(1+stopper_*gg_);
+            y=go_*yJack_/(go_+yJack_);
+            q=(yJack_*ho_+go_*qGrid_)/(go_+yJack_);
         }
-
-        Veb0_ = static_cast<float>(veb);
-        const double ie0 = Is * (std::exp(veb / Vt) - 1.0);
-        Ve0_ = static_cast<float>(-ie0 * Re);
-        Vb0_ = static_cast<float>(Ve0_ - Veb0_);
-
-        // Solve DC collector voltage with Germanium collector diode
-        const double vcThev0 = Vee + Rc * (alpha * ie0 + Ics);
-        double vc0 = std::min(vcThev0, static_cast<double>(Vb0_) + 0.1);
-        for (int iter = 0; iter < 10; ++iter) {
-            const double argC = std::clamp((vc0 - Vb0_) / Vt, -40.0, 40.0);
-            const double expArgC = std::exp(argC);
-            const double fC = vc0 + Rc * Ics * (expArgC - 1.0) - (Vee + Rc * alpha * ie0);
-            const double fPrimeC = 1.0 + Rc * (Ics / Vt) * expArgC;
-            vc0 -= fC / fPrimeC;
+        const double t=taper();
+        if(t==0){wC_=0;wS_=rail_;gc_=1e-4;sc_=rail_*1e-4;}
+        else if(t==1){wC_=1;wS_=0;gc_=1e-4+y;sc_=rail_*1e-4-q;}
+        else {double a=1/(10000*(1-t)),b=1/(10000*t),den=a+b+y;
+            wC_=a/den;wS_=(b*rail_-q)/den;gc_=a*(b+y)/den;sc_=a*wS_;}
+    }
+    double equations(const std::array<double,3>& v,double input,bool dc,double a[3][4]) const noexcept {
+        const double ef=std::exp(std::clamp((v[1]-v[0])/vt_,-80.0,40.0));
+        const double er=std::exp(std::clamp((v[2]-v[0])/vt_,-80.0,40.0));
+        const double f=isf_*(ef-1),r=isr_*(er-1),df=isf_*ef/vt_,dr=isr_*er/vt_;
+        const double ib=(1-af_)*f+(1-ar_)*r,ie=f-ar_*r,ic=af_*f-r;
+        const double bG=1/470000.0+1/68000.0+(dc?0:gi_);
+        const double eG=1/3900.0+(dc?0:ge_);
+        a[0][0]=bG+(1-af_)*df+(1-ar_)*dr;a[0][1]=-(1-af_)*df;a[0][2]=-(1-ar_)*dr;
+        a[1][0]=-df+ar_*dr;a[1][1]=eG+df;a[1][2]=-ar_*dr;
+        a[2][0]=af_*df-dr;a[2][1]=-af_*df;a[2][2]=gc_+dr;
+        a[0][3]=bG*v[0]-rail_/470000.0-(dc?0:gi_*input+hi_)-ib;
+        a[1][3]=eG*v[1]+(dc?0:he_)+ie;
+        a[2][3]=gc_*v[2]-sc_-ic;
+        return std::max({std::abs(a[0][3]),std::abs(a[1][3]),std::abs(a[2][3])});
+    }
+    void solve(double input,bool dc) noexcept {
+        network(dc);
+        for(int n=0;n<64;++n){
+            double a[3][4];residual_=equations(v_,input,dc,a);
+            if(residual_<1e-12)return;
+            for(int c=0;c<3;++c){
+                int p=c;for(int j=c+1;j<3;++j)if(std::abs(a[j][c])>std::abs(a[p][c]))p=j;
+                if(p!=c)for(int j=c;j<4;++j)std::swap(a[p][j],a[c][j]);
+                for(int j=c+1;j<3;++j){double m=a[j][c]/a[c][c];for(int k=c;k<4;++k)a[j][k]-=m*a[c][k];}
+            }
+            double d[3];for(int j=2;j>=0;--j){double f=a[j][3];for(int k=j+1;k<3;++k)f-=a[j][k]*d[k];d[j]=f/a[j][j];}
+            double step=1;
+            for(int tries=0;tries<14;++tries){
+                auto next=v_;for(int j=0;j<3;++j)next[j]-=step*d[j];
+                double b[3][4];double err=equations(next,input,dc,b);
+                if(err<residual_){v_=next;break;}step*=.5;
+            }
         }
-        Vc0_ = static_cast<float>(vc0);
-
-        // 2. Discrete Companion Conductances & Resistances
-        const double G_cin = 2.0 * Cin * sampleRate_;
-        const double G_ce = 2.0 * Ce * sampleRate_;
-        const double G1 = 1.0 / R1;
-        const double G2 = 1.0 / R2;
-        const double Ge = 1.0 / Re;
-        const double Ge_prime = G_ce + Ge;
-        const double Gb = G_cin + G1 + G2;
-
-        const double Rth_e = 1.0 / Ge_prime;
-        const double Rth_b = 1.0 / Gb;
-        const double R_loop = Rth_e + Rth_b / (beta + 1.0);
-
-        G_cin_ = static_cast<float>(G_cin);
-        G_ce_ = static_cast<float>(G_ce);
-        twoGCin_ = static_cast<float>(2.0 * G_cin);
-        twoGCe_ = static_cast<float>(2.0 * G_ce);
-        Vee_G1_ = static_cast<float>(Vee * G1);
-        invGb_ = static_cast<float>(1.0 / Gb);
-        invGePrime_ = static_cast<float>(1.0 / Ge_prime);
-        RthE_ = static_cast<float>(Rth_e);
-        RthB_ = static_cast<float>(Rth_b);
-        RthB_Icbo_ = static_cast<float>(Rth_b * Icbo);
-        Rloop_ = static_cast<float>(R_loop);
-
+        double a[3][4];residual_=equations(v_,input,dc,a);if(residual_>=1e-12)++failures_;
     }
-
-    void updateOutputCoupling() noexcept {
-        constexpr double Cout = 10.0e-9; // 10 nF output coupling capacitor
-        const double rTot = static_cast<double>(getOutputImpedance()) + static_cast<double>(loadResistance_);
-        const double tau = rTot * Cout;
-        const double K = 2.0 * sampleRate_;
-        const double a0 = 1.0 + K * tau;
-        const double invA0 = 1.0 / a0;
-
-        dc_b0_ = static_cast<float>(K * tau * invA0);
-        dc_b1_ = -dc_b0_;
-        dc_a1_ = static_cast<float>((1.0 - K * tau) * invA0);
-    }
-
-    double sampleRate_ = 48000.0;
-    float boost_ = 1.0f;
-    float level_ = 0.7f;
-    float loadResistance_ = 1000000.0f; // 1M standard tube preamp grid leak
-
-    // Physical model constants
-    float Is_ = 2.0e-8f;
-    float Vt_ = 0.0271425f;
-    float invVt_ = 36.842f;
-    float Is_invVt_ = 7.368e-7f;
-    float beta_ = 85.0f;
-    float alpha_ = 0.988372f;
-    float invBetaPlus1_ = 0.0116279f;
-    float Icbo_ = 2.0e-6f;
-    float Ics_ = 2.0e-6f;
-    float Ics_invVt_ = 7.368e-5f;
-    float Vee_ = -9.0f;
-    float Rc_ = 10000.0f;
-
-    // DC Operating Point
-    float Veb0_ = 0.245f;
-    float Ve0_ = -0.657f;
-    float Vb0_ = -0.902f;
-    float Vc0_ = -7.315f;
-
-    // Companion network parameters
-    float G_cin_ = 0.00048f;
-    float G_ce_ = 4.512f;
-    float twoGCin_ = 0.00096f;
-    float twoGCe_ = 9.024f;
-    float Vee_G1_ = -1.91489e-5f;
-    float invGb_ = 2012.3f;
-    float invGePrime_ = 0.2216f;
-    float RthE_ = 0.2216f;
-    float RthB_ = 2012.3f;
-    float RthB_Icbo_ = 0.0040246f;
-    float Rloop_ = 23.621f;
-
-    // Companion states
-    float Ieq_cin_ = 0.0f;
-    float Ieq_ce_ = 0.0f;
-    float v_eb_ = 0.245f;
-
-    // Output DC-Blocking capacitor states (Cout = 10 nF interacting with load)
-    float dc_b0_ = 1.0f;
-    float dc_b1_ = -1.0f;
-    float dc_a1_ = 0.0f;
-    float dc_s1_ = 0.0f;
+    static constexpr double rail_=-9,vt_=.02585*1.05,isf_=2e-8,isr_=2e-6;
+    static constexpr double af_=85.0/86,ar_=af_*isf_/isr_;
+    double rate_=48000,load_=1e6,stopper_=0,cap_=0;
+    double gi_=0,ge_=0,go_=0,gs_=0,gg_=0,hi_=0,he_=0,ho_=0,hs_=0,hg_=0;
+    double wC_=0,wS_=0,gc_=0,sc_=0,yJack_=0,qGrid_=0;
+    double output_=0,supplyCurrent_=0,residual_=0;
+    std::array<double,3> v_{};
+    unsigned failures_=0;
+    float boost_=1,level_=.7f;
 };
-
-} // namespace dsp::circuits::pedals
-
+}

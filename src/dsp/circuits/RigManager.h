@@ -1244,13 +1244,13 @@ private:
         const float rOut = getCurrentPedalOutputImpedance();
         const auto spec = getPreampInputSpec();
 
-        pedalTrebleBooster_.setLoadResistance(spec.rLeak);
+        pedalTrebleBooster_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalFuzzFace_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalSD1_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalTS9_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
 
-        if (!pedalBypass_ && (pedalType_ == PedalType::FuzzFace || pedalType_ == PedalType::SD1 || pedalType_ == PedalType::TS9)) {
-            // FuzzFace, SD-1, and TS9 internal output networks directly model the entire passive network
+        if (!pedalBypass_ && (pedalType_ == PedalType::FuzzFace || pedalType_ == PedalType::SD1 || pedalType_ == PedalType::TS9 || pedalType_ == PedalType::TrebleBooster)) {
+            // FuzzFace, SD-1, TS9, and Rangemaster internal output networks directly model the entire passive network
             // (including series stopper, coupling cap, pull-down and connected preamp grid load).
             // Pass-through coupling avoids double-counting the load filter.
             couplingB0_ = 1.0f;

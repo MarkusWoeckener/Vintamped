@@ -1796,10 +1796,11 @@ void testTrebleBooster() {
     // Level knob verification: Level 0.0 mutes output, Level 1.0 boosts output
     tb.reset();
     tb.setLevel(0.0f);
+    tb.reset(); // initialise Cout at this physical wiper DC voltage
     const float outMute = tb.processSample(0.1f);
     tb.setLevel(1.0f);
     const float outBoost = std::abs(tb.processSample(0.1f));
-    const bool passLevel = (outMute == 0.0f) && (outBoost > 0.0f);
+    const bool passLevel = (std::abs(outMute) < 1e-6f) && (outBoost > 0.0f);
     reportResult("Treble Booster Level Knob Dynamic Attenuation & Boost", passLevel,
                  "Mute = " + std::to_string(outMute) + ", Boost = " + std::to_string(outBoost));
 
@@ -1866,15 +1867,17 @@ void testTrebleBooster() {
 
         // Theoretical highpass attenuation shift:
         // At 100 Hz: 10k load has ~ -18.5 dB attenuation compared to 1M load
-        // At 3000 Hz: both loads are well above cutoff (< -1 dB difference)
-        const bool passLoadCoupling = (deltaLoad100HzDb < -15.0 && deltaLoad3000HzDb > -3.0);
+        // At 3000 Hz: full network includes the 10k collector/source resistance.
+        // 10k/(10k+10k) versus 1M/(1M+10k) is about -5.93 dB,
+        // not the old unloaded HP-only expectation. No second division in RigManager.
+        const bool passLoadCoupling = (deltaLoad100HzDb < -15.0 && deltaLoad3000HzDb > -7.0 && deltaLoad3000HzDb < -5.0);
 
         std::ostringstream msgLoad;
         msgLoad << std::fixed << std::setprecision(2)
                 << "Isolated Cout Highpass Pole Shift: 100 Hz 1M = " << gain1M_100 << ", 10k = " << gain10k_100
                 << " (Delta = " << deltaLoad100HzDb << " dB, < -15 dB expected); "
                 << "3 kHz: 1M = " << gain1M_3000 << ", 10k = " << gain10k_3000
-                << " (Delta = " << deltaLoad3000HzDb << " dB; note: resistive division in RigManager)";
+                << " (Delta = " << deltaLoad3000HzDb << " dB; full internal load division)";
         reportResult("Treble Booster Cout (10 nF) High-Pass Pole Shift (1M Preamp vs 10k Load)",
                      passLoadCoupling, msgLoad.str());
 
@@ -1896,7 +1899,7 @@ void testTrebleBooster() {
             }
         }
     }
-    reportResult("Treble Booster Numerical Stability Across Sample Rates (44.1kHz - 192kHz)", passMultiRate, "Unconditionally stable");
+    reportResult("Treble Booster Numerical Stability Across Sample Rates (44.1kHz - 192kHz)", passMultiRate, "Finite in the tested rate/input cases");
 }
 
 // -----------------------------------------------------------------------------

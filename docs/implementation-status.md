@@ -65,30 +65,22 @@ Gekoppelte Q1/Q2-KCL, Fuzz, Volume und belasteter Ausgang vorhanden.54 passive F
 
 Erledigt: 2, 3, 4, 5, 7. Offen: 1, 6, 8.
 
-## Rangemaster: 75% (6/8)
+## Rangemaster: 88% (7/8)
 
-GGG/JD Sleep19.04.2003 als feste Modellreferenz (Nachzeichnung, kein Werksplan). Ein BOOST-Poti. Germanium-BJT, Cin/Ce/Cout und Lastmodell vorhanden; Ausgangsimpedanz im aktiven Kleinsignal angenaehert, keine vollstaendige Rueckwirkung im Grosssignal.
-
-Erledigt: 1, 2, 3, 4, 5, 7. Offen: 6, 8.
+Alle neun R/C/Q-Positionen der festen GGG2003-Referenz zugeordnet; gekoppelter Transistor-/BOOST-/Ausgangs-/Lastsolver produktiv. C3 liegt explizit an idealer Batterie. Nominale Germaniumparameter, Potikennlinie und ideale Versorgung bleiben deklarierte Naeherungen. Erledigt:1,2,3,4,5,6,7. Offen:8 (Originalgeraet-/Hoerabnahme). Details docs/releases/0.9.10.md.
 
 ## Beleggrenzen
 
 Quellstand: src/dsp/circuits; historische Teilbelege task/work/verification-2300/circuit-coverage.md und dort genannte Berichte. Aktuelle Amps: verification-3718/asio-stream-results.json. Pedale: verification-3731/pedal-stream-results.json (5/5 bestanden, null gemessene DSP-Deadline-Ueberschreitungen, groesster Callback1284.9us bei2666.7us Frist). Vorhandene Teilnetzfehler im Bereich0.00027–0.11% beschreiben nur die jeweils verglichenen mathematischen Teilmodelle, nicht die Abweichung vom Originalgeraet. Vierfaches Oversampling,16-Sample-Reglerglättung, fittierte Roehren-/Transistormodelle, vereinfachte Trafos/Versorgung und Cabinet-IRs sind methodische Naeherungen. Physikalische Gesamtfehlergrenzen sind nicht ermittelt.
 
-## Rangemaster: konkrete Bauteilzuordnung
+## Rangemaster 0.9.10 — complete nominal schematic network
 
-Quelle: JD Sleep/GGG, Rangemaster PNP Positive Ground, Revision2003-04-19, [historischer Schaltplan](https://schematicheaven.net/effects/ggg_dallas_rangemaster_pnp.pdf). Visuell abgeglichen31.10.2026. SHA2565af59099b44537e7a7538521069ebccc381ca16d6fb1491db00e09f309da3d10. Keine Vermischung mit der2014er GGG-Replica. Die Datei selbst wird nicht im Repo weiterveroeffentlicht.
+Pinned source: JD Sleep/GGG Rangemaster PNP Positive Ground 2003-04-19 (task/work/verification-3731/rangemaster-reference.pdf). R1 470k rail/base, R2 68k base/ground, R3 10k log collector/rail with output wiper, R4 3.9k emitter/ground, C1 5nF input/base, C2 10nF wiper/output, C3 47uF rail/ground, C4 47uF emitter/ground, Q1 PNP. All nine R/C/Q positions accounted for without relocation. J1/J2 are input/output boundaries, Sw1 ideal bypass. B1 ideal -9V battery is an explicit boundary approximation.
 
-| Referenz | Wert/Funktion | Produktzuordnung | Grenze |
-|---|---|---|---|
-| R1 |470k Bias|TrebleBooster::updateParameters,R1|vorhanden|
-| R2 |68k Bias|updateParameters,R2|vorhanden|
-| R3 |10k Log BOOST|Rc,getWiper,updateOutputCoupling|Poti-Taper angenaehert; jetzt ein UI-Regler|
-| R4 |3.9k Emitter|updateParameters,Re|vorhanden|
-| C1 |5nF Eingang|G_cin,Ieq_cin|dynamischer Companion|
-| C2 |10nF Ausgang|updateOutputCoupling|belasteter Kleinsignal-Ausgang; Grosssignal-Rueckwirkung offen|
-| C3 |47uF Versorgung|kein expliziter Eintrag;Vee konstant-9V|offen, nicht als umgesetzt gezaehlt|
-| C4 |47uF Emitter|G_ce,Ieq_ce|dynamischer Companion|
-| Q1 |Germanium PNP|Basis-/Emitter- und Kollektorloeser|festeOC44-Parameter, vereinfachte Rueckkopplung|
+C3 is directly across ideal B1: voltage is clamped and current zero at constant voltage. Its companion is explicit; no invented battery series resistor. Q1 uses reciprocal Ebers-Moll currents: alphaF*IsF=alphaR*IsR, IsF20nA, IsR2uA, betaF85, Vt27.1425mV. These inherited nominal germanium parameters are NOT measured OC44 device data. Both junctions feed base, emitter and collector KCL together; the old one-way collector clamp and erroneous fixed base-leakage injection are replaced. C2, physical pot and connected amp Rleak/Rstopper/Cin are solved in the same network; RigManager no longer double-counts the passive load. Trapezoidal integration, double precision, damped Newton, 1pA node-residual target, bounded64 iterations (normal convergence early).
 
-Damit8/9 der R/C/Q-Positionen im Modell wiedergefunden (89% Praesenz, **keine89% Genauigkeit**). B1 ist eine ideale-9V-Quelle; Buchsen sind Ein-/Ausgangsgrenzen, Sw1 ein idealer Bypass in RigManager. Kein Wert fuer Bauteilabdeckung der anderen Modelle wird ohne entsprechende vollstaendige Stueckliste erfunden. Naechste Arbeit: Versorgung und Rueckwirkung am Rangemaster abschliessen, dann pro Amp die fehlenden Kanaele/Originalregler mit eigener Bauteilliste implementieren.
+Boundaries: ideal battery/source, ideal bypass/jacks, inherited polynomial log-pot approximation, fixed transistor parameters without temperature/unit spread, no transistor junction charge/Early-effect calibration. Exact accuracy against real hardware remains unknown. Technical nominal-network completion is not human hearing acceptance; UI88% keeps final hearing/reference-hardware package open.
+
+Independent six-node numerical finite-difference solution vs reduced product solver: 2000 samples,0.8V/997Hz, BOOST0.8,10k load +34k stopper +120pF; max node deviation0.228microV, reference max KCL0.199pA.48 stress cases:4rates44.1/48/96/192k,3loads1k/10k/1M,4wiper positions,2V/997Hz, all converged, finite, C3 current0. Output mute at fixed zero wiper. Instant wiper jumps correctly preserve C2 charge rather than erase it; UI parameter smoothing remains enabled.
+
+Model reference: https://ngspice.sourceforge.io/docs/ngspice-manual.pdf (BJT/Ebers-Moll). This is a mathematical network comparison, not SPICE device calibration. Raw evidence: task/work/verification-3733 and work/check_rm_reference.py.

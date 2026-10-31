@@ -27,3 +27,6 @@ Die ältere .scratch/dsp/map.md enthält historische Abschlussbehauptungen. Sie 
 
 ## Aktuelle Lieferung 0.9.9
 Sampleweise Lautsprecherkopplung beseitigt fs/16-Seitenbaender; Belege task/work/verification-3732. Naechste Arbeit aktiv: vollstaendiger Rangemaster-Knotensolver und danach Bassman/JTM45-Kanaele. Nutzer31.10. bestaetigt Stoerton nur bei Eingang/Ausklingen.
+
+## Aktuelle Lieferung0.9.10
+Rangemaster nominales Netz inklusive aller9R/C/Q und beider Transistoruebergaenge/Last gekoppelt; Referenz und Grenzen docs/releases/0.9.10.md. Menschliches Hoeren offen. Naechste eigene Produktarbeit: Bassman/JTM45 zwei Kanaele und Originalvolumes, geteilte Kathode und Lastwechsel erhalten.
