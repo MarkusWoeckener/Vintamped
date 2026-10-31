@@ -24,3 +24,6 @@ Die ältere .scratch/dsp/map.md enthält historische Abschlussbehauptungen. Sie 
 
 ## Aktuelle Lieferung0.9.8
 [05 Originalregler/Status](issues/05-original-controls-status.md) erledigt. Massgeblich task/work/verification-3731/deployment.json; vorherige Versionen historisch. Die UI nennt ihren eingebetteten Versions-/Releasezeitstand.10Modelle:50–75% erledigte Arbeitspakete, keine Klangtreuequote.
+
+## Aktuelle Lieferung 0.9.9
+Sampleweise Lautsprecherkopplung beseitigt fs/16-Seitenbaender; Belege task/work/verification-3732. Naechste Arbeit aktiv: vollstaendiger Rangemaster-Knotensolver und danach Bassman/JTM45-Kanaele. Nutzer31.10. bestaetigt Stoerton nur bei Eingang/Ausklingen.

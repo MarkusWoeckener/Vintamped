@@ -888,9 +888,9 @@ public:
                 // Full physical acoustic chain:
                 // 1. Voice coil dynamics & non-linear electro-mechanical Back-EMF into poweramp
                 (void)speaker_.processSample(vPoweramp);
-                if (((subBlockPhase_ + i + 1) % kSubsampleInterval) == 0) {
-                    backEMF_ = speaker_.getBackEMF() * gateGain;
-                }
+                // Acoustic feedback runs at base sample rate; holding it for 16 samples
+                // produces fs/16 modulation sidebands in every cabinet-enabled rig.
+                backEMF_ = speaker_.getBackEMF() * gateGain;
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
@@ -976,9 +976,9 @@ public:
             } else {
                 // 1. Voice coil dynamics & electro-mechanical Back-EMF into poweramp
                 (void)speaker_.processSample(vPoweramp);
-                if (((subBlockPhase_ + i + 1) % kSubsampleInterval) == 0) {
-                    backEMF_ = speaker_.getBackEMF() * gateGain;
-                }
+                // Acoustic feedback runs at base sample rate; holding it for 16 samples
+                // produces fs/16 modulation sidebands in every cabinet-enabled rig.
+                backEMF_ = speaker_.getBackEMF() * gateGain;
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
@@ -1026,7 +1026,7 @@ public:
                 advanceAndApplySmoothing(kSubsampleInterval);
             }
             const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
-            const size_t chunkSize = std::min(samplesRemaining, roomInRaster);
+            const size_t chunkSize = std::min({samplesRemaining, roomInRaster, size_t{1}});
             processSubBlock(buffer + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
@@ -1048,7 +1048,7 @@ public:
                 advanceAndApplySmoothing(kSubsampleInterval);
             }
             const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
-            const size_t chunkSize = std::min(samplesRemaining, roomInRaster);
+            const size_t chunkSize = std::min({samplesRemaining, roomInRaster, size_t{1}});
             processSubBlockStereo(inMono + offset, outL + offset, outR + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
