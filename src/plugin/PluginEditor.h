@@ -18,6 +18,9 @@
 class VintageChassisLookAndFeel : public juce::LookAndFeel_V4 {
 public:
     VintageChassisLookAndFeel();
+    juce::Font getTextButtonFont(juce::TextButton&, int height) override {
+        return juce::Font(std::min(20.0f, height * 0.5f), juce::Font::bold);
+    }
 
     void drawRotarySlider(juce::Graphics& g,
                           int x, int y, int width, int height,
@@ -74,7 +77,8 @@ public:
 };
 
 class WDFGuitarRigAudioProcessorEditor : public juce::AudioProcessorEditor,
-                                         public juce::AudioProcessorValueTreeState::Listener {
+                                         public juce::AudioProcessorValueTreeState::Listener,
+                                         private juce::Timer {
 public:
     explicit WDFGuitarRigAudioProcessorEditor(WDFGuitarRigAudioProcessor&);
     ~WDFGuitarRigAudioProcessorEditor() override;
@@ -85,6 +89,9 @@ public:
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     void updatePedalKnobDimming(bool isBypassed);
     void updateContextualUI();
+    [[nodiscard]] juce::Slider& getRangemasterBoostSlider() noexcept { return rangemasterKnob_.slider; }
+    [[nodiscard]] juce::String getReleaseIdentity() const;
+    [[nodiscard]] juce::String getImplementationReport() const;
 
     // Contextual Potentiometer & Section Label Getters (Issue 22)
     [[nodiscard]] juce::String getDriveKnobLabel() const;
@@ -169,6 +176,12 @@ public:
     [[nodiscard]] const ComboBoxControl& getReverbTypeBox() const noexcept { return reverbTypeBox_; }
 
 private:
+    void timerCallback() override;
+    void showImplementationStatus();
+    void syncRangemasterControl();
+    juce::TextButton ampStatusButton_, pedalStatusButton_;
+    juce::Label releaseLabel_;
+    KnobControl rangemasterKnob_;
 
     void setupKnob(KnobControl& knob, const juce::String& paramId, const juce::String& labelText, const juce::String& suffix = "");
     void setupComboBox(ComboBoxControl& combo, const juce::String& paramId, const juce::String& labelText, const juce::StringArray& items);

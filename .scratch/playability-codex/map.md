@@ -11,13 +11,16 @@ Stand31.10.2026. Eigentümer Codex, Branch codex/playability-20261031. Antigravi
 ## Lieferung
 Version0.9.7 (ASIO-Ergänzung zu0.9.6). Eigener echter VST3-Host48kHz/128, alle fünf Rigs;57Preset-/UI- und27Rig-Tests bestanden. Laufdetails, Vorher/Nachher, negative Mutation, WAVs und Installationshashes: C:/Users/MW-Guitars/Documents/Codex/2026-09-18/s/work/verification-3718/. Maßgeblich für Installation: deployment.json, nicht allein ein erfolgreicher Build.
 
-## Nächste konkrete Arbeit (Codex)
-1. [04 ASIO](issues/04-asio-streaming.md) erledigt: native Focusrite-Unterstützung ergänzt, reales48kHz/128-Streaming mit Reglerwechseln und Audio-Neustart gemessen. Ausgang im Test stumm. Nächste technische Prüfung:96kHz/128 mit korrekt resampelter Eingangsvorlage; Hardware-Gitarreneingang und Hören bleiben eigene Abnahme.
-2. Originalbedienelemente und vollständige Signalpfade pro Amp/Pedal gegen die bereits festgelegten Originalreferenzen abschließen. Aktuelle Oberfläche enthält weiterhin Modell-/Routingoptionen und teils nicht originale Regler; globale OUTPUT-Regelung ist ausdrücklich kein Amp-Regler.
-3. Drei rote Baselinesuiten gezielt triagieren (wdf_nonlinear,poweramps,jcm800_pi). powerampsTest9 scheitert am Ruhestrom0.1628A außerhalb0.18..0.23, nicht an der bestandenen Sag-Grenze. Keine Tests durch reine Grenzlockerung grün machen. Beleg .scratch/baseline-red-tests-20261031/.
+## Nächste konkrete Arbeit (Codex, Nutzerpriorität31.10.)
+1. Originalschaltungen und Bedienelemente weiter vervollstaendigen. Rangemaster: C3-Versorgung und Grosssignal-Rueckwirkung anhand fester GGG2003-Referenz; genaue8/9-R/C/Q-Zuordnung in docs/implementation-status.md. Danach fehlender zweiter Kanal/Volume bei Bassman5F6-A und JTM45; deren Schaltplan-/Variantenkonflikte zuerst aufloesen. Keine zusätzlichen Tests als Ersatz fuer Produktfortschritt.
+2. Jede abgeschlossene Aenderung bauen, an alle4bekannten Orte liefern, Versionsnummer und eingebettete Releasezeit aktualisieren. Fuer Prozentanzeige nur belegte Pakete in src/plugin/ImplementationStatus.h setzen und docs/implementation-status.md abgleichen. Keine Genauigkeitsprozente erfinden.
+3.96kHz/128 und die3roten Modellreferenzsuiten gezielt neben der Produktarbeit weiterbearbeiten. Reale48k/128-Amps und Pedale sind begrenzt gemessen; Hoer-/physische Gitarreneingangsabnahme nicht behaupten.
 
 ## Statuskorrektur
 Die ältere .scratch/dsp/map.md enthält historische Abschlussbehauptungen. Sie ist kein Nachweis für vollständige aktuelle Schaltungsabnahme. Der Gesamtauftrag ist offen. Stille Antigravity-Zustellungen nicht erneut als aktive Arbeit behandeln; Codex setzt selbst fort. Nicht auf Rückmeldungen von Markus oder Antigravity warten, solange unabhängige technische Arbeit möglich ist.
 
 ## Neuester Beleg
 0.9.7: docs/releases/0.9.7.md; realer ASIO-Lauf und aktuelle Lieferung in task/work/verification-3718/asio-stream-results.json und asio-deployment.json. Keine neuen Antigravity-Aufträge.
+
+## Aktuelle Lieferung0.9.8
+[05 Originalregler/Status](issues/05-original-controls-status.md) erledigt. Massgeblich task/work/verification-3731/deployment.json; vorherige Versionen historisch. Die UI nennt ihren eingebetteten Versions-/Releasezeitstand.10Modelle:50–75% erledigte Arbeitspakete, keine Klangtreuequote.

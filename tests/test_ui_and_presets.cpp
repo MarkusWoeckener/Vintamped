@@ -412,6 +412,39 @@ void testContextualLabelsAndStyling() {
                  editor->getAmpKnobCap() == juce::Colour(0xffd4af37));
 }
 
+
+void testRangemasterOriginalControlAndRelease() {
+    auto processor=std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto& state=processor->getAPVTS();
+    auto set=[&](const char* id,float value){auto* p=state.getParameter(id);p->setValueNotifyingHost(p->convertTo0to1(value));};
+    set("pedal_type",5);set("pedal_drive",.4f);set("pedal_level",.6f);
+    auto editor=std::make_unique<WDFGuitarRigAudioProcessorEditor>(*processor);
+    editor->updateContextualUI();
+    auto& boost=editor->getRangemasterBoostSlider();
+    reportResult("Rangemaster opens at legacy physical wiper without changing sound",
+        boost.isVisible() && std::abs(boost.getValue()-.24)<1e-6 &&
+        std::abs(state.getRawParameterValue("pedal_drive")->load()-.4f)<1e-6 &&
+        std::abs(state.getRawParameterValue("pedal_level")->load()-.6f)<1e-6);
+    int visiblePedalKnobs=0;
+    for(auto* c:editor->getChildren()) if(auto* slider=dynamic_cast<juce::Slider*>(c))
+        if(slider->isVisible() && slider->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag && slider->getX()<editor->getWidth()*0.27f) ++visiblePedalKnobs;
+    reportResult("Rangemaster has exactly one visible original knob",visiblePedalKnobs==1,std::to_string(visiblePedalKnobs));
+    boost.setValue(.7,juce::sendNotificationSync);
+    reportResult("Single BOOST reaches full physical wiper range",std::abs(state.getRawParameterValue("pedal_drive")->load()-.7f)<1e-6 && state.getRawParameterValue("pedal_level")->load()==1.0f);
+    for(float endpoint:{0.0f,1.0f}){boost.setValue(endpoint,juce::sendNotificationSync);reportResult("BOOST endpoint "+std::to_string(endpoint),state.getRawParameterValue("pedal_drive")->load()*state.getRawParameterValue("pedal_level")->load()==endpoint);}
+    juce::MemoryBlock saved;processor->getStateInformation(saved);
+    auto restored=std::make_unique<WDFGuitarRigAudioProcessor>();restored->setStateInformation(saved.getData(),int(saved.getSize()));
+    reportResult("Original BOOST survives save and restore",restored->getAPVTS().getRawParameterValue("pedal_drive")->load()*restored->getAPVTS().getRawParameterValue("pedal_level")->load()==1.0f);
+    set("pedal_type",4);editor->updateContextualUI();
+    visiblePedalKnobs=0;
+    for(auto* c:editor->getChildren()) if(auto* slider=dynamic_cast<juce::Slider*>(c))
+        if(slider->isVisible() && slider->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag && slider->getX()<editor->getWidth()*0.27f) ++visiblePedalKnobs;
+    reportResult("Switching back restores both Fuzz Face knobs",!boost.isVisible() && visiblePedalKnobs==2);
+    reportResult("Loaded editor exposes version and release time",editor->getReleaseIdentity().contains("0.9.8") && editor->getReleaseIdentity().contains("31.10.2026") && editor->getReleaseIdentity().contains("MEZ"));
+    const auto report=editor->getImplementationReport();
+    reportResult("Progress exposes scope and open components for all ten models",report.contains("Keine Bauteilquote") && report.contains("[OFFEN] Alle Bauteile") && report.contains("Rangemaster") && report.contains("JCM800"));
+}
+
 } // namespace
 
 int main() {
@@ -437,6 +470,7 @@ int main() {
         std::cout << "Running testAPVTSStateSaveRestore()..." << std::endl;
         testAPVTSStateSaveRestore();
         testRestoredControlsSurviveAudio();
+        testRangemasterOriginalControlAndRelease();
         std::cout << "testAPVTSStateSaveRestore() done." << std::endl;
 
         std::cout << "Running testPedalBypassParameterAndState()..." << std::endl;

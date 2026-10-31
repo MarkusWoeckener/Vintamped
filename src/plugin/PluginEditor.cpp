@@ -1,8 +1,7 @@
 #include "PluginEditor.h"
 
-#ifndef JucePlugin_VersionString
-    #define JucePlugin_VersionString "0.9.5"
-#endif
+#include "ReleaseInfo.h"
+#include "ImplementationStatus.h"
 
 // =============================================================================
 // VintageChassisLookAndFeel Implementation (Pure-Vector High-DPI Rendering)
@@ -956,6 +955,35 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     addAndMakeVisible(outputLevelSlider_);addAndMakeVisible(outputLevelLabel_);
     outputLevelAttachment_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "output_db", outputLevelSlider_);
 
+    releaseLabel_.setText(getReleaseIdentity(), juce::dontSendNotification);
+    releaseLabel_.setColour(juce::Label::textColourId, juce::Colours::white);
+    releaseLabel_.setColour(juce::Label::backgroundColourId, juce::Colours::black);
+    addAndMakeVisible(releaseLabel_);
+    for(auto* b : { &ampStatusButton_, &pedalStatusButton_ }) {
+        b->setColour(juce::TextButton::buttonColourId, juce::Colour(0xff26384b));
+        b->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+        b->onClick = [this] { showImplementationStatus(); };
+        b->setTooltip("Abgeschlossene Arbeitspakete. Keine Bauteil- oder Klangtreuequote. Anklicken fuer alle Modelle und offene Punkte.");
+        addAndMakeVisible(b);
+    }
+    setupKnob(rangemasterKnob_, "pedal_drive", "BOOST");
+    rangemasterKnob_.attachment.reset();
+    rangemasterKnob_.slider.setName("Rangemaster Boost");
+    rangemasterKnob_.slider.setRange(0.0, 1.0, 0.0);
+    rangemasterKnob_.slider.onValueChange = [this] {
+        // The old two host parameters describe ONE physical wiper. Preserve
+        // old projects/automation; a UI edit sets its canonical drive * 1 form.
+        const float value = static_cast<float>(rangemasterKnob_.slider.getValue());
+        auto& state = processor_.getAPVTS();
+        auto* drive = state.getParameter("pedal_drive");
+        auto* level = state.getParameter("pedal_level");
+        drive->beginChangeGesture(); level->beginChangeGesture();
+        drive->setValueNotifyingHost(drive->convertTo0to1(value));
+        level->setValueNotifyingHost(1.0f);
+        level->endChangeGesture(); drive->endChangeGesture();
+    };
+    startTimerHz(20); // GUI polling; no new allocations/listeners on the audio thread.
+
     // Setup Model and Preset Selectors
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
                   { "65 Blackface", "59 Tweed", "62 Bluesbreaker", "63 AC30", "81 JCM800", "Custom" });
@@ -964,7 +992,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupComboBox(preampTypeBox_, "preamp_type", "PREAMP TYPE",
                   { "Blackface AB763", "Bassman 5F6-A", "JTM45", "AC30 Top Boost", "JCM800 2203" });
     setupComboBox(powerampTypeBox_, "poweramp_type", "POWERAMP TYPE",
-                  { "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "EL34 50W" });
+                  { "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "4x EL34 100W" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
                   { "Deluxe 1x12", "Tweed 4x10", "Greenback 4x12", "Blue Alnico 2x12", "Vintage30 4x12" });
 
@@ -1040,9 +1068,9 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
 
     // Enable Resizability and constrain aspect ratio (980 x 520 base canvas, high-accessibility default 1350 x 716)
     setResizable(true, true);
-    setResizeLimits(900, 477, 2800, 1485);
-    getConstrainer()->setFixedAspectRatio(980.0 / 520.0);
-    setSize(1350, 716);
+    setResizeLimits(900, 538, 2800, 1674);
+    getConstrainer()->setFixedAspectRatio(980.0 / 586.0);
+    setSize(1350, 807);
 }
 
 WDFGuitarRigAudioProcessorEditor::~WDFGuitarRigAudioProcessorEditor() {
@@ -1051,6 +1079,7 @@ WDFGuitarRigAudioProcessorEditor::~WDFGuitarRigAudioProcessorEditor() {
     processor_.getAPVTS().removeParameterListener("preamp_type", this);
     processor_.getAPVTS().removeParameterListener("poweramp_type", this);
     processor_.getAPVTS().removeParameterListener("rig_preset", this);
+    stopTimer();
     setLookAndFeel(nullptr);
 }
 
@@ -1077,6 +1106,8 @@ void WDFGuitarRigAudioProcessorEditor::parameterChanged(const juce::String& para
 
 void WDFGuitarRigAudioProcessorEditor::updatePedalKnobDimming(bool isBypassed) {
     const float alpha = isBypassed ? 0.38f : 1.0f;
+    rangemasterKnob_.slider.setAlpha(alpha);
+    rangemasterKnob_.label.setAlpha(alpha);
     pedalDriveKnob_.slider.setAlpha(alpha);
     pedalDriveKnob_.label.setAlpha(alpha);
     pedalToneKnob_.slider.setAlpha(alpha);
@@ -1177,7 +1208,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("v" JucePlugin_VersionString, static_cast<int>(w - 120.0f * scale), 0, static_cast<int>(100.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
+    g.drawText("v" WDF_RELEASE_VERSION, static_cast<int>(w - 120.0f * scale), 0, static_cast<int>(100.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
     // =========================================================================
     // Photorealistic Amp Headunit & Stompbox Hardware Renderers (Issue 33)
@@ -1310,7 +1341,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     // 2. Lower 2 Sections: Stompbox Pedal (left) + Photorealistic Headunit (right)
     const float lowerCardY = 140.0f * scale;
-    const float lowerCardH = h - lowerCardY - 14.0f * scale;
+    const float lowerCardH = h - lowerCardY - 80.0f * scale;
 
     const float cardPedalW = std::clamp((topCardW - 14.0f * scale) * 0.25f, 210.0f * scale, 310.0f * scale);
     const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
@@ -1873,6 +1904,12 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     const float h = static_cast<float>(getHeight());
     const float scale = w / 980.0f;
 
+    const int footerY = int(h - 67.0f * scale);
+    pedalStatusButton_.setBounds(int(14*scale), footerY, int(265*scale), int(29*scale));
+    ampStatusButton_.setBounds(int(289*scale), footerY, int(677*scale), int(29*scale));
+    releaseLabel_.setFont(juce::Font(16.0f * scale, juce::Font::bold));
+    releaseLabel_.setBounds(int(14*scale), footerY + int(33*scale), int(w - 28*scale), int(28*scale));
+
     outputLevelLabel_.setFont(juce::Font(16.0f * scale, juce::Font::bold));
     outputLevelLabel_.setBounds(int(400*scale), int(8*scale), int(80*scale), int(32*scale));
     outputLevelSlider_.setBounds(int(480*scale), int(8*scale), int(340*scale), int(32*scale));
@@ -1917,7 +1954,7 @@ void WDFGuitarRigAudioProcessorEditor::resized()
 
     // 2. Lower 2 Sections: Stompbox Pedal (left) + Unified Amplifier Chassis (right) (Issue 28)
     const float lowerCardY = 140.0f * scale;
-    const float lowerCardH = h - lowerCardY - 14.0f * scale;
+    const float lowerCardH = h - lowerCardY - 80.0f * scale;
 
     const float cardPedalW = std::clamp((topCardW - 14.0f * scale) * 0.25f, 210.0f * scale, 310.0f * scale);
     const float cardPedalX = topCardX;
@@ -1945,7 +1982,9 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     const bool isTwoKnob = (pedalType == dsp::circuits::PedalType::FuzzFace ||
                             pedalType == dsp::circuits::PedalType::TrebleBooster);
 
-    if (isTwoKnob) {
+    if (pedalType == dsp::circuits::PedalType::TrebleBooster) {
+        layoutPedalKnob(rangemasterKnob_, pBayX + pBayW * 0.25f, pBayW * 0.5f);
+    } else if (isTwoKnob) {
         // Centered 2-knob layout: Drive (Left) and Level (Right)
         const float k2KnobW = (pBayW - 16.0f * scale) / 2.0f;
         layoutPedalKnob(pedalDriveKnob_, pBayX + 6.0f * scale, k2KnobW);
@@ -2187,10 +2226,11 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
     const auto pedalKnobStyle = getPedalKnobStyle();
     const auto pedalAccent = getPedalSectionAccent();
     auto stylePedalKnob = [&](KnobControl& k) {
-        k.label.setColour(juce::Label::textColourId, pedalAccent);
+        k.label.setColour(juce::Label::textColourId, juce::Colour(0xfff0f4fa));
         k.slider.setColour(juce::Slider::rotarySliderFillColourId, pedalAccent);
         k.slider.getProperties().set("knob_style", static_cast<int>(pedalKnobStyle));
     };
+    stylePedalKnob(rangemasterKnob_);
     stylePedalKnob(pedalDriveKnob_);
     stylePedalKnob(pedalToneKnob_);
     stylePedalKnob(pedalLevelKnob_);
@@ -2209,6 +2249,21 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
         pedalToneKnob_.slider.setVisible(true);
         pedalToneKnob_.label.setVisible(true);
     }
+
+    const bool rangemaster = pedalType == dsp::circuits::PedalType::TrebleBooster;
+    rangemasterKnob_.slider.setVisible(rangemaster); rangemasterKnob_.label.setVisible(rangemaster);
+    pedalDriveKnob_.slider.setVisible(!rangemaster); pedalDriveKnob_.label.setVisible(!rangemaster);
+    pedalLevelKnob_.slider.setVisible(!rangemaster); pedalLevelKnob_.label.setVisible(!rangemaster);
+    syncRangemasterControl();
+    const int pedalIndex = static_cast<int>(pedalType);
+    if(pedalIndex > 0 && pedalIndex <= 5) {
+        const auto& status = implementation::models[static_cast<size_t>(pedalIndex + 4)];
+        pedalStatusButton_.setButtonText("Pedal: " + juce::String(status.percent()) + "% Umsetzung - Details");
+    } else pedalStatusButton_.setButtonText("Kein Pedal - Modellstatus anzeigen");
+    const int ampIndex = static_cast<int>(getCurrentPreampType());
+    const auto& status = implementation::models[static_cast<size_t>(std::clamp(ampIndex,0,4))];
+    const bool matched = static_cast<int>(getCurrentPowerampType()) == ampIndex;
+    ampStatusButton_.setButtonText(matched ? juce::String(status.name) + ": Umsetzung " + juce::String(status.percent()) + "% (" + juce::String(status.completed()) + "/8) - Details" : "Eigene Amp-Kombination: Gesamtfortschritt nicht bewertet - Details");
 
     pedalBypassButton_.setPedalType(pedalType);
     pedalBypassButton_.repaint();
@@ -2313,7 +2368,7 @@ juce::String WDFGuitarRigAudioProcessorEditor::getPowerampSectionTitle() const {
         case dsp::circuits::PowerampType::KT66_30W: return "4. POWERAMP: KT66 (30W P-P)";
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return "4. POWERAMP: EL84 (CLASS-A)";
         case dsp::circuits::PowerampType::EL34_50W:
-        default: return "4. POWERAMP: EL34 (50W P-P)";
+        default: return "4. POWERAMP: 4x EL34 (100W P-P)";
     }
 }
 
@@ -2576,7 +2631,7 @@ juce::String WDFGuitarRigAudioProcessorEditor::getAmpSectionSubtitle() const {
             case dsp::circuits::RigPreset::Tweed59: return "5F6-A 45W 6L6 TWEED";
             case dsp::circuits::RigPreset::Bluesbreaker62: return "SERIES II 30W KT66 PLEXI";
             case dsp::circuits::RigPreset::AC30Chime: return "30W CLASS-A EL84 CHIME";
-            case dsp::circuits::RigPreset::JCM800HighGain: return "2203 50W EL34 HIGH GAIN";
+            case dsp::circuits::RigPreset::JCM800HighGain: return "2203 100W / 4x EL34";
             default: break;
         }
     }
@@ -2836,3 +2891,38 @@ KnobStyle WDFGuitarRigAudioProcessorEditor::getPedalKnobStyle() const noexcept {
     }
 }
 
+
+juce::String WDFGuitarRigAudioProcessorEditor::getReleaseIdentity() const {
+    return "Geladen: WDF " WDF_RELEASE_VERSION " | Release: " WDF_RELEASE_TIME;
+}
+void WDFGuitarRigAudioProcessorEditor::syncRangemasterControl() {
+    if(!rangemasterKnob_.slider.isMouseButtonDown()) {
+        auto& a = processor_.getAPVTS();
+        const double wiper = a.getRawParameterValue("pedal_drive")->load() * a.getRawParameterValue("pedal_level")->load();
+        rangemasterKnob_.slider.setValue(wiper, juce::dontSendNotification);
+    }
+}
+void WDFGuitarRigAudioProcessorEditor::timerCallback() { syncRangemasterControl(); }
+juce::String WDFGuitarRigAudioProcessorEditor::getImplementationReport() const {
+    juce::String text = getReleaseIdentity() + "\n\nUMSETZUNG: erledigte Arbeitspakete / 8, gleich gewichtet.\nKeine Bauteilquote, Klangtreue oder physikalische Genauigkeit.\nTeilweise umgesetzt = offen. Vollstaendige Bauteilzuordnung fehlt noch.\n\n";
+    for(const auto& m : implementation::models) {
+        text += juce::String(m.name) + " - " + juce::String(m.percent()) + "% (" + juce::String(m.completed()) + "/8)\n";
+        for(size_t i=0;i<m.done.size();++i) text += juce::String(m.done[i] ? "[OK] " : "[OFFEN] ") + implementation::criteria[i] + "\n";
+        text += juce::String("Grenzen: ") + m.notes + "\n\n";
+    }
+    text += "Echtzeit: 48kHz/128 im begrenzten Messlauf; keine Garantie fuer jede Rechnerlast.\n96kHz/128 und Gesamt-Hoerabnahme offen. Details: docs/implementation-status.md";
+    return text;
+}
+void WDFGuitarRigAudioProcessorEditor::showImplementationStatus() {
+    auto content = std::make_unique<juce::TextEditor>();
+    content->setMultiLine(true); content->setReadOnly(true); content->setScrollbarsShown(true);
+    content->setFont(juce::Font(18.0f));
+    content->setColour(juce::TextEditor::backgroundColourId, juce::Colours::black);
+    content->setColour(juce::TextEditor::textColourId, juce::Colours::white);
+    content->setText(getImplementationReport()); content->setSize(920,650);
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned(content.release()); options.dialogTitle = "WDF - Umsetzung und offene Schaltungen";
+    options.dialogBackgroundColour = juce::Colours::black; options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = true; options.resizable = true; options.componentToCentreAround = this;
+    options.launchAsync();
+}

@@ -67,7 +67,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "poweramp_type", 1 },
         "Poweramp Type",
-        juce::StringArray{ "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "EL34 50W" },
+        juce::StringArray{ "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "4x EL34 100W" },
         0
     ));
 

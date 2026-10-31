@@ -1,0 +1,3 @@
+#pragma once
+#define WDF_RELEASE_VERSION "@PROJECT_VERSION@"
+#define WDF_RELEASE_TIME "@WDF_RELEASE_TIME@"
