@@ -61,7 +61,8 @@ enum class CabType {
     Tweed4x10,
     Greenback4x12,
     BlueAlnico2x12,
-    Vintage30_4x12
+    Vintage30_4x12,
+    BluesbreakerAlnico2x12 // appended: preserve existing saved cabinet IDs
 };
 
 /**
@@ -121,7 +122,7 @@ struct PresetConfig {
                 .pedal = PedalType::None,
                 .preamp = PreampType::JTM45,
                 .poweramp = PowerampType::KT66_30W,
-                .cab = CabType::Greenback4x12,
+                .cab = CabType::BluesbreakerAlnico2x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };

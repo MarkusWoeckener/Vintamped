@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(WDFGuitarRig VERSION 0.9.12 LANGUAGES CXX C)
+project(WDFGuitarRig VERSION 0.9.13 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -264,7 +264,7 @@ if(BUILD_PLUGIN)
     FetchContent_MakeAvailable(JUCE)
 
     # Release identity is embedded in every loaded editor, including test hosts.
-    set(WDF_RELEASE_TIME "31.10.2026 21:00:21 MEZ")
+    set(WDF_RELEASE_TIME "31.10.2026 22:09:16 MEZ")
     configure_file(src/plugin/ReleaseInfo.h.in generated/ReleaseInfo.h @ONLY)
     include_directories("${CMAKE_CURRENT_BINARY_DIR}/generated")
 
@@ -468,3 +468,7 @@ add_executable(acoustic_feedback_tests tests/test_acoustic_feedback.cpp)
 add_executable(rangemaster_network_tests tests/test_rangemaster_network.cpp)
 
 add_executable(bluesbreaker_tremolo_tests tests/test_bluesbreaker_tremolo.cpp)
+
+add_executable(bluesbreaker_cabinet_tests tests/test_bluesbreaker_cabinet.cpp)
+target_include_directories(bluesbreaker_cabinet_tests PRIVATE src src/dsp)
+target_compile_features(bluesbreaker_cabinet_tests PRIVATE cxx_std_20)

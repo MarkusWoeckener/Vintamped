@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/circuits/RigEnums.h"
+#include "BluesbreakerCabinet.h"
 
 #include <algorithm>
 #include <array>
@@ -22,13 +23,13 @@ struct StereoIRView {
 };
 
 /**
- * @brief Embedded reference cabinet impulse responses for all 5 factory rigs.
+ * @brief Legacy synthetic cabinet approximations; these are NOT measured IRs.
  * 
- * Provides calibrated dual-mic acoustic imaging:
+ * Provides heuristic stereo coloration (no microphone calibration):
  *   - Left channel: On-axis dynamic mic (SM57 @ cap-edge) for tight punch & bite
  *   - Right channel: Off-axis ribbon mic (R-121 @ cone-center) with natural micro-delay (~0.25 ms) & smooth warmth
  * 
- * Pure C++20, Zero-Heap, allocation-free, inlined.
+ * Pure C++20. The new Bluesbreaker response is prepared outside the audio callback.
  */
 class EmbeddedCabinetIRs {
 public:
@@ -38,6 +39,11 @@ public:
      * @brief Generate and return stereo impulse response for the specified cabinet.
      */
     static StereoIRView getStereoIR(dsp::circuits::CabType cab, double sampleRate) noexcept {
+        if(cab==dsp::circuits::CabType::BluesbreakerAlnico2x12) {
+            thread_local std::array<float,BluesbreakerCabinet::capacity> combo;
+            const size_t n=BluesbreakerCabinet::generate(sampleRate,combo.data());
+            return {std::span<const float>(combo.data(),n),std::span<const float>(combo.data(),n),n};
+        }
         thread_local std::array<float, kIrLength> s_leftBuffer;
         thread_local std::array<float, kIrLength> s_rightBuffer;
 
@@ -74,6 +80,11 @@ public:
         float decay = 180.0f;
 
         switch (cab) {
+            case dsp::circuits::CabType::BluesbreakerAlnico2x12:
+                { auto view=getStereoIR(cab,sampleRate);
+                  std::copy_n(view.leftIR.data(),std::min(length,view.length),outL);
+                  std::copy_n(view.rightIR.data(),std::min(length,view.length),outR);
+                  return; }
             case dsp::circuits::CabType::Greenback4x12:
                 fRes = 110.0f; qRes = 1.8f; fPeak = 2800.0f; qPeak = 3.2f; fCut = 5000.0f; decay = 180.0f; break;
             case dsp::circuits::CabType::Tweed4x10:

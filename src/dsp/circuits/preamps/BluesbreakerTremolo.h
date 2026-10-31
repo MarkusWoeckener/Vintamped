@@ -5,7 +5,8 @@
 #include <cmath>
 
 namespace dsp::circuits::preamps {
-// Nominal device curves and scan-value qualifications: docs/releases/0.9.12.md.
+// Same pinned OEM drawing; 680k driver resistor corrected in 0.9.13.
+// Remaining scan qualifications: docs/reference-data/bluesbreaker-source-audit.md.
 // V2 phase-shift oscillator from the pinned Marshall 1961/1962/1987T sheet.
 // P,K,RC1,RC2,G,driver,base; all capacitors keep their physical nodes.
 // The subaudio network runs at <=4kHz; its transistor drive is interpolated.
@@ -43,7 +44,7 @@ private:
         auto branch=[&](int a,int b,double g){g_[a][a]+=g;if(b>=0){g_[b][b]+=g;g_[a][b]-=g;g_[b][a]-=g;}};
         branch(0,-1,1./330000);branch(0,-1,1./150000);branch(1,-1,1./2700);
         branch(2,-1,1./(220000+1000000*(1-speed_)));branch(3,1,1e-6);branch(4,-1,1e-6);
-        branch(0,5,1./180000);branch(6,-1,1./33000);
+        branch(0,5,1./680000);branch(6,-1,1./33000);
         for(int c=0;c<5;++c){gc_[c]=dc?0:2*rate_*caps_[c];branch(ca_[c],cb_[c],gc_[c]);}
     }
     void tick() noexcept {

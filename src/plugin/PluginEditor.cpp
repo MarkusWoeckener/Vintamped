@@ -986,7 +986,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
 
     // Setup Model and Preset Selectors
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
-                  { "65 Blackface", "59 Tweed", "62 Bluesbreaker", "63 AC30", "81 JCM800", "Custom" });
+                  { "65 Blackface", "59 Tweed", "Bluesbreaker 1962", "63 AC30", "81 JCM800", "Custom" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
                   { "None", "Bluesbreaker", "TS9", "SD1", "FuzzFace", "TrebleBooster" });
     setupComboBox(preampTypeBox_, "preamp_type", "PREAMP TYPE",
@@ -994,7 +994,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupComboBox(powerampTypeBox_, "poweramp_type", "POWERAMP TYPE",
                   { "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "4x EL34 100W" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
-                  { "Deluxe 1x12", "Tweed 4x10", "Greenback 4x12", "Blue Alnico 2x12", "Vintage30 4x12" });
+                  { "Deluxe 1x12", "Tweed 4x10", "Greenback 4x12", "Blue Alnico 2x12", "Vintage30 4x12", "2x12 Alnico offen" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
@@ -2635,7 +2635,7 @@ juce::String WDFGuitarRigAudioProcessorEditor::getAmpSectionTitle() const {
         switch (rigPreset) {
             case dsp::circuits::RigPreset::Blackface65: return "2. AMPLIFIER: '65 BLACKFACE DELUXE REVERB";
             case dsp::circuits::RigPreset::Tweed59: return "2. AMPLIFIER: '59 TWEED BASSMAN";
-            case dsp::circuits::RigPreset::Bluesbreaker62: return "2. AMPLIFIER: '62 BLUESBREAKER";
+            case dsp::circuits::RigPreset::Bluesbreaker62: return "2. AMPLIFIER: BLUESBREAKER 1962";
             case dsp::circuits::RigPreset::AC30Chime: return "2. AMPLIFIER: '63 AC30 TOP BOOST";
             case dsp::circuits::RigPreset::JCM800HighGain: return "2. AMPLIFIER: '81 JCM800 HIGH GAIN";
             default: break;
@@ -2658,7 +2658,7 @@ juce::String WDFGuitarRigAudioProcessorEditor::getAmpSectionSubtitle() const {
         switch (rigPreset) {
             case dsp::circuits::RigPreset::Blackface65: return "AB763 22W 6V6 + SPRING REVERB";
             case dsp::circuits::RigPreset::Tweed59: return "5F6-A 45W 6L6 TWEED";
-            case dsp::circuits::RigPreset::Bluesbreaker62: return "SERIES II 30W KT66 PLEXI";
+            case dsp::circuits::RigPreset::Bluesbreaker62: return "30W KT66 COMBO / TREMOLO";
             case dsp::circuits::RigPreset::AC30Chime: return "30W CLASS-A EL84 CHIME";
             case dsp::circuits::RigPreset::JCM800HighGain: return "2203 100W / 4x EL34";
             default: break;

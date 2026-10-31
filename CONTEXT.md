@@ -27,7 +27,7 @@
 
 ### Speaker & Akustik
 * **Klippel Non-linear Speaker:** Physikalische Simulation von Auslenkung $x$, Membran-Nichtlinearität $K_{ms}(x)$ und Gegeninduktion (Back-EMF) zurück in den Amp.
-* **Embedded Reference IR:** Feste, im Binary-Payload enthaltene Impulsantworten für die 5 Kern-Rigs (Greenback, Tweed 4x10, Deluxe 1x12, V30 4x12, Blue Alnico 2x12).
+* **Cabinet responses:** Die fünf älteren Cabinet-Antworten sind synthetische Näherungen, keine gemessenen Referenz-IRs. Bluesbreaker2x12Alnico verwendet seit0.9.13 eine dokumentierte Celestion-Blue-Frequenzkurve mit angenäherter offener Abstrahlung; ebenfalls keine Originalbox-Messung. Details: docs/reference-data/bluesbreaker-source-audit.md.
 * **Custom IR Loader:** Dynamische Einbindung externer WAV-Impulsantworten zur Laufzeit.
 
 ### Plugin Integration

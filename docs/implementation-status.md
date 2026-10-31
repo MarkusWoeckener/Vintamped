@@ -92,3 +92,8 @@ control the reference-routed Normal-channel network; eight amp knobs. 6/8 work
 packages (75%), with full component mapping and original-reference acceptance open.
 See [release 0.9.12](releases/0.9.12.md) for nominal device curves, scan uncertainties,
 multirate/base-feedback approximation and the still-open original 2x12 cabinet.
+
+
+## Update 0.9.13 — original cabinet configuration, source correction
+
+Bluesbreaker remains75% (6/8). Tremolo driver corrected180k to680k from the pinned drawing. Four damaged scan labels remain open. Factory cabinet is now open2x12Alnico, using a documented modern-Blue proxy and nominal open-back radiation. No exact historical cabinet measurement or nonlinear-device validation is claimed. Source audit: docs/reference-data/bluesbreaker-source-audit.md; delivery: docs/releases/0.9.13.md.

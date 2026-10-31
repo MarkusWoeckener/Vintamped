@@ -378,8 +378,12 @@ void testContextualLabelsAndStyling() {
 
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Bluesbreaker62));
     reportResult("Bluesbreaker '62 Unified Amp Title & Gold Accent",
-                 editor->getAmpSectionTitle() == "2. AMPLIFIER: '62 BLUESBREAKER" &&
+                 editor->getAmpSectionTitle() == "2. AMPLIFIER: BLUESBREAKER 1962" &&
                  editor->getAmpChassisAccent() == juce::Colour(0xffd4af37));
+
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::Bluesbreaker62);
+    reportResult("Bluesbreaker original open Alnico 2x12 default",
+        processor->getAPVTS().getRawParameterValue("cab_type")->load() == 5.f);
 
     // 5. Test Issue 29: Authentic Faceplate & Knob Skin Colors
     // Tweed 5F6-A: Mirrored chrome faceplate top/bottom, dark bakelite knob cap & black typography

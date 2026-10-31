@@ -1,6 +1,6 @@
 # Aktueller Produktstand und nächste Arbeit
 
-Stand31.10.2026, aktuelle Version0.9.12. Eigentümer Codex, Branch codex/playability-20261031. Antigravity-Auftrag3727 zurückgezogen; Übergang in Gitea3728. Keine weiteren Agentenaufträge vergeben.
+Stand31.10.2026, aktuelle Version0.9.13. Eigentümer Codex, Branch codex/playability-20261031. Antigravity-Auftrag3727 zurückgezogen; Übergang in Gitea3728. Keine weiteren Agentenaufträge vergeben.
 
 ## Erledigt und unabhängig geprüft
 - #3718 wurde am26.10. umgesetzt. Bericht scheiterte an Windows-Textkonvertierung bei ar-p-Binärextraktion. Korrekte ar-x-Extraktion identisch; D-Rendervergleich6Stereo-Fälle bitgleich. Das bedeutet keine Gesamtfreigabe.
@@ -37,3 +37,16 @@ Bassman/JTM45 zweikanaliges V1-Netz, zweite Originallautstaerke und High/Low/Y-E
 
 ## Lieferung 0.9.12
 Markus hat den Bluesbreaker-Combo einschliesslich Tremolo bestaetigt; die Variantenfrage ist beantwortet. Speed/Intensity/Fussschalter und Normal-Kanal-Tremolopfad implementiert. 0.9.12: Mono-/Stereo-ASIO48k/128 ohne Deadline-Ueberschreitung. Vier-Orte-Lieferung wird durch task/work/verification-3735/deployment.json nachgewiesen. Release-/Modellgrenzen: docs/releases/0.9.12.md; Task work/verification-3735. Noch keine Gesamtabnahme. Nach Lieferung: Scanwerte/Transistor-Basisrueckwirkung und Combo2x12 offen; daneben Bassman12AY7-Arbeitspunktkalibrierung und Gesamt-BOM weiterbearbeiten. Codex bleibt alleiniger Entwickler.
+
+
+## Lieferung0.9.13 — Schaltplanabgleich und Alnico-Combo
+680k-Tremolotreiber korrigiert. Offene2x12Alnico als Bluesbreaker-Default geliefert;
+Celestion-Blue-Frequenzkurvenproxy, keine historische Boxenmessung. Details/4offene
+Scanlesarten: docs/reference-data/bluesbreaker-source-audit.md. Abgleich und
+Lieferbelege task/work/verification-3736. Mono-in/Stereo-out48k/128:3ASIO-Faelle0
+Ueberschreitungen,max1830.4us. Unabhaengiges Stereo-in48k/128 und256: rote Laeufe,
+auch alte0.9.12im128er Vergleich rot. Nicht als vollstaendige Stereo-Echtzeitfreigabe
+werten. Naechste eigene Arbeit: Stereo-CPU-Reserve profilieren/verbessern und
+Bassman12AY7-Kalibrierung; vier Scanlesarten brauchen sauberere gleiche Revision.
+Neue Cabinetwahl in alten Projektstaenden explizit waehlen; gespeicherte individuelle
+Cabinetwerte werden nicht ueberschrieben. Keine Antigravity-Auftraege.

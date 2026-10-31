@@ -78,7 +78,7 @@ void testMonoInStereoOutConvolution() {
 
     dsp::circuits::RigManager rig;
     rig.prepare(sampleRate, 64);
-    rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+    rig.setRigPreset(dsp::circuits::RigPreset::AC30Chime);
     rig.setCabBypass(false);
 
     std::vector<float> inputMono(numSamples);

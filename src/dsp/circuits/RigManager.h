@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/convolver/BluesbreakerCabinet.h"
 
 #include "dsp/circuits/pedals/MarshallBluesbreaker.h"
 #include "dsp/circuits/pedals/TubeScreamerTS9.h"
@@ -191,6 +192,7 @@ public:
         revConvolverR_.loadImpulseResponse(irR.data(), irR.size());
 
         // 4. Speaker, Breakup, Cabinet Convolver (Stereo L & R)
+        bluesbreakerCabLength_=convolver::BluesbreakerCabinet::generate(sampleRate_,bluesbreakerCabIR_.data());
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
         cabConvolverL_.prepare(maxBlockSize_, 8192);
@@ -411,6 +413,17 @@ public:
         isCabPrepared_ = true;
 
         switch (cab) {
+            case CabType::BluesbreakerAlnico2x12: {
+                // Two matched 15-ohm Alnico drivers in parallel. Re=11.8/2;
+                // aggregate moving mass/damping/stiffness doubled, Fs=75Hz.
+                // Modern Blue Re/Fs proxy; other parameters remain nominal.
+                speaker_.setParameters({5.9f,.0004f,14.1421356f,.044f,2.6f,9770.9084f,
+                    14500.f,21000.f,3.2e10f,105.f,2.f,.85f,.00393f});
+                // Linear cone resonances already belong to the response curve.
+                // Do not add the old arbitrary high-Q modal peaks a second time.
+                coneBreakup_.setAmount(0.f);
+                break;
+            }
             case CabType::Greenback4x12: {
                 speaker_.setParameters({ 6.5f, 0.00045f, 11.0f, 0.025f, 1.4f, 5500.0f, 15000.0f, 20000.0f, 3.0e10f, 100.0f, 2.0f, 1.8f, 0.00393f });
                 coneBreakup_.setMode(0, { 1300.0f, 5.5f, 0.35f });
@@ -471,6 +484,11 @@ public:
     }
 
     void generateAndLoadCabinetIR(CabType cab) noexcept {
+        if(cab==CabType::BluesbreakerAlnico2x12) {
+            cabConvolverL_.loadImpulseResponse(bluesbreakerCabIR_.data(),bluesbreakerCabLength_,false);
+            cabConvolverR_.loadImpulseResponse(bluesbreakerCabIR_.data(),bluesbreakerCabLength_,false);
+            return; // one mono combo; no invented dual-microphone delay
+        }
         constexpr size_t kIrLen = 512;
         float irL[kIrLen] = { 0.0f };
         float irR[kIrLen] = { 0.0f };
@@ -913,9 +931,12 @@ public:
 
                 // 3. Cabinet impulse response convolution (authentic speaker & cabinet acoustics)
                 const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
-                (void)cabConvolverR_.processSample(pBreakup); // keep Right convolver synchronized
+                if(cabType_ != CabType::BluesbreakerAlnico2x12) (void)cabConvolverR_.processSample(pBreakup);
 
-                constexpr float kOutputCalibration = 0.15f;
+                // Preserve the legacy Greenback left-channel 1kHz line reference at48k.
+                // Fixed gain, independent of host rate; no absolute SPL claim.
+                const float kOutputCalibration = 0.15f *
+                    (cabType_ == CabType::BluesbreakerAlnico2x12 ? 4.5116396f : 1.f);
                 rawOut = pOut * kOutputCalibration * fadeGain_;
             }
 
@@ -1001,9 +1022,12 @@ public:
 
                 // 3. Cabinet impulse response convolution (authentic stereo speaker soundstage)
                 const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;
-                const float pOutR = cabConvolverR_.processSample(pBreakup) * gateGain;
+                const float pOutR = cabType_ == CabType::BluesbreakerAlnico2x12 ? pOutL : cabConvolverR_.processSample(pBreakup) * gateGain;
 
-                constexpr float kOutputCalibration = 0.15f;
+                // Preserve the legacy Greenback left-channel 1kHz line reference at48k.
+                // Fixed gain, independent of host rate; no absolute SPL claim.
+                const float kOutputCalibration = 0.15f *
+                    (cabType_ == CabType::BluesbreakerAlnico2x12 ? 4.5116396f : 1.f);
                 rawOutL = pOutL * kOutputCalibration * fadeGain_;
                 rawOutR = pOutR * kOutputCalibration * fadeGain_;
             }
@@ -1229,6 +1253,8 @@ private:
     dsp::circuits::reverb::SpringReverb springReverb_;
 
     // Speaker, Breakup, Dual Convolvers (Stereo L & R)
+    std::array<float,convolver::BluesbreakerCabinet::capacity> bluesbreakerCabIR_{};
+    size_t bluesbreakerCabLength_=0;
     speaker::KlippelModel speaker_;
     speaker::ConeBreakup coneBreakup_;
     convolver::PartitionedConvolver cabConvolverL_;

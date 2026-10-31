@@ -242,9 +242,10 @@ public:
 
     /**
      * @brief Load and partition an impulse response.
-     * Peak-normalizes and transforms tail segments to frequency domain.
+     * Optionally peak-normalizes (legacy default), then transforms tail segments.
+     * Set normalizePeak=false for already calibrated/sample-rate-scaled responses.
      */
-    void loadImpulseResponse(const float* irData, size_t irLength) noexcept {
+    void loadImpulseResponse(const float* irData, size_t irLength, bool normalizePeak = true) noexcept {
         if (irData == nullptr || irLength == 0) {
             loadDeltaImpulse();
             return;
@@ -257,7 +258,7 @@ public:
         for (size_t i = 0; i < effectiveLength; ++i) {
             peak = std::max(peak, std::abs(irData[i]));
         }
-        const float normFactor = (peak > 1.0e-9f) ? (1.0f / peak) : 1.0f;
+        const float normFactor = (normalizePeak && peak > 1.0e-9f) ? (1.0f / peak) : 1.0f;
 
         // 1. Head Partition (Partition 0, length B = 64 samples)
         std::fill(headIr_.begin(), headIr_.end(), 0.0f);

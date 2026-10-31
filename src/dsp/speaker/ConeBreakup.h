@@ -87,6 +87,7 @@ public:
      * @brief Process a single audio sample (Zero-Heap, noexcept, inline).
      */
     [[nodiscard]] inline float processSample(float in) noexcept {
+        if (amount_ == 0.f) return in; // response-only cabinets have no added modal distortion
         float modalSum = 0.0f;
 
         for (size_t i = 0; i < kNumModes; ++i) {
