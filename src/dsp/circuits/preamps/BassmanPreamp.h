@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/wdf/Triode12AX7.h"
+#include "DualInputStage.h"
 #include "dsp/circuits/ToneStack.h"
 #include <algorithm>
 #include <cmath>
@@ -32,20 +33,23 @@ public:
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
-        v1Stage_.prepare(sampleRate_);
+        inputStage_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
         updateVolumeFilter();
         reset();
     }
 
     void reset() noexcept {
-        v1Stage_.reset();
+        inputStage_.reset();
         toneStack_.reset();
-        vol_s1_ = 0.0f;
         computeV2OperatingPoint();
     }
 
     // --- Controls ---
+    void setNormalVolume(float v) noexcept { normalVolume_=std::clamp(v,0.0f,1.0f); updateVolumeFilter(); }
+    void setInputChannel(int channel) noexcept { inputStage_.setInput(channel); }
+    float getNormalVolume() const noexcept { return normalVolume_; }
+
 
     /**
      * @brief Set Preamp Volume / Gain [0.0 .. 1.0].
@@ -60,7 +64,7 @@ public:
      */
     inline void setBright(bool bright) noexcept {
         bright_ = bright;
-        updateVolumeFilter();
+        inputStage_.setInput(bright ? 0 : 1);
     }
 
     /**
@@ -94,22 +98,13 @@ public:
     [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return vp2a_; }
     [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
     [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
-    [[nodiscard]] inline float getVolB0() const noexcept { return vol_b0_; }
-    [[nodiscard]] inline float getVolB1() const noexcept { return vol_b1_; }
-    [[nodiscard]] inline float getVolA1() const noexcept { return vol_a1_; }
 
     /**
      * @brief Process a single input sample (Vin in Volts).
      * @return Preamp output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. V1 Input Preamp Stage (Warm, full bandwidth cathode bypass)
-        const float v1Out = v1Stage_.processSample(vIn);
-
-        // 2. Physical 5F6-A Volume & 270k Channel Mixer Network with 100pF Bright-Cap
-        // Evaluates exact KCL-derived mixer transfer function directly to V2a grid
-        const float vMix = vol_b0_ * v1Out + vol_s1_;
-        vol_s1_ = vol_b1_ * v1Out - vol_a1_ * vMix;
+        const float vMix = inputStage_.processSample(vIn);
 
         // 3. V2a Gain Stage + V2b DC-coupled Cathode Follower with grid conduction compression
         const float vToneIn = processV2Pair(vMix);
@@ -121,60 +116,7 @@ public:
     }
 
 private:
-    void updateVolumeFilter() noexcept {
-        const double w = static_cast<double>(std::clamp(volume_ * volume_, 0.0f, 1.0f));
-
-        if (w <= 0.0) {
-            vol_b0_ = 0.0f;
-            vol_b1_ = 0.0f;
-            vol_a1_ = 0.0f;
-            vol_s1_ = 0.0f; // Flush filter state on full attenuation
-            return;
-        }
-
-        // Schematic Reference:
-        //  - Fender Musical Instruments Corp., Tweed Bassman Schematic 5F6-A (1958/1960, Sheet 1).
-        //  - Archival reference link: http://www.thevintagesound.com/ffg/schematics/bassman_5f6-a_schem.gif
-        //  - Preamp topology reference: docs/adr/ (Tweed Bassman 5F6-A architecture).
-        // Physical Circuit Topology & Component Values:
-        //  - V1: 12AY7 input stage with Ra = 100k, nominal dynamic plate resistance rp ≈ 25k.
-        //  - Rp = 1 MOhm Audio Volume Potentiometer (active channel).
-        //  - Cb = 100 pF Bright Capacitor across upper track (Bright channel).
-        //  - Rmix1 = 270 kOhm active channel mixer resistor.
-        //  - Rmix2 = 270 kOhm unselected channel mixer resistor to AC ground (grounded wiper).
-        // Model Boundaries & Assumptions:
-        //  - Fixed Rs = Ra || rp = 100k || 25k = 20 kOhm linear source resistance.
-        //  - Second channel wiper is assumed grounded (w2 = 0) in single-channel processing.
-        //  - Downstream V2a grid loading is assumed high impedance (standard real-time model boundary).
-        //  - Confirms linear equivalent network; dynamic V1 load coupling back to plate and non-linear tube impedance variations are preserved per existing accepted real-time boundaries.
-        constexpr double Rp = 1000000.0;
-        constexpr double Rs = 20000.0;
-        constexpr double Rmix1 = 270000.0;
-        constexpr double Rmix2 = 270000.0;
-        constexpr double Rload = Rmix1 + Rmix2; // 540 kOhm
-        constexpr double gainScale = (Rs + Rp) / Rp;
-
-        const double b0 = gainScale * Rmix2 * Rp * w;
-        const double a0 = Rload * (Rp + Rs) + Rp * Rp * w * (1.0 - w) + Rp * Rs * w;
-
-        if (bright_ && w < 1.0) {
-            constexpr double Cb = 100.0e-12; // 100 pF Bright Cap
-            const double b1 = gainScale * Cb * Rmix2 * Rp * Rp * w * (1.0 - w);
-            const double a1 = Cb * Rp * (1.0 - w) * (Rload * (w * Rp + Rs) + w * Rp * Rs);
-
-            const double K = 2.0 * sampleRate_;
-            const double a0_z = a0 + K * a1;
-            const double invA0 = 1.0 / a0_z;
-
-            vol_b0_ = static_cast<float>((b0 + K * b1) * invA0);
-            vol_b1_ = static_cast<float>((b0 - K * b1) * invA0);
-            vol_a1_ = static_cast<float>((a0 - K * a1) * invA0);
-        } else {
-            vol_b0_ = static_cast<float>(b0 / a0);
-            vol_b1_ = 0.0f;
-            vol_a1_ = 0.0f;
-        }
-    }
+    void updateVolumeFilter() noexcept { inputStage_.setVolumes(volume_, normalVolume_); }
 
     /**
      * @brief Compute quiescent operating point for direct-coupled V2a plate - V2b grid pair.
@@ -329,14 +271,8 @@ private:
     float volume_ = 0.6f;
     bool bright_ = true;
 
-    // Volume filter state
-    float vol_b0_ = 1.0f;
-    float vol_b1_ = 0.0f;
-    float vol_a1_ = 0.0f;
-    float vol_s1_ = 0.0f;
-
-    // V1: 12AY7 / 6072 (mu=45, rp~25k), Ra = 100k, Rk = 1640 Ohm (shared 820 Ohm), Ck = 125uF (effective for single half of shared 250uF), Vb = 325V, Cout = 20nF, Rg = 34k (68k || 68k High Input)
-    wdf::TriodeStage v1Stage_{100000.0f, 1640.0f, 125.0e-6f, 34000.0f, 325.0f, 20.0e-9f, 1000000.0f, wdf::make12AY7Params()};
+    float normalVolume_ = 0.0f;
+    DualInputStage inputStage_{false};
 
     // Shared 12AX7 2D LUT
     wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};

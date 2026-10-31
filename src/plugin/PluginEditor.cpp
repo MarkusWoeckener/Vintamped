@@ -1002,6 +1002,8 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupKnob(pedalLevelKnob_, "pedal_level", "LEVEL");
 
     setupKnob(gainKnob_, "gain", "GAIN");
+    setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOL");
+    setupComboBox(inputChannelBox_, "amp_input", "EINGANG / KABEL", {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"});
     setupKnob(bassKnob_, "bass", "BASS");
     setupKnob(middleKnob_, "middle", "MIDDLE");
     setupKnob(trebleKnob_, "treble", "TREBLE");
@@ -2070,6 +2072,13 @@ void WDFGuitarRigAudioProcessorEditor::resized()
 
     // Always hide Sag from the main vintage faceplate (kept in DSP)
     hideKnob(sagKnob_);
+    hideKnob(normalVolumeKnob_);
+    const bool dual = preamp == dsp::circuits::PreampType::Tweed5F6A || preamp == dsp::circuits::PreampType::JTM45;
+    inputChannelBox_.comboBox.setVisible(dual);
+    inputChannelBox_.label.setVisible(dual);
+    inputChannelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
+    inputChannelBox_.label.setBounds(int(faceX), int(faceY + faceH + 12*scale), int(175*scale), int(28*scale));
+    inputChannelBox_.comboBox.setBounds(int(faceX + 180*scale), int(faceY + faceH + 12*scale), int(225*scale), int(28*scale));
 
     if (hasReverb) {
         // --- 7-Slot Layout: Blackface '65 Deluxe Reverb ---
@@ -2107,7 +2116,13 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         hideKnob(reverbDwellKnob_);
         hideKnob(reverbMixKnob_);
 
-        if (preamp == dsp::circuits::PreampType::AC30TopBoost) {
+        if (dual) {
+            hideKnob(masterKnob_);
+            const float gap = 10.0f*scale, width=(faceW-28.0f*scale-5*gap)/6;
+            const float start=faceX+14*scale;
+            KnobControl* controls[] = {&presenceKnob_, &bassKnob_, &middleKnob_, &trebleKnob_, &gainKnob_, &normalVolumeKnob_};
+            for (int i=0;i<6;++i) showAndLayoutKnob(*controls[i], start+i*(width+gap), width);
+        } else if (preamp == dsp::circuits::PreampType::AC30TopBoost) {
             // --- 5-Slot Layout: AC30 Top Boost ---
             // Slots: [TOP BOOST (Gain)] [BASS] [TREBLE] [CUT (Tone Cut)] [MASTER]
             hideKnob(presenceKnob_);
@@ -2183,6 +2198,7 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
     pedalLevelKnob_.label.setText(getLevelKnobLabel(), juce::dontSendNotification);
 
     gainKnob_.label.setText(getGainKnobLabel(), juce::dontSendNotification);
+    normalVolumeKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::JTM45 ? "LOUDNESS II" : "NORMAL VOL", juce::dontSendNotification);
     bassKnob_.label.setText(getBassKnobLabel(), juce::dontSendNotification);
     middleKnob_.label.setText(getMiddleKnobLabel(), juce::dontSendNotification);
     trebleKnob_.label.setText(getTrebleKnobLabel(), juce::dontSendNotification);
@@ -2211,6 +2227,7 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
     };
 
     styleAmpKnob(gainKnob_);
+    styleAmpKnob(normalVolumeKnob_);
     styleAmpKnob(bassKnob_);
     styleAmpKnob(middleKnob_);
     styleAmpKnob(trebleKnob_);
@@ -2314,11 +2331,11 @@ juce::String WDFGuitarRigAudioProcessorEditor::getLevelKnobLabel() const {
 
 juce::String WDFGuitarRigAudioProcessorEditor::getGainKnobLabel() const {
     switch (getCurrentPreampType()) {
-        case dsp::circuits::PreampType::Tweed5F6A: return "VOLUME";
+        case dsp::circuits::PreampType::Tweed5F6A: return "BRIGHT VOL";
         case dsp::circuits::PreampType::BlackfaceAB763: return "VOLUME";
         case dsp::circuits::PreampType::JCM800_2203: return "PRE-AMP";
         case dsp::circuits::PreampType::AC30TopBoost: return "TOP BOOST";
-        case dsp::circuits::PreampType::JTM45:
+        case dsp::circuits::PreampType::JTM45: return "LOUDNESS I";
         default: return "GAIN";
     }
 }

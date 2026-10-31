@@ -20,6 +20,8 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     pedalToneParam_ = apvts_.getRawParameterValue("pedal_tone");
     pedalLevelParam_ = apvts_.getRawParameterValue("pedal_level");
     pedalTS9ModParam_ = apvts_.getRawParameterValue("pedal_ts9_mod");
+    normalVolumeParam_ = apvts_.getRawParameterValue("volume_normal");
+    inputChannelParam_ = apvts_.getRawParameterValue("amp_input");
     gainParam_ = apvts_.getRawParameterValue("gain");
     bassParam_ = apvts_.getRawParameterValue("bass");
     middleParam_ = apvts_.getRawParameterValue("middle");
@@ -216,6 +218,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "output_db", 1 }, "Output Level",
         juce::NormalisableRange<float>(-36.0f, 0.0f, 0.1f), -15.0f));
+    // Append only: preserve all existing host parameter indices.
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"volume_normal",1}, "Normal Volume", juce::NormalisableRange<float>(0.0f,1.0f,0.01f), 0.0f));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"amp_input",1}, "Amp Input Jack", juce::StringArray{"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"}, 0));
     return { params.begin(), params.end() };
 }
 
@@ -368,7 +373,11 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         }
     }
 
-    for (auto& rig : rigManagers_) rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
+    for (auto& rig : rigManagers_) {
+        rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
+        rig.setTargetNormalVolume(normalVolumeParam_->load(std::memory_order_relaxed));
+        rig.setInputChannel(static_cast<int>(std::round(inputChannelParam_->load(std::memory_order_relaxed))));
+    }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
                      pedalDrive, pedalTone, pedalLevel, pedalTS9Mod,
@@ -415,6 +424,8 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
 
     const auto cfg = dsp::circuits::getPresetConfig(preset);
     setParam("gain", cfg.gain);
+    setParam("volume_normal", cfg.gain);
+    setParam("amp_input", 0.0f);
     setParam("bass", cfg.bass);
     setParam("middle", cfg.middle);
     setParam("treble", cfg.treble);

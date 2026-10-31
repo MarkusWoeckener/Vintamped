@@ -30,3 +30,6 @@ Sampleweise Lautsprecherkopplung beseitigt fs/16-Seitenbaender; Belege task/work
 
 ## Aktuelle Lieferung0.9.10
 Rangemaster nominales Netz inklusive aller9R/C/Q und beider Transistoruebergaenge/Last gekoppelt; Referenz und Grenzen docs/releases/0.9.10.md. Menschliches Hoeren offen. Naechste eigene Produktarbeit: Bassman/JTM45 zwei Kanaele und Originalvolumes, geteilte Kathode und Lastwechsel erhalten.
+
+## Aktuelle Arbeit0.9.11
+Bassman/JTM45 zweikanaliges V1-Netz, zweite Originallautstaerke und High/Low/Y-Eingangsauswahl integriert. docs/releases/0.9.11.md und task/work/verification-3734. Abschlusslieferung nach ASIO/Manifest. Offen: Marshall-Zielvariante (bisheriger Combo-Plan enthaelt Tremolo, UI/JTM45-Bezeichnung gemischt), Tremolo Speed/Intensity; Bassman12AY7-Arbeitspunktkalibrierung und Gesamtbauteilabgleich. Nicht als Gesamtprojektabschluss melden.

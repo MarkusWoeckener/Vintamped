@@ -1,229 +1,43 @@
-#include <iostream>
-#include <iomanip>
-#include <cmath>
-#include <cassert>
+#include "dsp/circuits/preamps/DualInputStage.h"
 #include <complex>
-#include <vector>
-#include <numbers>
-#include <algorithm>
-
-#include "dsp/circuits/preamps/BassmanPreamp.h"
-#include "dsp/circuits/preamps/BluesbreakerPreamp.h"
-
-using C = std::complex<double>;
-
-// Independent physical circuit reference (Codex mixer-oracle specification)
-// Models:
-// - Rs: source impedance (12AY7 || 100k = 20k for Bassman; 12AX7 || 100k = 38.46k for JTM45)
-// - Upper pot segment (1M * (1 - w)) in parallel with 100 pF bright cap (if bright switch engaged)
-// - Lower pot segment (1M * w) in parallel with second mixer resistor branch (270k + 270k = 540k, other channel grounded)
-// - Normalization: undoes preceding stage's 1-Mohm loaded source normalization factor
-static C circuitReference(double w, bool bright, double omega, double rs) {
-    if (w <= 0.0) return C(0.0, 0.0);
-    constexpr double Rp = 1.0e6;
-    constexpr double RmixTotal = 540.0e3;
-    constexpr double Cb = 100.0e-12;
-
-    C upper = (w >= 1.0) ? C(0.0, 0.0) : 1.0 / (1.0 / (Rp * (1.0 - w)) + C(0.0, omega * (bright ? Cb : 0.0)));
-    double lower = 1.0 / (1.0 / (Rp * w) + 1.0 / RmixTotal);
-
-    return (lower / (rs + upper + lower)) * 0.5 * ((rs + Rp) / Rp);
+#include <iostream>
+using C=std::complex<double>;
+// Independent frequency-domain KCL: solve all ten physical nodes together.
+// Triode derivatives are numerical differences, not product Newton derivatives.
+C reference(bool m,float volume,float normal,int input,double f,double fs) {
+ using namespace dsp; circuits::preamps::DualInputStage dc(m);dc.setVolumes(volume,normal);dc.reset();
+ wdf::Triode2DLUT tube(m?wdf::TriodeKorenParameters{}:wdf::make12AY7Params());
+ double k=dc.cathode(),p=dc.plate(0),eps=.001;
+ auto current=[&](double g,double a){float ia,gm,gp;tube.lookupIaAndDerivatives(float(g),float(a),ia,gm,gp);return double(ia);};
+ double gm=(current(-k+eps,p-k)-current(-k-eps,p-k))/(2*eps);
+ double gp=(current(-k,p-k+eps)-current(-k,p-k-eps))/(2*eps);
+ C a[10][11]{};C s(0,2*fs*std::tan(3.141592653589793*f/fs));
+ auto branch=[&](int u,int v,C y){a[u][u]+=y;if(v>=0){a[v][v]+=y;a[u][v]-=y;a[v][u]-=y;}};
+ for(int i=0;i<2;++i){branch(i,-1,1e-5);branch(8+i,-1,1./34000);branch(i,3+i,s*20e-9);
+  double w=(i?normal:volume);w*=w;branch(3+i,5+i,1/std::max(.001,1e6*(1-w)));branch(5+i,-1,1/std::max(.001,1e6*w));branch(5+i,7,1./270000);
+  a[i][i]+=gp;a[i][8+i]+=gm;a[i][2]-=gp+gm;a[2][i]-=gp;a[2][8+i]-=gm;a[2][2]+=gp+gm;
+ }
+ branch(2,-1,1./820+s*250e-6);branch(3,5,s*100e-12);if(m)branch(5,7,s*500e-12);
+ a[8][10]=(input==0||input==2)?1./34000:0;a[9][10]=(input==1||input==2)?1./34000:0;
+ for(int k=0;k<10;++k){int p=k;for(int i=k+1;i<10;++i)if(abs(a[i][k])>abs(a[p][k]))p=i;
+  for(int j=k;j<11;++j)std::swap(a[p][j],a[k][j]);C d=a[k][k];for(int j=k;j<11;++j)a[k][j]/=d;
+  for(int i=0;i<10;++i)if(i!=k){C d=a[i][k];for(int j=k;j<11;++j)a[i][j]-=d*a[k][j];}}
+ return a[7][10];
 }
-
-int main() {
-    std::cout << "=================================================================\n";
-    std::cout << "Bassman 5F6-A & JTM45 Mixer Network Verification (Codex Oracle)\n";
-    std::cout << "=================================================================\n";
-
-    using namespace dsp::circuits::preamps;
-    int failures = 0;
-
-    // -------------------------------------------------------------------------
-    // 1. Comprehensive Bilinear Transform Complex Frequency Response Verification
-    //    600 test points: 2 models, 3 sample rates, 10 knob values, 2 bright states, 5 frequencies
-    //    Complex tolerance: <= 1.0e-5
-    // -------------------------------------------------------------------------
-    std::cout << "\n--- 1. Evaluating 600 Filter Coefficient Points against Circuit Oracle ---\n";
-    constexpr double pi = std::numbers::pi;
-    const std::vector<double> sampleRates = {44100.0, 48000.0, 192000.0};
-    const std::vector<float> knobs = {0.0f, 0.005f, 0.009f, 0.01f, 0.1f, 0.3f, 0.5f, 0.7f, 0.9f, 1.0f};
-    const std::vector<double> frequencies = {0.0, 100.0, 1000.0, 5000.0, 10000.0};
-
-    for (int model = 0; model < 2; ++model) {
-        const char* modelName = (model == 0) ? "Fender 5F6-A Bassman" : "Marshall JTM45 Bluesbreaker";
-        const double rs = (model == 0) ? 20000.0 : 38461.53846;
-        double maxError = 0.0;
-        int count = 0;
-
-        for (double sr : sampleRates) {
-            BassmanPreamp bass;
-            BluesbreakerPreamp bb;
-            bass.prepare(sr);
-            bb.prepare(sr);
-
-            for (float knob : knobs) {
-                for (bool bright : {false, true}) {
-                    bass.setVolume(knob);
-                    bass.setBright(bright);
-                    bb.setGain(knob);
-                    bb.setBrightChannel(bright);
-
-                    const double b0 = (model == 0) ? bass.getVolB0() : bb.getGainB0();
-                    const double b1 = (model == 0) ? bass.getVolB1() : bb.getGainB1();
-                    const double a1 = (model == 0) ? bass.getVolA1() : bb.getGainA1();
-
-                    for (double f : frequencies) {
-                        const C z = std::exp(C(0.0, -2.0 * pi * f / sr));
-                        const C actual = (b0 + b1 * z) / (1.0 + a1 * z);
-
-                        // Pre-warped analog angular frequency for BLT
-                        const double omegaWarped = 2.0 * sr * std::tan(pi * f / sr);
-                        const double w = static_cast<double>(knob * knob);
-                        const C ref = circuitReference(w, bright, omegaWarped, rs);
-
-                        const double err = std::abs(actual - ref);
-                        maxError = std::max(maxError, err);
-                        ++count;
-
-                        if (!std::isfinite(err) || err > 1.0e-5) {
-                            if (failures < 10) {
-                                std::printf("FAIL model=%s fs=%.0f knob=%.4f bright=%d f=%.0f actual=(%.7g, %.7g) expected=(%.7g, %.7g) err=%.9g\n",
-                                            modelName, sr, knob, bright ? 1 : 0, f,
-                                            actual.real(), actual.imag(), ref.real(), ref.imag(), err);
-                            }
-                            ++failures;
-                        }
-                    }
-                }
-            }
-        }
-        std::printf("Model: %-28s | Comparisons: %3d | Max Error: %.3e (Tolerance: 1.0e-5)\n",
-                    modelName, count, maxError);
-    }
-
-    if (failures != 0) {
-        std::cerr << "FAILED: " << failures << " comparison checks exceeded tolerance!\n";
-        return 1;
-    }
-    std::cout << ">>> All 600 complex frequency comparisons PASSED! <<<\n";
-
-    // -------------------------------------------------------------------------
-    // 2. Gegenprobe (Negative Counter-Test against Uncoupled / Pauschal Filters)
-    //    Proves the test suite is sensitive and rejects uncoupled or naive models.
-    // -------------------------------------------------------------------------
-    std::cout << "\n--- 2. Gegenprobe: Verifying Sensitivity to Uncoupled / Naive Filters ---\n";
-    {
-        // Counter-test 1: Naive uncoupled potentiometer without mixer loading (Vout = w * Vin)
-        // With bright capacitor at 10 kHz, knob = 0.5, real circuit has significant treble boost.
-        constexpr double sr = 48000.0;
-        constexpr double f = 10000.0;
-        constexpr float knob = 0.5f;
-        const double w = knob * knob;
-        const double omegaWarped = 2.0 * sr * std::tan(pi * f / sr);
-        const C refBright = circuitReference(w, true, omegaWarped, 20000.0);
-
-        // A naive pauschal filter (e.g. constant divider without treble peaking or loading)
-        const C naiveDivider = C(w * 0.5, 0.0);
-        const double naiveErr = std::abs(naiveDivider - refBright);
-
-        std::cout << "Naive divider error vs physical bright circuit at 10 kHz: " << naiveErr << "\n";
-        if (naiveErr < 0.05) {
-            std::cerr << "FAIL: Gegenprobe failed! Naive model was not rejected (error too small).\n";
-            return 1;
-        }
-
-        // Counter-test 2: Old coarse zero-threshold behavior (treating knob=0.005 as muted)
-        // At knob=0.005, true network has DC gain H ≈ 1.25e-5.
-        const C refTiny = circuitReference(0.005 * 0.005, false, 0.0, 20000.0);
-        const C coarseMuted = C(0.0, 0.0);
-        const double coarseErr = std::abs(coarseMuted - refTiny);
-        std::cout << "Old w<=1e-4 cutoff error at knob=0.005: " << coarseErr << "\n";
-        if (coarseErr <= 1.0e-5) {
-            std::cerr << "FAIL: Gegenprobe failed! Coarse cutoff should exceed 1e-5 tolerance.\n";
-            return 1;
-        }
-
-        std::cout << ">>> Gegenprobe PASSED: Uncoupled and coarse filters successfully rejected! <<<\n";
-    }
-
-    // -------------------------------------------------------------------------
-    // 3. Dynamic Filter State and Muting / Re-opening Verification
-    //    Verifies that setting volume to 0 flushes filter state and re-opening
-    //    produces clean, finite output without DC offsets, clicks or instability.
-    // -------------------------------------------------------------------------
-    std::cout << "\n--- 3. Dynamic Zero-Muting and State Flushing Test ---\n";
-    {
-        BassmanPreamp bass;
-        BluesbreakerPreamp bb;
-        bass.prepare(48000.0);
-        bb.prepare(48000.0);
-        bass.setVolume(0.5f);
-        bb.setGain(0.5f);
-        bass.reset();
-        bb.reset();
-
-        // Feed signal to ensure internal filters and state variables are active
-        for (int i = 0; i < 2000; ++i) {
-            const float in = 0.5f * static_cast<float>(std::sin(2.0 * pi * 440.0 * (i / 48000.0)));
-            (void)bass.processSample(in);
-            (void)bb.processSample(in);
-        }
-
-        // Mute volume/gain to 0.0: DF2T state is flushed immediately
-        bass.setVolume(0.0f);
-        bb.setGain(0.0f);
-
-        assert(bass.getVolB0() == 0.0f && bass.getVolB1() == 0.0f && bass.getVolA1() == 0.0f);
-        assert(bb.getGainB0() == 0.0f && bb.getGainB1() == 0.0f && bb.getGainA1() == 0.0f);
-
-        // Allow DC-blocking caps in downstream stages to discharge
-        for (int i = 0; i < 4800; ++i) {
-            (void)bass.processSample(0.5f);
-            (void)bb.processSample(0.5f);
-        }
-
-        // Now with continuous large input, output must remain muted (< 1e-4 V residual DC/leakage)
-        for (int i = 0; i < 500; ++i) {
-            const float in = 0.5f * static_cast<float>(std::sin(2.0 * pi * 440.0 * (i / 48000.0)));
-            float outBass = bass.processSample(in);
-            float outBB = bb.processSample(in);
-            if (std::abs(outBass) > 1.0e-3f || !std::isfinite(outBass)) {
-                std::cerr << "FAIL: Bassman output not muted during volume=0.0 (got " << outBass << ")!\n";
-                return 1;
-            }
-            if (std::abs(outBB) > 1.0e-3f || !std::isfinite(outBB)) {
-                std::cerr << "FAIL: Bluesbreaker output not muted during gain=0.0 (got " << outBB << ")!\n";
-                return 1;
-            }
-        }
-
-        // Re-open volume to 0.5f
-        bass.setVolume(0.5f);
-        bb.setGain(0.5f);
-        float maxReopenBass = 0.0f;
-        float maxReopenBB = 0.0f;
-        for (int i = 0; i < 2000; ++i) {
-            const float in = 0.5f * static_cast<float>(std::sin(2.0 * pi * 440.0 * (i / 48000.0)));
-            float outBass = bass.processSample(in);
-            float outBB = bb.processSample(in);
-            if (!std::isfinite(outBass) || !std::isfinite(outBB)) {
-                std::cerr << "FAIL: Output non-finite after re-opening volume!\n";
-                return 1;
-            }
-            maxReopenBass = std::max(maxReopenBass, std::abs(outBass));
-            maxReopenBB = std::max(maxReopenBB, std::abs(outBB));
-        }
-
-        if (maxReopenBass < 0.1f || maxReopenBB < 0.1f) {
-            std::cerr << "FAIL: Output did not recover after re-opening volume!\n";
-            return 1;
-        }
-        std::cout << ">>> Dynamic zero-muting and recovery PASSED! <<<\n";
-    }
-
-    std::cout << "\n=================================================================\n";
-    std::cout << ">>> ALL MIXER COUPLING AND REGRESSION TESTS COMPLETED: EXIT 0 <<<\n";
-    std::cout << "=================================================================\n";
-
-    return 0;
+int main(){int bad=0;constexpr double fs=192000,pi=3.141592653589793;
+ for(bool m:{false,true})for(int input=0;input<3;++input)for(float volume:{.25f,.8f})for(double f:{100.,1000.,5000.}){
+  dsp::circuits::preamps::DualInputStage d(m);d.setVolumes(volume,.6f);d.setInput(input);d.prepare(fs);C out{},in{};
+  for(int n=0;n<96000;++n){double phase=2*pi*f*n/fs;float x=.001f*std::sin(phase),y=d.processSample(x);if(n>=48000){C e=std::exp(C(0,-phase));out+=double(y)*e;in+=double(x)*e;}}
+  C ref=reference(m,volume,.6f,input,f,fs),actual=out/in;double error=abs(actual-ref)/abs(ref);
+  bool pass=std::isfinite(error)&&error<.02&&d.failures()==0;if(!pass)++bad;
+  std::cout<<m<<' '<<input<<' '<<volume<<' '<<f<<" relative_error="<<error<<" pass="<<pass<<'\n';
+ }
+ // All jack routings, large signal, original pot end points.
+ for(bool m:{false,true})for(int input=0;input<5;++input)for(float a:{0.f,.5f,1.f})for(float b:{0.f,.5f,1.f}){
+  dsp::circuits::preamps::DualInputStage d(m);d.setVolumes(a,b);d.setInput(input);d.prepare(fs);double peak=0;
+  for(int n=0;n<24000;++n){float y=d.processSample(.5f*std::sin(2*pi*997*n/fs));if(!std::isfinite(y))++bad;peak=std::max(peak,double(std::abs(y)));}
+  bool pass=peak<200&&d.failures()==0;if(a==0&&b==0)pass&=peak<1e-5;if(!pass)++bad;
+  std::cout<<"stress "<<m<<' '<<input<<' '<<a<<' '<<b<<" peak="<<peak<<" failures="<<d.failures()<<" pass="<<pass<<'\n';
+ }
+ return bad?1:0;
 }

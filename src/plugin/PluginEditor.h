@@ -206,6 +206,8 @@ private:
 
     // Preamp Controls
     KnobControl gainKnob_;
+    KnobControl normalVolumeKnob_;
+    ComboBoxControl inputChannelBox_;
     KnobControl bassKnob_;
     KnobControl middleKnob_;
     KnobControl trebleKnob_;

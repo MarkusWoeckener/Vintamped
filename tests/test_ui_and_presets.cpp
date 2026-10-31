@@ -446,6 +446,27 @@ void testRangemasterOriginalControlAndRelease() {
     reportResult("Progress exposes scope and open components for all ten models",report.contains("Keine Bauteilquote") && report.contains("[OFFEN] Alle Bauteile") && report.contains("Rangemaster") && report.contains("JCM800"));
 }
 
+void testOriginalDualChannels() {
+    for(int model: {1,2}) {
+        auto p=std::make_unique<WDFGuitarRigAudioProcessor>(); auto& state=p->getAPVTS();
+        p->applySmartPresetDefaults(static_cast<dsp::circuits::RigPreset>(model));
+        auto set=[&](const char* id,float v){auto* a=state.getParameter(id);a->setValueNotifyingHost(a->convertTo0to1(v));};
+        set("rig_preset",float(model));set("volume_normal",.73f);set("amp_input",4);
+        auto e=std::make_unique<WDFGuitarRigAudioProcessorEditor>(*p);e->updateContextualUI();
+        int knobs=0;bool master=false,normal=false,jack=false;
+        for(auto* c:e->getChildren()) {
+            if(auto* k=dynamic_cast<juce::Slider*>(c)) if(k->isVisible() && k->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag && k->getX()>e->getWidth()*.27f)++knobs;
+            if(auto* l=dynamic_cast<juce::Label*>(c)) if(l->isVisible()){master|=l->getText()=="MASTER";normal|=l->getText()=="NORMAL VOL"||l->getText()=="LOUDNESS II";}
+            if(auto* b=dynamic_cast<juce::ComboBox*>(c)) if(b->isVisible()&&b->getText()=="Normal Low")jack=true;
+        }
+        reportResult("Dual amp has six original amp pots, no extra master, selectable jack "+std::to_string(model),knobs==6&&!master&&normal&&jack);
+        juce::MemoryBlock saved;p->getStateInformation(saved);
+        auto q=std::make_unique<WDFGuitarRigAudioProcessor>();q->setStateInformation(saved.getData(),int(saved.getSize()));q->prepareToPlay(48000,128);
+        juce::AudioBuffer<float> audio(2,128);audio.clear();juce::MidiBuffer midi;q->processBlock(audio,midi);
+        reportResult("Normal volume and jack survive restore and audio "+std::to_string(model),std::abs(q->getAPVTS().getRawParameterValue("volume_normal")->load()-.73f)<1e-6&&q->getAPVTS().getRawParameterValue("amp_input")->load()==4);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -472,6 +493,7 @@ int main() {
         testAPVTSStateSaveRestore();
         testRestoredControlsSurviveAudio();
         testRangemasterOriginalControlAndRelease();
+        testOriginalDualChannels();
         std::cout << "testAPVTSStateSaveRestore() done." << std::endl;
 
         std::cout << "Running testPedalBypassParameterAndState()..." << std::endl;

@@ -1,6 +1,6 @@
-# Implementierungsstand0.9.8
+# Implementierungsstand0.9.11
 
-Gleich gewichtete Arbeitspakete, keine Bauteilquote, Klangtreue oder physikalische Fehlerquote. Teilweise/offen zaehlt0. Acht Pakete je Modell; Anzeige rundet auf ganze Prozent. Die Zahl misst weder Aufwand noch Originaltreue. Vollstaendige Bauteilabdeckung ist derzeit bei keinem Modell nachgewiesen.
+Gleich gewichtete Arbeitspakete, keine Bauteilquote, Klangtreue oder physikalische Fehlerquote. Teilweise/offen zaehlt0. Acht Pakete je Modell; Anzeige rundet auf ganze Prozent. Die Zahl misst weder Aufwand noch Originaltreue. Rangemaster: alle neun R/C/Q-Positionen zugeordnet. Bei den Gesamtamps ist die vollstaendige Bauteilabdeckung noch nicht nachgewiesen.
 
 1. Referenz und Variante festgelegt
 2. Eingangsnetz implementiert
@@ -17,17 +17,17 @@ AB763 Deluxe: Referenz im bisherigen Audit. Ein Kanal; Tremolo und Normal-Kanal 
 
 Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
 
-## Tweed Bassman 5F6-A: 63% (5/8)
+## Tweed Bassman 5F6-A: 75% (6/8)
 
-5F6-A Originalscan im Audit2317. Zweiter Kanal auf Null; statische Quellimpedanz im270k-Mischer. Generischer PI/6L6- und Uebertragermodell-Anteil. Zweite Lautstaerke fehlt; Zusatz-Master.
+Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. Generischer PI/6L6/Trafo und12AY7-DC-Kalibrierung bleiben offen. Details docs/releases/0.9.11.md.
 
-Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
+Erledigt:1,2,3,4,5,7. Offen:6,8.
 
 ## JTM45 / Bluesbreaker: 63% (5/8)
 
-jtm45tr.gif im Audit2317. PI/KT66-Gitterkopplung implementiert. PI-Versorgung0.975*B+ ist Naeherung. Zweiter Eingangskanal und Tremolo des referenzierten Combo-Plans fehlen; Zusatz-Master.
+Beide Eingangskanaele/Loudness, gemeinsame Kathode und Mixer produktiv; High/Low/Parallelwahl. Zusatz-Master entfernt. Tremolo samt Speed/Intensity des referenzierten Combo-Plans noch offen; Originalbedienung daher weiterhin unvollstaendig. Mixer-C-Wert im Originalscan schlecht lesbar, nominal500pF. Details docs/releases/0.9.11.md.
 
-Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
+Erledigt:1,2,3,4,7. Offen:5,6,8.
 
 ## AC30 Top Boost: 50% (4/8)
 

@@ -205,6 +205,7 @@ public:
         smoothedPedalTone_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedPedalLevel_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedGain_.reset(sampleRate_, kDefaultRampTimeSec);
+        smoothedNormalVolume_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedBass_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedMiddle_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedTreble_.reset(sampleRate_, kDefaultRampTimeSec);
@@ -512,6 +513,15 @@ public:
         smoothedGain_.setCurrentAndTargetValue(val);
         applyGain(val);
     }
+    inline void setNormalVolume(float val) noexcept { smoothedNormalVolume_.setCurrentAndTargetValue(val); applyNormalVolume(val); }
+    inline void setTargetNormalVolume(float val) noexcept { smoothedNormalVolume_.setTargetValue(val); }
+    inline void setInputChannel(int channel) noexcept {
+        channel=std::clamp(channel,0,4);
+        if(channel==inputChannel_) return;
+        inputChannel_=channel;
+        preampBassman_.setInputChannel(channel); preampBluesbreaker_.setInputChannel(channel);
+        updateInputCoupling();
+    }
     inline void setTargetGain(float val) noexcept { smoothedGain_.setTargetValue(val); }
     [[nodiscard]] inline float getSmoothedGain() const noexcept { return smoothedGain_.getCurrentValue(); }
 
@@ -603,9 +613,9 @@ public:
     [[nodiscard]] inline AmpInputSpec getPreampInputSpec() const noexcept {
         switch (preampType_) {
             case PreampType::JTM45:
-                return { 1000000.0f, 34000.0f, 200.0e-12f };
+                return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 200.0e-12f };
             case PreampType::Bassman5F6A:
-                return { 1000000.0f, 34000.0f, 160.0e-12f };
+                return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 160.0e-12f };
             case PreampType::BlackfaceAB763:
                 return { 1000000.0f, 34000.0f, 200.0e-12f };
             case PreampType::JCM800:
@@ -761,7 +771,7 @@ public:
         return smoothedPedalDrive_.isSmoothing() ||
                smoothedPedalTone_.isSmoothing()  ||
                smoothedPedalLevel_.isSmoothing() ||
-               smoothedGain_.isSmoothing()       ||
+               smoothedGain_.isSmoothing()       || smoothedNormalVolume_.isSmoothing() ||
                smoothedBass_.isSmoothing()       ||
                smoothedMiddle_.isSmoothing()     ||
                smoothedTreble_.isSmoothing()     ||
@@ -784,6 +794,10 @@ public:
         if (smoothedPedalLevel_.isSmoothing()) {
             smoothedPedalLevel_.skip(numSamples);
             applyPedalLevel(smoothedPedalLevel_.getCurrentValue());
+        }
+        if (smoothedNormalVolume_.isSmoothing()) {
+            smoothedNormalVolume_.skip(numSamples);
+            applyNormalVolume(smoothedNormalVolume_.getCurrentValue());
         }
         if (smoothedGain_.isSmoothing()) {
             smoothedGain_.skip(numSamples);
@@ -1186,6 +1200,7 @@ private:
     PreampType preampType_ = PreampType::JTM45;
     PowerampType powerampType_ = PowerampType::KT66_30W;
     CabType cabType_ = CabType::Greenback4x12;
+    int inputChannel_ = 0;
     bool isCabPrepared_ = false;
 
     // Pedals
@@ -1304,6 +1319,7 @@ private:
     dsp::utils::SmoothedValue<float> smoothedPedalTone_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedPedalLevel_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedGain_{0.5f};
+    dsp::utils::SmoothedValue<float> smoothedNormalVolume_{0.0f};
     dsp::utils::SmoothedValue<float> smoothedBass_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedMiddle_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedTreble_{0.5f};
@@ -1338,6 +1354,8 @@ private:
         pedalTrebleBooster_.setLevel(val);
         updateInputCoupling();
     }
+
+    inline void applyNormalVolume(float val) noexcept { preampBassman_.setNormalVolume(val); preampBluesbreaker_.setNormalVolume(val); }
 
     inline void applyGain(float val) noexcept {
         switch (preampType_) {
@@ -1396,6 +1414,7 @@ private:
     }
 
     inline void applyMaster(float val) noexcept {
+        if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45) val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::JCM800) {
             preampJCM800_.setMasterVolume(val);
             // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface
@@ -1421,6 +1440,7 @@ private:
         applyPedalTone(smoothedPedalTone_.getCurrentValue());
         applyPedalLevel(smoothedPedalLevel_.getCurrentValue());
         applyGain(smoothedGain_.getCurrentValue());
+        applyNormalVolume(smoothedNormalVolume_.getCurrentValue());
         applyBass(smoothedBass_.getCurrentValue());
         applyMiddle(smoothedMiddle_.getCurrentValue());
         applyTreble(smoothedTreble_.getCurrentValue());

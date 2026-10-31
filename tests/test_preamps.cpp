@@ -239,6 +239,7 @@ void testBluesbreakerPreamp() {
 
     // Test 2: Bright vs Normal channel frequency response
     bb.setBrightChannel(true);
+    bb.setNormalVolume(0.4f); // Separate original channel II volume.
     bb.setGain(0.4f);
     const double brightHigh = measureFourierResponse(bb, 2500.0, sampleRate, 0.001f);
     const double brightLow = measureFourierResponse(bb, 80.0, sampleRate, 0.001f);
@@ -255,7 +256,7 @@ void testBluesbreakerPreamp() {
          << ", Normal Channel = " << normalRatio << " (Bright Emphasis Delta = "
          << brightnessDiffDb << " dB)";
 
-    reportResult("Bluesbreaker Bright Channel (0.68uF) vs Normal Channel (250uF)",
+    reportResult("Bluesbreaker Bright vs Normal (shared 250uF cathode)",
                  (brightnessDiffDb > 1.0), msg2.str());
 
     // Test 3: Galvanic DC-coupling V2 Operating Point & Grid Conduction Compression
