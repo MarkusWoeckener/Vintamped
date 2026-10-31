@@ -98,7 +98,7 @@ private:
         if(!dc)for(int i=0;i<6;++i){b[ca_[i]]-=hist_[i];if(cb_[i]>=0)b[cb_[i]]+=hist_[i];}
         for(int i=0;i<N;++i)for(int j=0;j<N;++j)vlin[i]+=inv_[i][j]*b[j];
         for(int i=0;i<Q;++i)xl[i]=vlin[pn_[i]]-(kn_[i]<0?0:vlin[kn_[i]]);
-        double c[Q]{},err=0;
+        double c[Q]{},err=0;bool converged=false;
         for(int iter=0;iter<(dc?48:20);++iter){
             double jac[Q][Q]{},a[4][5]{};currents(x_,c,jac);err=0;
             double target=xl[4];for(int j=0;j<4;++j)target-=R_[4][j]*c[j];
@@ -108,7 +108,7 @@ private:
                 for(int j=0;j<4;++j){a[i][j]=(i==j);for(int k=0;k<4;++k)a[i][j]+=(R_[i][k]-R_[i][4]*slope*R_[4][k])*jac[k][j];}
                 err=std::max(err,std::abs(a[i][4]));
             }
-            if(err<1e-5)break;
+            if(err<1e-5){converged=true;break;}
             for(int k=0;k<4;++k){int p=k;for(int j=k+1;j<4;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
                 for(int j=k;j<5;++j)std::swap(a[p][j],a[k][j]);
                 for(int i=k+1;i<4;++i){double m=a[i][k]/a[k][k];for(int j=k;j<5;++j)a[i][j]-=m*a[k][j];}}
@@ -116,9 +116,14 @@ private:
             double scale=1;for(int i=0;i<4;++i)scale=std::min(scale,(i%2?30.:2.)/std::max(1e-10,std::abs(d[i])));
             for(int i=0;i<4;++i)x_[i]-=scale*d[i];
         }
-        double jac[Q][Q]{};currents(x_,c,jac);
-        double target=xl[4];for(int j=0;j<4;++j)target-=R_[4][j]*c[j];
-        double slope;c[4]=collector(target,slope);
+        // A converged iteration already evaluated c at the final x_. Reuse it.
+        // If the iteration budget was exhausted, the final Newton update changed
+        // x_, so refresh currents before reconstructing the physical node voltages.
+        if(!converged){
+            double jac[Q][Q]{};currents(x_,c,jac);
+            double target=xl[4];for(int j=0;j<4;++j)target-=R_[4][j]*c[j];
+            double slope;c[4]=collector(target,slope);
+        }
         for(int i=0;i<N;++i){v_[i]=vlin[i];for(int j=0;j<Q;++j)v_[i]-=M_[i][j]*c[j];}
         if(err>=.01)++failures_;
     }
