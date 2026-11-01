@@ -79,3 +79,21 @@ Current evidence under the task folder `work/bassman-20261101/`:
 - `input/dynamic-adaptive/results.txt`, `results-rest.txt`, `actual-asio.json`
 - `input/dynamic-adaptive-review/README.md`, `rollback.log`
 - `transformer/capacitance/review/README.md`, `speaker-cache/README.md`
+
+## Measured linear-solver optimization
+
+The native profile identifies ordinary Schur condensation as the largest self-time
+cost (27.37% of the instrumented run, including initialization). An exact rank-two
+representation now replaces nine redundant local right-hand sides by plate and
+grid basis responses. All original equations, tolerances and full15 backward
+residual checks remain; unexpected structure retains the dense fallback.
+
+Independent18-case KCL/Jacobian/long-double and structural-fallback checks pass.
+All five native10s schedules have zero unresolved stages. Cases0-3 differ by at
+most1.06e-7 FS; switched operation differs by at most0.000535 FS over a bounded
+transient with different accepted adaptive subdivisions. This is not bit identity.
+Quiet ABBA total CPU time improves4.97% for BrightHigh and4.35% for switches.
+The deadline is still missed; no deployment is authorized by these measurements.
+Evidence: task `work/bassman-20261101/input/condensed-rank2/README.md`.
+Next: reduce the remaining Schur solve using its verified physical sparsity,
+without removing any coupling, then repeat native correctness and callback timing.

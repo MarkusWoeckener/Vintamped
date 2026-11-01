@@ -157,23 +157,30 @@ public:
     static bool dynamicCondensed(const DynamicMatrix& matrix,const DynamicState& right,DynamicState& result)noexcept{
         std::array<std::array<double,10>,9> a{};
         for(int i=0;i<9;++i){for(int j=0;j<9;++j)a[i][j]=matrix[i][j];a[i][9]=right[i];}
-        double e[2][3][9]{},q[2][3]{};
-        for(int block=0;block<2;++block){const int base=9+3*block;double m[3][13]{};
-            for(int i=0;i<3;++i){for(int j=0;j<3;++j)m[i][j]=matrix[base+i][base+j];for(int j=0;j<9;++j)m[i][3+j]=matrix[base+i][j];m[i][12]=right[base+i];}
+        double u[2][3]{},v[2][3]{},q[2][3]{};
+        for(int block=0;block<2;++block){const int base=9+3*block,pinode=7-block;double m[3][6]{},reciprocal[3]{};
+            // C has only plate and grid rows; the grid row couples one PI plate.
+            // Unexpected B/cross-block structure is also caught by the unchanged
+            // complete backward-residual check below, which uses the real matrix.
+            for(int col=0;col<9;++col)if(matrix[base+1][col]!=0||(col!=pinode&&matrix[base+2][col]!=0))return dynamicDense(matrix,right,result);
+            for(int i=0;i<3;++i){for(int j=0;j<3;++j)m[i][j]=matrix[base+i][base+j];m[i][3]=i==0?1.:0.;m[i][4]=i==2?1.:0.;m[i][5]=right[base+i];}
             for(int k=0;k<3;++k){int p=k;for(int i=k+1;i<3;++i)if(std::abs(m[i][k])>std::abs(m[p][k]))p=i;
                 if(!std::isfinite(m[p][k])||std::abs(m[p][k])<1e-20)return dynamicDense(matrix,right,result);
-                for(int j=k;j<13;++j)std::swap(m[k][j],m[p][j]);
-                for(int i=k+1;i<3;++i){double f=m[i][k]/m[k][k];for(int j=k+1;j<13;++j)m[i][j]-=f*m[k][j];}}
-            for(int i=2;i>=0;--i){double v=m[i][12];for(int j=i+1;j<3;++j)v-=m[i][j]*q[block][j];q[block][i]=v/m[i][i];
-                for(int col=0;col<9;++col){v=m[i][3+col];for(int j=i+1;j<3;++j)v-=m[i][j]*e[block][j][col];e[block][i][col]=v/m[i][i];}}
-            // Only the corresponding PI plate and common secondary have B entries.
-            for(int i:{7-block,8})for(int k=0;k<3;++k){const double b=matrix[i][base+k];a[i][9]-=b*q[block][k];for(int j=0;j<9;++j)a[i][j]-=b*e[block][k][j];}
+                for(int j=k;j<6;++j)std::swap(m[k][j],m[p][j]);reciprocal[k]=1./m[k][k];
+                for(int i=k+1;i<3;++i){double f=m[i][k]*reciprocal[k];for(int j=k+1;j<6;++j)m[i][j]-=f*m[k][j];}}
+            for(int i=2;i>=0;--i){double a0=m[i][3],a2=m[i][4],b=m[i][5];
+                for(int j=i+1;j<3;++j){a0-=m[i][j]*u[block][j];a2-=m[i][j]*v[block][j];b-=m[i][j]*q[block][j];}
+                u[block][i]=a0*reciprocal[i];v[block][i]=a2*reciprocal[i];q[block][i]=b*reciprocal[i];}
+            for(int i:{pinode,8}){double bu=0,bv=0;for(int k=0;k<3;++k){const double b=matrix[i][base+k];a[i][9]-=b*q[block][k];bu+=b*u[block][k];bv+=b*v[block][k];}
+                for(int j=0;j<9;++j)a[i][j]-=bu*matrix[base][j];a[i][pinode]-=bv*matrix[base+2][pinode];}
         }
         for(int k=0;k<9;++k){int p=k;for(int i=k+1;i<9;++i)if(std::abs(a[i][k])>std::abs(a[p][k]))p=i;
             if(!std::isfinite(a[p][k])||std::abs(a[p][k])<1e-22)return dynamicDense(matrix,right,result);
             std::swap(a[k],a[p]);for(int i=k+1;i<9;++i){double f=a[i][k]/a[k][k];for(int j=k+1;j<10;++j)a[i][j]-=f*a[k][j];}}
         for(int i=8;i>=0;--i){double v=a[i][9];for(int j=i+1;j<9;++j)v-=a[i][j]*result[j];result[i]=v/a[i][i];}
-        for(int block=0;block<2;++block)for(int i=0;i<3;++i){double v=q[block][i];for(int j=0;j<9;++j)v-=e[block][i][j]*result[j];result[9+3*block+i]=v;}
+        for(int block=0;block<2;++block){const int base=9+3*block,pinode=7-block;double plate=0;
+            for(int j=0;j<9;++j)plate+=matrix[base][j]*result[j];const double grid=matrix[base+2][pinode]*result[pinode];
+            for(int i=0;i<3;++i)result[base+i]=q[block][i]-u[block][i]*plate-v[block][i]*grid;}
         for(int i=0;i<15;++i){double residual=-right[i],norm=std::abs(right[i]);for(int j=0;j<15;++j){residual+=matrix[i][j]*result[j];norm+=std::abs(matrix[i][j]*result[j]);}
             if(!std::isfinite(residual)||std::abs(residual)>1e-10*std::max(1e-20,norm))return dynamicDense(matrix,right,result);}
         return true;
