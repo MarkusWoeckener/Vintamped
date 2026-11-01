@@ -214,3 +214,15 @@ Full5881/GZ34 candidate remains NOT deployed: actual Focusrite48k/128 fails all5
 
 ### Tagesabschluss / Markus: heute stoppen
 Laufende Same-state-Diagnose abgeschlossen. Keine weiteren Arbeiten am 01.11.2026; naechste Aufnahme fruehestens02.11.2026. Installiert0.9.19; Markus testet gehoert. docs/status-2026-11-01.md enthaelt fertigeBelege, offeneGenauigkeits-/Echtzeitfragen und vorlaeufigeAufwandsschaetzung. KeineC1-/Backtracking24-/power-block2-Promotion. NaechstesZiel: belegtenGrid-Interpolationsfehler beheben, danachEchtzeitqualifikation.
+
+
+### Werkzeugerprobung 01.11.2026, Gitea 3751
+Markus hat nach Tagespause gezielte Werkzeugnutzung/uProf-Erprobung autorisiert.
+AMD uProf 5.3.521 installiert. Direkte DWARF4/5-Auswertung unseres MinGW-Builds
+stuerzt ab; funktionierender TBP-Weg mit EXE-Kopie ohne Debugdaten und externer
+addr2line-Zuordnung: 98,57% native Stichproben zugeordnet, .text/Audiorender
+identisch. Task work/uprof-20261101/README.md, run.py, symbolize.py enthalten
+Belege/Ablauf. Flache Stichproben inklusive Initialisierung, keine ASIO-Freigabe.
+SymPy/SciPy fuer gezielte Referenz/Jacobi-Arbeit und WPR/WPA bei Schedulingfragen
+staerker einsetzen, bestehende ASIO-Harnesses fuer reale Endfreigaben beibehalten.
+Keine Produktcodeaenderung/Deployment; 0.9.19 und Entwicklungspause unveraendert.
