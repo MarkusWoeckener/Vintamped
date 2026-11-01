@@ -24,10 +24,11 @@ public:
     }
     void reset()noexcept{
         if(powerOn_)supply_.reset({432,430,385,325,-48,432},.014);else supply_.reset();output_.reset();speaker_.reset();
-        secondary_=previousSecondary_=0;lastLoads_={.06,.005,.004,.006,0};previousLoads_=lastLoads_;feedbackSlope_=.2;failures_=0;iterations_=0;fallbackCount_=0;converged_=true;
+        const auto warm=supply_.getRails();output_.initializeCapacitances(warm.plate,warm.screen,warm.bias);
+        secondary_=previousSecondary_=0;lastLoads_={.06,.005,.004,.006,0};previousLoads_=lastLoads_;feedbackSlope_=.2;failures_=0;iterations_=0;fallbackCount_=0;jointFallbacks_=0;converged_=true;
     }
     void setSwitches(bool power,bool play,int ground)noexcept{powerOn_=power;supply_.setSwitches(power,play,ground);}
-    float processSample(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
+    float processSampleNested(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
         const auto committedLoads=lastLoads_;
         const poweramps::BassmanPowerSupply::Loads predictedLoads{
             std::max(0.,2*lastLoads_.plate-previousLoads_.plate),
@@ -65,6 +66,37 @@ public:
         previousLoads_=committedLoads;if(!converged_)++failures_;
         return float(secondary_);
     }
+    float processSample(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
+        const auto committedLoads=lastLoads_;
+        auto rails=supply_.solveTrial(lastLoads_);double secondary=secondary_;converged_=false;
+        struct Callback {
+            poweramps::BassmanOutputStage& output;speaker::BassmanSpeakerLoad& load;Rails rails;
+            auto initial()const{return output.dynamicInitial();}
+            auto operator()(const std::array<double,6>& state,const std::array<double,2>& plates,
+                const std::array<double,2>& gc,const std::array<double,2>& hc,double bias,double nfb,double secondary){
+                return output.evaluateDynamic(state,plates,gc,hc,bias,rails.plate,rails.screen,load,nfb,secondary);
+            }
+        };
+        for(iterations_=0;iterations_<12;++iterations_){
+            Callback callback{output_,speaker_,rails};
+            preamp.solveCoupledDynamicTrial(input,secondary,presence,callback,rails.preamp,rails.phaseInverter,rails.bias);
+            const auto out=output_.getResult();
+            lastLoads_={out.plateCurrent,out.screenCurrent,preamp.getPISupplyCurrent(),preamp.getPreampSupplyCurrent(),preamp.getBiasSupplyCurrent(rails.bias)};
+            auto next=supply_.solveTrial(lastLoads_);currentResidual_=std::abs(output_.signedSecondaryResidual());
+            voltageResidual_=std::max({std::abs(next.plate-rails.plate),std::abs(next.screen-rails.screen),std::abs(next.phaseInverter-rails.phaseInverter),std::abs(next.preamp-rails.preamp),std::abs(next.bias-rails.bias)});
+            if(currentResidual_<1e-7&&voltageResidual_<1e-5&&preamp.couplingConverged()&&output_.converged()&&supply_.converged()&&speaker_.converged()){converged_=true;break;}
+            rails=next;
+        }
+        if(!converged_){
+            // Explicit failed sample: leave every physical history frozen.
+            // Caller must stop/retry this sample; returning the prior value is
+            // diagnostic containment, not an accepted audio fallback.
+            ++failures_;lastLoads_=committedLoads;return float(secondary_);
+        }
+        preamp.commitCoupled();output_.commit();speaker_.commit();supply_.commit();
+        previousSecondary_=secondary_;secondary_=output_.getResult().secondary;previousLoads_=committedLoads;return float(secondary_);
+    }
+    unsigned getJointFallbacks()const noexcept{return 0;}
     const poweramps::BassmanPowerSupply& getSupply()const noexcept{return supply_;}
     const poweramps::BassmanOutputStage& getOutputStage()const noexcept{return output_;}
     const speaker::BassmanSpeakerLoad& getSpeaker()const noexcept{return speaker_;}
@@ -76,6 +108,7 @@ public:
     double getResidualAmps()const noexcept{return currentResidual_;}
     double getSecondary()const noexcept{return secondary_;}
 private:
+    unsigned jointFallbacks_=0;
     struct ClosedTrial {double secondary=0,current=0;Rails rails{};bool valid=false;};
     // Secondary brackets are meaningful only after the supply rails have been
     // closed at each endpoint. All trials still share the same stored history.

@@ -11,7 +11,7 @@ namespace dsp::circuits::preamps {
 
 /**
  * @brief Fender 5F6-A Tweed Bassman Preamp (1959).
- * 
+ *
  * Physical circuit topology (referenced from 5F6-A schematic):
  *  - V1 Input Stage: 12AY7 / 12AX7 (Ra = 100k, Rk = 820 Ohm || Ck = 250uF, Vb = 325V, Cout = 20nF).
  *  - 1M Volume Potentiometer with 100pF Bright Capacitor.
@@ -22,7 +22,7 @@ namespace dsp::circuits::preamps {
  *        V2b draws grid current Ig through V2a Ra (100k), compressing and flattening
  *        the positive waveform peak (authentic Tweed dynamic compression).
  *      - Rk = 100k driving 5F6-A Tone Stack (56k slope, 250pF treble, 20nF bass, 20nF mid, 25k mid pot).
- * 
+ *
  * Zero-Heap in audio path, noexcept, inline, C++20.
  */
 class BassmanPreamp {
@@ -149,7 +149,57 @@ public:
             current=next;
         }
         lastInputGridCurrent_=current;
-        
+
+        const auto& nodes=coupled_.getNodes();vp2a_=float(nodes[1]);vk2b_=float(nodes[2]);
+        const double vg=nodes[1]-nodes[2];ig2b_=float(vg>0?vg*vg/1000.:0);
+        return drive;
+    }
+    template<class Callback>
+    BassmanV2PI::DrivePair solveCoupledJointTrial(float input,double& secondary,float presence,Callback&& output,
+            double preamp=325,double piSupply=385,double bias=-48) noexcept {
+        inputStage_.setSupplyVoltage(preamp);
+        coupled_.setPresence(presence);
+        double current=lastInputGridCurrent_;
+        BassmanV2PI::DrivePair drive{};couplingConverged_=false;
+        for(portIterations_=0;portIterations_<1;++portIterations_){
+            const double mix=inputStage_.solveTrial(input,current);
+            // A nonpositive grid and zero previous load cannot conduct. This
+            // exact branch avoids an unnecessary differential matrix solve.
+            const double resistance=(mix>0||current>0)?inputStage_.mixerPortResistance():0;
+            drive=coupled_.solveJointTrial({mix+resistance*current,resistance},secondary,output,preamp,piSupply,bias,32);
+            const double next=coupled_.getInputCurrent();
+            portResidual_=std::abs(next-current);
+            portVoltageResidual_=std::abs(coupled_.getInputVoltage()-mix);
+            if(portResidual_<1e-10&&portVoltageResidual_<1e-5){couplingConverged_=coupled_.converged()&&inputStage_.converged();current=next;break;}
+            current=next;
+        }
+        lastInputGridCurrent_=current;
+
+        const auto& nodes=coupled_.getNodes();vp2a_=float(nodes[1]);vk2b_=float(nodes[2]);
+        const double vg=nodes[1]-nodes[2];ig2b_=float(vg>0?vg*vg/1000.:0);
+        return drive;
+    }
+    template<class Callback>
+    BassmanV2PI::DrivePair solveCoupledDynamicTrial(float input,double& secondary,float presence,Callback&& output,
+            double preamp=325,double piSupply=385,double bias=-48) noexcept {
+        inputStage_.setSupplyVoltage(preamp);
+        coupled_.setPresence(presence);
+        double current=lastInputGridCurrent_;
+        BassmanV2PI::DrivePair drive{};couplingConverged_=false;
+        for(portIterations_=0;portIterations_<1;++portIterations_){
+            const double mix=inputStage_.solveTrial(input,current);
+            // A nonpositive grid and zero previous load cannot conduct. This
+            // exact branch avoids an unnecessary differential matrix solve.
+            const double resistance=(mix>0||current>0)?inputStage_.mixerPortResistance():0;
+            drive=coupled_.solveDynamicTrial({mix+resistance*current,resistance},secondary,output,preamp,piSupply,bias,64);
+            const double next=coupled_.getInputCurrent();
+            portResidual_=std::abs(next-current);
+            portVoltageResidual_=std::abs(coupled_.getInputVoltage()-mix);
+            if(portResidual_<1e-10&&portVoltageResidual_<1e-5){couplingConverged_=coupled_.converged()&&inputStage_.converged();current=next;break;}
+            current=next;
+        }
+        lastInputGridCurrent_=current;
+
         const auto& nodes=coupled_.getNodes();vp2a_=float(nodes[1]);vk2b_=float(nodes[2]);
         const double vg=nodes[1]-nodes[2];ig2b_=float(vg>0?vg*vg/1000.:0);
         return drive;

@@ -43,7 +43,7 @@ public:
         x_={1.17,181.8,182.4,42,42,44,255,245};caps_={};
         build(true);solve({},0,preamp,piSupply,bias,100);equilibrium_=nodes_;
         for(int i=0;i<8;++i)caps_[i]={voltage(i),0};
-        build(false);
+        build(false);jointCommitted_=jointPrevious_=x_;jointPredictionReady_=false;jointWasUsed_=false;
     }
     // Trials update the algebraic solution but never capacitor histories.
     // Repeated trials support an upstream coupled port; commit exactly once.
@@ -51,7 +51,212 @@ public:
                          double piSupply=385,double bias=-48) noexcept {
         solve(input,secondary,preamp,piSupply,bias,96);return drive();
     }
+    // SCRATCH ONLY: callback returns secondary residual and derivatives with
+    // respect to secondary and the TWO power grids, NFB current held fixed.
+    template<class OutputCallback>
+    DrivePair solveJointTrial(InputPort input,double& secondary,OutputCallback&& output,
+        double preamp=325,double piSupply=385,double bias=-48,int jointLimit=40) noexcept {
+        piSupply_=piSupply;bias_=bias;
+        const int fb=map_[14]-Q;
+        if(!jointHistoryReady_){
+            if(jointPredictionReady_){for(int i=0;i<Q;++i){const double bound=(i==1||i==2||i>=6)?50:(i==0?5:15);x_[i]=jointCommitted_[i]+std::clamp(jointCommitted_[i]-jointPrevious_[i],-bound,bound);}}
+            jointWasUsed_=true;
+            jointH_={};jointB_={};jointIp_={};jointRhs_={};
+            for(int i=0;i<8;++i)jointH_[i]=gcap_[i]*caps_[i].voltage+caps_[i].current;
+            for(int i=0;i<6;++i){int u=map_[capA[i]],v=capB[i]<0?-1:map_[capB[i]];
+                if(u>=0)jointB_[u]+=jointH_[i];if(v>=0)jointB_[v]-=jointH_[i];}
+            for(int i=0;i<passiveCount_;++i)for(int j=0;j<passiveCount_;++j)jointIp_[i]+=inverse_[i][j]*jointB_[Q+j];
+            for(int i=0;i<Q;++i){jointRhs_[i]=jointB_[i];for(int j=0;j<passiveCount_;++j)jointRhs_[i]-=cross_[i][j]*jointIp_[j];}
+            jointHistoryReady_=true;
+        }
+        const auto& h=jointH_;const auto& b=jointB_;const auto& ip=jointIp_;
+        const auto& ipS=jointIpS_;const auto& rhsS=jointRhsS_;const auto& fbX=jointFbX_;
+        Vec rhsBase=jointRhs_;rhsBase[1]+=preamp/100000;rhsBase[6]+=piSupply/82000;rhsBase[7]+=piSupply/100000;
+        Vec f{},delta{},rhs{},evaluatedX=x_;double evaluatedSecondary=secondary;Mat jac{};Output o1{},o2{};converged_=false;
+        for(iterations_=0;iterations_<jointLimit;++iterations_){
+            evaluatedX=x_;evaluatedSecondary=secondary;
+            for(int i=0;i<Q;++i)rhs[i]=rhsBase[i]+rhsS[i]*secondary;
+            evaluate(x_,rhs,h,input,preamp,bias,f,jac,o1,o2);
+            double feedback=ip[fb]+ipS[fb]*secondary;
+            for(int i=0;i<Q;++i)feedback+=fbX[i]*x_[i];
+            const auto out=output(o2.grid,o1.grid,(secondary-feedback)/27000.,secondary);
+            residual_=0;for(double v:f)residual_=std::max(residual_,std::abs(v));
+            jointResidual_=std::abs(out.residual);
+            if(residual_<1e-12&&jointResidual_<1e-7&&out.powerResidual<1e-9&&out.ok){converged_=true;break;}
+            const double fs=out.dSecondary+out.dFeedback*(1-ipS[fb])/27000.;
+            Vec fx{};for(int i=0;i<Q;++i)fx[i]=-out.dFeedback*fbX[i]/27000.;
+            fx[6]+=out.dGrid2*gcap_[6]/(gcap_[6]+1./220000.+gs(o1.grid));
+            fx[7]+=out.dGrid1*gcap_[7]/(gcap_[7]+1./220000.+gs(o2.grid));
+            if(!std::isfinite(fs)||std::abs(fs)<1e-16)break;
+            Mat joint=jac;Vec right{};
+            for(int i=0;i<Q;++i){
+                const double rvs=-rhsS[i];right[i]=-f[i]+rvs*out.newtonResidual/fs;
+                for(int j=0;j<Q;++j)joint[i][j]-=rvs*fx[j]/fs;
+            }
+            if(!dense(joint,right,delta))break;
+            double ds=-out.newtonResidual;for(int i=0;i<Q;++i)ds-=fx[i]*delta[i];ds/=fs;
+            double scale=std::min(1.,20./std::max(1e-20,std::abs(ds)));
+            for(int i=0;i<Q;++i){double bound=(i==1||i==2||i>=6)?50:(i==0?5:15);if(std::abs(delta[i])>bound)scale=std::min(scale,bound/std::abs(delta[i]));}
+            const double oldMerit=std::max({residual_,jointResidual_*1e-5,out.powerResidual*1e-3});
+            const double dg1=delta[7]*gcap_[7]/(gcap_[7]+1./220000.+gs(o2.grid));
+            const double dg2=delta[6]*gcap_[6]/(gcap_[6]+1./220000.+gs(o1.grid));
+            double dnfb=(1-ipS[fb])*ds;for(int i=0;i<Q;++i)dnfb-=fbX[i]*delta[i];dnfb/=27000.;
+            output.beginStep();
+            const Vec oldX=x_;const double oldSecondary=secondary;
+            bool accepted=false;
+            for(int back=0;back<14;++back){
+                Vec candidate{},trialF{},trialRhs{};Mat trialJac{};Output trial1{},trial2{};
+                const double candidateS=oldSecondary+scale*ds;
+                for(int i=0;i<Q;++i){candidate[i]=oldX[i]+scale*delta[i];trialRhs[i]=rhsBase[i]+rhsS[i]*candidateS;}
+                evaluate(candidate,trialRhs,h,input,preamp,bias,trialF,trialJac,trial1,trial2);
+                double feedbackTrial=ip[fb]+ipS[fb]*candidateS;
+                for(int i=0;i<Q;++i)feedbackTrial+=fbX[i]*candidate[i];
+                output.step(dg1,dg2,dnfb,ds,scale);
+                const auto trialOut=output(trial2.grid,trial1.grid,(candidateS-feedbackTrial)/27000.,candidateS);
+                double trialNorm=0;for(double v:trialF)trialNorm=std::max(trialNorm,std::abs(v));
+                const double trialJoint=std::abs(trialOut.residual),merit=std::max({trialNorm,trialJoint*1e-5,trialOut.powerResidual*1e-3});
+                if(trialOut.ok&&(merit<oldMerit*(1-1e-4*scale)||(trialNorm<1e-12&&trialJoint<1e-7&&trialOut.powerResidual<1e-9))){
+                    x_=candidate;secondary=candidateS;evaluatedX=x_;evaluatedSecondary=secondary;
+                    f=trialF;jac=trialJac;o1=trial1;o2=trial2;residual_=trialNorm;jointResidual_=trialJoint;
+                    converged_=trialNorm<1e-12&&trialJoint<1e-7&&trialOut.powerResidual<1e-9;accepted=true;break;
+                }
+                scale*=.5;
+            }
+            if(!accepted){
+                x_=oldX;secondary=oldSecondary;evaluatedX=x_;evaluatedSecondary=secondary;
+                evaluate(x_,rhs,h,input,preamp,bias,f,jac,o1,o2);
+                output.step(0,0,0,0,0);output(o2.grid,o1.grid,(secondary-feedback)/27000.,secondary);break;
+            }
+            if(converged_)break;
+        }
+        secondary_=evaluatedSecondary;lastJac_=jac;
+        Vec pb{},pv{};
+        for(int i=0;i<passiveCount_;++i){pb[i]=b[Q+i]+(i==fb?evaluatedSecondary/27000.:0.);
+            for(int j=0;j<Q;++j)pb[i]-=cross_[j][i]*evaluatedX[j];}
+        for(int i=0;i<passiveCount_;++i)for(int j=0;j<passiveCount_;++j)pv[i]+=inverse_[i][j]*pb[j];
+        for(int i=0;i<L;++i){int m=map_[i];nodes_[i]=m<0?0:m<Q?evaluatedX[m]:pv[m-Q];}
+        nodes_[16]=o1.grid;nodes_[17]=o2.grid;return drive();
+    }
+    double getJointResidual()const noexcept{return jointResidual_;}
+
+    using DynamicState=std::array<double,15>;
+    using DynamicMatrix=std::array<DynamicState,15>;
+    const DynamicState& getDynamicState()const noexcept{return dynamicState_;}
+    const DynamicState& getDynamicResidual()const noexcept{return dynamicResidual_;}
+    const DynamicMatrix& getDynamicJacobian()const noexcept{return dynamicJacobian_;}
+    static bool dynamicDense(DynamicMatrix a,DynamicState b,DynamicState& x)noexcept{
+        for(int k=0;k<15;++k){int p=k;for(int i=k+1;i<15;++i)if(std::abs(a[i][k])>std::abs(a[p][k]))p=i;
+            if(!std::isfinite(a[p][k])||std::abs(a[p][k])<1e-22)return false;
+            std::swap(a[k],a[p]);std::swap(b[k],b[p]);for(int i=k+1;i<15;++i){double m=a[i][k]/a[k][k];for(int j=k+1;j<15;++j)a[i][j]-=m*a[k][j];b[i]-=m*b[k];}}
+        for(int i=14;i>=0;--i){double v=b[i];for(int j=i+1;j<15;++j)v-=a[i][j]*x[j];x[i]=v/a[i][i];}return true;
+    }
+    // Exact block elimination: two independent local3x3 plate/screen/grid
+    // blocks, then the9x9 PI/secondary Schur system. Dense pivoted fallback
+    // remains available for a singular local block or bad backward residual.
+    static bool dynamicCondensed(const DynamicMatrix& matrix,const DynamicState& right,DynamicState& result)noexcept{
+        std::array<std::array<double,10>,9> a{};
+        for(int i=0;i<9;++i){for(int j=0;j<9;++j)a[i][j]=matrix[i][j];a[i][9]=right[i];}
+        double e[2][3][9]{},q[2][3]{};
+        for(int block=0;block<2;++block){const int base=9+3*block;double m[3][13]{};
+            for(int i=0;i<3;++i){for(int j=0;j<3;++j)m[i][j]=matrix[base+i][base+j];for(int j=0;j<9;++j)m[i][3+j]=matrix[base+i][j];m[i][12]=right[base+i];}
+            for(int k=0;k<3;++k){int p=k;for(int i=k+1;i<3;++i)if(std::abs(m[i][k])>std::abs(m[p][k]))p=i;
+                if(!std::isfinite(m[p][k])||std::abs(m[p][k])<1e-20)return dynamicDense(matrix,right,result);
+                for(int j=k;j<13;++j)std::swap(m[k][j],m[p][j]);
+                for(int i=k+1;i<3;++i){double f=m[i][k]/m[k][k];for(int j=k+1;j<13;++j)m[i][j]-=f*m[k][j];}}
+            for(int i=2;i>=0;--i){double v=m[i][12];for(int j=i+1;j<3;++j)v-=m[i][j]*q[block][j];q[block][i]=v/m[i][i];
+                for(int col=0;col<9;++col){v=m[i][3+col];for(int j=i+1;j<3;++j)v-=m[i][j]*e[block][j][col];e[block][i][col]=v/m[i][i];}}
+            // Only the corresponding PI plate and common secondary have B entries.
+            for(int i:{7-block,8})for(int k=0;k<3;++k){const double b=matrix[i][base+k];a[i][9]-=b*q[block][k];for(int j=0;j<9;++j)a[i][j]-=b*e[block][k][j];}
+        }
+        for(int k=0;k<9;++k){int p=k;for(int i=k+1;i<9;++i)if(std::abs(a[i][k])>std::abs(a[p][k]))p=i;
+            if(!std::isfinite(a[p][k])||std::abs(a[p][k])<1e-22)return dynamicDense(matrix,right,result);
+            std::swap(a[k],a[p]);for(int i=k+1;i<9;++i){double f=a[i][k]/a[k][k];for(int j=k+1;j<10;++j)a[i][j]-=f*a[k][j];}}
+        for(int i=8;i>=0;--i){double v=a[i][9];for(int j=i+1;j<9;++j)v-=a[i][j]*result[j];result[i]=v/a[i][i];}
+        for(int block=0;block<2;++block)for(int i=0;i<3;++i){double v=q[block][i];for(int j=0;j<9;++j)v-=e[block][i][j]*result[j];result[9+3*block+i]=v;}
+        for(int i=0;i<15;++i){double residual=-right[i],norm=std::abs(right[i]);for(int j=0;j<15;++j){residual+=matrix[i][j]*result[j];norm+=std::abs(matrix[i][j]*result[j]);}
+            if(!std::isfinite(residual)||std::abs(residual)>1e-10*std::max(1e-20,norm))return dynamicDense(matrix,right,result);}
+        return true;
+    }
+    template<class Callback>
+    void evaluateDynamicState(const DynamicState& z,Callback& output,DynamicState& f,DynamicMatrix& j)noexcept{
+        Vec xx{},rhs{};for(int i=0;i<Q;++i){xx[i]=z[i];rhs[i]=jointRhs_[i]+jointRhsS_[i]*z[8];}
+        rhs[1]+=dynamicPreamp_/100000;rhs[6]+=dynamicPI_/82000;rhs[7]+=dynamicPI_/100000;
+        Vec ff{};Mat jj{};Output dummy1{},dummy2{};
+        evaluate(xx,rhs,jointH_,dynamicInput_,dynamicPreamp_,dynamicBias_,ff,jj,dummy1,dummy2,false);
+        f={};j={};for(int i=0;i<8;++i){f[i]=ff[i];for(int k=0;k<8;++k)j[i][k]=jj[i][k];j[i][8]=-jointRhsS_[i];}
+        const double i6=gcap_[6]*(z[6]-z[14])-jointH_[6],i7=gcap_[7]*(z[7]-z[11])-jointH_[7];
+        f[6]+=i6;f[7]+=i7;j[6][6]+=gcap_[6];j[7][7]+=gcap_[7];j[6][14]=-gcap_[6];j[7][11]=-gcap_[7];
+        const int fb=map_[14]-Q;double feedback=jointIp_[fb]+jointIpS_[fb]*z[8];for(int i=0;i<8;++i)feedback+=jointFbX_[i]*z[i];
+        const double nfb=(z[8]-feedback)/27000.,nfbS=(1-jointIpS_[fb])/27000.;
+        std::array<double,6> power{};for(int i=0;i<6;++i)power[i]=z[9+i];
+        const auto o=output(power,std::array<double,2>{z[7],z[6]},std::array<double,2>{gcap_[7],gcap_[6]},std::array<double,2>{jointH_[7],jointH_[6]},dynamicBias_,nfb,z[8]);
+        f[8]=o.secondary;j[8][8]=o.dSecondary+o.dFeedback*nfbS;
+        for(int i=0;i<8;++i)j[8][i]=-o.dFeedback*jointFbX_[i]/27000.;
+        for(int k=0;k<2;++k){const int start=9+3*k,pinode=k?6:7;
+            for(int row=0;row<3;++row){f[start+row]=o.residual[k][row];for(int col=0;col<3;++col)j[start+row][start+col]=o.jacobian[k][row][col];j[8][start+row]=o.commonDerivative[k][row];}
+            j[start][8]=o.plateSecondary[k]+o.plateFeedback[k]*nfbS;
+            for(int i=0;i<8;++i)j[start][i]=-o.plateFeedback[k]*jointFbX_[i]/27000.;
+            j[start+2][pinode]=o.gridPI[k];
+        }
+    }
+    static double dynamicMerit(const DynamicState& f)noexcept{
+        double r=std::abs(f[8])*1e-5;
+        for(int i=0;i<15;++i){double scale=(i<8||i==11||i==14)?1:(i==8?1e-5:1e-3);r=std::max(r,std::abs(f[i])*scale);}return r;
+    }
+    static bool dynamicAccepted(const DynamicState& f)noexcept{
+        for(int i=0;i<15;++i){double tolerance=(i<8||i==11||i==14)?1e-12:(i==8?1e-7:1e-9);if(!std::isfinite(f[i])||std::abs(f[i])>=tolerance)return false;}return true;
+    }
+    template<class Callback>
+    DrivePair solveDynamicTrial(InputPort input,double& secondary,Callback& output,double preamp=325,double piSupply=385,double bias=-48,int limit=64)noexcept{
+        dynamicInput_=input;dynamicPreamp_=preamp;dynamicPI_=piSupply;dynamicBias_=bias;piSupply_=piSupply;bias_=bias;
+        if(!jointHistoryReady_){
+            jointH_={};jointB_={};jointIp_={};jointRhs_={};
+            for(int i=0;i<8;++i)jointH_[i]=gcap_[i]*caps_[i].voltage+caps_[i].current;
+            for(int i=0;i<6;++i){int u=map_[capA[i]],v=capB[i]<0?-1:map_[capB[i]];if(u>=0)jointB_[u]+=jointH_[i];if(v>=0)jointB_[v]-=jointH_[i];}
+            for(int i=0;i<passiveCount_;++i)for(int k=0;k<passiveCount_;++k)jointIp_[i]+=inverse_[i][k]*jointB_[Q+k];
+            for(int i=0;i<Q;++i){jointRhs_[i]=jointB_[i];for(int k=0;k<passiveCount_;++k)jointRhs_[i]-=cross_[i][k]*jointIp_[k];}
+            jointHistoryReady_=true;
+        }
+        if(!dynamicReady_){for(int i=0;i<8;++i)dynamicState_[i]=x_[i];dynamicState_[8]=secondary;auto power=output.initial();for(int i=0;i<6;++i)dynamicState_[9+i]=power[i];dynamicReady_=true;}
+        converged_=false;
+        evaluateDynamicState(dynamicState_,output,dynamicResidual_,dynamicJacobian_);
+        bool evaluatedState=true;
+        for(iterations_=0;iterations_<limit;++iterations_){
+            if(dynamicAccepted(dynamicResidual_)){converged_=true;break;}
+            DynamicState right{},delta{};for(int i=0;i<15;++i)right[i]=-dynamicResidual_[i];
+            if(!dynamicCondensed(dynamicJacobian_,right,delta))break;
+            const double oldMerit=dynamicMerit(dynamicResidual_);bool accepted=false;
+            DynamicMatrix adjacentJacobian{};
+            // A bilinear device LUT is continuous but has one-sided Jacobians.
+            // If its old-region tangent cannot cross a boundary, retry once
+            // using the final directional trial's region, with the SAME F(x).
+            for(int directionAttempt=0;directionAttempt<2&&!accepted;++directionAttempt){
+                if(directionAttempt&&!dynamicCondensed(adjacentJacobian,right,delta))break;
+                double scale=1;for(int i=0;i<15;++i){double bound=i==0?5:i<8?((i==1||i==2||i>=6)?50:15):i==8?20:((i-9)%3==0?100:(i-9)%3==1?50:25);if(std::abs(delta[i])>bound)scale=std::min(scale,bound/std::abs(delta[i]));}
+                for(int plate:{9,12}){
+                    const double v=dynamicState_[plate],d=delta[plate];
+                    constexpr double side=1e-12, neighborhood=1e-10;
+                    if(v<-neighborhood&&d>0&&v+scale*d>0)scale=std::min(scale,(-v+side)/d);
+                    if(v>neighborhood&&d<0&&v+scale*d<0)scale=std::min(scale,(-v-side)/d);
+                }
+                for(int back=0;back<16;++back){DynamicState candidate{},ff{};DynamicMatrix jj{};for(int i=0;i<15;++i)candidate[i]=dynamicState_[i]+scale*delta[i];evaluateDynamicState(candidate,output,ff,jj);evaluatedState=false;
+                    if(dynamicAccepted(ff)||dynamicMerit(ff)<oldMerit*(1-1e-4*scale)){dynamicState_=candidate;dynamicResidual_=ff;dynamicJacobian_=jj;accepted=true;evaluatedState=true;break;}adjacentJacobian=jj;scale*=.5;}
+            }
+            if(!accepted)break;
+        }
+        if(!evaluatedState)evaluateDynamicState(dynamicState_,output,dynamicResidual_,dynamicJacobian_);converged_=dynamicAccepted(dynamicResidual_);
+        secondary=secondary_=dynamicState_[8];for(int i=0;i<8;++i)x_[i]=dynamicState_[i];
+        residual_=0;for(int i=0;i<8;++i){residual_=std::max(residual_,std::abs(dynamicResidual_[i]));for(int k=0;k<8;++k)lastJac_[i][k]=dynamicJacobian_[i][k];}
+        jointResidual_=std::abs(dynamicResidual_[8]);
+        const int fb=map_[14]-Q;Vec pb{},pv{};
+        for(int i=0;i<passiveCount_;++i){pb[i]=jointB_[Q+i]+(i==fb?secondary/27000.:0);for(int k=0;k<8;++k)pb[i]-=cross_[k][i]*x_[k];}
+        for(int i=0;i<passiveCount_;++i)for(int k=0;k<passiveCount_;++k)pv[i]+=inverse_[i][k]*pb[k];
+        for(int i=0;i<L;++i){int m=map_[i];nodes_[i]=m<0?0:m<Q?x_[m]:pv[m-Q];}
+        nodes_[16]=dynamicState_[14];nodes_[17]=dynamicState_[11];return drive();
+    }
     void commit() noexcept {
+        jointHistoryReady_=false;dynamicReady_=false;
+        if(jointWasUsed_){jointPrevious_=jointCommitted_;jointCommitted_=x_;jointPredictionReady_=true;}
         for(int i=0;i<8;++i){
             if(i==5&&presence_==0){caps_[i]={};continue;}
             const double v=voltage(i);
@@ -94,10 +299,15 @@ private:
     std::array<int,L+1> parent_{};
     std::array<int,L> map_{};
     int passiveCount_=0;
+    Vec jointCommitted_{},jointPrevious_{};bool jointPredictionReady_=false,jointWasUsed_=false;
+    DynamicState dynamicState_{},dynamicResidual_{};DynamicMatrix dynamicJacobian_{};bool dynamicReady_=false;InputPort dynamicInput_{};double dynamicPreamp_=325,dynamicPI_=385,dynamicBias_=-48;
+    bool jointHistoryReady_=false;
+    std::array<double,8> jointH_{};std::array<double,L> jointB_{};
+    Vec jointIp_{},jointRhs_{},jointIpS_{},jointRhsS_{},jointFbX_{};
     Mat reduced_{},lastJac_{};
     Mat cross_{},inverse_{}; // cross: active x passive, inverse: passive block
     double inputGrid_=0,inputCurrent_=0,inputGM_=0,inputGS_=0,inputLambda_=1;
-    double preampCurrent_=0,secondary_=0,piSupply_=385,bias_=-48;
+    double preampCurrent_=0,secondary_=0,piSupply_=385,bias_=-48,jointResidual_=0;
     bool converged_=false;int iterations_=0;double residual_=0;
     double voltage(int i)const noexcept{return nodes_[capA[i]]-(capB[i]<0?0:nodes_[capB[i]]);}
     DrivePair drive()const noexcept{return {float(nodes_[17]-bias_),float(nodes_[16]-bias_),nodes_[17],nodes_[16]};}
@@ -116,6 +326,7 @@ private:
         for(int i=Q-1;i>=0;--i){double v=b[i];for(int j=i+1;j<Q;++j)v-=a[i][j]*x[j];x[i]=v/a[i][i];}return true;
     }
     void build(bool dc)noexcept{
+        jointHistoryReady_=false;dynamicReady_=false;
         for(int i=0;i<=L;++i)parent_[i]=i;
         // Exact zero-ohm pot endpoints, without epsilon resistors.
         if(treble_==0)join(10,11);if(treble_==1)join(9,10);
@@ -153,6 +364,11 @@ private:
         for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)
             for(int p=0;p<passiveCount_;++p)for(int q=0;q<passiveCount_;++q)
                 reduced_[i][j]-=cross_[i][p]*inverse_[p][q]*cross_[j][q];
+        jointIpS_={};jointRhsS_={};jointFbX_={};const int fb=map_[14]-Q;
+        for(int i=0;i<passiveCount_;++i)jointIpS_[i]=inverse_[i][fb]/27000.;
+        for(int i=0;i<Q;++i)for(int j=0;j<passiveCount_;++j){
+            jointRhsS_[i]-=cross_[i][j]*jointIpS_[j];
+            jointFbX_[i]-=inverse_[fb][j]*cross_[i][j];}
     }
     Output output(double plate,double history,double bias,double gc)const noexcept{
         constexpr double g=1./220000.;const double a=gc+g,b=gc*plate-history+g*bias;
@@ -161,7 +377,7 @@ private:
     }
     void evaluate(const Vec& x,const Vec& rhs,const std::array<double,8>& h,
                   InputPort input,double preamp,double bias,Vec& f,Mat& j,
-                  Output& o1,Output& o2)noexcept{
+                  Output& o1,Output& o2,bool includeOutputs=true)noexcept{
         j=reduced_;for(int i=0;i<Q;++i){f[i]=-rhs[i];for(int k=0;k<Q;++k)f[i]+=reduced_[i][k]*x[k];}
         // V2 input grid current loads the upstream Thevenin port exactly for
         // its supplied resistance. Zero resistance is an explicit ideal port.
@@ -189,8 +405,10 @@ private:
             j[gridNode][gridNode]+=slope;j[gridNode][k]-=slope;
             j[k][gridNode]-=gm+slope;j[k][plate]-=gp;j[k][k]+=gm+gp+slope;
         }
+        if(includeOutputs){
         o1=output(x[6],h[6],bias,gcap_[6]);o2=output(x[7],h[7],bias,gcap_[7]);
         f[6]+=o1.current;j[6][6]+=o1.conductance;f[7]+=o2.current;j[7][7]+=o2.conductance;
+        }
     }
     void solve(InputPort input,double secondary,double preamp,double piSupply,double bias,int limit)noexcept{
         secondary_=secondary;piSupply_=piSupply;bias_=bias;
