@@ -704,6 +704,11 @@ public:
         const float vGrid = couplingB0_ * vPedal + couplingS1_;
         couplingS1_ = couplingB1_ * vPedal - couplingA1_ * vGrid;
 
+        float vPoweramp=0.0f;
+        if(preampType_==PreampType::Bassman5F6A && powerampType_==PowerampType::_6L6_45W){
+            const auto drive=preampBassman_.processCoupled(vGrid,poweramp6L6_.getSecondaryVoltage(),poweramp6L6_.getPresence());
+            vPoweramp=poweramp6L6_.processGridDrive(drive.drivePos,drive.driveNeg,backEMF);
+        }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;
         switch (preampType_) {
@@ -737,7 +742,7 @@ public:
         // Studio Reverb (AKG BX20E1) is processed post-cab at base rate.
 
         // 3. Poweramp Stage with bidirectional Speaker Back-EMF
-        float vPoweramp = 0.0f;
+
         switch (powerampType_) {
             case PowerampType::KT66_30W:
                 vPoweramp = powerampKT66_.processSample(vPreamp, backEMF);
@@ -754,6 +759,8 @@ public:
             case PowerampType::EL84_30W:
                 vPoweramp = powerampEL84_.processSample(vPreamp, backEMF);
                 break;
+        }
+
         }
 
         // Poweramps return loaded terminal voltage for their internal NFB.

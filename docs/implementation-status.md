@@ -19,7 +19,7 @@ Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
 
 ## Tweed Bassman 5F6-A: 75% (6/8)
 
-Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. 12AY7-Herstellerkennlinien seit0.9.15 und 12AX7 seit0.9.16 kalibriert. Originales PI-/Presence-/Ausgangskondensatornetz gekoppelt. V2/Tonestack-Lastkopplung, 5881/Trafo/Netzteil und Gesamt-Bauteilabgleich bleiben offen. Details docs/releases/0.9.11.md.
+Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. 12AY7-Herstellerkennlinien seit0.9.15 und 12AX7 seit0.9.16 kalibriert. Seit0.9.17 V1/V2/Klangregelung/PI/Presence mit gegenseitigen Laststroemen gekoppelt. 5881/Schirmgitter/Trafo/Netzteil und elektrische Vierfach-Lautsprecherlast bleiben offen. Vollstaendige85-Positionen-Inventur als Baseline im Task vorhanden. Details docs/releases/0.9.11.md.
 
 Erledigt:1,2,3,4,5,7. Offen:6,8.
 

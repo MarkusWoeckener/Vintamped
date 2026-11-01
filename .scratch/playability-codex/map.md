@@ -108,3 +108,27 @@ Abkuerzung. Vorhandene GE-Tabellen und verifizierten V1 unveraendert wiederverwe
 Danach V1/V2-Gitterlast,5881/Schirmgitter/Trafo und Original-Netzteilbauteile.
 GesamtBassman weiterhin75%=6/8Arbeitspakete, keine vollstaendige Bauteil-/Hoerabnahme.
 Keine Antigravity-Auftraege, kein externer Blocker.
+
+
+## 0.9.17 - Bassman V1/V2/Klangregelung/PI elektrisch gekoppelt
+Der komplette Bassman-Vorstufenpfad bis zu den Endroehren-Gittern ist produktiv
+gekoppelt. Originale3Klangregel-C und8Knoten-Nichtlinearitaet, V1-Grid-Last ueber
+exakten Differentialport; alle14C-Zustaende nur einmal/Sample. AndereAmpmodelle
+und benutzerdefinierte Hybridpfade bleiben unveraendert. Herstellerkurvenreused.
+Unabhaengige19Knoten-Referenz,81DC/27Endpunkt/18AC-Faelle,576000integrierte
+Samples bis12VEingang und ASIO bestanden. Vier reale48k128mono-in/stereo-out
+Faelle inkl.allerKlangregler undPreset1->0->1:0Ueberschreitungen,max1682.4us.
+Belege task/work/bassman-20261101/v2pi/release/, docs/releases/0.9.17.md.
+Naechste eigene Arbeit aktiv: Tung-Sol5881 Anoden-/Schirmstrommodell, Original470R,
+Netzteil und Trafo/4Parallelsprecher-Last. Subagentcurve_review arbeitet nur an
+neuem TungSol5881.h, docs/reference-data/tungsol5881 und eigenemTest; kein produktiver
+Endstufenwechsel bis Modell und gekoppelte Last unabhaengig geprueft sind.
+Original5881-Pentoden- und UL-Knie-Kurven widersprechen sich lokal. Gescheiterten
+Aehnlichkeitsfit behalten; gedruckteIa/gm/rp/Is jetzt explizite Kalibrieranker,
+unabhaengige reservierteKennlinienpunkte bleibenPruefung. Keine heimliche
+Toleranzlockerung, UL-Konflikte/high-screen-Is klaralsQuellen-/Fortsetzungsgrenze.
+Source/naechsterSchritt task/work/bassman-20261101/5881/report.md undModelldaten.
+85-Positionen-Inventur imTask;4Parallelsprecher-Reduktion exaktbewiesen, aber
+Gesamtstrom muss erst an Ausgangstrafo gekoppeltwerden (host/poweramp-check-parallel.*).
+GZ34Originalquelle und4H14684Replikaquellen unter task/supply/; historischeDCR
+nicht belegt. Kein Antigravityauftrag. Power/Standby/Ground-UI-Frage pending.

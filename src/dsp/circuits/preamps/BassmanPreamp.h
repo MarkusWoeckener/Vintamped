@@ -2,6 +2,7 @@
 
 #include "dsp/wdf/Triode12AX7.h"
 #include "DualInputStage.h"
+#include "BassmanV2PI.h"
 #include "dsp/circuits/ToneStack.h"
 #include <algorithm>
 #include <cmath>
@@ -35,6 +36,7 @@ public:
         sampleRate_ = std::max(sampleRate, 1000.0);
         inputStage_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
+        coupled_.prepare(sampleRate_);
         updateVolumeFilter();
         reset();
     }
@@ -42,6 +44,8 @@ public:
     void reset() noexcept {
         inputStage_.reset();
         toneStack_.reset();
+        coupled_.reset();lastInputGridCurrent_=0;couplingConverged_=true;
+        portResidual_=portVoltageResidual_=0;portIterations_=0;
         computeV2OperatingPoint();
     }
 
@@ -72,6 +76,7 @@ public:
      */
     inline void setTreble(float treble) noexcept {
         toneStack_.setTreble(treble);
+        coupled_.setTreble(treble);
     }
 
     /**
@@ -79,6 +84,7 @@ public:
      */
     inline void setMiddle(float middle) noexcept {
         toneStack_.setMiddle(middle);
+        coupled_.setMiddle(middle);
     }
 
     /**
@@ -86,6 +92,7 @@ public:
      */
     inline void setBass(float bass) noexcept {
         toneStack_.setBass(bass);
+        coupled_.setBass(bass);
     }
 
     [[nodiscard]] inline float getVolume() const noexcept { return volume_; }
@@ -115,7 +122,40 @@ public:
         return vTone;
     }
 
+    // Productive full Bassman path. Both subnetworks keep capacitor histories
+    // fixed while their nonlinear mixer/grid port is closed; commit once/sample.
+    BassmanV2PI::DrivePair processCoupled(float input,float secondary,float presence) noexcept {
+        coupled_.setPresence(presence);
+        double current=lastInputGridCurrent_;
+        BassmanV2PI::DrivePair drive{};couplingConverged_=false;
+        for(portIterations_=0;portIterations_<12;++portIterations_){
+            const double mix=inputStage_.solveTrial(input,current);
+            // A nonpositive grid and zero previous load cannot conduct. This
+            // exact branch avoids an unnecessary differential matrix solve.
+            const double resistance=(mix>0||current>0)?inputStage_.mixerPortResistance():0;
+            drive=coupled_.solveTrial({mix+resistance*current,resistance},secondary);
+            const double next=coupled_.getInputCurrent();
+            portResidual_=std::abs(next-current);
+            portVoltageResidual_=std::abs(coupled_.getInputVoltage()-mix);
+            if(portResidual_<1e-10&&portVoltageResidual_<1e-5){couplingConverged_=coupled_.converged()&&inputStage_.converged();current=next;break;}
+            current=next;
+        }
+        lastInputGridCurrent_=current;
+        inputStage_.commit();coupled_.commit();
+        const auto& nodes=coupled_.getNodes();vp2a_=float(nodes[1]);vk2b_=float(nodes[2]);
+        const double vg=nodes[1]-nodes[2];ig2b_=float(vg>0?vg*vg/1000.:0);
+        return drive;
+    }
+    const BassmanV2PI& getCoupledNetwork()const noexcept{return coupled_;}
+    bool couplingConverged()const noexcept{return couplingConverged_;}
+    int getPortIterations()const noexcept{return std::min(portIterations_+1,12);}
+    double getPortCurrentResidual()const noexcept{return portResidual_;}
+    double getPortVoltageResidual()const noexcept{return portVoltageResidual_;}
+
 private:
+    BassmanV2PI coupled_;
+    double lastInputGridCurrent_=0,portResidual_=0,portVoltageResidual_=0;
+    bool couplingConverged_=true;int portIterations_=0;
     void updateVolumeFilter() noexcept { inputStage_.setVolumes(volume_, normalVolume_); }
 
     /**

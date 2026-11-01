@@ -28,10 +28,34 @@ public:
         for(int i=0;i<6;++i)hist_[i]=-capG_[i]*(dc[ca_[i]]-(cb_[i]<0?0:dc[cb_[i]]));
         failures_=0;
     }
-    float processSample(float in){solve(in,false);
+    float processSample(float in){solveTrial(in,0.0);commit();return float(v_[7]);}
+    // External current leaves the mixer into the next valve grid. Trial solves
+    // keep capacitor histories fixed for an outer coupled-port Newton iteration.
+    double solveTrial(float in,double mixerCurrent=0.0){solve(in,false,mixerCurrent);return v_[7];}
+    void commit(){
         for(int i=0;i<6;++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
-        return float(v_[7]);
     }
+    double mixerVoltage()const{return v_[7];}
+    // Exact incremental -dVmixer/dIexternal at this nonlinear operating point.
+    // Includes both triodes, their shared cathode and all passive/capacitor ports.
+    double mixerPortResistance()const{
+        double c[Q]{},j[Q][Q]{},a[4][5]{};currents(x_,c,j);
+        double port[Q]{};
+        for(int i=0;i<Q;++i)port[i]=inv_[pn_[i]][7]-(kn_[i]<0?0:inv_[kn_[i]][7]);
+        for(int i=0;i<4;++i){
+            a[i][4]=port[i]-R_[i][4]*lastCollectorSlope_*port[4];
+            for(int k=0;k<4;++k){a[i][k]=(i==k);for(int t=0;t<4;++t)
+                a[i][k]+=(R_[i][t]-R_[i][4]*lastCollectorSlope_*R_[4][t])*j[t][k];}
+        }
+        for(int k=0;k<4;++k){int p=k;for(int i=k+1;i<4;++i)if(std::abs(a[i][k])>std::abs(a[p][k]))p=i;
+            for(int q=k;q<5;++q)std::swap(a[p][q],a[k][q]);
+            for(int i=k+1;i<4;++i){const double f=a[i][k]/a[k][k];for(int q=k;q<5;++q)a[i][q]-=f*a[k][q];}}
+        double d[4]{};for(int i=3;i>=0;--i){double v=a[i][4];for(int k=i+1;k<4;++k)v-=a[i][k]*d[k];d[i]=v/a[i][i];}
+        double r=inv_[7][7]-M_[7][4]*lastCollectorSlope_*port[4];
+        for(int t=0;t<4;++t){double di=0;for(int k=0;k<4;++k)di+=j[t][k]*d[k];r-=(M_[7][t]-M_[7][4]*lastCollectorSlope_*R_[4][t])*di;}
+        return r;
+    }
+    bool converged()const{return lastConverged_;}
     double cathode()const{return v_[2];}
     double plate(int i)const{return v_[i];}
     unsigned failures()const{return failures_;}
@@ -89,9 +113,10 @@ private:
         slope=w/(resistance*(1+w));
         return (vt*w)/resistance-offset;
     }
-    void solve(float input,bool dc){
+    void solve(float input,bool dc,double mixerCurrent=0.0){
         double b[N]{},vlin[N]{},xl[Q]{};
         b[0]=b[1]=(marshall_?310.:325.)/100000;
+        if(mixerCurrent!=0.0)b[7]-=mixerCurrent;
         const double in=dc?0:input*(input_>=3?.5:1.0);
         b[8]=(input_==0||input_==2||input_==3)?in/34000:0;
         b[9]=(input_==1||input_==2||input_==4)?in/34000:0;
@@ -102,7 +127,7 @@ private:
         for(int iter=0;iter<(dc?48:20);++iter){
             double jac[Q][Q]{},a[4][5]{};currents(x_,c,jac);err=0;
             double target=xl[4];for(int j=0;j<4;++j)target-=R_[4][j]*c[j];
-            double slope=0;c[4]=collector(target,slope);
+            double slope=0;c[4]=collector(target,slope);lastCollectorSlope_=slope;
             for(int i=0;i<4;++i){
                 a[i][4]=x_[i]-xl[i];for(int j=0;j<Q;++j)a[i][4]+=R_[i][j]*c[j];
                 for(int j=0;j<4;++j){a[i][j]=(i==j);for(int k=0;k<4;++k)a[i][j]+=(R_[i][k]-R_[i][4]*slope*R_[4][k])*jac[k][j];}
@@ -122,11 +147,13 @@ private:
         if(!converged){
             double jac[Q][Q]{};currents(x_,c,jac);
             double target=xl[4];for(int j=0;j<4;++j)target-=R_[4][j]*c[j];
-            double slope;c[4]=collector(target,slope);
+            double slope;c[4]=collector(target,slope);lastCollectorSlope_=slope;
         }
         for(int i=0;i<N;++i){v_[i]=vlin[i];for(int j=0;j<Q;++j)v_[i]-=M_[i][j]*c[j];}
+        lastConverged_=converged;
         if(err>=.01)++failures_;
     }
+    double lastCollectorSlope_=0.0;bool lastConverged_=true;
     bool tremolo_=false;float depth_=.5f;double base_=0,collectorOffset_=1.98e-9,collectorLogG_=0;
     bool marshall_;wdf::Triode2DLUT lut_;
     double rate_=48000;int input_=0;std::array<float,2> vol_{.6f,0};

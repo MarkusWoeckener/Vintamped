@@ -96,12 +96,18 @@ public:
         // a nominal385V boundary pending full power-supply network integration.
         const auto drive = phaseInverter_.processSample(vInputMaster,prevSecOut_,385.0f,-48.0f);
 
+        return processGridDrive(drive.drivePos,drive.driveNeg,backEMF);
+    }
+
+    // A complete Bassman V1/V2/tone/PI solver supplies these already loaded
+    // grid drives. No second PI or coupling-capacitor state is advanced here.
+    float processGridDrive(float drivePos,float driveNeg,float backEMF=0) noexcept {
         // 4. Instantaneous B+ voltage from GZ34 Sag model
         const float vSupply = sag_.getSupplyVoltage();
 
         // 5. 2x 6L6GC Push-Pull Anode Currents (Beam Tetrode Knee & Space-Charge)
-        const float ip1 = compute6L6Current(drive.drivePos, vSupply);
-        const float ip2 = compute6L6Current(drive.driveNeg, vSupply);
+        const float ip1 = compute6L6Current(drivePos, vSupply);
+        const float ip2 = compute6L6Current(driveNeg, vSupply);
 
         // Current demand for GZ34 sag detector (quiescent ~48 mA at -48V bias)
         constexpr float kQuiescentTotal = 0.048f;
@@ -118,10 +124,13 @@ public:
         return vSec;
     }
 
+    float getSecondaryVoltage()const noexcept{return prevSecOut_;}
+
     static constexpr float kLoadImpedance = 0.28f;
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
-    // Diagnostics / sub-component access
+    // Diagnostics / sub-component access. getPhaseInverter is the standalone
+    // stage; full Bassman RigManager uses BassmanPreamp::getCoupledNetwork().
     [[nodiscard]] const PhaseInverterBassman& getPhaseInverter() const noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
     [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
