@@ -174,10 +174,29 @@ public:
             for(int i:{pinode,8}){double bu=0,bv=0;for(int k=0;k<3;++k){const double b=matrix[i][base+k];a[i][9]-=b*q[block][k];bu+=b*u[block][k];bv+=b*v[block][k];}
                 for(int j=0;j<9;++j)a[i][j]-=bu*matrix[base][j];a[i][pinode]-=bv*matrix[base+2][pinode];}
         }
-        for(int k=0;k<9;++k){int p=k;for(int i=k+1;i<9;++i)if(std::abs(a[i][k])>std::abs(a[p][k]))p=i;
-            if(!std::isfinite(a[p][k])||std::abs(a[p][k])<1e-22)return dynamicDense(matrix,right,result);
-            std::swap(a[k],a[p]);for(int i=k+1;i<9;++i){double f=a[i][k]/a[k][k];for(int j=k+1;j<10;++j)a[i][j]-=f*a[k][j];}}
-        for(int i=8;i>=0;--i){double v=a[i][9];for(int j=i+1;j<9;++j)v-=a[i][j]*result[j];result[i]=v/a[i][i];}
+        // Exact circuit support after tube-block condensation. Unknown entries
+        // or weak fixed pivots use the original full pivoted 15-node solve.
+        constexpr unsigned support[9]={3,7,14,316,312,504,376,440,504};
+        for(int i=0;i<9;++i)for(int j=0;j<9;++j)if(!(support[i]&(1u<<j))&&a[i][j]!=0)return dynamicDense(matrix,right,result);
+        for(int k=0;k<3;++k){
+            if(!std::isfinite(a[k][k])||std::abs(a[k][k])<1e-22)return dynamicDense(matrix,right,result);
+            const double factor=a[k+1][k]/a[k][k];
+            a[k+1][k+1]-=factor*a[k][k+1];a[k+1][9]-=factor*a[k][9];
+        }
+        constexpr int core[4]={3,4,5,8};
+        for(int k:{6,7}){
+            if(!std::isfinite(a[k][k])||std::abs(a[k][k])<1e-22)return dynamicDense(matrix,right,result);
+            for(int i:{5,8}){const double factor=a[i][k]/a[k][k];for(int j:core)a[i][j]-=factor*a[k][j];a[i][9]-=factor*a[k][9];}
+        }
+        double reduced[4][5]{};
+        for(int i=0;i<4;++i){for(int j=0;j<4;++j)reduced[i][j]=a[core[i]][core[j]];reduced[i][4]=a[core[i]][9];}
+        for(int k=0;k<4;++k){int p=k;for(int i=k+1;i<4;++i)if(std::abs(reduced[i][k])>std::abs(reduced[p][k]))p=i;
+            if(!std::isfinite(reduced[p][k])||std::abs(reduced[p][k])<1e-22)return dynamicDense(matrix,right,result);
+            for(int j=k;j<5;++j)std::swap(reduced[k][j],reduced[p][j]);
+            for(int i=k+1;i<4;++i){double factor=reduced[i][k]/reduced[k][k];for(int j=k+1;j<5;++j)reduced[i][j]-=factor*reduced[k][j];}}
+        for(int i=3;i>=0;--i){double value=reduced[i][4];for(int j=i+1;j<4;++j)value-=reduced[i][j]*result[core[j]];result[core[i]]=value/reduced[i][i];}
+        for(int k:{6,7}){double value=a[k][9];for(int j:core)value-=a[k][j]*result[j];result[k]=value/a[k][k];}
+        for(int k=2;k>=0;--k)result[k]=(a[k][9]-a[k][k+1]*result[k+1])/a[k][k];
         for(int block=0;block<2;++block){const int base=9+3*block,pinode=7-block;double plate=0;
             for(int j=0;j<9;++j)plate+=matrix[base][j]*result[j];const double grid=matrix[base+2][pinode]*result[pinode];
             for(int i=0;i<3;++i)result[base+i]=q[block][i]-u[block][i]*plate-v[block][i]*grid;}

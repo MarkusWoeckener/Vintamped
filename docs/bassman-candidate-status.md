@@ -97,3 +97,15 @@ The deadline is still missed; no deployment is authorized by these measurements.
 Evidence: task `work/bassman-20261101/input/condensed-rank2/README.md`.
 Next: reduce the remaining Schur solve using its verified physical sparsity,
 without removing any coupling, then repeat native correctness and callback timing.
+
+The next exact reduction is now integrated: eliminate the sparse V2 chain and
+both PI plates, solve the4x4 core, then reconstruct every eliminated variable.
+Independent topology derivation and code review agree across original controls,
+capacitances and NFB. Exact support masks, fixed-pivot guards and the complete15
+backward-residual/dense fallback remain.18 independent matrix cases,7 negative
+structure/pivot cases and all five native10s schedules pass without fatal samples.
+Quiet ABBA versus the previous rank-two solver saves another6.88% BrightHigh and
+8.52% switched-case CPU time. The switch p99.9 still measures10.98ms, so the
+candidate still does not qualify for deployment at48kHz/128frames.
+Evidence: task `input/condensed-sparse4/README.md`, `timing-summary.json`,
+`frozen-hashes.json`; independent `input/sparse-schur-analysis.md`.
