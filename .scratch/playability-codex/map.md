@@ -142,3 +142,7 @@ integrieren. Frage beantwortet. Auftrag issues/07-bassman-original-switches.md;
 
 ## 2026-11-01 delivery0.9.18 and full Bassman continuation
 Installed all4targets:0.9.18 /01.11.2026 14:58:18MEZ, commit2e38853be1d889ab5c149bca0c4029fb4360debf in deliveryworktreeD:/DevProjects/WDFGuitarRig-delivery-0.9.18, branchcodex/bassman-input-cab-0.9.18. Originalinput +P10Qcab;4ASIOcases48k1284x pass,max1942.4us. Full5881/supply/switch candidate staysunreleased inmainworktree: ASIO deadlinesfail. Workcontinues onjointsolver,sourceconflict42/435881holds,2xvs4xqualityassessment,highfrequencyharddriveconvergence. NoAntigravitytasks. GiteaFachrepo setup parked perMarkus; localGitdeliveryverified. Do notoverwrite0.9.18witholdversioncandidate. Evidence task/work/bassman-20261101/delivery-0.9.18 andfull/delivery-asio.json.
+
+
+## 2026-11-01 full Bassman candidate OT checkpoint
+Maincandidate now includes source-backedHammond1750K copper/Lm/leakage proxy, same45249topology, original5881/supply/switches. RemovesunphysicalsecondaryDC. Exact20V/32Newtonsearch +reusedtubevalues reduceHFcost; full3rate/switch/pedalroutingcheck passeszeroerrors. ActualVST3 ASIO48k1284x stillfails5/5cases:p993.37-4.25ms,max5.67ms. Installed0.9.18remainsunchanged. Do notdeploymainoldversionlabel. Currentnextwork:circuit_inventory owns scratchinput/joint-ot genuine13unknownNewton, bassman_host reviewsJacobian/signs/rollback. NoAntigravitytasks. Fullcheckpoint56c8aaa; Giteastatus3744. Evidence transformer/current-asio.json,integration-complete.log.

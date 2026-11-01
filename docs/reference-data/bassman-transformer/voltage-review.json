@@ -1,0 +1,46 @@
+{
+  "source_wave_snapshot": "rate-study/r4-s{0..3}.f32 final1second",
+  "supply_distribution_warning": "Plate-domain fractions assume432V only; actual supply rail was not retained and must be measured for exact counts.",
+  "results": [
+    {
+      "scenario": 0,
+      "secondary_rms_V": 3.874820314555802,
+      "secondary_peak_V": 6.2696380615234375,
+      "secondary_mean_V": 0.06097912540172814,
+      "linear_load_power_W": 8.328682239000479,
+      "linear_load_irms_A": 2.4450285129606537,
+      "fraction_exceeding_1000V_plate_if_rail432": 0.0,
+      "fraction_negative_plate_if_rail432": 0.0
+    },
+    {
+      "scenario": 1,
+      "secondary_rms_V": 10.513649511782504,
+      "secondary_peak_V": 16.566301345825195,
+      "secondary_mean_V": -0.6063554273052018,
+      "linear_load_power_W": 56.777115147402206,
+      "linear_load_irms_A": 6.383884072686421,
+      "fraction_exceeding_1000V_plate_if_rail432": 0.0,
+      "fraction_negative_plate_if_rail432": 0.0
+    },
+    {
+      "scenario": 2,
+      "secondary_rms_V": 34.76040051109302,
+      "secondary_peak_V": 138.1955108642578,
+      "secondary_mean_V": -2.024940464021107,
+      "linear_load_power_W": 29.369929219061625,
+      "linear_load_irms_A": 4.592504972662221,
+      "fraction_exceeding_1000V_plate_if_rail432": 0.13394791666666667,
+      "fraction_negative_plate_if_rail432": 0.142859375
+    },
+    {
+      "scenario": 3,
+      "secondary_rms_V": 10.374339662107841,
+      "secondary_peak_V": 17.220722198486328,
+      "secondary_mean_V": -0.3990761879379789,
+      "linear_load_power_W": 41.522740791744795,
+      "linear_load_irms_A": 5.079142103472071,
+      "fraction_exceeding_1000V_plate_if_rail432": 0.0,
+      "fraction_negative_plate_if_rail432": 0.0
+    }
+  ]
+}

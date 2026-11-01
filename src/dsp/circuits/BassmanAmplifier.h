@@ -15,7 +15,7 @@ class BassmanAmplifier {
 public:
     using Rails=poweramps::BassmanPowerSupply::Rails;
     void prepare(double rate)noexcept{
-        output_.prepare();supply_.prepare(rate);speaker_.prepare(rate);
+        output_.prepare(rate);supply_.prepare(rate);speaker_.prepare(rate);
         // Modern Jensen P10Q published small-signal proxy, not measured vintage
         // curves. Undocumented nonlinear and thermal coefficients are neutral.
         speaker_.setParameters({5.57f,.00052f,6.07f,.0197f,1.117239927f,6289.308176f,
@@ -40,7 +40,9 @@ public:
         auto rails=supply_.solveTrial(predictedLoads);
         double secondary=secondary_+std::clamp(secondary_-previousSecondary_,-2.,2.),oldX=0,oldF=0;
         converged_=false;
-        for(iterations_=0;iterations_<8;++iterations_){
+        // A 4V Newton step forced slow bracket searches on valid inductive
+        // flyback. These are search bounds only; final KCL/rail gates are unchanged.
+        for(iterations_=0;iterations_<32;++iterations_){
             const auto drive=preamp.solveCoupledTrial(input,secondary,presence,rails.preamp,rails.phaseInverter,rails.bias);
             const auto out=output_.solveAtSecondary(drive.vG1,drive.vG2,rails.plate,rails.screen,speaker_,preamp.getCoupledNetwork().getSecondaryCurrent(),secondary);
             lastLoads_={out.plateCurrent,out.screenCurrent,preamp.getPISupplyCurrent(),preamp.getPreampSupplyCurrent(),preamp.getBiasSupplyCurrent(rails.bias)};
@@ -51,14 +53,14 @@ public:
 
             double step=-f/feedbackSlope_;
             if(iterations_>0&&std::abs(f-oldF)>1e-12&&std::abs(secondary-oldX)>1e-8){const double slope=(f-oldF)/(secondary-oldX);if(slope>.001&&slope<100){feedbackSlope_=slope;step=-f/slope;}}
-            oldX=secondary;oldF=f;double candidate=secondary+std::clamp(step,-4.,4.);
+            oldX=secondary;oldF=f;double candidate=secondary+std::clamp(step,-20.,20.);
             secondary=candidate;rails=next;
         }
         if(!converged_){
             ++fallbackCount_;
             closeBracketed(input,presence,preamp,output_.getResult().secondary,rails);
         }
-        preamp.commitCoupled();speaker_.commit();supply_.commit();
+        preamp.commitCoupled();output_.commit();speaker_.commit();supply_.commit();
         previousSecondary_=secondary_;secondary_=output_.getResult().secondary;
         previousLoads_=committedLoads;if(!converged_)++failures_;
         return float(secondary_);
@@ -100,8 +102,8 @@ private:
         bool bracket=false;
         if(!(centre.valid&&std::abs(centre.current)<1e-8)){
             double radius=.01;
-            // Opening a contact with retained speaker flux can require a large
-            // flyback voltage in this ideal-transformer model. Do not turn the
+            // Opening a contact with retained speaker/winding flux can require a large
+            // flyback voltage. Do not turn the
             // search radius into an undocumented voltage clamp.
             for(int search=0;search<24;++search,radius*=2){
                 auto nextLeft=closeRails(input,presence,preamp,secondary-radius,left.rails);

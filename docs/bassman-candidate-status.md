@@ -16,11 +16,13 @@ Strong6137Hz excitation generates several-kV ideal-transformer plate excursions
 outside calibration and many bracket fallbacks despite converged residuals.
 No physical completeness, realtime or listening acceptance is claimed by this checkpoint.
 
-Current bounded work: measured replacement-OT DCR/Lm/leakage proxy to replace
-lossless transformer reduction, then exact solver cost reductions. Dropping4x to2x
+Replacement-OT DCR/Lm/leakage proxy is now integrated and removes secondaryDC.
+Current work: joint13-unknown nonlinear step to remove nested repeated local solves. Dropping4x to2x
 fails the declared strong-drive alias criterion. Relaxed tolerances deliver only
 3.6-3.8percent and worsen fallback counts, so neither was promoted.
 
 Task evidence: work/bassman-20261101/full, rate-study, input/tolerance,
 switches, transformer. Circuit inventory has85 positions accounted for by explicit
 models/reductions/healthy-boundary assumptions; this is not an accuracy percentage.
+
+Latest actualASIO afterOT integration:5/5cases still exceed48k/128 deadline; p993.37-4.25ms,max5.67ms. Evidence task/work/bassman-20261101/transformer/current-asio.json.

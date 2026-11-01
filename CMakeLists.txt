@@ -499,3 +499,6 @@ target_include_directories(tetrode_5881_fast_tests PRIVATE src src/dsp)
 target_compile_definitions(tetrode_5881_fast_tests PRIVATE USE_FAST_5881=1)
 add_executable(bassman_complete_tests tests/test_bassman_complete.cpp)
 target_include_directories(bassman_complete_tests PRIVATE src src/dsp)
+
+add_executable(bassman_transformer_tests tests/test_bassman_transformer.cpp)
+target_include_directories(bassman_transformer_tests PRIVATE src src/dsp)
