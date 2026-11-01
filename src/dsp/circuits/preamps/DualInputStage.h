@@ -11,7 +11,7 @@ namespace dsp::circuits::preamps {
 // two independent cathodes or a muted second-channel resistor.
 class DualInputStage {
 public:
-    explicit DualInputStage(bool marshall=false):marshall_(marshall),lut_(marshall?wdf::TriodeKorenParameters{}:wdf::make12AY7Params()) {prepare(48000);}
+    explicit DualInputStage(bool marshall=false):marshall_(marshall),lut_(marshall?wdf::TriodeKorenParameters{}:wdf::make12AY7Params()) {supply_=marshall?310.:325.;prepare(48000);}
     void prepare(double rate){rate_=rate;build(false);reset();}
     void setVolumes(float bright,float normal){
         if(bright==vol_[0]&&normal==vol_[1])return;
@@ -21,11 +21,37 @@ public:
     void setTremoloDepth(float d) {d=std::clamp(d,0.f,1.f);if(d!=depth_){depth_=d;build(false);}}
     void setTremoloBase(double base,bool enabled) noexcept {base_=base; tremolo_=enabled;
         if(enabled)collectorOffset_=1.98e-9+.99e-9*std::expm1(std::clamp(-base_/.027,-40.,40.));}
-    void setInput(int i){input_=std::clamp(i,0,4);}
+    void setInput(int i){i=std::clamp(i,0,4);if(i==input_)return;input_=i;if(physicalInput_)build(false);}
+    // Bassman only: raw input is the upstream Thevenin voltage. The two
+    // original68k resistors, jack contacts and1M leaks share this input port.
+    // Cin is a declared effective valve-capacitance approximation per grid.
+    void enablePhysicalInput(double resistance,double capacitance=160e-12){
+        if(marshall_)return;
+        resistance=std::isfinite(resistance)?std::max(0.,resistance):0.;
+        capacitance=std::isfinite(capacitance)?std::max(0.,capacitance):0.;
+        if(physicalInput_&&sourceResistance_==resistance&&inputCapacitance_==capacitance)return;
+        const bool newCap=!physicalInput_||inputCapacitance_!=capacitance;
+        physicalInput_=true;sourceResistance_=resistance;inputCapacitance_=capacitance;build(false);
+        if(newCap)for(int i=6;i<8;++i)hist_[i]=-capG_[i]*v_[ca_[i]];
+    }
+    void disablePhysicalInput(){if(!physicalInput_)return;physicalInput_=false;hist_[6]=hist_[7]=0;build(false);}
+    void setSourceResistance(double resistance){enablePhysicalInput(resistance,inputCapacitance_);}
+    bool physicalInputEnabled()const{return physicalInput_;}
+    double inputJackVoltage()const{return physicalInput_?v_[10]:0.;}
+    double inputGridVoltage(int channel)const{return v_[8+std::clamp(channel,0,1)];}
+    double inputGridCurrent(int channel)const{double u=x_[2*std::clamp(channel,0,1)];return u>0?u*u/1000.:0.;}
+    double inputSourceCurrent()const{
+        if(!physicalInput_)return 0;
+        const double jack=v_[10];double current=input_>=3?0:jack*(input_==2?2e-6:1e-6);
+        for(int i=0;i<2;++i)if(activeInput(i))current+=(jack-v_[8+i])/(input_>=3?68000.:34000.);
+        return current;
+    }
+    void setSupplyVoltage(double volts) noexcept { supply_=volts; }
+    double getSupplyCurrent()const noexcept{return (2*supply_-v_[0]-v_[1])/100000.;}
     void reset(){
         hist_.fill(0);build(true);x_={-1.5,180,-1.5,180,0};solve(0,true);
         auto dc=v_;build(false);
-        for(int i=0;i<6;++i)hist_[i]=-capG_[i]*(dc[ca_[i]]-(cb_[i]<0?0:dc[cb_[i]]));
+        for(int i=0;i<capacitorCount();++i)hist_[i]=-capG_[i]*(dc[ca_[i]]-(cb_[i]<0?0:dc[cb_[i]]));
         failures_=0;
     }
     float processSample(float in){solveTrial(in,0.0);commit();return float(v_[7]);}
@@ -33,7 +59,7 @@ public:
     // keep capacitor histories fixed for an outer coupled-port Newton iteration.
     double solveTrial(float in,double mixerCurrent=0.0){solve(in,false,mixerCurrent);return v_[7];}
     void commit(){
-        for(int i=0;i<6;++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
+        for(int i=0;i<capacitorCount();++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
     }
     double mixerVoltage()const{return v_[7];}
     // Exact incremental -dVmixer/dIexternal at this nonlinear operating point.
@@ -63,20 +89,35 @@ private:
     static constexpr int N=12, Q=5;
     // Nodes Pbright,Pnormal,K,Tbright,Tnormal,Wbright,Wnormal,Mix,
     // Gbright,Gnormal,TremTap,TremCollector.
-    static constexpr std::array<int,6> ca_={2,0,1,3,5,6},cb_={-1,3,4,5,7,10};
+    // In physical Bassman mode node10 is the common input jack; Marshall
+    // retains its original TremTap node10 and the identical legacy solve.
+    static constexpr std::array<int,8> ca_={2,0,1,3,5,6,8,9},cb_={-1,3,4,5,7,10,-1,-1};
+    int capacitorCount()const{return physicalInput_?8:6;}
+    bool activeInput(int channel)const{return channel==0?(input_==0||input_==2||input_==3):(input_==1||input_==2||input_==4);}
     static constexpr int pn_[Q]={8,0,9,1,11},kn_[Q]={2,2,2,2,-1};
     void build(bool dc){
         double a[N][2*N]{};
         auto branch=[&](int u,int v,double g){a[u][u]+=g;if(v>=0){a[v][v]+=g;a[u][v]-=g;a[v][u]-=g;}};
         branch(0,-1,1e-5);branch(1,-1,1e-5);branch(2,-1,1/820.0);
-        branch(8,-1,1/34000.0);branch(9,-1,1/34000.0);
+        if(physicalInput_){
+            for(int i=0;i<2;++i){
+                if(activeInput(i)){
+                    branch(8+i,10,input_>=3?1./68000:1./34000);
+                    if(input_>=3)branch(8+i,-1,1./68000);
+                }else branch(8+i,-1,1./34000);
+            }
+            if(input_<3)branch(10,-1,input_==2?2e-6:1e-6);
+            if(sourceResistance_>0)branch(10,-1,1/sourceResistance_);
+        }else{branch(8,-1,1/34000.0);branch(9,-1,1/34000.0);}
         for(int i=0;i<2;++i){double w=double(vol_[i])*vol_[i];branch(3+i,5+i,1/std::max(1e-3,1e6*(1-w)));branch(5+i,-1,1/std::max(1e-3,1e6*w));branch(5+i,7,1/270000.0);}
         // Normal-wiper tap: 100n, 10k, full 50k Intensity track and 33k.
         // Opening the original footswitch removes Q, not this passive load.
-        branch(10,11,marshall_?1./(10000+50000*(1-depth_)):1.);
+        if(!physicalInput_)branch(10,11,marshall_?1./(10000+50000*(1-depth_)):1.);
         branch(11,-1,marshall_?1./(33000+50000*depth_):1.);
-        const double c[6]={250e-6,20e-9,20e-9,100e-12,marshall_?500e-12:0,marshall_?100e-9:0};
-        for(int i=0;i<6;++i){capG_[i]=dc?0:2*rate_*c[i];branch(ca_[i],cb_[i],capG_[i]);}
+        const double c[8]={250e-6,20e-9,20e-9,100e-12,marshall_?500e-12:0,marshall_?100e-9:0,inputCapacitance_,inputCapacitance_};
+        for(int i=0;i<capacitorCount();++i){capG_[i]=dc?0:2*rate_*c[i];branch(ca_[i],cb_[i],capG_[i]);}
+        // Rs=0 is an exact voltage boundary, not a small substitute resistor.
+        if(physicalInput_&&sourceResistance_==0){for(int j=0;j<N;++j)a[10][j]=0;a[10][10]=1;}
         for(int i=0;i<N;++i)a[i][N+i]=1;
         for(int k=0;k<N;++k){int p=k;for(int j=k+1;j<N;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
             for(int j=0;j<2*N;++j) { std::swap(a[p][j],a[k][j]); }
@@ -115,12 +156,14 @@ private:
     }
     void solve(float input,bool dc,double mixerCurrent=0.0){
         double b[N]{},vlin[N]{},xl[Q]{};
-        b[0]=b[1]=(marshall_?310.:325.)/100000;
+        b[0]=b[1]=supply_/100000;
         if(mixerCurrent!=0.0)b[7]-=mixerCurrent;
-        const double in=dc?0:input*(input_>=3?.5:1.0);
+        const double in=dc?0:input*(physicalInput_?1.0:(input_>=3?.5:1.0));
+        if(physicalInput_)b[10]=sourceResistance_>0?in/sourceResistance_:in;
+        else{
         b[8]=(input_==0||input_==2||input_==3)?in/34000:0;
-        b[9]=(input_==1||input_==2||input_==4)?in/34000:0;
-        if(!dc)for(int i=0;i<6;++i){b[ca_[i]]-=hist_[i];if(cb_[i]>=0)b[cb_[i]]+=hist_[i];}
+        b[9]=(input_==1||input_==2||input_==4)?in/34000:0;}
+        if(!dc)for(int i=0;i<capacitorCount();++i){b[ca_[i]]-=hist_[i];if(cb_[i]>=0)b[cb_[i]]+=hist_[i];}
         for(int i=0;i<N;++i)for(int j=0;j<N;++j)vlin[i]+=inv_[i][j]*b[j];
         for(int i=0;i<Q;++i)xl[i]=vlin[pn_[i]]-(kn_[i]<0?0:vlin[kn_[i]]);
         double c[Q]{},err=0;bool converged=false;
@@ -133,7 +176,7 @@ private:
                 for(int j=0;j<4;++j){a[i][j]=(i==j);for(int k=0;k<4;++k)a[i][j]+=(R_[i][k]-R_[i][4]*slope*R_[4][k])*jac[k][j];}
                 err=std::max(err,std::abs(a[i][4]));
             }
-            if(err<1e-5){converged=true;break;}
+            if(err<(marshall_?1e-5:1e-9)){converged=true;break;}
             for(int k=0;k<4;++k){int p=k;for(int j=k+1;j<4;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
                 for(int j=k;j<5;++j)std::swap(a[p][j],a[k][j]);
                 for(int i=k+1;i<4;++i){double m=a[i][k]/a[k][k];for(int j=k;j<5;++j)a[i][j]-=m*a[k][j];}}
@@ -156,9 +199,11 @@ private:
     double lastCollectorSlope_=0.0;bool lastConverged_=true;
     bool tremolo_=false;float depth_=.5f;double base_=0,collectorOffset_=1.98e-9,collectorLogG_=0;
     bool marshall_;wdf::Triode2DLUT lut_;
+    double supply_=325;
+    bool physicalInput_=false;double sourceResistance_=0,inputCapacitance_=160e-12;
     double rate_=48000;int input_=0;std::array<float,2> vol_{.6f,0};
     double inv_[N][N]{},M_[N][Q]{},R_[Q][Q]{};
-    std::array<double,6> capG_{},hist_{};std::array<double,Q>x_{};std::array<double,N>v_{};
+    std::array<double,8> capG_{},hist_{};std::array<double,Q>x_{};std::array<double,N>v_{};
     unsigned failures_=0;
 };
 }

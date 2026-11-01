@@ -486,3 +486,16 @@ target_include_directories(bassman_v2_pi_tests PRIVATE src src/dsp)
 
 add_executable(bassman_coupling_tests tests/test_bassman_coupling.cpp)
 target_include_directories(bassman_coupling_tests PRIVATE src src/dsp)
+
+# Original Bassman input/supply and manufacturer5881 curve verification.
+add_executable(bassman_input_tests tests/test_bassman_input.cpp)
+target_include_directories(bassman_input_tests PRIVATE src src/dsp)
+add_executable(bassman_supply_tests tests/test_bassman_supply.cpp)
+target_include_directories(bassman_supply_tests PRIVATE src src/dsp)
+add_executable(tetrode_5881_tests tests/test_5881_curves.cpp)
+target_include_directories(tetrode_5881_tests PRIVATE src src/dsp)
+add_executable(tetrode_5881_fast_tests tests/test_5881_curves.cpp)
+target_include_directories(tetrode_5881_fast_tests PRIVATE src src/dsp)
+target_compile_definitions(tetrode_5881_fast_tests PRIVATE USE_FAST_5881=1)
+add_executable(bassman_complete_tests tests/test_bassman_complete.cpp)
+target_include_directories(bassman_complete_tests PRIVATE src src/dsp)

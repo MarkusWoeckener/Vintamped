@@ -1,0 +1,144 @@
+#pragma once
+#include "preamps/BassmanPreamp.h"
+#include "poweramps/BassmanOutputStage.h"
+#include "poweramps/BassmanPowerSupply.h"
+#include "dsp/speaker/BassmanSpeakerLoad.h"
+#include <algorithm>
+#include <cmath>
+
+namespace dsp::circuits {
+// Complete Bassman electrical path. All stage/supply/speaker trials hold their
+// stored energy fixed. Commit once after secondary feedback and supply closure.
+// Remaining device/transformer/speaker parameter uncertainty is documented;
+// connectivity alone is not a physical-accuracy percentage.
+class BassmanAmplifier {
+public:
+    using Rails=poweramps::BassmanPowerSupply::Rails;
+    void prepare(double rate)noexcept{
+        output_.prepare();supply_.prepare(rate);speaker_.prepare(rate);
+        // Modern Jensen P10Q published small-signal proxy, not measured vintage
+        // curves. Undocumented nonlinear and thermal coefficients are neutral.
+        speaker_.setParameters({5.57f,.00052f,6.07f,.0197f,1.117239927f,6289.308176f,
+                                0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+        reset();
+    }
+    void reset()noexcept{
+        if(powerOn_)supply_.reset({432,430,385,325,-48,432},.014);else supply_.reset();output_.reset();speaker_.reset();
+        secondary_=previousSecondary_=0;lastLoads_={.06,.005,.004,.006,0};previousLoads_=lastLoads_;feedbackSlope_=.2;failures_=0;iterations_=0;fallbackCount_=0;converged_=true;
+    }
+    void setSwitches(bool power,bool play,int ground)noexcept{powerOn_=power;supply_.setSwitches(power,play,ground);}
+    float processSample(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
+        const auto committedLoads=lastLoads_;
+        const poweramps::BassmanPowerSupply::Loads predictedLoads{
+            std::max(0.,2*lastLoads_.plate-previousLoads_.plate),
+            std::max(0.,2*lastLoads_.screen-previousLoads_.screen),
+            std::max(0.,2*lastLoads_.phaseInverter-previousLoads_.phaseInverter),
+            std::max(0.,2*lastLoads_.preamp-previousLoads_.preamp),
+            2*lastLoads_.bias-previousLoads_.bias};
+        // Only an initial guess: all current/rail equations still meet their
+        // original residual limits before any stored energy is committed.
+        auto rails=supply_.solveTrial(predictedLoads);
+        double secondary=secondary_+std::clamp(secondary_-previousSecondary_,-2.,2.),oldX=0,oldF=0;
+        converged_=false;
+        for(iterations_=0;iterations_<8;++iterations_){
+            const auto drive=preamp.solveCoupledTrial(input,secondary,presence,rails.preamp,rails.phaseInverter,rails.bias);
+            const auto out=output_.solveAtSecondary(drive.vG1,drive.vG2,rails.plate,rails.screen,speaker_,preamp.getCoupledNetwork().getSecondaryCurrent(),secondary);
+            lastLoads_={out.plateCurrent,out.screenCurrent,preamp.getPISupplyCurrent(),preamp.getPreampSupplyCurrent(),preamp.getBiasSupplyCurrent(rails.bias)};
+            const auto next=supply_.solveTrial(lastLoads_);
+            const double f=output_.signedSecondaryResidual();currentResidual_=std::abs(f);
+            voltageResidual_=std::max({std::abs(next.plate-rails.plate),std::abs(next.screen-rails.screen),std::abs(next.phaseInverter-rails.phaseInverter),std::abs(next.preamp-rails.preamp),std::abs(next.bias-rails.bias)});
+            if(voltageResidual_<1e-5&&currentResidual_<1e-7){converged_=preamp.couplingConverged()&&output_.converged()&&supply_.converged()&&speaker_.converged();secondary=out.secondary;break;}
+
+            double step=-f/feedbackSlope_;
+            if(iterations_>0&&std::abs(f-oldF)>1e-12&&std::abs(secondary-oldX)>1e-8){const double slope=(f-oldF)/(secondary-oldX);if(slope>.001&&slope<100){feedbackSlope_=slope;step=-f/slope;}}
+            oldX=secondary;oldF=f;double candidate=secondary+std::clamp(step,-4.,4.);
+            secondary=candidate;rails=next;
+        }
+        if(!converged_){
+            ++fallbackCount_;
+            closeBracketed(input,presence,preamp,output_.getResult().secondary,rails);
+        }
+        preamp.commitCoupled();speaker_.commit();supply_.commit();
+        previousSecondary_=secondary_;secondary_=output_.getResult().secondary;
+        previousLoads_=committedLoads;if(!converged_)++failures_;
+        return float(secondary_);
+    }
+    const poweramps::BassmanPowerSupply& getSupply()const noexcept{return supply_;}
+    const poweramps::BassmanOutputStage& getOutputStage()const noexcept{return output_;}
+    const speaker::BassmanSpeakerLoad& getSpeaker()const noexcept{return speaker_;}
+    bool converged()const noexcept{return converged_;}
+    unsigned getFailures()const noexcept{return failures_;}
+    unsigned getFallbackCount()const noexcept{return fallbackCount_;}
+    int getIterations()const noexcept{return iterations_+1;}
+    double getResidualVolts()const noexcept{return voltageResidual_;}
+    double getResidualAmps()const noexcept{return currentResidual_;}
+    double getSecondary()const noexcept{return secondary_;}
+private:
+    struct ClosedTrial {double secondary=0,current=0;Rails rails{};bool valid=false;};
+    // Secondary brackets are meaningful only after the supply rails have been
+    // closed at each endpoint. All trials still share the same stored history.
+    ClosedTrial closeRails(float input,float presence,preamps::BassmanPreamp& preamp,
+                           double secondary,Rails rails)noexcept{
+        bool valid=false;double current=0;
+        for(int i=0;i<24;++i){
+            const auto drive=preamp.solveCoupledTrial(input,secondary,presence,rails.preamp,rails.phaseInverter,rails.bias);
+            const auto out=output_.solveAtSecondary(drive.vG1,drive.vG2,rails.plate,rails.screen,speaker_,preamp.getCoupledNetwork().getSecondaryCurrent(),secondary);
+            lastLoads_={out.plateCurrent,out.screenCurrent,preamp.getPISupplyCurrent(),preamp.getPreampSupplyCurrent(),preamp.getBiasSupplyCurrent(rails.bias)};
+            const auto next=supply_.solveTrial(lastLoads_);
+            current=output_.signedSecondaryResidual();currentResidual_=std::abs(current);
+            voltageResidual_=std::max({std::abs(next.plate-rails.plate),std::abs(next.screen-rails.screen),std::abs(next.phaseInverter-rails.phaseInverter),std::abs(next.preamp-rails.preamp),std::abs(next.bias-rails.bias)});
+            rails=next;
+            if(voltageResidual_<1e-7){valid=preamp.couplingConverged()&&output_.converged()&&supply_.converged()&&speaker_.converged();break;}
+        }
+        return {secondary,current,rails,valid};
+    }
+    void closeBracketed(float input,float presence,preamps::BassmanPreamp& preamp,
+                        double secondary,Rails rails)noexcept{
+        auto centre=closeRails(input,presence,preamp,secondary,rails),left=centre,right=centre,best=centre;
+        // Leave margin for the final mutually consistent rail reevaluation.
+        // Final acceptance remains 1e-7 A; bracket trials solve tenfold tighter.
+        bool bracket=false;
+        if(!(centre.valid&&std::abs(centre.current)<1e-8)){
+            double radius=.01;
+            // Opening a contact with retained speaker flux can require a large
+            // flyback voltage in this ideal-transformer model. Do not turn the
+            // search radius into an undocumented voltage clamp.
+            for(int search=0;search<24;++search,radius*=2){
+                auto nextLeft=closeRails(input,presence,preamp,secondary-radius,left.rails);
+                auto nextRight=closeRails(input,presence,preamp,secondary+radius,right.rails);
+                if(nextLeft.valid&&std::abs(nextLeft.current)<std::abs(best.current))best=nextLeft;
+                if(nextRight.valid&&std::abs(nextRight.current)<std::abs(best.current))best=nextRight;
+                const bool lower=nextLeft.valid&&left.valid&&nextLeft.current*left.current<=0;
+                const bool upper=nextRight.valid&&right.valid&&nextRight.current*right.current<=0;
+                if(lower){right=left;left=nextLeft;bracket=true;break;}
+                if(upper){left=right;right=nextRight;bracket=true;break;}
+                left=nextLeft;right=nextRight;
+            }
+            if(bracket)for(int i=0;i<48;++i){
+                ++iterations_;
+                const double width=right.secondary-left.secondary;
+                double candidate=left.secondary-left.current*width/(right.current-left.current);
+                if(!std::isfinite(candidate)||candidate<=left.secondary+.1*width||candidate>=right.secondary-.1*width)
+                    candidate=.5*(left.secondary+right.secondary);
+                auto trial=closeRails(input,presence,preamp,candidate,best.rails);
+                if(trial.valid&&std::abs(trial.current)<std::abs(best.current))best=trial;
+                if(trial.valid&&std::abs(trial.current)<1e-8){best=trial;break;}
+                if(!trial.valid)break;
+                if((trial.current>0)==(left.current>0))left=trial;else right=trial;
+            }
+        }
+        // The last evaluated bracket endpoint need not be the chosen solution.
+        // Restore one consistent accepted trial before the single commit below.
+        const auto final=closeRails(input,presence,preamp,best.secondary,best.rails);
+        converged_=final.valid&&std::abs(final.current)<1e-7&&voltageResidual_<1e-5;
+        if(bracket){const double width=right.secondary-left.secondary;
+            if(width>1e-10){double slope=(right.current-left.current)/width;if(slope>.001&&slope<100)feedbackSlope_=slope;}}
+    }
+    poweramps::BassmanPowerSupply supply_;
+    poweramps::BassmanOutputStage output_;
+    speaker::BassmanSpeakerLoad speaker_;
+    poweramps::BassmanPowerSupply::Loads lastLoads_{.06,.005,.004,.006,0};
+    poweramps::BassmanPowerSupply::Loads previousLoads_{.06,.005,.004,.006,0};
+    double secondary_=0,previousSecondary_=0,feedbackSlope_=.2,voltageResidual_=0,currentResidual_=0;unsigned failures_=0,fallbackCount_=0;int iterations_=0;bool converged_=true,powerOn_=true;
+};
+}

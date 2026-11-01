@@ -1,0 +1,36 @@
+[
+  {
+    "rate": 44100,
+    "samples": 1882,
+    "max_error_db_80_8000": 0.22407758212309625,
+    "max_error_db_40_18000": 0.2819558310700181,
+    "max_error_db_3000_4000": 0.016873250326529643,
+    "one_khz_gain_db": -1.0513363294043885e-07,
+    "last20percent_energy_db": -58.879282571941694,
+    "passed": true
+  },
+  {
+    "rate": 48000,
+    "samples": 2048,
+    "max_error_db_80_8000": 0.22316574558281754,
+    "max_error_db_40_18000": 0.2806484789698942,
+    "max_error_db_3000_4000": 0.01687760598835908,
+    "one_khz_gain_db": -8.208562089464992e-08,
+    "last20percent_energy_db": -58.867642336440085,
+    "passed": true
+  },
+  {
+    "rate": 96000,
+    "samples": 4096,
+    "max_error_db_80_8000": 0.2131725257677184,
+    "max_error_db_40_18000": 0.3121056576259029,
+    "max_error_db_3000_4000": 0.016772941851380452,
+    "one_khz_gain_db": -1.0111416075540115e-07,
+    "last20percent_energy_db": -58.827136475418996,
+    "passed": true
+  },
+  {
+    "max_rate_spread_db_80_8000": 0.01971052618895963,
+    "pass_rate_spread": true
+  }
+]

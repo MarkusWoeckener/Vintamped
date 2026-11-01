@@ -1,5 +1,6 @@
 #pragma once
 #include "dsp/convolver/BluesbreakerCabinet.h"
+#include "dsp/convolver/BassmanCabinet.h"
 
 #include "dsp/circuits/pedals/MarshallBluesbreaker.h"
 #include "dsp/circuits/pedals/TubeScreamerTS9.h"
@@ -15,6 +16,7 @@
 
 #include "dsp/circuits/poweramps/PowerampKT66.h"
 #include "dsp/circuits/poweramps/Poweramp6L6.h"
+#include "dsp/circuits/BassmanAmplifier.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
@@ -134,6 +136,9 @@ private:
 class RigManager {
 public:
     static constexpr size_t kSubsampleInterval = 16;
+    void setBassmanPowerSwitches(bool power,bool play,int ground) noexcept {bassmanAmplifier_.setSwitches(power,play,ground);}
+    bool isCompleteBassman()const noexcept {return preampType_==PreampType::Bassman5F6A&&powerampType_==PowerampType::_6L6_45W;}
+    const BassmanAmplifier& getBassmanAmplifier()const noexcept{return bassmanAmplifier_;}
 
     [[nodiscard]] inline float getCouplingB0() const noexcept { return couplingB0_; }
     [[nodiscard]] inline float reviewCouplingB0() const noexcept { return getCouplingB0(); }
@@ -172,6 +177,7 @@ public:
         // 3. Poweramps
         powerampKT66_.prepare(ampRate);
         poweramp6L6_.prepare(ampRate);
+        bassmanAmplifier_.prepare(ampRate);
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
@@ -193,6 +199,7 @@ public:
 
         // 4. Speaker, Breakup, Cabinet Convolver (Stereo L & R)
         bluesbreakerCabLength_=convolver::BluesbreakerCabinet::generate(sampleRate_,bluesbreakerCabIR_.data());
+        bassmanCabLength_=convolver::BassmanCabinet::generate(sampleRate_,bassmanCabIR_.data());
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
         cabConvolverL_.prepare(maxBlockSize_, 8192);
@@ -249,6 +256,7 @@ public:
 
         powerampKT66_.reset();
         poweramp6L6_.reset();
+        bassmanAmplifier_.reset();
         poweramp6V6_.reset();
         powerampEL34_.reset();
         powerampEL84_.reset();
@@ -361,7 +369,7 @@ public:
     [[nodiscard]] inline float getLoadImpedance() const noexcept {
         switch (powerampType_) {
             case PowerampType::KT66_30W: return powerampKT66_.getLoadImpedance();
-            case PowerampType::_6L6_45W: return poweramp6L6_.getLoadImpedance();
+            case PowerampType::_6L6_45W: return isCompleteBassman()?0.f:poweramp6L6_.getLoadImpedance();
             case PowerampType::_6V6_22W: return poweramp6V6_.getLoadImpedance();
             case PowerampType::EL34_50W: return powerampEL34_.getLoadImpedance();
             case PowerampType::EL84_30W: return powerampEL84_.getLoadImpedance();
@@ -436,14 +444,12 @@ public:
                 break;
             }
             case CabType::Tweed4x10: {
-                speaker_.setParameters({ 5.8f, 0.00035f, 9.5f, 0.018f, 1.2f, 6800.0f, 16000.0f, 22000.0f, 3.5e10f, 110.0f, 2.0f, 1.6f, 0.00393f });
-                coneBreakup_.setMode(0, { 1600.0f, 5.0f, 0.40f });
-                coneBreakup_.setMode(1, { 2500.0f, 6.5f, 0.45f });
-                coneBreakup_.setMode(2, { 3400.0f, 7.5f, 0.35f });
-                coneBreakup_.setMode(3, { 4400.0f, 5.5f, 0.25f });
-                coneBreakup_.setMode(4, { 5200.0f, 4.0f, 0.15f });
-                coneBreakup_.setDrive(1.8f);
-                coneBreakup_.setAmount(0.40f);
+                // Modern P10Q manufacturer proxy. Full Bassman uses four drivers
+                // inside its electrical solve; this load serves hybrid rigs only.
+                speaker_.setParameters({5.57f,.00052f,6.07f,.0197f,1.117239927f,6289.308176f,
+                    0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+                // Published SPL already contains the driver's broad resonances.
+                coneBreakup_.setAmount(0.f);
                 break;
             }
             case CabType::Deluxe1x12: {
@@ -484,6 +490,11 @@ public:
     }
 
     void generateAndLoadCabinetIR(CabType cab) noexcept {
+        if(cab==CabType::Tweed4x10) {
+            cabConvolverL_.loadImpulseResponse(bassmanCabIR_.data(),bassmanCabLength_,false);
+            cabConvolverR_.loadImpulseResponse(bassmanCabIR_.data(),bassmanCabLength_,false);
+            return;
+        }
         if(cab==CabType::BluesbreakerAlnico2x12) {
             cabConvolverL_.loadImpulseResponse(bluesbreakerCabIR_.data(),bluesbreakerCabLength_,false);
             cabConvolverR_.loadImpulseResponse(bluesbreakerCabIR_.data(),bluesbreakerCabLength_,false);
@@ -706,8 +717,7 @@ public:
 
         float vPoweramp=0.0f;
         if(preampType_==PreampType::Bassman5F6A && powerampType_==PowerampType::_6L6_45W){
-            const auto drive=preampBassman_.processCoupled(vGrid,poweramp6L6_.getSecondaryVoltage(),poweramp6L6_.getPresence());
-            vPoweramp=poweramp6L6_.processGridDrive(drive.drivePos,drive.driveNeg,backEMF);
+            vPoweramp=bassmanAmplifier_.processSample(vGrid,poweramp6L6_.getPresence(),preampBassman_);
         }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;
@@ -930,10 +940,10 @@ public:
             } else {
                 // Full physical acoustic chain:
                 // 1. Voice coil dynamics & non-linear electro-mechanical Back-EMF into poweramp
-                (void)speaker_.processSample(vPoweramp);
+                if(!isCompleteBassman())(void)speaker_.processSample(vPoweramp);
                 // Acoustic feedback runs at base sample rate; holding it for 16 samples
                 // produces fs/16 modulation sidebands in every cabinet-enabled rig.
-                backEMF_ = speaker_.getBackEMF() * gateGain;
+                backEMF_ = isCompleteBassman()?0.f:speaker_.getBackEMF() * gateGain;
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
@@ -941,7 +951,7 @@ public:
 
                 // 3. Cabinet impulse response convolution (authentic speaker & cabinet acoustics)
                 const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
-                if(cabType_ != CabType::BluesbreakerAlnico2x12) (void)cabConvolverR_.processSample(pBreakup);
+                if(cabType_ != CabType::BluesbreakerAlnico2x12 && cabType_ != CabType::Tweed4x10) (void)cabConvolverR_.processSample(pBreakup);
 
                 // Preserve the legacy Greenback left-channel 1kHz line reference at48k.
                 // Fixed gain, independent of host rate; no absolute SPL claim.
@@ -1021,10 +1031,10 @@ public:
                 rawOutR = rawOutL;
             } else {
                 // 1. Voice coil dynamics & electro-mechanical Back-EMF into poweramp
-                (void)speaker_.processSample(vPoweramp);
+                if(!isCompleteBassman())(void)speaker_.processSample(vPoweramp);
                 // Acoustic feedback runs at base sample rate; holding it for 16 samples
                 // produces fs/16 modulation sidebands in every cabinet-enabled rig.
-                backEMF_ = speaker_.getBackEMF() * gateGain;
+                backEMF_ = isCompleteBassman()?0.f:speaker_.getBackEMF() * gateGain;
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
@@ -1032,7 +1042,7 @@ public:
 
                 // 3. Cabinet impulse response convolution (authentic stereo speaker soundstage)
                 const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;
-                const float pOutR = cabType_ == CabType::BluesbreakerAlnico2x12 ? pOutL : cabConvolverR_.processSample(pBreakup) * gateGain;
+                const float pOutR = (cabType_ == CabType::BluesbreakerAlnico2x12 || cabType_ == CabType::Tweed4x10) ? pOutL : cabConvolverR_.processSample(pBreakup) * gateGain;
 
                 // Preserve the legacy Greenback left-channel 1kHz line reference at48k.
                 // Fixed gain, independent of host rate; no absolute SPL claim.
@@ -1255,6 +1265,7 @@ private:
     // Poweramps
     poweramps::PowerampKT66 powerampKT66_;
     poweramps::Poweramp6L6 poweramp6L6_;
+    BassmanAmplifier bassmanAmplifier_;
     poweramps::Poweramp6V6 poweramp6V6_;
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL84 powerampEL84_;
@@ -1265,6 +1276,8 @@ private:
     // Speaker, Breakup, Dual Convolvers (Stereo L & R)
     std::array<float,convolver::BluesbreakerCabinet::capacity> bluesbreakerCabIR_{};
     size_t bluesbreakerCabLength_=0;
+    std::array<float,convolver::BassmanCabinet::capacity> bassmanCabIR_{};
+    size_t bassmanCabLength_=0;
     speaker::KlippelModel speaker_;
     speaker::ConeBreakup coneBreakup_;
     convolver::PartitionedConvolver cabConvolverL_;
@@ -1295,6 +1308,19 @@ private:
     inline void updateInputCoupling() noexcept {
         const float rOut = getCurrentPedalOutputImpedance();
         const auto spec = getPreampInputSpec();
+        const bool internallyLoadedPedal=!pedalBypass_ &&
+            (pedalType_==PedalType::FuzzFace || pedalType_==PedalType::SD1 ||
+             pedalType_==PedalType::TS9 || pedalType_==PedalType::TrebleBooster);
+        if(isCompleteBassman() && !internallyLoadedPedal) {
+            // Raw Thevenin source enters the original jack/grid network. Both
+            // capacitor histories and nonlinear grid loading live in V1 now.
+            preampBassman_.enablePhysicalInput(rOut);
+            couplingB0_=1.f;couplingB1_=couplingA1_=couplingS1_=0.f;
+            return;
+        }
+        // These pedals currently return the already loaded grid voltage.
+        // Preserve their established boundary rather than load it twice.
+        preampBassman_.disablePhysicalInput();
 
         pedalTrebleBooster_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalFuzzFace_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);

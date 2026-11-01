@@ -17,7 +17,7 @@ public:
     // toneOut,bass,mid,tail,feedback,presenceWiper,powerGrid1,powerGrid2.
     using Nodes=std::array<double,18>;
     struct InputPort { double voltage=0.0, resistance=0.0; };
-    struct DrivePair { float drivePos,driveNeg,vG1,vG2; };
+    struct DrivePair { float drivePos,driveNeg;double vG1,vG2; };
     struct CapacitorState { double voltage=0.0,current=0.0; };
     using Capacitors=std::array<CapacitorState,8>;
     static constexpr std::array<double,8> capacitances{
@@ -100,7 +100,7 @@ private:
     double preampCurrent_=0,secondary_=0,piSupply_=385,bias_=-48;
     bool converged_=false;int iterations_=0;double residual_=0;
     double voltage(int i)const noexcept{return nodes_[capA[i]]-(capB[i]<0?0:nodes_[capB[i]]);}
-    DrivePair drive()const noexcept{return {float(nodes_[17]-bias_),float(nodes_[16]-bias_),float(nodes_[17]),float(nodes_[16])};}
+    DrivePair drive()const noexcept{return {float(nodes_[17]-bias_),float(nodes_[16]-bias_),nodes_[17],nodes_[16]};}
     void setControl(double& target,float v)noexcept{
         double p=std::clamp(double(v),0.,1.);if(p!=target){target=p;build(false);}
     }

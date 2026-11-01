@@ -1,0 +1,66 @@
+{
+  "source": "Tung-Sol5881 June1,1962 PDFpage1",
+  "units": [
+    "Va V",
+    "Vs V",
+    "Vg V",
+    "Ia mA",
+    "Is mA",
+    "gm mS",
+    "rp Ohm"
+  ],
+  "single_tube": [
+    [
+      250,
+      250,
+      -14,
+      75,
+      4.3,
+      6.1,
+      30000
+    ],
+    [
+      300,
+      200,
+      -12.5,
+      48,
+      2.5,
+      5.3,
+      35000
+    ],
+    [
+      350,
+      250,
+      -18,
+      53,
+      2.5,
+      5.2,
+      48000
+    ]
+  ],
+  "pair_zero_signal": [
+    {
+      "page": 2,
+      "Va": 360,
+      "Vs": 270,
+      "Vg": -22.5,
+      "Ia_mA": 88,
+      "Is_mA": 5
+    },
+    {
+      "page": 3,
+      "Va": 360,
+      "Vs": 225,
+      "Vg": -18,
+      "Ia_mA": 78,
+      "Is_mA": 3.5
+    }
+  ],
+  "ratings_design_center": {
+    "plate_V": 400,
+    "screen_V": 400,
+    "plate_W": 23,
+    "screen_W": 3,
+    "fixed_bias_grid_resistance_MOhm": 0.1
+  }
+}

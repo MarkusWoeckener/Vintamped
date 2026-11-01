@@ -131,4 +131,14 @@ Source/naechsterSchritt task/work/bassman-20261101/5881/report.md undModelldaten
 85-Positionen-Inventur imTask;4Parallelsprecher-Reduktion exaktbewiesen, aber
 Gesamtstrom muss erst an Ausgangstrafo gekoppeltwerden (host/poweramp-check-parallel.*).
 GZ34Originalquelle und4H14684Replikaquellen unter task/supply/; historischeDCR
-nicht belegt. Kein Antigravityauftrag. Power/Standby/Ground-UI-Frage pending.
+nicht belegt. Kein Antigravityauftrag. Power/Standby/Ground: am01.11.2026 bestaetigt, alle drei sichtbar und funktional nachbilden; siehe issues/07-bassman-original-switches.md.
+
+
+## Nutzerentscheidung01.11.2026 - alle Originalschalter
+Power, Standby und Ground verbindlich in die Bassman-UI und das Originalnetzteil
+integrieren. Frage beantwortet. Auftrag issues/07-bassman-original-switches.md;
+5881-/Netzteilentwicklung weiterhin selbststaendig fortsetzen.0.9.17noch ohneSchalter.
+
+
+## 2026-11-01 delivery0.9.18 and full Bassman continuation
+Installed all4targets:0.9.18 /01.11.2026 14:58:18MEZ, commit2e38853be1d889ab5c149bca0c4029fb4360debf in deliveryworktreeD:/DevProjects/WDFGuitarRig-delivery-0.9.18, branchcodex/bassman-input-cab-0.9.18. Originalinput +P10Qcab;4ASIOcases48k1284x pass,max1942.4us. Full5881/supply/switch candidate staysunreleased inmainworktree: ASIO deadlinesfail. Workcontinues onjointsolver,sourceconflict42/435881holds,2xvs4xqualityassessment,highfrequencyharddriveconvergence. NoAntigravitytasks. GiteaFachrepo setup parked perMarkus; localGitdeliveryverified. Do notoverwrite0.9.18witholdversioncandidate. Evidence task/work/bassman-20261101/delivery-0.9.18 andfull/delivery-asio.json.

@@ -992,7 +992,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupComboBox(preampTypeBox_, "preamp_type", "PREAMP TYPE",
                   { "Blackface AB763", "Bassman 5F6-A", "Bluesbreaker Trem", "AC30 Top Boost", "JCM800 2203" });
     setupComboBox(powerampTypeBox_, "poweramp_type", "POWERAMP TYPE",
-                  { "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "4x EL34 100W" });
+                  { "6V6 22W", "5881 / 6L6", "KT66 30W", "EL84 30W", "4x EL34 100W" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
                   { "Deluxe 1x12", "Tweed 4x10", "Greenback 4x12", "Blue Alnico 2x12", "Vintage30 4x12", "2x12 Alnico offen" });
 
@@ -1011,6 +1011,29 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     tremoloAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"tremolo_enabled",tremoloButton_);
     setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOL");
     setupComboBox(inputChannelBox_, "amp_input", "EINGANG / KABEL", {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"});
+    for(auto* button : {&bassmanPowerButton_, &bassmanStandbyButton_}) {
+        button->setClickingTogglesState(true);
+        button->setColour(juce::TextButton::buttonColourId,juce::Colours::black);
+        button->setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xff153c28));
+        button->setColour(juce::TextButton::textColourOffId,juce::Colours::white);
+        button->setColour(juce::TextButton::textColourOnId,juce::Colours::white);
+        button->onStateChange=[this]{syncBassmanSwitchLabels();};
+        addAndMakeVisible(button);
+    }
+    bassmanPowerButton_.setName("Bassman Power");
+    bassmanStandbyButton_.setName("Bassman Standby");
+    bassmanPowerButton_.setTooltip("Original AC SWITCH: schaltet die primaere Versorgung des Bassman.");
+    bassmanStandbyButton_.setTooltip("Original STANDBY: SPIEL verbindet Gleichrichter und Reservoir; STANDBY trennt sie. Heizung und Bias bleiben bei POWER EIN versorgt.");
+    bassmanPowerAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bassman_power",bassmanPowerButton_);
+    bassmanStandbyAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bassman_standby_play",bassmanStandbyButton_);
+    setupComboBox(bassmanGroundBox_,"bassman_ground","GROUND",{"AC SWITCH SIDE","FUSE SIDE"});
+    bassmanGroundBox_.comboBox.setName("Bassman Ground");
+    bassmanGroundBox_.comboBox.setTooltip("Original GROUND: 0.05 uF zur oberen Netzader vor AC SWITCH (Standard) oder zur unteren Netzader vor der Sicherung. Keine zusaetzliche Mittelstellung.");
+    bassmanGroundBox_.comboBox.setColour(juce::ComboBox::backgroundColourId,juce::Colours::black);
+    bassmanGroundBox_.comboBox.setColour(juce::ComboBox::textColourId,juce::Colours::white);
+    bassmanGroundBox_.label.setColour(juce::Label::textColourId,juce::Colours::white);
+    bassmanGroundBox_.label.setColour(juce::Label::backgroundColourId,juce::Colours::black);
+    syncBassmanSwitchLabels();
     setupKnob(bassKnob_, "bass", "BASS");
     setupKnob(middleKnob_, "middle", "MIDDLE");
     setupKnob(trebleKnob_, "treble", "TREBLE");
@@ -2089,6 +2112,20 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     inputChannelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
     inputChannelBox_.label.setBounds(int(faceX), int(faceY + faceH + 12*scale), int(175*scale), int(28*scale));
     inputChannelBox_.comboBox.setBounds(int(faceX + 180*scale), int(faceY + faceH + 12*scale), int(225*scale), int(28*scale));
+    const bool bassmanSwitches=preamp==dsp::circuits::PreampType::Tweed5F6A &&
+        getCurrentPowerampType()==dsp::circuits::PowerampType::_6L6_45W;
+    bassmanPowerButton_.setVisible(bassmanSwitches);
+    bassmanStandbyButton_.setVisible(bassmanSwitches);
+    bassmanGroundBox_.comboBox.setVisible(bassmanSwitches);
+    bassmanGroundBox_.label.setVisible(bassmanSwitches);
+    const float switchGap=12*scale, switchWidth=(faceW-2*switchGap)/3;
+    const float switchY=faceY+faceH+72*scale;
+    const int switchHeight=std::max(36,int(42*scale));
+    bassmanPowerButton_.setBounds(int(faceX),int(switchY),int(switchWidth),switchHeight);
+    bassmanStandbyButton_.setBounds(int(faceX+switchWidth+switchGap),int(switchY),int(switchWidth),switchHeight);
+    bassmanGroundBox_.label.setFont(juce::Font(std::max(14.f,16*scale),juce::Font::bold));
+    bassmanGroundBox_.label.setBounds(int(faceX+2*(switchWidth+switchGap)),int(switchY-24*scale),int(switchWidth),int(24*scale));
+    bassmanGroundBox_.comboBox.setBounds(int(faceX+2*(switchWidth+switchGap)),int(switchY),int(switchWidth),switchHeight);
 
     if (hasReverb) {
         // --- 7-Slot Layout: Blackface '65 Deluxe Reverb ---
@@ -2657,7 +2694,7 @@ juce::String WDFGuitarRigAudioProcessorEditor::getAmpSectionSubtitle() const {
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
             case dsp::circuits::RigPreset::Blackface65: return "AB763 22W 6V6 + SPRING REVERB";
-            case dsp::circuits::RigPreset::Tweed59: return "5F6-A 45W 6L6 TWEED";
+            case dsp::circuits::RigPreset::Tweed59: return "5F6-A: 2x5881 / GZ34";
             case dsp::circuits::RigPreset::Bluesbreaker62: return "30W KT66 COMBO / TREMOLO";
             case dsp::circuits::RigPreset::AC30Chime: return "30W CLASS-A EL84 CHIME";
             case dsp::circuits::RigPreset::JCM800HighGain: return "2203 100W / 4x EL34";
@@ -2931,7 +2968,11 @@ void WDFGuitarRigAudioProcessorEditor::syncRangemasterControl() {
         rangemasterKnob_.slider.setValue(wiper, juce::dontSendNotification);
     }
 }
-void WDFGuitarRigAudioProcessorEditor::timerCallback() { syncRangemasterControl(); }
+void WDFGuitarRigAudioProcessorEditor::syncBassmanSwitchLabels() {
+    bassmanPowerButton_.setButtonText(bassmanPowerButton_.getToggleState()?"POWER: EIN":"POWER: AUS");
+    bassmanStandbyButton_.setButtonText(bassmanStandbyButton_.getToggleState()?"STANDBY: SPIEL":"STANDBY: RUHE");
+}
+void WDFGuitarRigAudioProcessorEditor::timerCallback() { syncRangemasterControl(); syncBassmanSwitchLabels(); }
 juce::String WDFGuitarRigAudioProcessorEditor::getImplementationReport() const {
     juce::String text = getReleaseIdentity() + "\n\nUMSETZUNG: erledigte Arbeitspakete / 8, gleich gewichtet.\nKeine Bauteilquote, Klangtreue oder physikalische Genauigkeit.\nTeilweise umgesetzt = offen. Vollstaendige Bauteilzuordnung fehlt noch.\n\n";
     for(const auto& m : implementation::models) {
