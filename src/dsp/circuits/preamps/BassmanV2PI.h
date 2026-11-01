@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace dsp::circuits::preamps {
 // Fender 5F6-A I-EG, pinned original: task/work/verification-2317/bassman-original.gif
@@ -154,15 +155,39 @@ public:
     // Exact block elimination: two independent local3x3 plate/screen/grid
     // blocks, then the9x9 PI/secondary Schur system. Dense pivoted fallback
     // remains available for a singular local block or bad backward residual.
+    // Exact original 15-node support, before either Schur elimination.
+    inline static constexpr std::array<unsigned,15> dynamicSupportMasks{
+        3,7,14,316,312,504,16488,2224,32568,3896,3584,2688,28984,28672,20544};
+    template<std::size_t Row,std::size_t... Col>
+    static bool dynamicSupportRow(const DynamicMatrix& matrix,std::index_sequence<Col...>)noexcept{
+        return (([&]{if constexpr((dynamicSupportMasks[Row]&(1u<<Col))==0)return matrix[Row][Col]==0;else return true;}())&&...);
+    }
+    template<std::size_t... Row>
+    static bool dynamicHasSupport(const DynamicMatrix& matrix,std::index_sequence<Row...>)noexcept{
+        return (dynamicSupportRow<Row>(matrix,std::make_index_sequence<15>{})&&...);
+    }
+    template<std::size_t Row,std::size_t... Col>
+    static bool dynamicResidualRow(const DynamicMatrix& matrix,const DynamicState& right,const DynamicState& result,std::index_sequence<Col...>)noexcept{
+        double residual=-right[Row],norm=std::abs(right[Row]);
+        // Comma-fold preserves the original ascending column accumulation.
+        (([&]{if constexpr((dynamicSupportMasks[Row]&(1u<<Col))!=0){const double product=matrix[Row][Col]*result[Col];residual+=product;norm+=std::abs(product);}}()),...);
+        return std::isfinite(residual)&&std::abs(residual)<=1e-10*std::max(1e-20,norm);
+    }
+    template<std::size_t... Row>
+    static bool dynamicBackwardResidual(const DynamicMatrix& matrix,const DynamicState& right,const DynamicState& result,std::index_sequence<Row...>)noexcept{
+        // Omitted zero*Inf/NaN products must never hide a nonfinite solution.
+        for(double value:result)if(!std::isfinite(value))return false;
+        return (dynamicResidualRow<Row>(matrix,right,result,std::make_index_sequence<15>{})&&...);
+    }
     static bool dynamicCondensed(const DynamicMatrix& matrix,const DynamicState& right,DynamicState& result)noexcept{
+        if(!dynamicHasSupport(matrix,std::make_index_sequence<15>{}))return dynamicDense(matrix,right,result);
         std::array<std::array<double,10>,9> a{};
         for(int i=0;i<9;++i){for(int j=0;j<9;++j)a[i][j]=matrix[i][j];a[i][9]=right[i];}
         double u[2][3]{},v[2][3]{},q[2][3]{};
         for(int block=0;block<2;++block){const int base=9+3*block,pinode=7-block;double m[3][6]{},reciprocal[3]{};
             // C has only plate and grid rows; the grid row couples one PI plate.
-            // Unexpected B/cross-block structure is also caught by the unchanged
-            // complete backward-residual check below, which uses the real matrix.
-            for(int col=0;col<9;++col)if(matrix[base+1][col]!=0||(col!=pinode&&matrix[base+2][col]!=0))return dynamicDense(matrix,right,result);
+            // The original full-matrix support was checked before condensation.
+
             for(int i=0;i<3;++i){for(int j=0;j<3;++j)m[i][j]=matrix[base+i][base+j];m[i][3]=i==0?1.:0.;m[i][4]=i==2?1.:0.;m[i][5]=right[base+i];}
             for(int k=0;k<3;++k){int p=k;for(int i=k+1;i<3;++i)if(std::abs(m[i][k])>std::abs(m[p][k]))p=i;
                 if(!std::isfinite(m[p][k])||std::abs(m[p][k])<1e-20)return dynamicDense(matrix,right,result);
@@ -174,10 +199,9 @@ public:
             for(int i:{pinode,8}){double bu=0,bv=0;for(int k=0;k<3;++k){const double b=matrix[i][base+k];a[i][9]-=b*q[block][k];bu+=b*u[block][k];bv+=b*v[block][k];}
                 for(int j=0;j<9;++j)a[i][j]-=bu*matrix[base][j];a[i][pinode]-=bv*matrix[base+2][pinode];}
         }
-        // Exact circuit support after tube-block condensation. Unknown entries
-        // or weak fixed pivots use the original full pivoted 15-node solve.
-        constexpr unsigned support[9]={3,7,14,316,312,504,376,440,504};
-        for(int i=0;i<9;++i)for(int j=0;j<9;++j)if(!(support[i]&(1u<<j))&&a[i][j]!=0)return dynamicDense(matrix,right,result);
+        // The guarded original support guarantees this condensed circuit graph.
+        // Weak fixed pivots use the original full pivoted 15-node solve.
+
         for(int k=0;k<3;++k){
             if(!std::isfinite(a[k][k])||std::abs(a[k][k])<1e-22)return dynamicDense(matrix,right,result);
             const double factor=a[k+1][k]/a[k][k];
@@ -200,8 +224,7 @@ public:
         for(int block=0;block<2;++block){const int base=9+3*block,pinode=7-block;double plate=0;
             for(int j=0;j<9;++j)plate+=matrix[base][j]*result[j];const double grid=matrix[base+2][pinode]*result[pinode];
             for(int i=0;i<3;++i)result[base+i]=q[block][i]-u[block][i]*plate-v[block][i]*grid;}
-        for(int i=0;i<15;++i){double residual=-right[i],norm=std::abs(right[i]);for(int j=0;j<15;++j){residual+=matrix[i][j]*result[j];norm+=std::abs(matrix[i][j]*result[j]);}
-            if(!std::isfinite(residual)||std::abs(residual)>1e-10*std::max(1e-20,norm))return dynamicDense(matrix,right,result);}
+        if(!dynamicBackwardResidual(matrix,right,result,std::make_index_sequence<15>{}))return dynamicDense(matrix,right,result);
         return true;
     }
     template<class Callback>

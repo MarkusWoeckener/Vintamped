@@ -93,7 +93,7 @@ All five native10s schedules have zero unresolved stages. Cases0-3 differ by at
 most1.06e-7 FS; switched operation differs by at most0.000535 FS over a bounded
 transient with different accepted adaptive subdivisions. This is not bit identity.
 Quiet ABBA total CPU time improves4.97% for BrightHigh and4.35% for switches.
-The deadline is still missed; no deployment is authorized by these measurements.
+The deadline is still missed; these measurements do not yet qualify the candidate for deployment.
 Evidence: task `work/bassman-20261101/input/condensed-rank2/README.md`.
 Next: reduce the remaining Schur solve using its verified physical sparsity,
 without removing any coupling, then repeat native correctness and callback timing.
@@ -116,3 +116,18 @@ callback-state restoration remains intact. All2.4million captured samples across
 the five10s native cases are bit-identical to sparse4; zero fatal/stage/NaN
 failures. This removes proven redundant memory operations; no separate speedup
 claim is made. Evidence: task `input/dynamic-trial-reuse/README.md`.
+
+A final exact sparse residual pass now checks all15 original rows over their67
+permitted entries. Every other matrix entry must be exactly zero or the full
+pivoted solver is used; all15 results must be finite.18 physical fixtures,
+316 tiny/ordinary off-mask perturbations and45 nonfinite-result cases pass.
+All2.4million native samples and recovery statistics remain bit-identical to the
+previous candidate. Quiet ABBA saves another4.90% BrightHigh /6.35% switched-case
+CPU time. BrightHigh p99 remains3.325ms; switched p99.9 remains9.592ms. Evidence:
+task `input/sparse-residual/README.md`, `timing-summary.json`, `frozen-hashes.json`.
+
+The separate local adaptive-TR experiment was NOT integrated. Although rollback
+and all five native cases passed, its changed temporal mesh did not materially
+reduce switched callback tails. It remains under task `input/adaptive-local/`.
+Next: qualify the combined exact optimizations as an actual VST3 via Focusrite
+ASIO, then inspect counted nonlinear work specifically in long switch blocks.
