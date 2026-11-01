@@ -193,3 +193,15 @@ Root retains installed0.9.18; currentnextwork exactnativegprof bycurve_review
 in task/work/bassman-20261101/input/adaptive-profile. Inventoryearlycomparison
 complete. NoAntigravitywork. Sourceandnativeevidence dynamic-adaptive,
 dynamic-adaptive-early, dynamic-adaptive-review under sameinputdirectory.
+
+### 2026-11-01 continuation: exact solver optimized, realtime still open
+
+Main3b6738a integrates rank-two local condensation, sparse4 global solve, reused
+trialJacobian and67-entry full15 residual check. Original physical equations and
+gates remain.2.4M samples for the latter two changes are bit-identical. Actual
+VST3/Standalone built; Focusrite48k128 p99 normal3.06-3.31ms and switchmax14.53ms,
+so0.9.18 remains installed. `docs/bassman-candidate-status.md` is the current
+result summary. Local adaptive-tree and global FMA experiments are not promoted.
+Next concrete work: task `work/bassman-20261101/input/switch-build-time` measures
+matrix-rebuild cost and successful/failed FJ-search histograms in the switched
+transient. No repeated full-history reads or new Antigravity assignments needed.

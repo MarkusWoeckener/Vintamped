@@ -131,3 +131,26 @@ and all five native cases passed, its changed temporal mesh did not materially
 reduce switched callback tails. It remains under task `input/adaptive-local/`.
 Next: qualify the combined exact optimizations as an actual VST3 via Focusrite
 ASIO, then inspect counted nonlinear work specifically in long switch blocks.
+
+## Actual optimized VST3 checkpoint
+
+Commit3b6738a builds as VST3 and Standalone. The muted Focusrite USB ASIO replay
+at48kHz/128frames still misses its2666.7us deadline in all five cases. Normal
+Bright/Normal/Y/preset p99 values are3141.8/3095.6/3308.9/3057.6us; switched p99
+4103.8us and maximum14534.8us. No nonfinite output, unexpected block or driver
+error. Over-budget callbacks925/844/1147/682/1251; driver xrun counter unsupported.
+This is substantially faster but not a qualified live release. Installed0.9.18
+is unchanged. Actual binary hash and retained bundle: task
+`input/solver-optimized/source.json`; full measurement `actual-asio.json`.
+
+A compiler-only FMA-contraction experiment also remains unpromoted: five native
+cases converge, but BrightHigh is1.81% slower and switches effectively unchanged,
+with added rounding/trajectory differences. Production flags remain strict.
+
+The isolated switched-case work trace identifies the concentrated cost: frame
+193280 has16992 F/J evaluations,11051 in subsequently failed nonlinear solves,
+and92 matrix rebuilds. Ordinary64-iteration-cap failures explain only21.1% of
+that block's F/J count. A later successful15-iteration solve disproves a simple
+8-iteration/1%-merit stagnation rule. Next: directly time matrix rebuilding in
+those blocks and inspect successful-search cost histograms before choosing any
+bounded earlier retry. Evidence: task `input/switch-work/README.md`.
