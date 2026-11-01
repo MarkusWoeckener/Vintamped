@@ -13,13 +13,13 @@ Gleich gewichtete Arbeitspakete, keine Bauteilquote, Klangtreue oder physikalisc
 
 ## Blackface Deluxe AB763: 63% (5/8)
 
-AB763 Deluxe: Referenz im bisherigen Audit. Ein Kanal; Tremolo und Normal-Kanal fehlen. AKG BX20 statt Originaltank. V4/PI gekoppelt; Roehrenkennlinien und Netzteil bleiben Modelle.
+AB763 Deluxe: Referenz im bisherigen Audit. Ein Kanal; Tremolo und Normal-Kanal fehlen. AKG BX20 statt Originaltank. Produktiver Pfad: einzelne Vorstufen und generischer PI. Das vorhandene gekoppelte AB763-Netz ist noch nicht in RigManager integriert.
 
 Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
 
 ## Tweed Bassman 5F6-A: 75% (6/8)
 
-Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. Generischer PI/6L6/Trafo und12AY7-DC-Kalibrierung bleiben offen. Details docs/releases/0.9.11.md.
+Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. 12AY7-Herstellerkennlinien seit0.9.15 kalibriert; generischer PI/6L6/Trafo und Gesamt-Bauteilabgleich bleiben offen. Details docs/releases/0.9.11.md.
 
 Erledigt:1,2,3,4,5,7. Offen:6,8.
 

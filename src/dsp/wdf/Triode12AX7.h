@@ -3,6 +3,7 @@
 #include "WDFNode.h"
 #include "WDFLinear.h"
 #include "WDFAdaptors.h"
+#include "GE12AY7Table.h"
 
 #include <array>
 #include <algorithm>
@@ -29,6 +30,7 @@ struct TriodeKorenParameters {
     float Kg = 1060.0f;      // Koren parameter Kg (anode current scale)
     float Ex = 1.4f;         // Exponent (approx. 1.4)
     float Rg0 = 1000.0f;     // Grid conduction resistance parameter (Ohms)
+    bool useGE12AY7 = false; // Nominal manufacturer curve table instead of Koren law
 };
 
 inline TriodeKorenParameters make12AX7Params() noexcept {
@@ -36,8 +38,10 @@ inline TriodeKorenParameters make12AX7Params() noexcept {
 }
 
 inline TriodeKorenParameters make12AY7Params() noexcept {
-    // 12AY7 / 6072: mu ~ 45, rp ~ 25k, authentic Tweed Bassman 5F6-A V1 tube
-    return TriodeKorenParameters{ 45.0f, 320.0f, 300.0f, 4180.0f, 1.4f, 1000.0f };
+    // GE 12AY7 nominal plate curves. Grid conduction remains a declared approximation.
+    auto p = TriodeKorenParameters{};
+    p.useGE12AY7 = true;
+    return p;
 }
 
 inline TriodeKorenParameters make12AT7ParallelParams() noexcept {
@@ -64,6 +68,7 @@ public:
     };
 
     static void fillTable(TableData& data, const TriodeKorenParameters& p) noexcept {
+        if (p.useGE12AY7) { data.table = ge12ay7::table; return; }
         const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
         const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
         for (size_t i = 0; i < NUM_VGK; ++i) {
@@ -115,7 +120,8 @@ public:
         const auto p12AX7 = make12AX7Params();
         const auto p12AY7 = make12AY7Params();
         auto isClose = [](const TriodeKorenParameters& a, const TriodeKorenParameters& b) noexcept {
-            return std::abs(a.mu - b.mu) < 1e-3f &&
+            return a.useGE12AY7 == b.useGE12AY7 &&
+                   std::abs(a.mu - b.mu) < 1e-3f &&
                    std::abs(a.Ex - b.Ex) < 1e-3f &&
                    std::abs(a.Kg - b.Kg) < 1e-1f &&
                    std::abs(a.Kp - b.Kp) < 1e-2f &&
@@ -143,6 +149,11 @@ public:
      * @brief Analytical calculation of Koren 12AX7 anode current Ia(Vgk, Vpk).
      */
     [[nodiscard]] static inline float computeAnalyticalIa(float vgk, float vpk, const TriodeKorenParameters& p) noexcept {
+        if (p.useGE12AY7) {
+            double ia, gm, gp;
+            lookupGE12AY7(vgk, vpk, ia, gm, gp);
+            return static_cast<float>(ia);
+        }
         if (vpk <= 0.0f) {
             return 0.0f;
         }
@@ -264,6 +275,7 @@ public:
     inline void lookupIaAndDerivativesDouble(double vgk,double vpk,double& ia,double& gm,double& gp) const noexcept {
         if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK){
             if(vpk<=0){ia=gm=gp=0;return;}
+            if(params_.useGE12AY7){lookupGE12AY7(vgk,vpk,ia,gm,gp);return;}
             const auto& p=params_;const double den=std::sqrt(p.Kvb+vpk*vpk);
             const double x=p.Kp*(1./p.mu+vgk/den);
             const double soft=x>30?x:x<-30?std::exp(x):std::log1p(std::exp(x));
@@ -284,6 +296,24 @@ public:
     }
 
 private:
+    // Same calibrated surface for nominal lookups and out-of-range continuation.
+    // Linear edge continuation is an explicit approximation outside the GE plot;
+    // it never falls back to the old, incompatible 12AY7 current law.
+    static void lookupGE12AY7(double vg,double vp,double& ia,double& gm,double& gp) noexcept {
+        if(vp<=0 || vg<MIN_VGK){ia=gm=gp=0;return;}
+        constexpr double ug=double(NUM_VGK-1)/(MAX_VGK-MIN_VGK);
+        constexpr double up=double(NUM_VPK-1)/(MAX_VPK-MIN_VPK);
+        const double u=(vg-MIN_VGK)*ug,v=vp*up;
+        const auto i=size_t(std::clamp(std::floor(u),0.,double(NUM_VGK-2)));
+        const auto j=size_t(std::clamp(std::floor(v),0.,double(NUM_VPK-2)));
+        const double x=u-i,y=v-j;
+        const auto& t=ge12ay7::table;
+        const double a=t[i][j],b=t[i+1][j],c=t[i][j+1],d=t[i+1][j+1];
+        ia=(1-x)*(1-y)*a+x*(1-y)*b+(1-x)*y*c+x*y*d;
+        gm=((1-y)*(b-a)+y*(d-c))*ug;
+        gp=((1-x)*(c-a)+x*(d-b))*up;
+        if(ia<=0){ia=gm=gp=0;}
+    }
     TriodeKorenParameters params_{};
     std::shared_ptr<const TableData> ownedTable_;
     const TableData* pTable_ = nullptr;

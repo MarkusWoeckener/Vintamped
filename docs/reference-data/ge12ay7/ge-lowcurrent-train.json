@@ -1,0 +1,112 @@
+[
+  {
+    "vg": -1.0,
+    "vp": 13.770180436847104,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 286.5,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -1.5,
+    "vp": 32.38366571699905,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 384.5,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -2.0,
+    "vp": 50.617283950617285,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 480.5,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -2.5,
+    "vp": 68.37606837606837,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 574,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -3.0,
+    "vp": 86.2298195631529,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 668,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -3.5,
+    "vp": 104.84330484330485,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 766,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -4.0,
+    "vp": 120.89268755935423,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 850.5,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -4.5,
+    "vp": 137.41690408357076,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 937.5,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -5.0,
+    "vp": 154.79582146248814,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 1029,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -5.5,
+    "vp": 172.26970560303894,
+    "ma": 0.037940379403794036,
+    "split": "fit",
+    "x": 1121,
+    "y": 1695,
+    "source_page": 3,
+    "x_uncertainty_px": 4,
+    "y_uncertainty_px": 2
+  }
+]

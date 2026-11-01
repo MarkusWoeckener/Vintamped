@@ -1,0 +1,112 @@
+[
+  {
+    "vg": -1.0,
+    "vp": 18.708452041785375,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 312.5,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -1.5,
+    "vp": 37.79677113010446,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 413,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -2.0,
+    "vp": 56.12535612535613,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 509.5,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -2.5,
+    "vp": 75.02374169040836,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 609,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -3.0,
+    "vp": 93.9221272554606,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 708.5,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -3.5,
+    "vp": 112.82051282051282,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 808,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -4.0,
+    "vp": 129.9145299145299,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 898,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -4.5,
+    "vp": 147.2934472934473,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 989.5,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -5.0,
+    "vp": 164.95726495726495,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 1082.5,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  },
+  {
+    "vg": -5.5,
+    "vp": 183.09591642924977,
+    "ma": 0.07588075880758807,
+    "split": "holdout",
+    "x": 1178,
+    "y": 1675,
+    "source_page": 3,
+    "x_uncertainty_px": 3,
+    "y_uncertainty_px": 2
+  }
+]

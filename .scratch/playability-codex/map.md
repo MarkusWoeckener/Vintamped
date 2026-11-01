@@ -62,3 +62,31 @@ Langsamstellen liegen nicht an den programmierten Reglerwechseln. Belege:
 task/work/cpu-20261031/, docs/releases/0.9.14.md. Naechste konkrete Schaltungsarbeit:
 Bassman12AY7-Kennlinie/DC; verbleibende Stereo-Spitzen gezielt nach Faltungsbursts
 und Unterbrechungen trennen. Keine neuen Antigravity-Auftraege.
+
+
+## Lauf01.11.2026 — Bassman-Kennlinienabgleich aktiv
+GE12AY7-Originaldatenblatt beschafft und visuell gelesen. Nennpunkt250V/-4V:
+bisheriges Modell0.976mA statt3mA, gm0.722statt1.75mS. Zwei Kennlinienfits
+untersucht; trotz besserem DC-Punkt ueber gesamte Kennlinienspanne unzureichend,
+deshalb keine neue Pluginversion. 0.9.14 bleibt installiert. Exakter naechster
+Schritt und Rohdaten: task/work/bassman-20261101/notes.md. Niedrigstrom-Ablesung
+und Kennlinienrepraesentation weiter pruefen; Versorgung/Bauteile bleiben325V,
+820R,100k. Kein externer Blocker, keine Antigravity-Auftraege.
+
+
+## 0.9.15 — Bassman12AY7 calibrated and plugin validated
+Original GE12AY7 plate curves now drive both V1sections through the same256x256
+real-time LUT. Nominal250V/-4V:2.98503mA,1.80342mS,25.127kOhm.24independent
+curve points pass; maximum9.555%. One further far-negative boundary point has
+10.2403%deviation, explicitly retained. V1DC160.18V instead192.22V with original
+325V/100k/shared820R unchanged. All manufacturer/mixer/preamp/rig/sideband
+checks pass; actualFocusriteASIO48k128mono three cases0overruns,max959.8us.
+Delivery/hash evidence: task/work/bassman-20261101/deployment.json.
+Details and model bounds: docs/releases/0.9.15.md.
+Next concrete own work already prepared: PhaseInverterBassman.h and independent
+ten-node reference in task/work/bassman-20261101/pi. Not integrated or deployed
+as part of0.9.15. Manufacturer12AX7 calibration proceeds before PI integration;
+GE100V/-1V nominal0.5mA vs current0.106858mA. Bassman voltage-chart centers are
+not self-consistent with KCL; do not tune rails/resistors to hide that discrepancy.
+Current AB763 status corrected: coupled candidate is not in active RigManager.
+Codex continues; no Antigravity assignment or user decision required.
