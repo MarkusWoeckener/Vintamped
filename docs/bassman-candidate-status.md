@@ -154,3 +154,13 @@ that block's F/J count. A later successful15-iteration solve disproves a simple
 8-iteration/1%-merit stagnation rule. Next: directly time matrix rebuilding in
 those blocks and inspect successful-search cost histograms before choosing any
 bounded earlier retry. Evidence: task `input/switch-work/README.md`.
+
+The previously accepted initial supply-load predictor has now also been restored
+to the dynamic path. It changes only the first rail guess; the actual signed
+loads, original closure tolerances and single accepted physical commit remain.
+Five native10s cases and twelve variable-rate rollback cases pass without fatal
+samples. Quiet ABBA saves8.42% BrightHigh and10.88% switch-case CPU time against
+3b6738a. Different accepted subdivisions give bounded output variation (switch
+max0.001625FS, RMS6.63e-6FS); no bitidentity claim. Evidence:
+task `input/rail-predictor/README.md`, `timing-summary.json`, `frozen-hashes.json`.
+The combined candidate still needs its actual VST3/ASIO qualification.

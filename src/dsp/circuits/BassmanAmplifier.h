@@ -112,7 +112,15 @@ public:
     }
     float processSingleStep(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
         const auto committedLoads=lastLoads_;
-        auto rails=supply_.solveTrial(lastLoads_);double secondary=secondary_;converged_=false;
+        // Initial rail guess only; actual signed loads and all closure gates
+        // below are unchanged, including after a variable-rate retry.
+        const poweramps::BassmanPowerSupply::Loads predictedLoads{
+            std::max(0.,2*lastLoads_.plate-previousLoads_.plate),
+            std::max(0.,2*lastLoads_.screen-previousLoads_.screen),
+            std::max(0.,2*lastLoads_.phaseInverter-previousLoads_.phaseInverter),
+            std::max(0.,2*lastLoads_.preamp-previousLoads_.preamp),
+            2*lastLoads_.bias-previousLoads_.bias};
+        auto rails=supply_.solveTrial(predictedLoads);double secondary=secondary_;converged_=false;
         struct Callback {
             poweramps::BassmanOutputStage& output;speaker::BassmanSpeakerLoad& load;Rails rails;
             auto initial()const{return output.dynamicInitial();}
