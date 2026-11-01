@@ -1,0 +1,113 @@
+[
+  {
+    "vg": 0.0,
+    "vp": 2.3011517548304097,
+    "ma": 0.20715547703180212,
+    "x": 350.0,
+    "y": 730.0,
+    "split": "fit",
+    "axis_overlap": true,
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -0.5,
+    "vp": 16.524260111029953,
+    "ma": 0.12058303886925795,
+    "x": 373,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -1.0,
+    "vp": 60.596265076889665,
+    "ma": 0.12058303886925795,
+    "x": 444,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -1.5,
+    "vp": 107.15119989998091,
+    "ma": 0.12058303886925795,
+    "x": 519,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -2.0,
+    "vp": 156.1890645803037,
+    "ma": 0.12058303886925795,
+    "x": 598,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -2.5,
+    "vp": 202.74399940339495,
+    "ma": 0.12058303886925795,
+    "x": 673,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -3.0,
+    "vp": 247.43673683356255,
+    "ma": 0.12058303886925795,
+    "x": 745,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -3.5,
+    "vp": 297.0953339781932,
+    "ma": 0.12058303886925795,
+    "x": 825,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -4.0,
+    "vp": 336.8222116938977,
+    "ma": 0.12058303886925795,
+    "x": 889,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -4.5,
+    "vp": 378.41128680252586,
+    "ma": 0.12058303886925795,
+    "x": 956,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  },
+  {
+    "vg": -5.0,
+    "vp": 422.4832917683856,
+    "ma": 0.12058303886925795,
+    "x": 1027,
+    "y": 744.0,
+    "split": "holdout",
+    "vp_uncertainty_V": 2.0,
+    "ia_uncertainty_mA": 0.02
+  }
+]

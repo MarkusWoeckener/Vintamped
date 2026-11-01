@@ -1,0 +1,42 @@
+{
+  "source": "https://www.r-type.org/pdfs/12ax7.pdf",
+  "document": "General Electric12AX7 ET-T509B June1953, page3 average plate characteristics",
+  "image_sha256": "25c344184c7da228d7662ea6fbbb278b14d8cce427d12ca347923ea271b8f3e2",
+  "pdf_sha256": "ae9eb5dd074f32684a711df996322553e4697a40083d04c5a77aabdbbc5c1f60",
+  "axes": {
+    "origin_top": [
+      343,
+      197.5
+    ],
+    "origin_bottom": [
+      346.5,
+      763.5
+    ],
+    "width_px": 805.5,
+    "height_px": 566,
+    "voltage_span": 500,
+    "current_span_mA": 3.5
+  },
+  "uncertainty": "Conservative visual/digitization estimates2V horizontal,0.02mA vertical, not manufacturer tolerance. Morphological grid removal locates centers only; curve identities manually selected from visible labels. Labels/endpoints and merged zero-current axis are omitted. No fitted model used to choose points.",
+  "points": 65,
+  "fit": 44,
+  "holdout": 21,
+  "nominal_points_page1": [
+    {
+      "vp": 100,
+      "vg": -1,
+      "ma": 0.5,
+      "gm_mS": 1.25,
+      "rp_ohm": 80000,
+      "mu": 100
+    },
+    {
+      "vp": 250,
+      "vg": -2,
+      "ma": 1.2,
+      "gm_mS": 1.6,
+      "rp_ohm": 62500,
+      "mu": 100
+    }
+  ]
+}

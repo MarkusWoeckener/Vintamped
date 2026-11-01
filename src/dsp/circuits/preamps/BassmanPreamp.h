@@ -275,7 +275,7 @@ private:
     DualInputStage inputStage_{false};
 
     // Shared 12AX7 2D LUT
-    wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};
+    wdf::Triode2DLUT lut_{wdf::makeGE12AX7Params()};
 
     // Dynamic states for V2a-V2b pair
     float vk2a_ = 1.0f;

@@ -555,21 +555,36 @@ void testPoweramp6L6Tweed() {
     const bool sagPassed = (supplyV < 455.0f && sagV > 2.0f);
     reportResult("6L6GC GZ34 Tube Rectifier Dynamic Sag under Heavy Drive", sagPassed, msgSag.str());
 
-    // 3. Beam Power Tetrode Knee Sättigung & Harmonic Profile
-    amp.reset();
-    constexpr int kLen = 4800;
-    std::vector<float> sig(kLen);
-    for (int i = 0; i < kLen; ++i) {
-        const double t = static_cast<double>(i) / sampleRate;
-        const float in = 2.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
-        sig[i] = amp.processSample(in);
+    // Settled, coherent 1-second windows contain exactly440cycles. The old
+    // rounded ten-period window and unsupported THD>5% floor mixed leakage,
+    // startup and a guessed hardware target. Verify nonlinear behavior here;
+    // component/KCL accuracy is checked independently in test_bassman_pi.cpp.
+    double gain[2]{}, harmonicRatio[2]{}; bool stable=true;
+    for(int level=0;level<2;++level) {
+        const float amplitude=level==0 ? .05f : 10.f;
+        amp.reset(); amp.setPresence(.5f); amp.setSagAmount(.5f);
+        double re[3]{}, im[3]{};
+        for(int n=0;n<96000;++n) {
+            const double phase=2*std::numbers::pi*440*n/sampleRate;
+            const double y=amp.processSample(amplitude*std::sin(phase));
+            stable=stable&&std::isfinite(y)&&amp.getPhaseInverter().converged();
+            if(n<48000) continue;
+            for(int k=0;k<3;++k) {
+                re[k]+=y*std::cos((k+1)*phase);
+                im[k]+=y*std::sin((k+1)*phase);
+            }
+        }
+        const double fundamental=std::hypot(re[0],im[0]);
+        gain[level]=2*fundamental/(48000*amplitude);
+        harmonicRatio[level]=std::sqrt(re[1]*re[1]+im[1]*im[1]+re[2]*re[2]+im[2]*im[2])/fundamental;
     }
-    const auto harm = analyzeHarmonics(sig, 440.0, sampleRate, 10);
     std::ostringstream msgHarm;
-    msgHarm << "6L6 Push-Pull Harmonics: THD = " << std::fixed << std::setprecision(2) << (harm.thd * 100.0)
-            << "%, k3/k1 = " << (harm.k3Ratio * 100.0) << "%";
-    const bool harmPassed = (harm.thd > 0.05 && harm.k3Ratio > 0.03);
-    reportResult("6L6GC Beam Tetrode Push-Pull Knee Saturation & Odd Harmonics", harmPassed, msgHarm.str());
+    msgHarm<<"clean/overdriven gain="<<gain[0]<<"/"<<gain[1]
+           <<", H2+H3/fundamental="<<harmonicRatio[0]<<"/"<<harmonicRatio[1];
+    const bool harmPassed=stable&&gain[0]>0&&gain[1]>0
+        &&gain[1]<.9*gain[0]&&harmonicRatio[1]>10*harmonicRatio[0];
+    reportResult("6L6GC coherent gain compression, harmonic growth and PI convergence",harmPassed,msgHarm.str());
+
 }
 
 // =============================================================================

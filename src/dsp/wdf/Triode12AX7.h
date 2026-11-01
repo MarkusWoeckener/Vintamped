@@ -4,6 +4,7 @@
 #include "WDFLinear.h"
 #include "WDFAdaptors.h"
 #include "GE12AY7Table.h"
+#include "GE12AX7Table.h"
 
 #include <array>
 #include <algorithm>
@@ -31,10 +32,17 @@ struct TriodeKorenParameters {
     float Ex = 1.4f;         // Exponent (approx. 1.4)
     float Rg0 = 1000.0f;     // Grid conduction resistance parameter (Ohms)
     bool useGE12AY7 = false; // Nominal manufacturer curve table instead of Koren law
+    bool useGE12AX7 = false; // Explicitly selected per calibrated circuit
 };
 
 inline TriodeKorenParameters make12AX7Params() noexcept {
     return TriodeKorenParameters{ 100.0f, 600.0f, 300.0f, 1060.0f, 1.4f, 1000.0f };
+}
+
+inline TriodeKorenParameters makeGE12AX7Params() noexcept {
+    auto p = make12AX7Params();
+    p.useGE12AX7 = true;
+    return p;
 }
 
 inline TriodeKorenParameters make12AY7Params() noexcept {
@@ -69,6 +77,7 @@ public:
 
     static void fillTable(TableData& data, const TriodeKorenParameters& p) noexcept {
         if (p.useGE12AY7) { data.table = ge12ay7::table; return; }
+        if (p.useGE12AX7) { data.table = ge12ax7::table; return; }
         const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
         const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
         for (size_t i = 0; i < NUM_VGK; ++i) {
@@ -100,6 +109,15 @@ public:
         return *s_table;
     }
 
+    static const TableData& getSharedTableGE12AX7() noexcept {
+        static const auto data = []() {
+            auto t = std::make_unique<TableData>();
+            fillTable(*t, makeGE12AX7Params());
+            return t;
+        }();
+        return *data;
+    }
+
     static const TableData& getSharedTable() noexcept {
         return getSharedTable12AX7();
     }
@@ -120,7 +138,7 @@ public:
         const auto p12AX7 = make12AX7Params();
         const auto p12AY7 = make12AY7Params();
         auto isClose = [](const TriodeKorenParameters& a, const TriodeKorenParameters& b) noexcept {
-            return a.useGE12AY7 == b.useGE12AY7 &&
+            return a.useGE12AY7 == b.useGE12AY7 && a.useGE12AX7 == b.useGE12AX7 &&
                    std::abs(a.mu - b.mu) < 1e-3f &&
                    std::abs(a.Ex - b.Ex) < 1e-3f &&
                    std::abs(a.Kg - b.Kg) < 1e-1f &&
@@ -128,7 +146,9 @@ public:
                    std::abs(a.Kvb - b.Kvb) < 1e-1f;
         };
 
-        if (isClose(params, p12AX7)) {
+        if (params.useGE12AX7 && !params.useGE12AY7) {
+            pTable_ = &getSharedTableGE12AX7();
+        } else if (isClose(params, p12AX7)) {
             pTable_ = &getSharedTable12AX7();
         } else if (isClose(params, p12AY7)) {
             pTable_ = &getSharedTable12AY7();
@@ -149,9 +169,9 @@ public:
      * @brief Analytical calculation of Koren 12AX7 anode current Ia(Vgk, Vpk).
      */
     [[nodiscard]] static inline float computeAnalyticalIa(float vgk, float vpk, const TriodeKorenParameters& p) noexcept {
-        if (p.useGE12AY7) {
+        if (p.useGE12AY7 || p.useGE12AX7) {
             double ia, gm, gp;
-            lookupGE12AY7(vgk, vpk, ia, gm, gp);
+            lookupManufacturer(vgk, vpk, p.useGE12AY7 ? ge12ay7::table : ge12ax7::table, ia, gm, gp);
             return static_cast<float>(ia);
         }
         if (vpk <= 0.0f) {
@@ -275,7 +295,7 @@ public:
     inline void lookupIaAndDerivativesDouble(double vgk,double vpk,double& ia,double& gm,double& gp) const noexcept {
         if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK){
             if(vpk<=0){ia=gm=gp=0;return;}
-            if(params_.useGE12AY7){lookupGE12AY7(vgk,vpk,ia,gm,gp);return;}
+            if(params_.useGE12AY7 || params_.useGE12AX7){lookupManufacturer(vgk,vpk,params_.useGE12AY7 ? ge12ay7::table : ge12ax7::table,ia,gm,gp);return;}
             const auto& p=params_;const double den=std::sqrt(p.Kvb+vpk*vpk);
             const double x=p.Kp*(1./p.mu+vgk/den);
             const double soft=x>30?x:x<-30?std::exp(x):std::log1p(std::exp(x));
@@ -298,8 +318,10 @@ public:
 private:
     // Same calibrated surface for nominal lookups and out-of-range continuation.
     // Linear edge continuation is an explicit approximation outside the GE plot;
-    // it never falls back to the old, incompatible 12AY7 current law.
-    static void lookupGE12AY7(double vg,double vp,double& ia,double& gm,double& gp) noexcept {
+    // it never falls back to the uncalibrated Koren law.
+    static void lookupManufacturer(double vg,double vp,
+        const std::array<std::array<float,NUM_VPK>,NUM_VGK>& t,
+        double& ia,double& gm,double& gp) noexcept {
         if(vp<=0 || vg<MIN_VGK){ia=gm=gp=0;return;}
         constexpr double ug=double(NUM_VGK-1)/(MAX_VGK-MIN_VGK);
         constexpr double up=double(NUM_VPK-1)/(MAX_VPK-MIN_VPK);
@@ -307,7 +329,6 @@ private:
         const auto i=size_t(std::clamp(std::floor(u),0.,double(NUM_VGK-2)));
         const auto j=size_t(std::clamp(std::floor(v),0.,double(NUM_VPK-2)));
         const double x=u-i,y=v-j;
-        const auto& t=ge12ay7::table;
         const double a=t[i][j],b=t[i+1][j],c=t[i][j+1],d=t[i+1][j+1];
         ia=(1-x)*(1-y)*a+x*(1-y)*b+(1-x)*y*c+x*y*d;
         gm=((1-y)*(b-a)+y*(d-c))*ug;

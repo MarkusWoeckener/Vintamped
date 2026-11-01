@@ -19,15 +19,15 @@ Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
 
 ## Tweed Bassman 5F6-A: 75% (6/8)
 
-Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. 12AY7-Herstellerkennlinien seit0.9.15 kalibriert; generischer PI/6L6/Trafo und Gesamt-Bauteilabgleich bleiben offen. Details docs/releases/0.9.11.md.
+Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. 12AY7-Herstellerkennlinien seit0.9.15 und 12AX7 seit0.9.16 kalibriert. Originales PI-/Presence-/Ausgangskondensatornetz gekoppelt. V2/Tonestack-Lastkopplung, 5881/Trafo/Netzteil und Gesamt-Bauteilabgleich bleiben offen. Details docs/releases/0.9.11.md.
 
 Erledigt:1,2,3,4,5,7. Offen:6,8.
 
-## JTM45 / Bluesbreaker: 63% (5/8)
+## Bluesbreaker 1962 Tremolo: 75% (6/8)
 
-Beide Eingangskanaele/Loudness, gemeinsame Kathode und Mixer produktiv; High/Low/Parallelwahl. Zusatz-Master entfernt. Tremolo samt Speed/Intensity des referenzierten Combo-Plans noch offen; Originalbedienung daher weiterhin unvollstaendig. Mixer-C-Wert im Originalscan schlecht lesbar, nominal500pF. Details docs/releases/0.9.11.md.
+Beide Eingangskanaele/Loudness, gemeinsame Kathode und Mixer produktiv; High/Low/Parallelwahl. Zusatz-Master entfernt. Tremolo auf Normal-Kanal samt Speed/Intensity/Fussschalter seit0.9.12 produktiv. 680k-Treiber seit0.9.13 abgeglichen; offene Alnico2x12 mit Celestion-Blue-Kurvenproxy. Originalgeraetabgleich und restliche Scanlesarten offen. Mixer-C-Wert im Originalscan schlecht lesbar, nominal500pF. Details docs/releases/0.9.11.md.
 
-Erledigt:1,2,3,4,7. Offen:5,6,8.
+Erledigt:1,2,3,4,5,7. Offen:6,8.
 
 ## AC30 Top Boost: 50% (4/8)
 

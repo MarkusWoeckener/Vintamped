@@ -90,3 +90,21 @@ GE100V/-1V nominal0.5mA vs current0.106858mA. Bassman voltage-chart centers are
 not self-consistent with KCL; do not tune rails/resistors to hide that discrepancy.
 Current AB763 status corrected: coupled candidate is not in active RigManager.
 Codex continues; no Antigravity assignment or user decision required.
+
+
+## 0.9.16 - Bassman PI/Presence und GE12AX7
+Originales PI-/Presence-/Ausgangskondensatornetz produktiv statt generischem PI,
+inklusive27kNFB und gespeicherter Gitterkopplungs-Ladungen. GE12AX7 explizit in
+BassmanV2/PI; andereAmps unveraendert.31Kennlinienpunkte und unabhaengige10Knoten-
+DC/Transient/AC-Referenz bestanden. Ungeplanter25Hz-Zwischenfilter entfernt.
+FocusriteASIO48k128mono-in/stereo-out3Faelle0Ueberschreitungen,max1208.1us.
+Quellen/Grenzen docs/releases/0.9.16.md; Delivery task/work/bassman-20261101/pi/release.
+Ein alter JCM800-Ruhestromtest bleibt rot, identisch im Baselinevergleich.
+Naechste eigene Arbeit: BassmanV2,3Klangregel-Kondensatoren und PI gemeinsam
+loesen (acht nichtlineare Knoten, passive Schur-Ports). Detaillierte KCL-Orte,
+Schaltung und108AC-Lastfaelle: task/work/bassman-20261101/pi/integration-review.md.
+Fehlende gegenseitige Last verursacht berechnet bis1.65dB; keine Korrektur-EQ-
+Abkuerzung. Vorhandene GE-Tabellen und verifizierten V1 unveraendert wiederverwenden.
+Danach V1/V2-Gitterlast,5881/Schirmgitter/Trafo und Original-Netzteilbauteile.
+GesamtBassman weiterhin75%=6/8Arbeitspakete, keine vollstaendige Bauteil-/Hoerabnahme.
+Keine Antigravity-Auftraege, kein externer Blocker.

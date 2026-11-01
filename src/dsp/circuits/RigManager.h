@@ -728,7 +728,10 @@ public:
         const float vPreDc = vPreamp - dcBlockerPreX_ + dcBlockerR_ * dcBlockerPreY_;
         dcBlockerPreX_ = vPreamp;
         dcBlockerPreY_ = vPreDc;
-        vPreamp = vPreDc;
+        // The Bassman now has its original20n PI input capacitor. Do not
+        // insert an additional unpinned25Hz high-pass between its stages.
+        if (!(preampType_==PreampType::Bassman5F6A && powerampType_==PowerampType::_6L6_45W))
+            vPreamp = vPreDc;
 
         // Note: Preamp BlackfaceAB763 provides the complete modular dry path.
         // Studio Reverb (AKG BX20E1) is processed post-cab at base rate.
