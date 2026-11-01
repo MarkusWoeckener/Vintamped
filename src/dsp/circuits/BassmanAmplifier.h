@@ -22,7 +22,9 @@ public:
                                 0.f,0.f,0.f,0.f,1.f,0.f,0.f});
         reset();
     }
+    void setIntegrationRate(double rate)noexcept{output_.setIntegrationRate(rate);supply_.setIntegrationRate(rate);speaker_.setIntegrationRate(rate);}
     void reset()noexcept{
+        previousInput_=0;adaptive_={};
         if(powerOn_)supply_.reset({432,430,385,325,-48,432},.014);else supply_.reset();output_.reset();speaker_.reset();
         const auto warm=supply_.getRails();output_.initializeCapacitances(warm.plate,warm.screen,warm.bias);
         secondary_=previousSecondary_=0;lastLoads_={.06,.005,.004,.006,0};previousLoads_=lastLoads_;feedbackSlope_=.2;failures_=0;iterations_=0;fallbackCount_=0;jointFallbacks_=0;converged_=true;
@@ -66,7 +68,49 @@ public:
         previousLoads_=committedLoads;if(!converged_)++failures_;
         return float(secondary_);
     }
+    struct AdaptiveStatistics {
+        unsigned long long recoveredIntervals=0,rejectedAttempts=0,fatalIntervals=0,acceptedSubsteps=0;
+        unsigned maxSubdivision=1,maxWorkSteps=1;
+        std::array<unsigned long long,3> recoveriesByFactor{};
+    };
+    const AdaptiveStatistics& getAdaptiveStatistics()const noexcept{return adaptive_;}
     float processSample(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
+        const auto beforeAmp=*this;const auto beforePreamp=preamp;
+        const float initialInput=previousInput_;
+        const double normalRate=preamp.getIntegrationRate();
+        float result=processSingleStep(input,presence,preamp);
+        if(converged_){previousInput_=input;return result;}
+        unsigned rejected=1,workSteps=1;
+        // Each attempt covers exactly the SAME complete interval. A rejected
+        // attempt discards every partial physical commit, including mains time.
+        for(unsigned divisions:{4u,16u,64u}){
+            *this=beforeAmp;preamp=beforePreamp;
+            setIntegrationRate(normalRate*divisions);preamp.setCoupledIntegrationRate(normalRate*divisions);
+            bool accepted=true;
+            for(unsigned part=1;part<=divisions;++part){
+                const float subInput=float(double(initialInput)+(double(input)-initialInput)*part/divisions);
+                ++workSteps;result=processSingleStep(subInput,presence,preamp);
+                if(!converged_){accepted=false;break;}
+            }
+            if(accepted){
+                // Retiming preserves endpoint voltage/current, charge and flux.
+                setIntegrationRate(normalRate);preamp.setCoupledIntegrationRate(normalRate);
+                previousInput_=input;
+                ++adaptive_.recoveriesByFactor[divisions==4?0:divisions==16?1:2];
+                adaptive_.maxWorkSteps=std::max(adaptive_.maxWorkSteps,workSteps);
+                ++adaptive_.recoveredIntervals;adaptive_.rejectedAttempts+=rejected;
+                adaptive_.acceptedSubsteps+=divisions;adaptive_.maxSubdivision=std::max(adaptive_.maxSubdivision,divisions);
+                return result;
+            }
+            ++rejected;
+        }
+        *this=beforeAmp;preamp=beforePreamp;
+        adaptive_.rejectedAttempts+=rejected;++adaptive_.fatalIntervals;adaptive_.maxWorkSteps=std::max(adaptive_.maxWorkSteps,workSteps);
+        ++failures_;converged_=false;
+        // Explicit fatal interval. No physical time or history was accepted.
+        return float(secondary_);
+    }
+    float processSingleStep(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
         const auto committedLoads=lastLoads_;
         auto rails=supply_.solveTrial(lastLoads_);double secondary=secondary_;converged_=false;
         struct Callback {
@@ -80,6 +124,7 @@ public:
         for(iterations_=0;iterations_<12;++iterations_){
             Callback callback{output_,speaker_,rails};
             preamp.solveCoupledDynamicTrial(input,secondary,presence,callback,rails.preamp,rails.phaseInverter,rails.bias);
+            if(!preamp.getCoupledNetwork().converged()){++failures_;lastLoads_=committedLoads;return float(secondary_);}
             const auto out=output_.getResult();
             lastLoads_={out.plateCurrent,out.screenCurrent,preamp.getPISupplyCurrent(),preamp.getPreampSupplyCurrent(),preamp.getBiasSupplyCurrent(rails.bias)};
             auto next=supply_.solveTrial(lastLoads_);currentResidual_=std::abs(output_.signedSecondaryResidual());
@@ -108,6 +153,7 @@ public:
     double getResidualAmps()const noexcept{return currentResidual_;}
     double getSecondary()const noexcept{return secondary_;}
 private:
+    float previousInput_=0;AdaptiveStatistics adaptive_{};
     unsigned jointFallbacks_=0;
     struct ClosedTrial {double secondary=0,current=0;Rails rails{};bool valid=false;};
     // Secondary brackets are meaningful only after the supply rails have been

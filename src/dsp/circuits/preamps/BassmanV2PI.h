@@ -27,6 +27,7 @@ public:
 
     BassmanV2PI() noexcept { prepare(48000); }
     void prepare(double sampleRate) noexcept { rate_=std::max(1000.0,sampleRate); reset(); }
+    void setIntegrationRate(double rate)noexcept{rate=std::max(1000.,rate);if(rate==rate_)return;rate_=rate;build(false);}
     void setTreble(float v) noexcept { setControl(treble_,v); }
     void setBass(float v) noexcept { setControl(bass_,v); }
     void setMiddle(float v) noexcept { setControl(mid_,v); }

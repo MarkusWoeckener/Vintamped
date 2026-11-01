@@ -164,3 +164,32 @@ output EXCLUDE mutual. Screen-capacitance partition unknown; aggregate AC-refere
 reduction must be explicit. No invented capacitors/resistors or changed curve data.
 Root integrates only after circuit and actual128sample ASIO gates; no Antigravity
 assignment, no new permission needed. Sources transformer/capacitance/definitions.md.
+
+
+## 2026-11-01 native product-path failure (current)
+Main checkpoint b159d99 plus four uncommitted dynamic15 headers. Installed0.9.18 unchanged.
+Short stage checks pass, but real PluginProcessor10s native replay fails internal steps:
+BrightHigh53, BrightLow90, NormalHigh110, preset0, switches2037. Finite audio is insufficient.
+Firstfailure1442212: original Newton approaches normalized5881 plate39V edge; adjacent
+Jacobian points back into wrong region. Full circuit2/4substeps still fail. Retiming
+history/charge/phase gates pass. Inventory owns isolated dynamic-substep16/64/256 probe;
+host reviews integration; curve_review explores roots without changed physics.
+Evidence task/work/bassman-20261101/input/native-convergence/first-stage/README.md.
+ActualASIO5/5cases miss2.667ms deadline; no deployment until zero internal failures
+and real driver deadline acceptance. LTO actual JUCE/MinGWlink failed; CMake restored.
+No Antigravity assignment. LocalGit remains active; Gitea project remote search parked.
+
+
+## Current: complete adaptive TR passes native, realtime work remains
+All five10s native PluginProcessor cases complete with0failed accepted stages,
+0fatal intervals,0NaN. Seven adaptive headers integrated in main, notdeployed.
+Completebeforestate rollback and bounded4/16/64substeps independently checked;
+12faultinjectioncases at3rates pass, phaseerror<=4.23e-16rad. Baseline662rescues.
+Earlyreturn from failed inner15KCL avoids repeated outer attempts: all5casespass;
+3outputsbitidentical, Normal relativeRMS-85.4dB,Y-100.7dB vs baseline.
+ActualFocusrite48k128ASIO still5/5red: earlyp993.99approx(4.01)-4.70ms,
+maxswitch14.63ms vs42.79ms baseline; deadline2.667ms. No release/100percentclaim.
+Root retains installed0.9.18; currentnextwork exactnativegprof bycurve_review
+in task/work/bassman-20261101/input/adaptive-profile. Inventoryearlycomparison
+complete. NoAntigravitywork. Sourceandnativeevidence dynamic-adaptive,
+dynamic-adaptive-early, dynamic-adaptive-review under sameinputdirectory.

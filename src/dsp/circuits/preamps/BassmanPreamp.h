@@ -41,6 +41,12 @@ public:
         reset();
     }
 
+    // Only the complete coupled Bassman path: the old unused tone-stack path
+    // is not processed by this method and is not a second state to advance.
+    void setCoupledIntegrationRate(double rate)noexcept{
+        sampleRate_=std::max(1000.,rate);inputStage_.setIntegrationRate(sampleRate_);coupled_.setIntegrationRate(sampleRate_);
+    }
+    double getIntegrationRate()const noexcept{return sampleRate_;}
     void reset() noexcept {
         inputStage_.reset();
         toneStack_.reset();

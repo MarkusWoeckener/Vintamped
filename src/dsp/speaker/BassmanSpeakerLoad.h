@@ -25,6 +25,10 @@ public:
         thermalDecay_=std::exp(-dt_/std::max(double(params_.tauTh),1.0e-6));
         reset();
     }
+    void setIntegrationRate(double rate)noexcept{
+        const double next=1.0/std::max(rate,1000.0);if(next==dt_)return;
+        dt_=next;thermalDecay_=std::exp(-dt_/std::max(double(params_.tauTh),1.0e-6));updateCache();
+    }
     void reset() noexcept {
         i_=v_=x_=temperature_=voltage_=0.0;
         trialI_=trialV_=trialX_=trialVoltage_=trialTemperature_=0.0;

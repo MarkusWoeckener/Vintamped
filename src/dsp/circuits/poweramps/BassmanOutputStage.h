@@ -16,6 +16,7 @@ public:
     static constexpr double primaryHalfR=89.43/2,secondaryR=.180;
     static constexpr double magnetizingL=12.5/2000,leakageL=.00334/2000;
     void prepare(double rate){rate_=rate;wdf::TungSol5881Fast::prepare();reset();}
+    void setIntegrationRate(double rate)noexcept{rate_=std::max(1000.,rate);}
     void reset() noexcept {capState_={};capTrial_={};dynamicPending_=false;primaryCurrent_={};result_={};emf_=magCurrent_=windingCurrent_=leakVoltage_=0;
         trialE_=trialM_=trialI_=trialLeak_=0;residual_=secondaryResidual_=0;
         converged_=true;iterations_=0;pending_=false;}

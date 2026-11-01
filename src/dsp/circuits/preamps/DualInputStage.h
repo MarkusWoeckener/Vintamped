@@ -13,6 +13,13 @@ class DualInputStage {
 public:
     explicit DualInputStage(bool marshall=false):marshall_(marshall),lut_(marshall?wdf::TriodeKorenParameters{}:wdf::make12AY7Params()) {supply_=marshall?310.:325.;prepare(48000);}
     void prepare(double rate){rate_=rate;build(false);reset();}
+    // Call only on a committed state or a restored pre-trial snapshot.
+    // hist=-G*V-I, so changing G must preserve the actual endpoint V/I.
+    void setIntegrationRate(double rate){
+        rate=std::max(1000.,rate);if(rate==rate_)return;
+        const auto oldG=capG_;rate_=rate;build(false);
+        for(int i=0;i<capacitorCount();++i)hist_[i]+=(oldG[i]-capG_[i])*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]));
+    }
     void setVolumes(float bright,float normal){
         if(bright==vol_[0]&&normal==vol_[1])return;
         vol_={std::clamp(bright,0.f,1.f),std::clamp(normal,0.f,1.f)};build(false);

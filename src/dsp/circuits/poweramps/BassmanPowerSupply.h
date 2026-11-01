@@ -26,6 +26,8 @@ public:
     static constexpr std::array<double,7> capacitances{50e-9,40e-6,20e-6,20e-6,8e-6,8e-6,8e-6};
     BassmanPowerSupply()noexcept{prepare(192000);}
     void prepare(double rate)noexcept{rate_=std::max(1000.,rate);build();reset();}
+    void setIntegrationRate(double rate)noexcept{rate=std::max(1000.,rate);if(rate==rate_)return;rate_=rate;build();}
+    double getMainsPhase()const noexcept{return phase_;}
     void setParameters(Parameters p)noexcept{
         p.mainsRms=std::max(0.,p.mainsRms);p.mainsHz=std::max(.1,p.mainsHz);
         p.highVoltageRms=std::max(0.,p.highVoltageRms);p.biasTapRms=std::max(0.,p.biasTapRms);

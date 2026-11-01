@@ -20,9 +20,9 @@ Der vollständige5881/Netzteil/Schalter-Kandidat ist nicht ausgeliefert.
 
 Die kurzen Stufenprüfungen reichen nicht: Im echten PluginProcessor-Pfad treten
 53/90/110/0/2037 fehlgeschlagene interne Samples in fünf10s-Fällen auf. Tatsächliche
-ASIO-Callbacks überschreiten das48k/128-Budget. Aktuell isolierte BDF2-Integration
-für die steife Schaltung, unabhängig gegen physikalische Zustände und feineTR-
-Referenz prüfen. Keine Lockerung der Kennlinien oder Residualgrenzen.
+ASIO-Callbacks überschreiten das48k/128-Budget. Aktuell begrenzte vollständige TR-Unterteilung schwieriger Intervalle
+(4/16/64), mit vollständigem Rollback. BDF2, Hybrid und Direct-only lösten
+den nativen Fehlerpfad nicht vollständig und bleiben isoliert. Keine Lockerung der Kennlinien oder Residualgrenzen.
 
 Abschluss erfordert brauchbaren Gesamtpfad mit null ungelösten Samples, belegter
 Genauigkeit im Audioband, tatsächlicher Echtzeitfähigkeit, Altzustandsprüfung,

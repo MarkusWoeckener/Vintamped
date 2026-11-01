@@ -30,36 +30,37 @@ Independent KCL/Jacobian, charge, energy and state-history checks passed.
 0.273 mA beyond the 10% gate, with 0.412 mA/pixel source resolution and conflicting
 manufacturer panels. It remains recorded as a failed gate with source uncertainty.
 
-## Current delivery blockers
+## Current convergence and delivery blocker
 
-The real PluginProcessor path, with the same input and control schedule as the
-actual host test, exposes unresolved internal samples over ten seconds:
+Bounded adaptive trapezoidal integration is now integrated in the development
+checkout and builds as actual VST3/Standalone. It retries only failed complete
+intervals with 4, 16 or at most 64 substeps. Each attempt restores the complete
+before-state; input endpoints are interpolated and control settings held.
+Acceptance still uses the original physical residual gates.
 
-| Case | Failed internal samples |
-|---|---:|
-| Bright High | 53 |
-| Bright Low | 90 |
-| Normal High | 110 |
-| Preset changes | 0 |
-| Power / Standby / Ground | 2037 |
+All five real PluginProcessor ten-second cases now complete with **zero failed
+accepted stages, zero fatal intervals and zero NaN**. There were 662 recovered
+intervals in total, with no more than 85 internal step calls per original interval.
+Independent fault injection at three rates verifies complete rollback after
+partial commits, exact agreement with manual accepted subdivisions, and fatal
+containment without advancing any physical state. Phase error <=4.23e-16 rad.
 
-These failures are not visible through a NaN/peak check alone. No failed trial
-commits physical histories. Holding the old sample is diagnostic containment,
-not acceptable released behavior.
+Earlier TR-only, Hybrid, direct-curve and BDF2 experiments remain frozen. They did
+not individually eliminate all native failures; none was substituted for a
+passing complete path. Every original part, curve and tolerance remains intact.
 
-The first failure was reproduced at internal sample 1442212. Newton stalls near
-a 39 V normalized plate-table boundary. Complete-circuit subdivisions of 2 and 4
-still fail; 16, 64 and 256 subdivisions converge. The 64/256 endpoint difference
-is 1.197 mV at the secondary, so temporal convergence is not yet established.
-This motivates a separately reviewed BDF2/Gear integration candidate for the
-stiff circuit; physical parameters and residual limits remain unchanged.
-Numerical damping must be checked against a fine trapezoidal reference, because
-it can also suppress genuine oscillation. See [ngspice integration options](https://ngspice.sourceforge.io/docs/ngspice-manual.pdf)
-and [Analog Devices SPICE differentiation](https://www.analog.com/en/resources/technical-articles/spice-differentiation.html).
-
-Actual ASIO also fails all five candidate cases at 48 kHz / 128 frames / 4x:
-p99 callback times 3.63–4.85 ms, above 2.667 ms. A real JUCE/MinGW LTO link failed;
-the experiment was reverted and the normal Release build restored.
+**Remaining blocker: actual realtime cost.** Focusrite ASIO at 48 kHz / 128 frames
+still fails all five cases. Baseline p99 callbacks are 3.91–4.82 ms against the 2.667 ms deadline.
+The early-return candidate is also still over budget: p99 4.01–4.70 ms;
+worst measured switch callback 14.63 ms, versus 42.79 ms in the earlier run.
+Event frame timings differ slightly between driver runs; these are bounded
+measurements, not a general guaranteed speedup. The early native comparison
+keeps all five cases free of fatal steps; three outputs are bit-identical,
+Normal relative RMS difference -85.4 dB and Y -100.7 dB from different accepted
+subdivisions. These small differences are recorded, not called bit-identical. The candidate is not
+installed. Current work profiles the actual native path and compares an early
+return from an already failed inner nonlinear solve, avoiding redundant outer
+attempts before the same complete-interval retry. No new model simplification.
 
 ## Completion and delivery
 
@@ -75,4 +76,6 @@ Current evidence under the task folder `work/bassman-20261101/`:
 - `input/dynamic-5881/actual-asio.json`, `lto-rejected.md`
 - `input/native-convergence/README.md`, `first-stage/README.md`
 - `input/dynamic-substep/first-step.txt`, `fine-step.txt`
+- `input/dynamic-adaptive/results.txt`, `results-rest.txt`, `actual-asio.json`
+- `input/dynamic-adaptive-review/README.md`, `rollback.log`
 - `transformer/capacitance/review/README.md`, `speaker-cache/README.md`
