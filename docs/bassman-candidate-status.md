@@ -109,3 +109,10 @@ Quiet ABBA versus the previous rank-two solver saves another6.88% BrightHigh and
 candidate still does not qualify for deployment at48kHz/128frames.
 Evidence: task `input/condensed-sparse4/README.md`, `timing-summary.json`,
 `frozen-hashes.json`; independent `input/sparse-schur-analysis.md`.
+
+The line search now reuses its fully overwritten trial Jacobian instead of
+zeroing and copying an extra225-double matrix on every rejected trial. Final
+callback-state restoration remains intact. All2.4million captured samples across
+the five10s native cases are bit-identical to sparse4; zero fatal/stage/NaN
+failures. This removes proven redundant memory operations; no separate speedup
+claim is made. Evidence: task `input/dynamic-trial-reuse/README.md`.

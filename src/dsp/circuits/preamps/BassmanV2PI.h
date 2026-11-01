@@ -253,12 +253,13 @@ public:
             DynamicState right{},delta{};for(int i=0;i<15;++i)right[i]=-dynamicResidual_[i];
             if(!dynamicCondensed(dynamicJacobian_,right,delta))break;
             const double oldMerit=dynamicMerit(dynamicResidual_);bool accepted=false;
-            DynamicMatrix adjacentJacobian{};
+            // evaluateDynamicState fully initializes this buffer before use.
+            DynamicMatrix trialJacobian;
             // A bilinear device LUT is continuous but has one-sided Jacobians.
             // If its old-region tangent cannot cross a boundary, retry once
             // using the final directional trial's region, with the SAME F(x).
             for(int directionAttempt=0;directionAttempt<2&&!accepted;++directionAttempt){
-                if(directionAttempt&&!dynamicCondensed(adjacentJacobian,right,delta))break;
+                if(directionAttempt&&!dynamicCondensed(trialJacobian,right,delta))break;
                 double scale=1;for(int i=0;i<15;++i){double bound=i==0?5:i<8?((i==1||i==2||i>=6)?50:15):i==8?20:((i-9)%3==0?100:(i-9)%3==1?50:25);if(std::abs(delta[i])>bound)scale=std::min(scale,bound/std::abs(delta[i]));}
                 for(int plate:{9,12}){
                     const double v=dynamicState_[plate],d=delta[plate];
@@ -266,8 +267,8 @@ public:
                     if(v<-neighborhood&&d>0&&v+scale*d>0)scale=std::min(scale,(-v+side)/d);
                     if(v>neighborhood&&d<0&&v+scale*d<0)scale=std::min(scale,(-v-side)/d);
                 }
-                for(int back=0;back<16;++back){DynamicState candidate{},ff{};DynamicMatrix jj{};for(int i=0;i<15;++i)candidate[i]=dynamicState_[i]+scale*delta[i];evaluateDynamicState(candidate,output,ff,jj);evaluatedState=false;
-                    if(dynamicAccepted(ff)||dynamicMerit(ff)<oldMerit*(1-1e-4*scale)){dynamicState_=candidate;dynamicResidual_=ff;dynamicJacobian_=jj;accepted=true;evaluatedState=true;break;}adjacentJacobian=jj;scale*=.5;}
+                for(int back=0;back<16;++back){DynamicState candidate{},ff{};for(int i=0;i<15;++i)candidate[i]=dynamicState_[i]+scale*delta[i];evaluateDynamicState(candidate,output,ff,trialJacobian);evaluatedState=false;
+                    if(dynamicAccepted(ff)||dynamicMerit(ff)<oldMerit*(1-1e-4*scale)){dynamicState_=candidate;dynamicResidual_=ff;dynamicJacobian_=trialJacobian;accepted=true;evaluatedState=true;break;}scale*=.5;}
             }
             if(!accepted)break;
         }
