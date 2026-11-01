@@ -175,3 +175,33 @@ This bounded fixture evidence is not universal convergence or realtime proof.
 A separately tried128-F/J counter was slower and is NOT in production.
 Evidence: task `input/newton-limit24/README.md`; combined rail-predictor plus24
 ceiling now requires fresh native and actual VST3/ASIO qualification.
+
+## Combined rail prediction / bounded Newton: actual delivery gate
+
+Candidate a1fcad7 builds as VST3 and Standalone. Five native 10-second cases have
+zero fatal/stage failures; all 2.4 million output samples are bit-identical to
+the rail-predictor candidate. The actual muted Focusrite USB ASIO test at
+48 kHz / 128 frames still fails all five timing gates (budget 2666.7 us):
+
+| Case | p99 us | maximum us | over-budget callbacks |
+|---|---:|---:|---:|
+| BrightHigh | 3235.7 | 4748.8 | 369 |
+| Normal | 3333.2 | 4262.6 | 429 |
+| Y inputs | 3352.9 | 4466.1 | 408 |
+| Preset route | 2886.3 | 3909.3 | 141 |
+| Original switches | 3434.6 | 12406.7 | 396 |
+
+No nonfinite audio, unexpected callback sizes or driver errors. The driver
+does not expose an xrun counter. This is progress in computation, not a live-ready
+release. Installed 0.9.18 remains unchanged. Frozen actual binary and provenance:
+task `input/rail-current/source.json`; ASIO report `actual-asio.json`.
+VST3 SHA256: `1f1d84072ffd5132cc0581e21bd973157a15c1023b5322cfa59044cfdf7c7adb`.
+
+The final-device-Jacobian cache in DualInputStage was NOT promoted: 112,383
+Bassman/Marshall checks and 2.4 million native samples were bit-identical, but
+ABBA saved only 0.48% BrightHigh and made switches 5.10% slower on average.
+A strict-FP `-mtune=znver2` compiler-only probe is also isolated for now: small
+1.25%/2.93% mean improvement, no qualified worst-case/ASIO result.
+Next work is the exact passive reduced-matrix product and targeted Jacobian
+diagnosis at real failed switch iterations, not weaker residual tolerances.
+Gitea progress: collaboration issue 2, comment 3748.

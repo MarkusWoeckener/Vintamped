@@ -205,3 +205,6 @@ result summary. Local adaptive-tree and global FMA experiments are not promoted.
 Next concrete work: task `work/bassman-20261101/input/switch-build-time` measures
 matrix-rebuild cost and successful/failed FJ-search histograms in the switched
 transient. No repeated full-history reads or new Antigravity assignments needed.
+
+### Current checkpoint: a1fcad7 / Gitea comment 3748
+Full5881/GZ34 candidate remains NOT deployed: actual Focusrite48k/128 fails all5timing gates; p99 2.886-3.435ms, switch max12.407ms. Native five10s cases zeroFatal, 2.4M samples bit-identical to rail predictor. Installed0.9.18 unchanged. Evidence task input/rail-current/source.json, actual-asio.json. Current isolated tasks: reduced passive matvec and failed-Newton Jacobian diagnosis. See docs/bassman-candidate-status.md.
