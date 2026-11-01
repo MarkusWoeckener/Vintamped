@@ -17,11 +17,11 @@ AB763 Deluxe: Referenz im bisherigen Audit. Ein Kanal; Tremolo und Normal-Kanal 
 
 Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
 
-## Tweed Bassman 5F6-A: 75% (6/8)
+## Tweed Bassman 5F6-A: 63% (5/8)
 
-Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. 12AY7-Herstellerkennlinien seit0.9.15 und 12AX7 seit0.9.16 kalibriert. Seit0.9.17 V1/V2/Klangregelung/PI/Presence mit gegenseitigen Laststroemen gekoppelt. 5881/Schirmgitter/Trafo/Netzteil und elektrische Vierfach-Lautsprecherlast bleiben offen. Vollstaendige85-Positionen-Inventur als Baseline im Task vorhanden. Details docs/releases/0.9.11.md.
+Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. Power/Standby/Ground fehlen in dieser Version. 12AY7-Herstellerkennlinien seit0.9.15 und 12AX7 seit0.9.16 kalibriert. Seit0.9.17 V1/V2/Klangregelung/PI/Presence mit gegenseitigen Laststroemen gekoppelt. 5881/Schirmgitter/Trafo/Netzteil und elektrische Vierfach-Lautsprecherlast bleiben offen. Vollstaendige85-Positionen-Inventur als Baseline im Task vorhanden. Details docs/releases/0.9.11.md.
 
-Erledigt:1,2,3,4,5,7. Offen:6,8.
+Erledigt:1,2,3,4,7. Offen:5,6,8.
 
 ## Bluesbreaker 1962 Tremolo: 75% (6/8)
 
@@ -100,3 +100,6 @@ Bluesbreaker remains75% (6/8). Tremolo driver corrected180k to680k from the pinn
 
 ## Update0.9.18 — original Bassman input and documented P10Q response
 Original jack network now loads the declared source directly; new source-based P10Q response replaces arbitrary narrow Tweed resonators. Bassman remains75%; full5881/supply/switch path is a separate unreleased candidate pending realtime optimization. See releases/0.9.18.md.
+
+## Update 0.9.19 - korrigierte GE-Kennlinienraster und Statusangabe
+GE12AX7/GE12AY7 verwenden innen und an der Fortsetzung dieselben Double-Koordinaten. Kleine numerische Randspruenge sind beseitigt. Bassman wird korrekt mit63% (5/8) ausgewiesen: sechs Originalregler vorhanden, Power/Standby/Ground noch nicht geliefert. Die vorige75%-Angabe zaehlte die Originalbedienung voreilig als vollstaendig; keine Funktion wurde entfernt.
