@@ -205,3 +205,16 @@ A strict-FP `-mtune=znver2` compiler-only probe is also isolated for now: small
 Next work is the exact passive reduced-matrix product and targeted Jacobian
 diagnosis at real failed switch iterations, not weaker residual tolerances.
 Gitea progress: collaboration issue 2, comment 3748.
+
+## Confirmed device-table discontinuity correction
+
+The 5881 physical cutoff lies inside a uniform Fast-table cell. Relocating
+that cell's zero-valued endpoint to the actual cutoff removes an artificial
+current jump of up to15.8nA in the bounded probe. The corrected jump is below
+2e-15A, with4,752 derivative and480 unchanged-outside-cell checks passing.
+The source table and physical cutoff are unchanged. Five native10s cases
+have zero fatal/stage failures; switched RMS variation is1.267e-6FS with a
+changed adaptive mesh. This is a correctness fix, not a realtime claim.
+Evidence: task input/cutoff-continuity/README.md and hashes.json.
+Independent failed-Newton traces identify other ordinary LUT plate-cell
+boundaries at the first ten failures; this cutoff fix does not resolve those.

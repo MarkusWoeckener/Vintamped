@@ -35,6 +35,16 @@ public:
   if(vs>600||vp>1000||gn>15||pn>30000)return TungSol5881::evaluate(vg,vp,vs);
   if(gn<=cutoff && vg<-25 && !nearAnchor(vg,vp,vs))return {};
   auto g=gridIndex(std::max(gn,-50.0));auto p=plateIndex(pn);
+  // The physical cutoff falls inside the first nonzero table cell. Its
+  // zero-valued left endpoint is at cutoff, not at the preceding uniform
+  // grid coordinate. Otherwise the early cutoff branch introduces an
+  // artificial current jump and can leave a KCL root unsatisfiable.
+  constexpr int cutoffCell=int((cutoff+50)*8);
+  constexpr double cutoffUpper=-50+(cutoffCell+1)*.125;
+  if(g.i==cutoffCell){
+   if(gn<=cutoff)g={cutoffCell,0,0};
+   else g={cutoffCell,(gn-cutoff)/(cutoffUpper-cutoff),1/(cutoffUpper-cutoff)};
+  }
   auto f=sample(family_,NP,g,p);
   auto c=sampleRow(family_,NP*400,p); // g=0 row: (-50)/.125 => 400.
   auto z=sample(zero_,NZP,uniformIndex(vs,2,NS),zeroIndex(std::max(vp,0.0)));
