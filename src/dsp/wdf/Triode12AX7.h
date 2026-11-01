@@ -304,15 +304,20 @@ public:
             ia=2.*std::pow(e,p.Ex)/p.Kg;gm=factor*vpk*sigmoid/den;
             gp=factor*(soft/p.Kp-sigmoid*vgk*vpk*vpk/(den*den*den));return;
         }
-        const double u=(vgk-MIN_VGK)*double(invDVgk_),v=(vpk-MIN_VPK)*double(invDVpk_);
+        // GE continuation uses these exact double coordinates. The same scales
+        // inside the table avoid a nanampere current jump at the outer edges.
+        const bool manufacturer=params_.useGE12AY7 || params_.useGE12AX7;
+        const double invG=manufacturer ? double(NUM_VGK-1)/(MAX_VGK-MIN_VGK) : double(invDVgk_);
+        const double invP=manufacturer ? double(NUM_VPK-1)/(MAX_VPK-MIN_VPK) : double(invDVpk_);
+        const double u=(vgk-MIN_VGK)*invG,v=(vpk-MIN_VPK)*invP;
         const auto i=size_t(std::clamp(std::floor(u),0.,double(NUM_VGK-2)));
         const auto j=size_t(std::clamp(std::floor(v),0.,double(NUM_VPK-2)));
         const double fx=u-i,fy=v-j;
         const auto& t=pTable_->table;
         const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
         ia=(1-fx)*(1-fy)*p00+fx*(1-fy)*p10+(1-fx)*fy*p01+fx*fy*p11;
-        gm=((1-fy)*(p10-p00)+fy*(p11-p01))*invDVgk_;
-        gp=((1-fx)*(p01-p00)+fx*(p11-p10))*invDVpk_;
+        gm=((1-fy)*(p10-p00)+fy*(p11-p01))*invG;
+        gp=((1-fx)*(p01-p00)+fx*(p11-p10))*invP;
     }
 
 private:

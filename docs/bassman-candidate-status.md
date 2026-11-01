@@ -218,3 +218,11 @@ changed adaptive mesh. This is a correctness fix, not a realtime claim.
 Evidence: task input/cutoff-continuity/README.md and hashes.json.
 Independent failed-Newton traces identify other ordinary LUT plate-cell
 boundaries at the first ten failures; this cutoff fix does not resolve those.
+
+GE12AX7/GE12AY7 double interpolation now uses the same exact coordinates
+inside and outside the table. This removes a second confirmed artificial
+current jump (3.952nA to6.94e-18A in boundary probes). Tables and all float/Koren
+APIs remain unchanged. Existing manufacturer holdouts, full-grid/DC checks
+and five native cases pass. Switched mesh changes (maximum0.002041FS, relative
+RMS-62.74dB), so this is again a correctness fix, not bitidentity or a live gate.
+Evidence: task input/triode-continuity/README.md.
