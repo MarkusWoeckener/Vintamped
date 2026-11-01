@@ -1,0 +1,19 @@
+{
+  "url": "https://archives.doctsf.com/documents/afficher_document.php?num_doc=85528&num_fic=1",
+  "manufacturer": "Tung-Sol Electric Inc.",
+  "page": 1,
+  "printed_date": "September 1, 1952",
+  "pdf_sha256": "4eaea173b8718b3c7eea60f9d116cbdc5083d72fc5a17b71719380a15e4eec49",
+  "units": "pF (printed micro-microfarads)",
+  "6L6": {
+    "grid_plate_pF": 0.4,
+    "input_pF": 10,
+    "output_pF": 12
+  },
+  "6L6G": {
+    "grid_plate_pF": 0.9,
+    "input_pF": 11.5,
+    "output_pF": 9.5
+  },
+  "applicability": "Same-manufacturer proxy sensitivity values; not measured5881 values or guaranteed bounds."
+}

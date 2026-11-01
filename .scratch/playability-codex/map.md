@@ -146,3 +146,21 @@ Installed all4targets:0.9.18 /01.11.2026 14:58:18MEZ, commit2e38853be1d889ab5c14
 
 ## 2026-11-01 full Bassman candidate OT checkpoint
 Maincandidate now includes source-backedHammond1750K copper/Lm/leakage proxy, same45249topology, original5881/supply/switches. RemovesunphysicalsecondaryDC. Exact20V/32Newtonsearch +reusedtubevalues reduceHFcost; full3rate/switch/pedalroutingcheck passeszeroerrors. ActualVST3 ASIO48k1284x stillfails5/5cases:p993.37-4.25ms,max5.67ms. Installed0.9.18remainsunchanged. Do notdeploymainoldversionlabel. Currentnextwork:circuit_inventory owns scratchinput/joint-ot genuine13unknownNewton, bassman_host reviewsJacobian/signs/rollback. NoAntigravitytasks. Fullcheckpoint56c8aaa; Giteastatus3744. Evidence transformer/current-asio.json,integration-complete.log.
+
+
+## 2026-11-01 5881 dynamic completion (active)
+Main checkpoint be05b6578d59e9729d0e9405dd8f2a26a14fc4ed. Installed0.9.18 unchanged.
+13-unknown prototype improves clean-guitar electrical time30%, but same-history
+Direct AND Fast static models admit3roots at a driven endpoint; existing nested
+baseline selects the negative-slope middle root. Do not force waveform agreement
+with that root. Evidence task/work/bassman-20261101/input/joint-13/README.md.
+Suspected misread -20/-25 training curves was independently rejected: source
+shows continuous valleys into the labelled plate curves; no monotone redrawing.
+Evidence task/work/bassman-20261101/5881/source-audit/review.md.
+Active next step: circuit_inventory implements full reduced Cin/Cout/Cgp dynamics
+in isolated input/dynamic-5881; bassman_host independently verifies KCL/Jacobian/
+stored energy. Tung-Sol6L6G proxy11.5pF input,9.5pF output,0.9pF mutual; input/
+output EXCLUDE mutual. Screen-capacitance partition unknown; aggregate AC-reference
+reduction must be explicit. No invented capacitors/resistors or changed curve data.
+Root integrates only after circuit and actual128sample ASIO gates; no Antigravity
+assignment, no new permission needed. Sources transformer/capacitance/definitions.md.

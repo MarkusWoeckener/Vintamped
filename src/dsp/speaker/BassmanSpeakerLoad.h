@@ -29,11 +29,11 @@ public:
         i_=v_=x_=temperature_=voltage_=0.0;
         trialI_=trialV_=trialX_=trialVoltage_=trialTemperature_=0.0;
         trialPort_={}; converged_=true; hasTrial_=false; iterations_=0;
-        residual_=work_=loss_=energyChange_=0.0;
+        residual_=work_=loss_=energyChange_=0.0; updateCache();
     }
     void setParameters(const KlippelParameters& singleDriverParams) noexcept {
         params_=singleDriverParams;
-        thermalDecay_=std::exp(-dt_/std::max(double(params_.tauTh),1.0e-6));
+        thermalDecay_=std::exp(-dt_/std::max(double(params_.tauTh),1.0e-6)); updateCache();
     }
     [[nodiscard]] const KlippelParameters& getParameters() const noexcept { return params_; }
 
@@ -41,19 +41,13 @@ public:
     [[nodiscard]] Port solveTrial(double terminalVoltage) noexcept {
         trialVoltage_=terminalVoltage;
         const double re=params_.Re0*(1.0+params_.alphaCu*temperature_);
-        if(params_.betaBl==0&&params_.betaKms==0&&params_.gammaKms==0&&params_.betaLe==0){
-            // Exact trapezoidal solve when only published small-signal driver
-            // data is present. The thermal coefficient, if enabled, still uses
-            // the same frozen per-interval resistance as the nonlinear path.
-            const double a=params_.Le0/dt_+.5*re,b=.5*params_.Bl0;
-            const double d=params_.Mms/dt_+.5*params_.Rms+.25*dt_*params_.Kms0;
-            const double rhs1=(params_.Le0/dt_-.5*re)*i_-b*v_+.5*(terminalVoltage+voltage_);
-            const double rhs2=b*i_+(params_.Mms/dt_-.5*params_.Rms-.25*dt_*params_.Kms0)*v_-params_.Kms0*x_;
-            const double determinant=a*d+b*b;
-            const double ni=(d*rhs1-b*rhs2)/determinant,nv=(a*rhs2+b*rhs1)/determinant;
-            residual_=std::max(std::abs(a*ni+b*nv-rhs1),std::abs(-b*ni+d*nv-rhs2));
+        if(linear_){
+            const double ni=cachedI0_+cachedIU_*terminalVoltage;
+            const double nv=cachedV0_+cachedVU_*terminalVoltage;
+            const double rhs1=cachedRhs10_+.5*(terminalVoltage+voltage_);
+            residual_=std::max(std::abs(cachedA_*ni+cachedB_*nv-rhs1),std::abs(-cachedB_*ni+cachedD_*nv-cachedRhs2_));
             converged_=std::isfinite(residual_)&&residual_<1e-9;iterations_=1;
-            return finishTrial(ni,nv,re,2*d/determinant);
+            return finishTrial(ni,nv,re,cachedConductance_);
         }
         double ni=hasTrial_?trialI_:i_, nv=hasTrial_?trialV_:v_;
         converged_=false; iterations_=0;
@@ -85,7 +79,7 @@ public:
     void commit() noexcept {
         if(!hasTrial_)return;
         i_=trialI_;v_=trialV_;x_=trialX_;voltage_=trialVoltage_;temperature_=trialTemperature_;
-        hasTrial_=false;
+        hasTrial_=false; updateCache();
     }
     [[nodiscard]] double getCurrent() const noexcept { return 4.0*i_; }
     [[nodiscard]] double getBackEMF() const noexcept { return bl(x_)*v_; }
@@ -101,6 +95,22 @@ public:
     [[nodiscard]] double getTrialEnergyChange() const noexcept { return energyChange_; }
 
 private:
+    void updateCache() noexcept {
+        cachedStoredEnergy_=storedEnergy(i_,v_,x_);
+        linear_=params_.betaBl==0&&params_.betaKms==0&&params_.gammaKms==0&&params_.betaLe==0;
+        if(!linear_)return;
+        const double re=params_.Re0*(1.0+params_.alphaCu*temperature_);
+        cachedA_=params_.Le0/dt_+.5*re;cachedB_=.5*params_.Bl0;
+        cachedD_=params_.Mms/dt_+.5*params_.Rms+.25*dt_*params_.Kms0;
+        cachedRhs10_=(params_.Le0/dt_-.5*re)*i_-cachedB_*v_;
+        cachedRhs2_=cachedB_*i_+(params_.Mms/dt_-.5*params_.Rms-.25*dt_*params_.Kms0)*v_-params_.Kms0*x_;
+        const double det=cachedA_*cachedD_+cachedB_*cachedB_,rh=cachedRhs10_+.5*voltage_;
+        cachedI0_=(cachedD_*rh-cachedB_*cachedRhs2_)/det;cachedIU_=.5*cachedD_/det;
+        cachedV0_=(cachedA_*cachedRhs2_+cachedB_*rh)/det;cachedVU_=.5*cachedB_/det;
+        cachedConductance_=2*cachedD_/det;
+    }
+    bool linear_=false;
+    double cachedA_=0,cachedB_=0,cachedD_=0,cachedRhs10_=0,cachedRhs2_=0,cachedI0_=0,cachedIU_=0,cachedV0_=0,cachedVU_=0,cachedConductance_=0,cachedStoredEnergy_=0;
     [[nodiscard]] Port finishTrial(double ni,double nv,double re,double conductance)noexcept {
         trialI_=ni;trialV_=nv;trialX_=x_+0.5*dt_*(v_+nv);
         trialPort_={4.0*ni,conductance};
@@ -108,7 +118,7 @@ private:
         trialTemperature_=thermalDecay_*temperature_+(1.0-thermalDecay_)*params_.Rth*re*im*im;
         work_=4.0*dt_*0.5*(voltage_+trialVoltage_)*im;
         loss_=4.0*dt_*(re*im*im+params_.Rms*vm*vm);
-        energyChange_=storedEnergy(ni,nv,trialX_)-storedEnergy(i_,v_,x_);
+        energyChange_=storedEnergy(ni,nv,trialX_)-cachedStoredEnergy_;
         hasTrial_=true;return trialPort_;
     }
     struct Evaluation { double electrical,mechanical,a,b,c,d; };

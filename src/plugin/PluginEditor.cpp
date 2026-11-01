@@ -2430,7 +2430,10 @@ juce::String WDFGuitarRigAudioProcessorEditor::getPreampSectionTitle() const {
 juce::String WDFGuitarRigAudioProcessorEditor::getPowerampSectionTitle() const {
     switch (getCurrentPowerampType()) {
         case dsp::circuits::PowerampType::_6V6_22W: return "4. POWERAMP: 6V6 (22W P-P)";
-        case dsp::circuits::PowerampType::_6L6_45W: return "4. POWERAMP: 6L6 (45W P-P)";
+        case dsp::circuits::PowerampType::_6L6_45W:
+            return getCurrentPreampType()==dsp::circuits::PreampType::Tweed5F6A
+                ? "4. POWERAMP: 2x 5881 / GZ34"
+                : "4. POWERAMP: 6L6 (45W P-P)";
         case dsp::circuits::PowerampType::KT66_30W: return "4. POWERAMP: KT66 (30W P-P)";
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return "4. POWERAMP: EL84 (CLASS-A)";
         case dsp::circuits::PowerampType::EL34_50W:
