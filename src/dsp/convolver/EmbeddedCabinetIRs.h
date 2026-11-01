@@ -2,6 +2,7 @@
 
 #include "dsp/circuits/RigEnums.h"
 #include "BluesbreakerCabinet.h"
+#include "BassmanCabinet.h"
 
 #include <algorithm>
 #include <array>
@@ -39,6 +40,11 @@ public:
      * @brief Generate and return stereo impulse response for the specified cabinet.
      */
     static StereoIRView getStereoIR(dsp::circuits::CabType cab, double sampleRate) noexcept {
+        if(cab==dsp::circuits::CabType::Tweed4x10) {
+            thread_local std::array<float,BassmanCabinet::capacity> combo;
+            const size_t n=BassmanCabinet::generate(sampleRate,combo.data());
+            return {std::span<const float>(combo.data(),n),std::span<const float>(combo.data(),n),n};
+        }
         if(cab==dsp::circuits::CabType::BluesbreakerAlnico2x12) {
             thread_local std::array<float,BluesbreakerCabinet::capacity> combo;
             const size_t n=BluesbreakerCabinet::generate(sampleRate,combo.data());
@@ -80,6 +86,7 @@ public:
         float decay = 180.0f;
 
         switch (cab) {
+            case dsp::circuits::CabType::Tweed4x10:
             case dsp::circuits::CabType::BluesbreakerAlnico2x12:
                 { auto view=getStereoIR(cab,sampleRate);
                   std::copy_n(view.leftIR.data(),std::min(length,view.length),outL);
@@ -87,8 +94,6 @@ public:
                   return; }
             case dsp::circuits::CabType::Greenback4x12:
                 fRes = 110.0f; qRes = 1.8f; fPeak = 2800.0f; qPeak = 3.2f; fCut = 5000.0f; decay = 180.0f; break;
-            case dsp::circuits::CabType::Tweed4x10:
-                fRes = 125.0f; qRes = 1.6f; fPeak = 3200.0f; qPeak = 2.8f; fCut = 5500.0f; decay = 220.0f; break;
             case dsp::circuits::CabType::Deluxe1x12:
                 fRes = 100.0f; qRes = 1.5f; fPeak = 3500.0f; qPeak = 2.5f; fCut = 5200.0f; decay = 200.0f; break;
             case dsp::circuits::CabType::Vintage30_4x12:

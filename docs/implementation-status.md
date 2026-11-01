@@ -97,3 +97,6 @@ multirate/base-feedback approximation and the still-open original 2x12 cabinet.
 ## Update 0.9.13 â€” original cabinet configuration, source correction
 
 Bluesbreaker remains75% (6/8). Tremolo driver corrected180k to680k from the pinned drawing. Four damaged scan labels remain open. Factory cabinet is now open2x12Alnico, using a documented modern-Blue proxy and nominal open-back radiation. No exact historical cabinet measurement or nonlinear-device validation is claimed. Source audit: docs/reference-data/bluesbreaker-source-audit.md; delivery: docs/releases/0.9.13.md.
+
+## Update0.9.18 — original Bassman input and documented P10Q response
+Original jack network now loads the declared source directly; new source-based P10Q response replaces arbitrary narrow Tweed resonators. Bassman remains75%; full5881/supply/switch path is a separate unreleased candidate pending realtime optimization. See releases/0.9.18.md.

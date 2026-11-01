@@ -49,6 +49,9 @@ public:
         computeV2OperatingPoint();
     }
 
+    void enablePhysicalInput(double r,double c=160e-12){inputStage_.enablePhysicalInput(r,c);}
+    void disablePhysicalInput(){inputStage_.disablePhysicalInput();}
+    const DualInputStage& getInputStage() const noexcept{return inputStage_;}
     // --- Controls ---
     void setNormalVolume(float v) noexcept { normalVolume_=std::clamp(v,0.0f,1.0f); updateVolumeFilter(); }
     void setInputChannel(int channel) noexcept { inputStage_.setInput(channel); }

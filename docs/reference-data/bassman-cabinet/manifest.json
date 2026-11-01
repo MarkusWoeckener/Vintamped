@@ -1,0 +1,19 @@
+{
+  "status": "implemented and multi-rate target validation passed; modern driver proxy, not historical cabinet measurement",
+  "header_sha256": "3655a5faea4249fd2e74c1fec669902a03e067359237467602b134b278dec639",
+  "sha256": {
+    "build_header.py": "f26b577e36b51f680b5dcab6f66f177a4c520d42d39d4ba6ea0b10ba50004a12",
+    "check_response.py": "c4e1f10d31ae4216e4efe03c050b7266a30577b6d286e8b5584a333e7c4326ef",
+    "fender-source.md": "7cea5676d182ad094e00d0b40c6934633d65a17d9fb8571b26e8b345c71e1138",
+    "jensen-p10q-8ohm-response.csv": "b7c6e4a4acb54b717a5ef1985d32be429883563ad96332ed37944b65bccf43c5",
+    "p10q-chart.json": "0fa91b8c5bdc24b27d6833b667c427d280012f9f5c0ff672c41f28c05a6dc954",
+    "p10q-source-response.png": "41330946f5818018b176eb706652445a8262840a87954f4e823f26878ecc7821",
+    "p10q-specification.html": "d1d67f6a26e4810cb2f057b8ead45a8cca171a3603cf41c5c577a9cd77a5a556",
+    "p10q.html": "88f84f1c1179ada1b0213072c6abd44260f1dd15b8943e65254d4b555eb7c458",
+    "README.md": "69215d98e45ae0c7841f40c70f57fd505e44f413fbe2a2db48d7c1e37cd273f7",
+    "response-validation.json": "d51061b329c94688c5d64f4c80665c4892ad909e4cb9b47f6dfad13a8bd983dd",
+    "thiele-small.json": "e681435ee3c7cd35a2dbeb76d2979a57c24af667841918e320063a0098abf81d",
+    "validated-response.png": "de55025a6c6c1dcd07f2c51b3079ce5db30a32baaead5199aa4621b522e0f01f",
+    "verify_cabinet.cpp": "e98277bb57e80a3f05a54690a10eb5c2bf0bf1f7210cf91557bd38e8a579e4b3"
+  }
+}

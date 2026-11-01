@@ -1,0 +1,19 @@
+{
+  "source": "https://www.jensentone.com/specification-sheet/35",
+  "model": "modern Jensen P10Q 8ohm; proxy, not historical measurement",
+  "Re_ohm": 5.57,
+  "Le_H_at_1kHz": 0.00052,
+  "Bl_N_per_A": 6.07,
+  "Mms_kg": 0.0197,
+  "Cms_m_per_N": 0.000159,
+  "Fs_Hz": 89.9,
+  "Qms": 9.96,
+  "Qes": 1.68,
+  "Qts": 1.44,
+  "Xmax_m": 0.001,
+  "Rms_N_s_per_m_derived": 1.1172399271660904,
+  "Kms_N_per_m_derived": 6289.30817610063,
+  "nonlinear_coefficients": "not published; no historical nonlinear/thermal curves inferred",
+  "parallel_drivers": 4,
+  "nominal_parallel_impedance_ohm": 2
+}
