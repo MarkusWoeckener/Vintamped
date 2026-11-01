@@ -197,7 +197,7 @@ public:
             // A nonpositive grid and zero previous load cannot conduct. This
             // exact branch avoids an unnecessary differential matrix solve.
             const double resistance=(mix>0||current>0)?inputStage_.mixerPortResistance():0;
-            drive=coupled_.solveDynamicTrial({mix+resistance*current,resistance},secondary,output,preamp,piSupply,bias,64);
+            drive=coupled_.solveDynamicTrial({mix+resistance*current,resistance},secondary,output,preamp,piSupply,bias,24);
             const double next=coupled_.getInputCurrent();
             portResidual_=std::abs(next-current);
             portVoltageResidual_=std::abs(coupled_.getInputVoltage()-mix);

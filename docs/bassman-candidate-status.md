@@ -164,3 +164,14 @@ samples. Quiet ABBA saves8.42% BrightHigh and10.88% switch-case CPU time against
 max0.001625FS, RMS6.63e-6FS); no bitidentity claim. Evidence:
 task `input/rail-predictor/README.md`, `timing-summary.json`, `frozen-hashes.json`.
 The combined candidate still needs its actual VST3/ASIO qualification.
+
+The existing dynamic Newton iteration ceiling is now24 instead of64. No new
+per-evaluation counter or branch was added; strict accepted residual gates and
+whole-interval adaptive retry remain. This specifically bounds unsuccessful work,
+not the definition of a solved circuit. All five native10s outputs (2.4million
+samples) and recovery statistics remain bit-identical against3b6738a. Quiet ABBA
+means improve2.55% BrightHigh /3.54% switches; switch maxima remain11.54-12.70ms.
+This bounded fixture evidence is not universal convergence or realtime proof.
+A separately tried128-F/J counter was slower and is NOT in production.
+Evidence: task `input/newton-limit24/README.md`; combined rail-predictor plus24
+ceiling now requires fresh native and actual VST3/ASIO qualification.
