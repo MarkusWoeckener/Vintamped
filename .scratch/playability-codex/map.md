@@ -241,3 +241,21 @@ accuracy target and optimize coupled-solver work identified by uProf; measure
 actual callback before considering delivery. Do not repeat the short64-only
 acceptance or claim the full Bassman finished. Full records: local task
 `C:/Users/MW-Guitars/Documents/Codex/2026-09-18/s/work/bassman-20261102/representation-probe`.
+
+## 2026-11-02: solver optimization integrated
+
+Direct eight-node residual/Jacobian assembly into the full15 workspace removes
+an intermediate matrix/copy without changing arithmetic, physical equations or
+solver decisions. Source: BassmanV2PI.h; report docs/bassman-solver-2026-11-02.md.
+Paired actual processBlock ABBA:3.621% CPU saving in Bright/control schedule,
+3.355% in Power/Standby/Ground. All five ten-second schedules retain bitidentical
+captured output/events/adaptive statistics. Additional13952 amp snapshots with
+40 values each are bitidentical, including problematic6137Hz; existing18-case
+independent KCL/Jacobian/dense plus316 structural/45 nonfinite checks pass.
+No ASIO acceptance: p99 still2.824/3.043ms vs2.667ms deadline. Installed0.9.19
+unchanged; this change affects the full-model candidate, not its older power
+path. Other zero-product/buffer probes gave marginal/no reliable gain and stay
+isolated; dynamic start predictor failed HF accuracy badly and is rejected.
+Next: combine this exact solver improvement with the accurate5881 target,
+continue measured CPU reduction and then actual ASIO qualification; no new
+Antigravity assignments. Artifacts: owning task work/bassman-20261102/sparse-evaluation.

@@ -231,9 +231,12 @@ public:
     void evaluateDynamicState(const DynamicState& z,Callback& output,DynamicState& f,DynamicMatrix& j)noexcept{
         Vec xx{},rhs{};for(int i=0;i<Q;++i){xx[i]=z[i];rhs[i]=jointRhs_[i]+jointRhsS_[i]*z[8];}
         rhs[1]+=dynamicPreamp_/100000;rhs[6]+=dynamicPI_/82000;rhs[7]+=dynamicPI_/100000;
-        Vec ff{};Mat jj{};Output dummy1{},dummy2{};
-        evaluate(xx,rhs,jointH_,dynamicInput_,dynamicPreamp_,dynamicBias_,ff,jj,dummy1,dummy2,false);
-        f={};j={};for(int i=0;i<8;++i){f[i]=ff[i];for(int k=0;k<8;++k)j[i][k]=jj[i][k];j[i][8]=-jointRhsS_[i];}
+        Output dummy1{},dummy2{};
+        j={};
+        // Stamp the eight-node stage directly into the full-system workspace.
+        // All fifteen residual entries are assigned before this method returns.
+        evaluate(xx,rhs,jointH_,dynamicInput_,dynamicPreamp_,dynamicBias_,f,j,dummy1,dummy2,false);
+        for(int i=0;i<8;++i)j[i][8]=-jointRhsS_[i];
         const double i6=gcap_[6]*(z[6]-z[14])-jointH_[6],i7=gcap_[7]*(z[7]-z[11])-jointH_[7];
         f[6]+=i6;f[7]+=i7;j[6][6]+=gcap_[6];j[7][7]+=gcap_[7];j[6][14]=-gcap_[6];j[7][11]=-gcap_[7];
         const int fb=map_[14]-Q;double feedback=jointIp_[fb]+jointIpS_[fb]*z[8];for(int i=0;i<8;++i)feedback+=jointFbX_[i]*z[i];
@@ -426,10 +429,13 @@ private:
         const double grid=b<=0?b/a:2*b/(a+std::sqrt(a*a+4*b/1000));
         const double slope=gs(grid);return {grid,(grid-bias)*g+ig(grid),gc*(g+slope)/(a+slope)};
     }
+    template<class Residual,class Jacobian>
     void evaluate(const Vec& x,const Vec& rhs,const std::array<double,8>& h,
-                  InputPort input,double preamp,double bias,Vec& f,Mat& j,
+                  InputPort input,double preamp,double bias,Residual& f,Jacobian& j,
                   Output& o1,Output& o2,bool includeOutputs=true)noexcept{
-        j=reduced_;for(int i=0;i<Q;++i){f[i]=-rhs[i];for(int k=0;k<Q;++k)f[i]+=reduced_[i][k]*x[k];}
+        if constexpr(std::tuple_size_v<Jacobian> == Q) j=reduced_;
+        else for(int i=0;i<Q;++i)for(int k=0;k<Q;++k)j[i][k]=reduced_[i][k];
+        for(int i=0;i<Q;++i){f[i]=-rhs[i];for(int k=0;k<Q;++k)f[i]+=reduced_[i][k]*x[k];}
         // V2 input grid current loads the upstream Thevenin port exactly for
         // its supplied resistance. Zero resistance is an explicit ideal port.
         const double target=input.voltage-x[0],r=std::max(0.,input.resistance);
