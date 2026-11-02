@@ -226,3 +226,18 @@ Belege/Ablauf. Flache Stichproben inklusive Initialisierung, keine ASIO-Freigabe
 SymPy/SciPy fuer gezielte Referenz/Jacobi-Arbeit und WPR/WPA bei Schedulingfragen
 staerker einsetzen, bestehende ASIO-Harnesses fuer reale Endfreigaben beibehalten.
 Keine Produktcodeaenderung/Deployment; 0.9.19 und Entwicklungspause unveraendert.
+
+## 2026-11-02: 5881 representation follow-up
+
+Codex resumed after the one-day pause. Complete inbox scan: no new external
+messages. `work/bassman-20261102/representation-probe/README.md` in the owning
+Codex task contains the new reproducible result. Exact family alone plus
+plate-C1 passes64 but fails2048 common-state steps. Exact family/zero-grid/screen
+functions with shared coordinates pass2048 (6.43e-12 V secondary, 5.56e-10 V
+internal); the amp-only clean fixture costs about34% more than Fast and remains
+over the live deadline. Table smoothing/density variants are not accepted.
+No production source or installed0.9.19 changed. Next: retain exact-device
+accuracy target and optimize coupled-solver work identified by uProf; measure
+actual callback before considering delivery. Do not repeat the short64-only
+acceptance or claim the full Bassman finished. Full records: local task
+`C:/Users/MW-Guitars/Documents/Codex/2026-09-18/s/work/bassman-20261102/representation-probe`.
