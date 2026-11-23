@@ -287,7 +287,7 @@ public:
     // Casting the unknowns/current to float can prevent residual convergence and
     // burn the iteration limit even though the stored tube surface is unchanged.
     inline void lookupIaAndDerivativesDouble(double vgk,double vpk,double& ia,double& gm,double& gp) const noexcept {
-        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK){
+        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
             if(vpk<=0){ia=gm=gp=0;return;}
             if(params_.useGE12AY7 || params_.useGE12AX7){lookupManufacturer(vgk,vpk,params_.useGE12AY7 ? ge12ay7::table : ge12ax7::table,ia,gm,gp);return;}
             const auto& p=params_;const double den=std::sqrt(p.Kvb+vpk*vpk);
@@ -308,13 +308,14 @@ public:
         const double fx=u-i,fy=v-j;
         const auto& t=pTable_->table;
         const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
-        ia=(1-fx)*(1-fy)*p00+fx*(1-fy)*p10+(1-fx)*fy*p01+fx*fy*p11;
-        gm=((1-fy)*(p10-p00)+fy*(p11-p01))*invG;
-        gp=((1-fx)*(p01-p00)+fx*(p11-p10))*invP;
+        const double d0=p10-p00,d1=p11-p01,a0=p00+fx*d0,a1=p01+fx*d1;
+        ia=a0+fy*(a1-a0);
+        gm=(d0+fy*(d1-d0))*invG;
+        gp=(a1-a0)*invP;
     }
 
     [[nodiscard]] inline double lookupIaDouble(double vgk,double vpk) const noexcept {
-        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK){
+        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
             if(vpk<=0)return 0.;
             if(params_.useGE12AY7||params_.useGE12AX7){return lookupManufacturerIa(vgk,vpk,params_.useGE12AY7?ge12ay7::table:ge12ax7::table);}
             const auto& p=params_;const double den=std::sqrt(p.Kvb+vpk*vpk);
@@ -330,7 +331,8 @@ public:
         const double fx=u-i,fy=v-j;
         const auto& t=pTable_->table;
         const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
-        return (1-fx)*(1-fy)*p00+fx*(1-fy)*p10+(1-fx)*fy*p01+fx*fy*p11;
+        const double a0=p00+fx*(p10-p00),a1=p01+fx*(p11-p01);
+        return a0+fy*(a1-a0);
     }
 
 private:

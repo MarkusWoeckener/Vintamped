@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <utility>
 #if defined(__AVX2__)
 #include <immintrin.h>
@@ -97,15 +98,10 @@ public:
         if(!jointHistoryReady_){
             if(jointPredictionReady_){for(int i=0;i<Q;++i){const double bound=(i==1||i==2||i>=6)?50:(i==0?5:15);x_[i]=jointCommitted_[i]+std::clamp(jointCommitted_[i]-jointPrevious_[i],-bound,bound);}}
             jointWasUsed_=true;
-            jointH_={};jointB_={};jointIp_={};jointRhs_={};
-            for(int i=0;i<8;++i)jointH_[i]=gcap_[i]*caps_[i].voltage+caps_[i].current;
-            for(int i=0;i<6;++i){int u=map_[capA[i]],v=capB[i]<0?-1:map_[capB[i]];
-                if(u>=0)jointB_[u]+=jointH_[i];if(v>=0)jointB_[v]-=jointH_[i];}
-            for(int i=0;i<passiveCount_;++i)for(int j=0;j<passiveCount_;++j)jointIp_[i]+=inverse_[i][j]*jointB_[Q+j];
-            for(int i=0;i<Q;++i){jointRhs_[i]=jointB_[i];for(int j=0;j<passiveCount_;++j)jointRhs_[i]-=cross_[i][j]*jointIp_[j];}
+            updateJointHistory();
             jointHistoryReady_=true;
         }
-        const auto& h=jointH_;const auto& b=jointB_;const auto& ip=jointIp_;
+        const auto& h=jointH_;const auto& ip=jointIp_;
         const auto& ipS=jointIpS_;const auto& rhsS=jointRhsS_;const auto& fbX=jointFbX_;
         Vec rhsBase=jointRhs_;rhsBase[1]+=preamp/100000;rhsBase[6]+=piSupply/82000;rhsBase[7]+=piSupply/100000;
         Vec f{},delta{},rhs{},evaluatedX=x_;double evaluatedSecondary=secondary;Mat jac{};Output o1{},o2{};converged_=false;
@@ -166,10 +162,12 @@ public:
             if(converged_)break;
         }
         secondary_=evaluatedSecondary;lastJac_=jac;
-        Vec pb{},pv{};
-        for(int i=0;i<passiveCount_;++i){pb[i]=b[Q+i]+(i==fb?evaluatedSecondary/27000.:0.);
-            for(int j=0;j<Q;++j)pb[i]-=cross_[j][i]*evaluatedX[j];}
-        for(int i=0;i<passiveCount_;++i)for(int j=0;j<passiveCount_;++j)pv[i]+=inverse_[i][j]*pb[j];
+        Vec pv{};
+        for(int i=0;i<passiveCount_;++i){
+            double v=jointIp_[i]+jointIpS_[i]*evaluatedSecondary;
+            for(int j=0;j<Q;++j)v+=passiveFromX_[i][j]*evaluatedX[j];
+            pv[i]=v;
+        }
         for(int i=0;i<L;++i){int m=map_[i];nodes_[i]=m<0?0:m<Q?evaluatedX[m]:pv[m-Q];}
         nodes_[16]=o1.grid;nodes_[17]=o2.grid;return drive();
     }
@@ -324,51 +322,112 @@ public:
     }
     static double dynamicMerit(const DynamicState& f)noexcept{
 #if defined(__AVX2__)
-        alignas(32) double v[16];
-        for(int i=0;i<15;++i)v[i]=f[i];
-        v[15]=0.0;
         alignas(32) static constexpr double sc[16]={1,1,1,1,1,1,1,1,1e-5,1e-3,1e-3,1,1e-3,1e-3,1,0.0};
         const __m256d signMask=_mm256_set1_pd(-0.0);
-        __m256d mx=_mm256_setzero_pd();
-        for(int k=0;k<16;k+=4){
-            const __m256d av=_mm256_andnot_pd(signMask,_mm256_load_pd(v+k));
-            mx=_mm256_max_pd(mx,_mm256_mul_pd(av,_mm256_load_pd(sc+k)));
-        }
+        const __m256d a0=_mm256_andnot_pd(signMask,_mm256_loadu_pd(f.data()+0));
+        const __m256d a1=_mm256_andnot_pd(signMask,_mm256_loadu_pd(f.data()+4));
+        const __m256d a2=_mm256_andnot_pd(signMask,_mm256_loadu_pd(f.data()+8));
+        const __m256d a3=_mm256_andnot_pd(signMask,_mm256_set_pd(0.0,f[14],f[13],f[12]));
+        const __m256d infVec=_mm256_set1_pd(std::numeric_limits<double>::infinity());
+        const int fin=
+            _mm256_movemask_pd(_mm256_cmp_pd(a0,infVec,_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a1,infVec,_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a2,infVec,_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a3,infVec,_CMP_LT_OQ));
+        if(fin!=15)[[unlikely]]return std::numeric_limits<double>::quiet_NaN();
+        __m256d mx=_mm256_max_pd(_mm256_mul_pd(a0,_mm256_load_pd(sc+0)),_mm256_mul_pd(a1,_mm256_load_pd(sc+4)));
+        mx=_mm256_max_pd(mx,_mm256_mul_pd(a2,_mm256_load_pd(sc+8)));
+        mx=_mm256_max_pd(mx,_mm256_mul_pd(a3,_mm256_load_pd(sc+12)));
         const __m128d lo=_mm256_castpd256_pd128(mx),hi=_mm256_extractf128_pd(mx,1);
         const __m128d m2=_mm_max_pd(lo,hi);
         const __m128d m1=_mm_max_sd(m2,_mm_unpackhi_pd(m2,m2));
         return _mm_cvtsd_f64(m1);
 #else
         double r=std::abs(f[8])*1e-5;
-        for(int i=0;i<15;++i){double scale=(i<8||i==11||i==14)?1:(i==8?1e-5:1e-3);r=std::max(r,std::abs(f[i])*scale);}return r;
+        for(int i=0;i<15;++i){if(!std::isfinite(f[i]))return std::numeric_limits<double>::quiet_NaN();double scale=(i<8||i==11||i==14)?1:(i==8?1e-5:1e-3);r=std::max(r,std::abs(f[i])*scale);}return r;
 #endif
     }
     static bool dynamicAccepted(const DynamicState& f)noexcept{
 #if defined(__AVX2__)
-        alignas(32) double v[16];
-        for(int i=0;i<15;++i)v[i]=f[i];
-        v[15]=0.0;
         alignas(32) static constexpr double tol[16]={
             1e-12,1e-12,1e-12,1e-12,1e-12,1e-12,1e-12,1e-12,
             1e-7,1e-9,1e-9,1e-12,1e-9,1e-9,1e-12,1.0};
         const __m256d signMask=_mm256_set1_pd(-0.0);
-        int ok=15;
-        for(int k=0;k<16;k+=4){
-            const __m256d av=_mm256_andnot_pd(signMask,_mm256_load_pd(v+k));
-            const __m256d cmp=_mm256_cmp_pd(av,_mm256_load_pd(tol+k),_CMP_LT_OQ);
-            ok&=_mm256_movemask_pd(cmp);
-        }
+        const __m256d a0=_mm256_andnot_pd(signMask,_mm256_loadu_pd(f.data()+0));
+        const __m256d a1=_mm256_andnot_pd(signMask,_mm256_loadu_pd(f.data()+4));
+        const __m256d a2=_mm256_andnot_pd(signMask,_mm256_loadu_pd(f.data()+8));
+        const __m256d a3=_mm256_andnot_pd(signMask,_mm256_set_pd(0.0,f[14],f[13],f[12]));
+        const int ok=
+            _mm256_movemask_pd(_mm256_cmp_pd(a0,_mm256_load_pd(tol+0),_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a1,_mm256_load_pd(tol+4),_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a2,_mm256_load_pd(tol+8),_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a3,_mm256_load_pd(tol+12),_CMP_LT_OQ));
         return ok==15;
 #else
         for(int i=0;i<15;++i){double tolerance=(i<8||i==11||i==14)?1e-12:(i==8?1e-7:1e-9);if(!std::isfinite(f[i])||std::abs(f[i])>=tolerance)return false;}return true;
 #endif
     }
+    static double dynamicMeritAndAccept(const DynamicState& f,bool& accepted)noexcept{
+#if defined(__AVX2__)
+        alignas(32) static constexpr double sc[16]={1,1,1,1,1,1,1,1,1e-5,1e-3,1e-3,1,1e-3,1e-3,1,0.0};
+        alignas(32) static constexpr double tol[16]={
+            1e-12,1e-12,1e-12,1e-12,1e-12,1e-12,1e-12,1e-12,
+            1e-7,1e-9,1e-9,1e-12,1e-9,1e-9,1e-12,1.0};
+        const __m256d signMask=_mm256_set1_pd(-0.0);
+        const __m256d a0=_mm256_andnot_pd(signMask,_mm256_loadu_pd(f.data()+0));
+        const __m256d a1=_mm256_andnot_pd(signMask,_mm256_loadu_pd(f.data()+4));
+        const __m256d a2=_mm256_andnot_pd(signMask,_mm256_loadu_pd(f.data()+8));
+        const __m256d a3=_mm256_andnot_pd(signMask,_mm256_set_pd(0.0,f[14],f[13],f[12]));
+        const int ok=
+            _mm256_movemask_pd(_mm256_cmp_pd(a0,_mm256_load_pd(tol+0),_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a1,_mm256_load_pd(tol+4),_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a2,_mm256_load_pd(tol+8),_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a3,_mm256_load_pd(tol+12),_CMP_LT_OQ));
+        accepted=(ok==15);
+        const __m256d infVec=_mm256_set1_pd(std::numeric_limits<double>::infinity());
+        const int fin=
+            _mm256_movemask_pd(_mm256_cmp_pd(a0,infVec,_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a1,infVec,_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a2,infVec,_CMP_LT_OQ))&
+            _mm256_movemask_pd(_mm256_cmp_pd(a3,infVec,_CMP_LT_OQ));
+        if(fin!=15)[[unlikely]]{accepted=false;return std::numeric_limits<double>::quiet_NaN();}
+        __m256d mx=_mm256_max_pd(_mm256_mul_pd(a0,_mm256_load_pd(sc+0)),_mm256_mul_pd(a1,_mm256_load_pd(sc+4)));
+        mx=_mm256_max_pd(mx,_mm256_mul_pd(a2,_mm256_load_pd(sc+8)));
+        mx=_mm256_max_pd(mx,_mm256_mul_pd(a3,_mm256_load_pd(sc+12)));
+        const __m128d lo=_mm256_castpd256_pd128(mx),hi=_mm256_extractf128_pd(mx,1);
+        const __m128d m2=_mm_max_pd(lo,hi);
+        const __m128d m1=_mm_max_sd(m2,_mm_unpackhi_pd(m2,m2));
+        return _mm_cvtsd_f64(m1);
+#else
+        accepted=dynamicAccepted(f);
+        return dynamicMerit(f);
+#endif
+    }
     static double clampDynamicStep(const DynamicState& state,const DynamicState& delta)noexcept{
+#if defined(__AVX2__)
+        alignas(32) static constexpr double invBounds[16]={
+            1./5,1./50,1./50,1./15,1./15,1./15,1./50,1./50,
+            1./20,1./100,1./50,1./25,1./100,1./50,1./25,0.0};
+        const __m256d signMask=_mm256_set1_pd(-0.0);
+        const __m256d a0=_mm256_andnot_pd(signMask,_mm256_loadu_pd(delta.data()+0));
+        const __m256d a1=_mm256_andnot_pd(signMask,_mm256_loadu_pd(delta.data()+4));
+        const __m256d a2=_mm256_andnot_pd(signMask,_mm256_loadu_pd(delta.data()+8));
+        const __m256d a3=_mm256_andnot_pd(signMask,_mm256_set_pd(0.0,delta[14],delta[13],delta[12]));
+        __m256d mx=_mm256_max_pd(_mm256_mul_pd(a0,_mm256_load_pd(invBounds+0)),_mm256_mul_pd(a1,_mm256_load_pd(invBounds+4)));
+        mx=_mm256_max_pd(mx,_mm256_mul_pd(a2,_mm256_load_pd(invBounds+8)));
+        mx=_mm256_max_pd(mx,_mm256_mul_pd(a3,_mm256_load_pd(invBounds+12)));
+        const __m128d lo=_mm256_castpd256_pd128(mx),hi=_mm256_extractf128_pd(mx,1);
+        const __m128d m2=_mm_max_pd(lo,hi);
+        const __m128d m1=_mm_max_sd(m2,_mm_unpackhi_pd(m2,m2));
+        const double maxRatio=_mm_cvtsd_f64(m1);
+        double scale=(maxRatio>1.0)?(1.0/maxRatio):1.0;
+#else
         double scale=1;
         for(int i=0;i<15;++i){
             const double bound=i==0?5:i<8?((i==1||i==2||i>=6)?50:15):i==8?20:((i-9)%3==0?100:(i-9)%3==1?50:25);
             if(std::abs(delta[i])>bound)scale=std::min(scale,bound/std::abs(delta[i]));
         }
+#endif
         for(int plate:{9,12}){
             const double v=state[plate],d=delta[plate];
             constexpr double side=1e-12,neighborhood=1e-10;
@@ -381,11 +440,7 @@ public:
     DrivePair solveDynamicTrial(InputPort input,double& secondary,Callback& output,double preamp=325,double piSupply=385,double bias=-48,int limit=64)noexcept{
         dynamicInput_=input;dynamicPreamp_=preamp;dynamicPI_=piSupply;dynamicBias_=bias;piSupply_=piSupply;bias_=bias;
         if(!jointHistoryReady_){
-            jointH_={};jointB_={};jointIp_={};jointRhs_={};
-            for(int i=0;i<8;++i)jointH_[i]=gcap_[i]*caps_[i].voltage+caps_[i].current;
-            for(int i=0;i<6;++i){int u=map_[capA[i]],v=capB[i]<0?-1:map_[capB[i]];if(u>=0)jointB_[u]+=jointH_[i];if(v>=0)jointB_[v]-=jointH_[i];}
-            for(int i=0;i<passiveCount_;++i)for(int k=0;k<passiveCount_;++k)jointIp_[i]+=inverse_[i][k]*jointB_[Q+k];
-            for(int i=0;i<Q;++i){jointRhs_[i]=jointB_[i];for(int k=0;k<passiveCount_;++k)jointRhs_[i]-=cross_[i][k]*jointIp_[k];}
+            updateJointHistory();
             jointHistoryReady_=true;
         }
         if(!dynamicReady_){for(int i=0;i<8;++i)dynamicState_[i]=x_[i];dynamicState_[8]=secondary;auto power=output.initial();for(int i=0;i<6;++i)dynamicState_[9+i]=power[i];dynamicReady_=true;}
@@ -422,11 +477,12 @@ public:
                     const double scale=clampDynamicStep(dynamicState_,delta);
                     DynamicState candidate{},ff{};for(int i=0;i<15;++i)candidate[i]=dynamicState_[i]+scale*delta[i];
                     evaluateDynamicResidual(candidate,output,ff);
-                    if(dynamicAccepted(ff)){
+                    bool candAccepted=false;
+                    const double candMerit=dynamicMeritAndAccept(ff,candAccepted);
+                    if(candAccepted){
                         dynamicState_=candidate;dynamicResidual_=ff;
                         converged_=true;evaluatedState=true;break;
                     }
-                    const double candMerit=dynamicMerit(ff);
                     if(candMerit<oldMerit*0.25){
                         prevDeltaSec=0.0;revCount=0;
                         dynamicState_=candidate;dynamicResidual_=ff;
@@ -465,8 +521,9 @@ public:
                 for(int back=0;back<16;++back){
                     DynamicState candidate{},ff{};for(int i=0;i<15;++i)candidate[i]=dynamicState_[i]+scale*delta[i];
                     evaluateDynamicResidual(candidate,output,ff);evaluatedState=false;
-                    const double candMerit=dynamicMerit(ff);
-                    if(dynamicAccepted(ff)||candMerit<ref*(1-1e-4*scale)){
+                    bool candAccepted=false;
+                    const double candMerit=dynamicMeritAndAccept(ff,candAccepted);
+                    if(candAccepted||candMerit<ref*(1-1e-4*scale)){
                         const double acceptedDsec=scale*delta[8];
                         const double oldF8=dynamicResidual_[8];
                         if(candMerit<oldMerit*0.25)revCount=0;
@@ -563,9 +620,12 @@ public:
             for(int i=0;i<8;++i)for(int k=0;k<8;++k)lastJac_[i][k]=finalJ[i][k];
         }
         jointResidual_=std::abs(dynamicResidual_[8]);
-        const int fb=map_[14]-Q;Vec pb{},pv{};
-        for(int i=0;i<passiveCount_;++i){pb[i]=jointB_[Q+i]+(i==fb?secondary/27000.:0);for(int k=0;k<8;++k)pb[i]-=cross_[k][i]*x_[k];}
-        for(int i=0;i<passiveCount_;++i)for(int k=0;k<passiveCount_;++k)pv[i]+=inverse_[i][k]*pb[k];
+        Vec pv{};
+        for(int i=0;i<passiveCount_;++i){
+            double v=jointIp_[i]+jointIpS_[i]*secondary;
+            for(int k=0;k<Q;++k)v+=passiveFromX_[i][k]*x_[k];
+            pv[i]=v;
+        }
         for(int i=0;i<L;++i){int m=map_[i];nodes_[i]=m<0?0:m<Q?x_[m]:pv[m-Q];}
         nodes_[16]=dynamicState_[14];nodes_[17]=dynamicState_[11];return drive();
     }
@@ -688,7 +748,7 @@ private:
             }
             return true;
         }
-        bool solve(const DynamicState& right,DynamicState& result) const noexcept {
+        inline bool solve(const DynamicState& right,DynamicState& result) const noexcept {
             double rhs[9];for(int i=0;i<9;++i)rhs[i]=right[i];
             double q[2][3]{};
             for(int block=0;block<2;++block){
@@ -718,14 +778,27 @@ private:
                 const double grid=cGrid[block]*result[pinode];
                 for(int i=0;i<3;++i)result[base+i]=q[block][i]-inv3[block][i][0]*plate-inv3[block][i][2]*grid;
             }
+#if defined(__AVX2__)
+            const __m256d signMask=_mm256_set1_pd(-0.0);
+            const __m256d infVec=_mm256_set1_pd(std::numeric_limits<double>::infinity());
+            const int fin=
+                _mm256_movemask_pd(_mm256_cmp_pd(_mm256_andnot_pd(signMask,_mm256_loadu_pd(result.data()+0)),infVec,_CMP_LT_OQ))&
+                _mm256_movemask_pd(_mm256_cmp_pd(_mm256_andnot_pd(signMask,_mm256_loadu_pd(result.data()+4)),infVec,_CMP_LT_OQ))&
+                _mm256_movemask_pd(_mm256_cmp_pd(_mm256_andnot_pd(signMask,_mm256_loadu_pd(result.data()+8)),infVec,_CMP_LT_OQ))&
+                _mm256_movemask_pd(_mm256_cmp_pd(_mm256_andnot_pd(signMask,_mm256_set_pd(0.0,result[14],result[13],result[12])),infVec,_CMP_LT_OQ));
+            return fin==15;
+#else
             for(double v:result)if(!std::isfinite(v))return false;
             return true;
+#endif
         }
     };
     FactoredDynamicJacobian factoredJac_{};bool factoredJacValid_=false,factoredHadInputR_=false;
     bool jointHistoryReady_=false;
-    std::array<double,8> jointH_{};std::array<double,L> jointB_{};
+    std::array<double,8> jointH_{};
     Vec jointIp_{},jointRhs_{},jointIpS_{},jointRhsS_{},jointFbX_{};
+    std::array<std::array<double,6>,Q> capToIp_{},capToRhs_{};
+    Mat passiveFromX_{};
     Mat reduced_{},lastJac_{};
     Mat cross_{},inverse_{}; // cross: active x passive, inverse: passive block
     double inputGrid_=0,inputCurrent_=0,inputGM_=0,inputGS_=0,inputLambda_=1;
@@ -737,10 +810,24 @@ private:
         double rate=0;uint64_t epoch=0,stamp=0;bool valid=false;
         std::array<int,L> map{};int passiveCount=0;
         std::array<double,8> gcap{};
-        Mat reduced{},cross{},inverse{};
+        Mat reduced{},cross{},inverse{},passiveFromX{};
         Vec jointIpS{},jointRhsS{},jointFbX{};
+        std::array<std::array<double,6>,Q> capToIp{},capToRhs{};
     };
     std::array<BuildCacheEntry,4> buildCache_{};uint64_t controlEpoch_=0,cacheStamp_=0;
+    void updateJointHistory() noexcept {
+        for(int i=0;i<8;++i)jointH_[i]=gcap_[i]*caps_[i].voltage+caps_[i].current;
+        for(int p=0;p<passiveCount_;++p){
+            double ip=0.0;
+            for(int c=0;c<6;++c)ip+=capToIp_[p][c]*jointH_[c];
+            jointIp_[p]=ip;
+        }
+        for(int i=0;i<Q;++i){
+            double r=0.0;
+            for(int c=0;c<6;++c)r+=capToRhs_[i][c]*jointH_[c];
+            jointRhs_[i]=r;
+        }
+    }
     void setControl(double& target,float v)noexcept{
         double p=std::clamp(double(v),0.,1.);if(p!=target){target=p;++controlEpoch_;build(false);}
     }
@@ -762,8 +849,9 @@ private:
                 if(e.valid&&e.rate==rate_&&e.epoch==controlEpoch_){
                     e.stamp=++cacheStamp_;
                     map_=e.map;passiveCount_=e.passiveCount;gcap_=e.gcap;
-                    reduced_=e.reduced;cross_=e.cross;inverse_=e.inverse;
+                    reduced_=e.reduced;cross_=e.cross;inverse_=e.inverse;passiveFromX_=e.passiveFromX;
                     jointIpS_=e.jointIpS;jointRhsS_=e.jointRhsS;jointFbX_=e.jointFbX;
+                    capToIp_=e.capToIp;capToRhs_=e.capToRhs;
                     return;
                 }
             }
@@ -813,11 +901,27 @@ private:
         for(int i=0;i<Q;++i)for(int j=0;j<passiveCount_;++j){
             jointRhsS_[i]-=cross_[i][j]*jointIpS_[j];
             jointFbX_[i]-=inverse_[fb][j]*cross_[i][j];}
+        capToIp_={};capToRhs_={};passiveFromX_={};
+        for(int c=0;c<6;++c){
+            const int u=map_[capA[c]],v=capB[c]<0?-1:map_[capB[c]];
+            double b[L]{};
+            if(u>=0)b[u]+=1.0;
+            if(v>=0)b[v]-=1.0;
+            for(int p=0;p<passiveCount_;++p){
+                double s=0.0;for(int q=0;q<passiveCount_;++q)s+=inverse_[p][q]*b[Q+q];
+                capToIp_[p][c]=s;
+            }
+            for(int i=0;i<Q;++i){
+                double s=b[i];for(int p=0;p<passiveCount_;++p)s-=cross_[i][p]*capToIp_[p][c];
+                capToRhs_[i][c]=s;
+            }
+        }
+        for(int p=0;p<passiveCount_;++p)for(int k=0;k<Q;++k)passiveFromX_[p][k]=-tmp[k][p];
         if(!dc){
             std::size_t victim=0;
             for(std::size_t idx=1;idx<buildCache_.size();++idx)
                 if(!buildCache_[idx].valid||(buildCache_[victim].valid&&buildCache_[idx].stamp<buildCache_[victim].stamp))victim=idx;
-            buildCache_[victim]={rate_,controlEpoch_,++cacheStamp_,true,map_,passiveCount_,gcap_,reduced_,cross_,inverse_,jointIpS_,jointRhsS_,jointFbX_};
+            buildCache_[victim]={rate_,controlEpoch_,++cacheStamp_,true,map_,passiveCount_,gcap_,reduced_,cross_,inverse_,passiveFromX_,jointIpS_,jointRhsS_,jointFbX_,capToIp_,capToRhs_};
         }
     }
     Output output(double plate,double history,double bias,double gc)const noexcept{

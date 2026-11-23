@@ -612,7 +612,8 @@ private:
         constexpr double c4 = c3 * (c1 - 3.0) * (1.0 / 4.0);
         constexpr double c5 = c4 * (c1 - 4.0) * (1.0 / 5.0);
         constexpr double c6 = c5 * (c1 - 5.0) * (1.0 / 6.0);
-        const double poly = 1.0 + t * (c1 + t * (c2 + t * (c3 + t * (c4 + t * (c5 + t * c6)))));
+        const double t2 = t * t, t4 = t2 * t2;
+        const double poly = ((1.0 + c1 * t) + t2 * (c2 + c3 * t)) + t4 * ((c4 + c5 * t) + t2 * c6);
         return tailPow2Neg_[static_cast<std::size_t>(-exp)] * tailMantPow_[idx] * poly;
     }
 
@@ -991,13 +992,21 @@ private:
         constexpr double kInvLn2 = 1.44269504088896340736;
         constexpr double kLn2Hi = 6.93147180369123816490e-01;
         constexpr double kLn2Lo = 1.90821492927058770002e-10;
-        const int k = static_cast<int>(std::floor(x * kInvLn2 + 0.5));
+        const int k = static_cast<int>(x * kInvLn2 - 0.5);
         const double kd = static_cast<double>(k);
         const double r = (x - kd * kLn2Hi) - kd * kLn2Lo;
-        const double poly = 1.0 + r * (1.0 + r * (5.0e-1 + r * (1.66666666666666657e-01 + r * (4.16666666666666644e-02
-            + r * (8.33333333333333322e-03 + r * (1.38888888888888894e-03 + r * (1.98412698412698413e-04
-            + r * (2.48015873015873016e-05 + r * (2.75573192239858925e-06 + r * (2.75573192239858883e-07
-            + r * (2.50521083854417202e-08 + r * (2.08767569878681002e-09 + r * 1.60590438368216133e-10))))))))))));
+        const double r2 = r * r, r4 = r2 * r2, r8 = r4 * r4;
+        const double p01 = 1.0 + r;
+        const double p23 = 5.0e-1 + 1.66666666666666657e-01 * r;
+        const double p45 = 4.16666666666666644e-02 + 8.33333333333333322e-03 * r;
+        const double p67 = 1.38888888888888894e-03 + 1.98412698412698413e-04 * r;
+        const double p89 = 2.48015873015873016e-05 + 2.75573192239858925e-06 * r;
+        const double p1011 = 2.75573192239858883e-07 + 2.50521083854417202e-08 * r;
+        const double p1213 = 2.08767569878681002e-09 + 1.60590438368216133e-10 * r;
+        const double q0 = p01 + r2 * p23;
+        const double q1 = p45 + r2 * p67;
+        const double q2 = p89 + r2 * p1011;
+        const double poly = (q0 + r4 * q1) + r8 * (q2 + r4 * p1213);
         const double scale = std::bit_cast<double>(static_cast<uint64_t>(k + 1023) << 52);
         return scale * poly;
     }
