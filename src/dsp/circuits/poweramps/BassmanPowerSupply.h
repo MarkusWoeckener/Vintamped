@@ -27,8 +27,8 @@ public:
     // negative-bias rectifier and bias output. Mains/chassis cap is separate.
     static constexpr std::array<double,7> capacitances{50e-9,40e-6,20e-6,20e-6,8e-6,8e-6,8e-6};
     BassmanPowerSupply()noexcept{prepare(192000);}
-    void prepare(double rate)noexcept{rate_=std::max(1000.,rate);build();reset();}
-    void setIntegrationRate(double rate)noexcept{rate=std::max(1000.,rate);if(rate==rate_)return;rate_=rate;build();}
+    void prepare(double rate)noexcept{rate_=std::max(1000.,rate);updateMainsStep();build();reset();}
+    void setIntegrationRate(double rate)noexcept{rate=std::max(1000.,rate);if(rate==rate_)return;rate_=rate;updateMainsStep();build();}
     double getMainsPhase()const noexcept{return phase_;}
     void setParameters(Parameters p)noexcept{
         p.mainsRms=std::max(0.,p.mainsRms);p.mainsHz=std::max(.1,p.mainsHz);
@@ -36,7 +36,7 @@ public:
         p.anodeSourceResistance=std::max(0.,p.anodeSourceResistance);p.chokeHenries=std::max(1e-9,p.chokeHenries);
         p.chokeResistance=std::max(0.,p.chokeResistance);p.biasForwardDrop=std::max(0.,p.biasForwardDrop);
         p.biasResistance=std::max(0.,p.biasResistance);p.emission=std::clamp(p.emission,0.,1.);
-        parameters_=p;++parametersEpoch_;build();
+        parameters_=p;++parametersEpoch_;updateMainsStep();build();
     }
     const Parameters& getParameters()const noexcept{return parameters_;}
     void setSwitches(bool powerOn,bool standbyPlay,int groundPosition)noexcept{
@@ -61,9 +61,9 @@ public:
         nodes_={initial.rectifier,initial.plate,initial.screen,initial.phaseInverter,initial.preamp,initial.bias*71./56.,initial.bias};
         if(play_){double v=(nodes_[0]*capacitances[0]+nodes_[1]*capacitances[1])/(capacitances[0]+capacitances[1]);nodes_[0]=nodes_[1]=v;}
         for(int i=0;i<7;++i)caps_[i]={nodes_[i],0};
-        chokeCurrent_=trialChoke_=chokeCurrent;chokeVoltage_=nodes_[1]-nodes_[2];phase_=phase;
-        const double phaseVoltage=ground_==0?parameters_.mainsRms*std::sqrt(2.)*std::sin(phase_):0;
-        const double phaseCurrent=ground_==0?50e-9*parameters_.mainsRms*std::sqrt(2.)*2*std::numbers::pi*parameters_.mainsHz*std::cos(phase_):0;
+        chokeCurrent_=trialChoke_=chokeCurrent;chokeVoltage_=nodes_[1]-nodes_[2];phase_=phase;syncPhaseTrig();
+        const double phaseVoltage=ground_==0?parameters_.mainsRms*std::sqrt(2.)*sinPhase_:0;
+        const double phaseCurrent=ground_==0?50e-9*parameters_.mainsRms*std::sqrt(2.)*2*std::numbers::pi*parameters_.mainsHz*cosPhase_:0;
         groundCap_={phaseVoltage,phaseCurrent};trialGround_=groundCap_;lastChassis_=trialChassis_=groundImpulse_=0;lastResidual_=0;converged_=true;
         updateHistoryOpen();
     }
@@ -85,8 +85,10 @@ public:
     void commit()noexcept{
         for(int i=0;i<7;++i)caps_[i]={nodes_[i],gcap_[i]*(nodes_[i]-caps_[i].voltage)-caps_[i].current};
         chokeCurrent_=trialChoke_;chokeVoltage_=nodes_[1]-nodes_[2];groundCap_=trialGround_;lastChassis_=trialChassis_;groundImpulse_=0;
-        phase_+=2*std::numbers::pi*parameters_.mainsHz/rate_;
-        if(phase_>=2*std::numbers::pi)phase_=std::fmod(phase_,2*std::numbers::pi);
+        phase_+=dPhase_;
+        if(phase_>=2*std::numbers::pi)[[unlikely]]phase_=std::fmod(phase_,2*std::numbers::pi);
+        if(++trigSyncCount_>=2048)[[unlikely]]{syncPhaseTrig();}
+        else{const double s=sinPhase_*cosStep_+cosPhase_*sinStep_,c=cosPhase_*cosStep_-sinPhase_*sinStep_;sinPhase_=s;cosPhase_=c;}
         updateHistoryOpen();
     }
     Rails processSample(Loads loads,double chassisVoltage=0)noexcept{const auto r=solveTrial(loads,chassisVoltage);commit();return r;}
@@ -128,8 +130,9 @@ private:
     double rectifierCurrent_=0,biasCurrent_=0,lastResidual_=0;bool converged_=true;
     CapacitorState groundCap_{},trialGround_{};
     double lastChassis_=0,trialChassis_=0,groundImpulse_=0;
-    double cachedSinPhase_=std::numeric_limits<double>::quiet_NaN(),cachedSin_=0;
-    double cachedCosPhase_=std::numeric_limits<double>::quiet_NaN(),cachedCos_=0;
+    double dPhase_=0,sinStep_=0,cosStep_=1,sinPhase_=0,cosPhase_=1;int trigSyncCount_=0;
+    void updateMainsStep()noexcept{dPhase_=2*std::numbers::pi*parameters_.mainsHz/rate_;sinStep_=std::sin(dPhase_);cosStep_=std::cos(dPhase_);}
+    void syncPhaseTrig()noexcept{trigSyncCount_=0;sinPhase_=std::sin(phase_);cosPhase_=std::cos(phase_);}
     struct BuildCacheEntry {
         double rate=0;bool play=true;uint64_t epoch=0,stamp=0;bool valid=false;
         std::array<double,7> gcap{};std::array<int,5> map{};int count=4;
@@ -178,9 +181,7 @@ inline void BassmanPowerSupply::build()noexcept{
     updateHistoryOpen();
 }
 inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,double chassisVoltage)noexcept{
-    const double nextPhase=phase_+2*std::numbers::pi*parameters_.mainsHz/rate_;
-    if(nextPhase!=cachedSinPhase_){cachedSinPhase_=nextPhase;cachedSin_=std::sin(nextPhase);}
-    const double sine=cachedSin_,ratio=parameters_.mainsRms/117;
+    const double sine=sinPhase_*cosStep_+cosPhase_*sinStep_,ratio=parameters_.mainsRms/117;
     const double ac=power_?parameters_.highVoltageRms*std::sqrt(2.)*ratio*sine:0;
     const double biasAC=power_?parameters_.biasTapRms*std::sqrt(2.)*ratio*sine:0;
     const int m1=map_[1],m2=map_[2],m3=map_[3],m4=map_[4];
@@ -219,8 +220,8 @@ inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,doubl
     // alternating numerical current after changing the ground switch.
     double lineSlope=0;
     if(ground_==0){
-        if(nextPhase!=cachedCosPhase_){cachedCosPhase_=nextPhase;cachedCos_=std::cos(nextPhase);}
-        lineSlope=parameters_.mainsRms*std::sqrt(2.)*2*std::numbers::pi*parameters_.mainsHz*cachedCos_;
+        const double cosine=cosPhase_*cosStep_-sinPhase_*sinStep_;
+        lineSlope=parameters_.mainsRms*std::sqrt(2.)*2*std::numbers::pi*parameters_.mainsHz*cosine;
     }
     trialChassis_=chassisVoltage;
     trialGround_={gv,50e-9*(lineSlope-(chassisVoltage-lastChassis_)*rate_)+groundImpulse_*rate_};

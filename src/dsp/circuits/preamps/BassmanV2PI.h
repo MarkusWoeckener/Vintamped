@@ -67,15 +67,15 @@ public:
         preampCurrent_=s.preampCurrent;secondary_=s.secondary;piSupply_=s.piSupply;bias_=s.bias;
         jointResidual_=s.jointResidual;residual_=s.residual;iterations_=s.iterations;
         dynamicReady_=s.dynamicReady;jointHistoryReady_=s.jointHistoryReady;converged_=s.converged;
-        factoredJacValid_=false;lastSolveSmooth_=true;
+        factoredJacValid_=false;
     }
-    void invalidateFactoredJacobian() noexcept { factoredJacValid_=false;lastSolveSmooth_=true; }
+    void invalidateFactoredJacobian() noexcept { factoredJacValid_=false; }
     float getTreble()const noexcept{return float(treble_);}
     float getBass()const noexcept{return float(bass_);}
     float getMiddle()const noexcept{return float(mid_);}
     float getPresence()const noexcept{return float(presence_);}
     void reset(double preamp=325,double piSupply=385,double bias=-48) noexcept {
-        dynamicJacobianBuf_[0]={};dynamicJacobianBuf_[1]={};activeJac_=0;factoredJacValid_=false;lastSolveSmooth_=true;
+        dynamicJacobianBuf_[0]={};dynamicJacobianBuf_[1]={};activeJac_=0;factoredJacValid_=false;
         x_={1.17,181.8,182.4,42,42,44,255,245};caps_={};
         build(true);solve({},0,preamp,piSupply,bias,100);equilibrium_=nodes_;
         for(int i=0;i<8;++i)caps_[i]={voltage(i),0};
@@ -394,7 +394,7 @@ public:
         converged_=false;
         auto& activeJ=dynamicJacobianBuf_;
         bool haveJacobian=false;
-        if(factoredJacValid_&&lastSolveSmooth_){
+        if(factoredJacValid_){
             evaluateDynamicResidual(dynamicState_,output,dynamicResidual_);
         }else{
             evaluateDynamicStateSparse(dynamicState_,output,dynamicResidual_,activeJ[activeJac_]);
@@ -407,7 +407,7 @@ public:
         for(iterations_=0;fullIters<limit&&iterations_<limit+16;++iterations_){
             if(dynamicAccepted(dynamicResidual_)){converged_=true;break;}
             double oldMerit=dynamicMerit(dynamicResidual_);
-            if(!haveJacobian&&factoredJacValid_&&chordSteps<8&&totalChord<16){
+            if(!haveJacobian&&factoredJacValid_&&chordSteps<3&&totalChord<12){
                 DynamicState right{},delta{};for(int i=0;i<15;++i)right[i]=-dynamicResidual_[i];
                 if(factoredJac_.solve(right,delta)){
                     const double scale=clampDynamicStep(dynamicState_,delta);
@@ -417,7 +417,7 @@ public:
                         dynamicState_=candidate;dynamicResidual_=ff;
                         converged_=true;evaluatedState=true;break;
                     }
-                    if(dynamicMerit(ff)<oldMerit*0.30){
+                    if(dynamicMerit(ff)<oldMerit*0.25){
                         dynamicState_=candidate;dynamicResidual_=ff;
                         ++chordSteps;++totalChord;evaluatedState=true;continue;
                     }
@@ -467,7 +467,6 @@ public:
             haveJacobian=true;factoredJacValid_=factoredJac_.factorize(activeJ[activeJac_]);factoredHadInputR_=hasInputR;
         }
         converged_=dynamicAccepted(dynamicResidual_);
-        lastSolveSmooth_=converged_&&(fullIters<=1);
         secondary=secondary_=dynamicState_[8];for(int i=0;i<8;++i)x_[i]=dynamicState_[i];
         residual_=0;for(int i=0;i<8;++i)residual_=std::max(residual_,std::abs(dynamicResidual_[i]));
         if(haveJacobian){
@@ -634,7 +633,7 @@ private:
             return true;
         }
     };
-    FactoredDynamicJacobian factoredJac_{};bool factoredJacValid_=false,factoredHadInputR_=false,lastSolveSmooth_=true;
+    FactoredDynamicJacobian factoredJac_{};bool factoredJacValid_=false,factoredHadInputR_=false;
     bool jointHistoryReady_=false;
     std::array<double,8> jointH_{};std::array<double,L> jointB_{};
     Vec jointIp_{},jointRhs_{},jointIpS_{},jointRhsS_{},jointFbX_{};
@@ -668,7 +667,7 @@ private:
         for(int i=Q-1;i>=0;--i){double v=b[i];for(int j=i+1;j<Q;++j)v-=a[i][j]*x[j];x[i]=v/a[i][i];}return true;
     }
     void build(bool dc)noexcept{
-        jointHistoryReady_=false;dynamicReady_=false;factoredJacValid_=false;lastSolveSmooth_=true;
+        jointHistoryReady_=false;dynamicReady_=false;factoredJacValid_=false;
         if(!dc){
             for(auto& e:buildCache_){
                 if(e.valid&&e.rate==rate_&&e.epoch==controlEpoch_){

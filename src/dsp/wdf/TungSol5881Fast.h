@@ -57,9 +57,11 @@ public:
         if (!ready()) return TungSol5881::evaluate(vg, vp, vs);
         if (!std::isfinite(vg) || !std::isfinite(vp) || !std::isfinite(vs) || vs <= 0.0) return {};
 
-        const double r = vs * (1.0 / 250.0);
-        const double invR = 250.0 / vs;
+        const double invVs = 1.0 / vs;
+        const double invR = 250.0 * invVs;
         const double gn = vg * invR;
+        if (gn <= cutoff) return {};
+        const double r = vs * (1.0 / 250.0);
         const double pNonNeg = vp < 0.0 ? 0.0 : vp;
         const double pn = pNonNeg * invR;
         const double rSqrt = std::sqrt(r);
@@ -91,7 +93,6 @@ public:
                         const double ratio = f.v * invC;
                         const double dGn = f.gx * invC;
                         const double dPn = (f.gy - ratio * c.d) * invC;
-                        const double invVs = 1.0 / vs;
                         out.ia = ratio * zg.v;
                         out.dIa_dVg = dGn * zg.v * invR;
                         out.dIa_dVp = dPn * zg.v * invR + ratio * zg.gy;
@@ -124,7 +125,6 @@ public:
         const double scale = r * rSqrt;
         const double isVal = ib.v * sf.v * scale;
         if (isVal > 0.0) {
-            const double invVs = 1.0 / vs;
             out.is = isVal;
             out.dIs_dVg = ib.v * sf.d * rSqrt;
             out.dIs_dVp = (vp >= 0.0) ? (ib.d * sf.v * rSqrt) : 0.0;
@@ -150,9 +150,11 @@ public:
         }
         if (!std::isfinite(vg) || !std::isfinite(vp) || !std::isfinite(vs) || vs <= 0.0) return {};
 
-        const double r = vs * (1.0 / 250.0);
-        const double invR = 250.0 / vs;
+        const double invVs = 1.0 / vs;
+        const double invR = 250.0 * invVs;
         const double gn = vg * invR;
+        if (gn <= cutoff) return {};
+        const double r = vs * (1.0 / 250.0);
         const double pNonNeg = vp < 0.0 ? 0.0 : vp;
         const double pn = pNonNeg * invR;
         const double rSqrt = std::sqrt(r);
@@ -984,12 +986,28 @@ private:
         return out > 0.0 ? out : 0.0;
     }
 
+    static inline double fastExpNeg(double x) noexcept {
+        if (!(x <= 0.0 && x >= -708.0)) [[unlikely]] return std::exp(x);
+        constexpr double kInvLn2 = 1.44269504088896340736;
+        constexpr double kLn2Hi = 6.93147180369123816490e-01;
+        constexpr double kLn2Lo = 1.90821492927058770002e-10;
+        const int k = static_cast<int>(std::floor(x * kInvLn2 + 0.5));
+        const double kd = static_cast<double>(k);
+        const double r = (x - kd * kLn2Hi) - kd * kLn2Lo;
+        const double poly = 1.0 + r * (1.0 + r * (5.0e-1 + r * (1.66666666666666657e-01 + r * (4.16666666666666644e-02
+            + r * (8.33333333333333322e-03 + r * (1.38888888888888894e-03 + r * (1.98412698412698413e-04
+            + r * (2.48015873015873016e-05 + r * (2.75573192239858925e-06 + r * (2.75573192239858883e-07
+            + r * (2.50521083854417202e-08 + r * (2.08767569878681002e-09 + r * 1.60590438368216133e-10))))))))))));
+        const double scale = std::bit_cast<double>(static_cast<uint64_t>(k + 1023) << 52);
+        return scale * poly;
+    }
+
     static inline D1 screenBase1D(double p) noexcept {
         using namespace tungsol5881_detail;
         const auto& last = screenTrace.data[screenTrace.size - 1];
         if (p > last.x) [[unlikely]] {
             const double slope = last.c / last.d;
-            const double f = last.d * std::exp(slope * (p - last.x));
+            const double f = last.d * fastExpNeg(slope * (p - last.x));
             return {f, f * slope};
         }
         return curve1D(screenTrace, findCurveKnot(screenTrace, traceBins_, p), p);
@@ -999,7 +1017,7 @@ private:
         using namespace tungsol5881_detail;
         const auto& last = screenTrace.data[screenTrace.size - 1];
         if (p > last.x) [[unlikely]] {
-            return last.d * std::exp((last.c / last.d) * (p - last.x));
+            return last.d * fastExpNeg((last.c / last.d) * (p - last.x));
         }
         return curveVal(screenTrace, findCurveKnot(screenTrace, traceBins_, p), p);
     }

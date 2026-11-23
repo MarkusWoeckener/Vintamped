@@ -15,11 +15,12 @@ public:
     static constexpr double halfTurnsRatio=22.360679774997896964;
     static constexpr double primaryHalfR=89.43/2,secondaryR=.180;
     static constexpr double magnetizingL=12.5/2000,leakageL=.00334/2000;
-    void prepare(double rate){rate_=rate;wdf::TungSol5881Fast::prepare();reset();}
-    void setIntegrationRate(double rate)noexcept{rate_=std::max(1000.,rate);}
+    BassmanOutputStage() noexcept { updateRateConstants(); }
+    void prepare(double rate){rate_=rate;wdf::TungSol5881Fast::prepare();updateRateConstants();reset();}
+    void setIntegrationRate(double rate)noexcept{rate_=std::max(1000.,rate);updateRateConstants();updateCapHistories();}
     void reset() noexcept {capState_={};capTrial_={};dynamicPending_=false;primaryCurrent_={};result_={};emf_=magCurrent_=windingCurrent_=leakVoltage_=0;
         trialE_=trialM_=trialI_=trialLeak_=0;residual_=secondaryResidual_=0;
-        converged_=true;iterations_=0;pending_=false;}
+        converged_=true;iterations_=0;pending_=false;updateCapHistories();}
     template<class Load>
     Result solveAtSecondary(double grid1,double grid2,double plateRail,double screenRail,
                            Load& load,double feedbackCurrent,double secondary) noexcept {
@@ -136,7 +137,7 @@ public:
         struct ZeroLoad{struct Port{double current=0,conductance=0;};Port solveTrial(double){return {};}}load;
         solveAtSecondary(bias,bias,plateRail,screenRail,load,0,0);
         for(int k=0;k<2;++k){capState_[k][0]={bias,0};capState_[k][1]={result_.plate[k],0};capState_[k][2]={bias-result_.plate[k],0};}
-        dynamicPending_=false;pending_=false;
+        dynamicPending_=false;pending_=false;updateCapHistories();
     }
     std::array<double,6> dynamicInitial()const noexcept {
         return {result_.plate[0],result_.screen[0],capState_[0][0].voltage,result_.plate[1],result_.screen[1],capState_[1][0].voltage};
@@ -154,24 +155,20 @@ public:
     DynamicResidualEvaluation evaluateDynamicResidual(const std::array<double,6>& state,const std::array<double,2>& piPlate,
         const std::array<double,2>& couplingG,const std::array<double,2>& couplingH,double bias,
         double plateRail,double screenRail,Load& load,double feedback,double secondary) noexcept {
-        const auto port=load.solveTrial(secondary);const double magG=1/(2*magnetizingL*rate_);
-        trialI_=port.current+feedback;trialLeak_=2*leakageL*rate_*(trialI_-windingCurrent_)-leakVoltage_;
-        trialE_=secondary+secondaryR*trialI_+trialLeak_;trialM_=magCurrent_+(trialE_+emf_)*magG;
+        const auto port=load.solveTrial(secondary);
+        trialI_=port.current+feedback;trialLeak_=twoLeakRate_*(trialI_-windingCurrent_)-leakVoltage_;
+        trialE_=secondary+secondaryR*trialI_+trialLeak_;trialM_=magCurrent_+(trialE_+emf_)*magG_;
         DynamicResidualEvaluation out;
         result_.secondary=secondary;result_.plateCurrent=0;result_.screenCurrent=0;double totalPlate[2]{};residual_=0;
-        const double gi=2*rate_*inputCapacitance,go=2*rate_*outputCapacitance,gm=2*rate_*mutualCapacitance;
         for(int k=0;k<2;++k){
             const double p=state[3*k],s=state[3*k+1],g=state[3*k+2],sign=k?1.:-1.;
-            const double hi=gi*capState_[k][0].voltage+capState_[k][0].current;
-            const double ho=go*capState_[k][1].voltage+capState_[k][1].current;
-            const double hm=gm*capState_[k][2].voltage+capState_[k][2].current;
-            const double ii=gi*g-hi,io=go*p-ho,im=gm*(g-p)-hm;
+            const double ii=gi_*g-capHist_[k][0],io=go_*p-capHist_[k][1],im=gm_*(g-p)-capHist_[k][2];
             const auto tube=wdf::TungSol5881Fast::evaluateValues(g,p,s);
             const double jp=tube.ia+io-im;
             const double source=plateRail+sign*halfTurnsRatio*trialE_;
             const double ig=g>0?g*g/1000.:0;
-            out.residual[k]={(p-source)/primaryHalfR+jp,(s-screenRail)/470+tube.is,
-                (g-bias)/220000.+ig+ii+im-couplingG[k]*(piPlate[k]-g)+couplingH[k]};
+            out.residual[k]={(p-source)*invPrimaryHalfR_+jp,(s-screenRail)*inv470_+tube.is,
+                (g-bias)*inv220k_+ig+ii+im-couplingG[k]*(piPlate[k]-g)+couplingH[k]};
             totalPlate[k]=jp;primaryCurrent_[k]=jp;result_.plate[k]=p;result_.screen[k]=s;result_.ia[k]=tube.ia;result_.is[k]=tube.is;
             result_.plateCurrent+=jp;result_.screenCurrent+=tube.is;
             capTrial_[k]={CapState{g,ii},CapState{p,io},CapState{g-p,im}};
@@ -184,27 +181,23 @@ public:
     DynamicEvaluation evaluateDynamic(const std::array<double,6>& state,const std::array<double,2>& piPlate,
         const std::array<double,2>& couplingG,const std::array<double,2>& couplingH,double bias,
         double plateRail,double screenRail,Load& load,double feedback,double secondary) noexcept {
-        const auto port=load.solveTrial(secondary);const double z=secondaryR+2*leakageL*rate_,magG=1/(2*magnetizingL*rate_);
-        trialI_=port.current+feedback;trialLeak_=2*leakageL*rate_*(trialI_-windingCurrent_)-leakVoltage_;
-        trialE_=secondary+secondaryR*trialI_+trialLeak_;trialM_=magCurrent_+(trialE_+emf_)*magG;
-        DynamicEvaluation out;out.dSecondary=port.conductance+magG*(1+z*port.conductance);out.dFeedback=1+magG*z;
+        const auto port=load.solveTrial(secondary);
+        trialI_=port.current+feedback;trialLeak_=twoLeakRate_*(trialI_-windingCurrent_)-leakVoltage_;
+        trialE_=secondary+secondaryR*trialI_+trialLeak_;trialM_=magCurrent_+(trialE_+emf_)*magG_;
+        DynamicEvaluation out;out.dSecondary=port.conductance+magG_*(1+z_*port.conductance);out.dFeedback=1+magG_*z_;
         result_.secondary=secondary;result_.plateCurrent=0;result_.screenCurrent=0;double totalPlate[2]{};residual_=0;
-        const double gi=2*rate_*inputCapacitance,go=2*rate_*outputCapacitance,gm=2*rate_*mutualCapacitance;
         for(int k=0;k<2;++k){
             const double p=state[3*k],s=state[3*k+1],g=state[3*k+2],sign=k?1.:-1.;
-            const double hi=gi*capState_[k][0].voltage+capState_[k][0].current;
-            const double ho=go*capState_[k][1].voltage+capState_[k][1].current;
-            const double hm=gm*capState_[k][2].voltage+capState_[k][2].current;
-            const double ii=gi*g-hi,io=go*p-ho,im=gm*(g-p)-hm;
+            const double ii=gi_*g-capHist_[k][0],io=go_*p-capHist_[k][1],im=gm_*(g-p)-capHist_[k][2];
             const auto tube=wdf::TungSol5881Fast::evaluate(g,p,s);
-            const double jp=tube.ia+io-im,jpP=tube.dIa_dVp+go+gm,jpS=tube.dIa_dVs,jpG=tube.dIa_dVg-gm;
+            const double jp=tube.ia+io-im,jpP=tube.dIa_dVp+go_+gm_,jpS=tube.dIa_dVs,jpG=tube.dIa_dVg-gm_;
             const double source=plateRail+sign*halfTurnsRatio*trialE_;
             const double ig=g>0?g*g/1000.:0,dig=g>0?2*g/1000.:0;
-            out.residual[k]={(p-source)/primaryHalfR+jp,(s-screenRail)/470+tube.is,
-                (g-bias)/220000.+ig+ii+im-couplingG[k]*(piPlate[k]-g)+couplingH[k]};
-            out.jacobian[k]={{{1/primaryHalfR+jpP,jpS,jpG},{tube.dIs_dVp,1./470+tube.dIs_dVs,tube.dIs_dVg},{-gm,0,1./220000+dig+gi+gm+couplingG[k]}}};
-            out.plateSecondary[k]=-sign*halfTurnsRatio*(1+z*port.conductance)/primaryHalfR;
-            out.plateFeedback[k]=-sign*halfTurnsRatio*z/primaryHalfR;out.gridPI[k]=-couplingG[k];
+            out.residual[k]={(p-source)*invPrimaryHalfR_+jp,(s-screenRail)*inv470_+tube.is,
+                (g-bias)*inv220k_+ig+ii+im-couplingG[k]*(piPlate[k]-g)+couplingH[k]};
+            out.jacobian[k]={{{invPrimaryHalfR_+jpP,jpS,jpG},{tube.dIs_dVp,inv470_+tube.dIs_dVs,tube.dIs_dVg},{-gm_,0,inv220k_+dig+gi_+gm_+couplingG[k]}}};
+            out.plateSecondary[k]=-sign*halfTurnsRatio*(1+z_*port.conductance)*invPrimaryHalfR_;
+            out.plateFeedback[k]=-sign*halfTurnsRatio*z_*invPrimaryHalfR_;out.gridPI[k]=-couplingG[k];
             out.commonDerivative[k]={sign*halfTurnsRatio*jpP,sign*halfTurnsRatio*jpS,sign*halfTurnsRatio*jpG};
             totalPlate[k]=jp;primaryCurrent_[k]=jp;result_.plate[k]=p;result_.screen[k]=s;result_.ia[k]=tube.ia;result_.is[k]=tube.is;
             result_.plateCurrent+=jp;result_.screenCurrent+=tube.is;
@@ -214,7 +207,7 @@ public:
         out.secondary=trialI_+trialM_-halfTurnsRatio*(totalPlate[0]-totalPlate[1]);secondaryResidual_=out.secondary;
         converged_=out.finite&&residual_<1e-9;pending_=dynamicPending_=true;return out;
     }
-    void commit() noexcept {if(dynamicPending_){capState_=capTrial_;dynamicPending_=false;}if(!pending_)return;emf_=trialE_;magCurrent_=trialM_;windingCurrent_=trialI_;leakVoltage_=trialLeak_;pending_=false;}
+    void commit() noexcept {if(dynamicPending_){capState_=capTrial_;dynamicPending_=false;updateCapHistories();}if(!pending_)return;emf_=trialE_;magCurrent_=trialM_;windingCurrent_=trialI_;leakVoltage_=trialLeak_;pending_=false;}
     struct TrialState {
         std::array<double,2> primaryCurrent{};
         CapStates capTrial{};
@@ -256,6 +249,20 @@ private:
     std::array<wdf::TungSol5881Fast::Result,2> solvedTubes_{};double loadConductance_=0;
     Result result_{};
     double rate_=192000,emf_=0,magCurrent_=0,windingCurrent_=0,leakVoltage_=0;
+    double magG_=0,twoLeakRate_=0,z_=0,gi_=0,go_=0,gm_=0;
+    static constexpr double invPrimaryHalfR_=1./primaryHalfR,inv470_=1./470,inv220k_=1./220000;
+    std::array<std::array<double,3>,2> capHist_{};
+    void updateRateConstants() noexcept {
+        magG_=1/(2*magnetizingL*rate_);twoLeakRate_=2*leakageL*rate_;z_=secondaryR+twoLeakRate_;
+        gi_=2*rate_*inputCapacitance;go_=2*rate_*outputCapacitance;gm_=2*rate_*mutualCapacitance;
+    }
+    void updateCapHistories() noexcept {
+        for(int k=0;k<2;++k){
+            capHist_[k][0]=gi_*capState_[k][0].voltage+capState_[k][0].current;
+            capHist_[k][1]=go_*capState_[k][1].voltage+capState_[k][1].current;
+            capHist_[k][2]=gm_*capState_[k][2].voltage+capState_[k][2].current;
+        }
+    }
     double trialE_=0,trialM_=0,trialI_=0,trialLeak_=0,residual_=0,secondaryResidual_=0;
     bool converged_=true,pending_=false;int iterations_=0;
 };
