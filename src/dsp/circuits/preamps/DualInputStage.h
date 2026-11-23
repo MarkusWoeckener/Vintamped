@@ -185,6 +185,48 @@ private:
         b[8]=(input_==0||input_==2||input_==3)?in/34000:0;
         b[9]=(input_==1||input_==2||input_==4)?in/34000:0;}
         if(!dc)for(int i=0;i<capacitorCount();++i){b[ca_[i]]-=hist_[i];if(cb_[i]>=0)b[cb_[i]]+=hist_[i];}
+        if(!marshall_){
+            for(int j=0;j<N-1;++j){const double bj=b[j];if(bj!=0.0)for(int i=0;i<N;++i)vlin[i]+=inv_[i][j]*bj;}
+            for(int i=0;i<4;++i)xl[i]=vlin[pn_[i]]-vlin[kn_[i]];
+            double c[4]{},err=0;bool converged=false;
+            lastCollectorSlope_=0.0;
+            auto evalTriode=[&](double& gg0,double& gm0,double& gp0,double& gg1,double& gm1,double& gp1) noexcept {
+                double ia0,ia1;
+                lut_.lookupIaAndDerivativesDouble(x_[0],x_[1],ia0,gm0,gp0);
+                lut_.lookupIaAndDerivativesDouble(x_[2],x_[3],ia1,gm1,gp1);
+                c[0]=x_[0]>0?x_[0]*x_[0]/1000.:0.;gg0=x_[0]>0?2.*x_[0]/1000.:0.;c[1]=ia0;
+                c[2]=x_[2]>0?x_[2]*x_[2]/1000.:0.;gg1=x_[2]>0?2.*x_[2]/1000.:0.;c[3]=ia1;
+            };
+            for(int iter=0;iter<(dc?48:20);++iter){
+                double gg0,gm0,gp0,gg1,gm1,gp1,a[4][5]{};
+                evalTriode(gg0,gm0,gp0,gg1,gm1,gp1);
+                err=0;
+                for(int i=0;i<4;++i){
+                    double res=x_[i]-xl[i];
+                    for(int j=0;j<4;++j)res+=R_[i][j]*c[j];
+                    a[i][4]=res;
+                    err=std::max(err,std::abs(res));
+                }
+                if(err<1e-9){converged=true;break;}
+                for(int i=0;i<4;++i){
+                    a[i][0]=(i==0?1.:0.)+R_[i][0]*gg0+R_[i][1]*gm0;
+                    a[i][1]=(i==1?1.:0.)+R_[i][1]*gp0;
+                    a[i][2]=(i==2?1.:0.)+R_[i][2]*gg1+R_[i][3]*gm1;
+                    a[i][3]=(i==3?1.:0.)+R_[i][3]*gp1;
+                }
+                for(int k=0;k<4;++k){int p=k;for(int j=k+1;j<4;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
+                    for(int j=k;j<5;++j)std::swap(a[p][j],a[k][j]);
+                    for(int i=k+1;i<4;++i){double m=a[i][k]/a[k][k];for(int j=k;j<5;++j)a[i][j]-=m*a[k][j];}}
+                double d[4];for(int i=3;i>=0;--i){double v=a[i][4];for(int j=i+1;j<4;++j)v-=a[i][j]*d[j];d[i]=v/a[i][i];}
+                double scale=1;for(int i=0;i<4;++i)scale=std::min(scale,(i%2?30.:2.)/std::max(1e-10,std::abs(d[i])));
+                for(int i=0;i<4;++i)x_[i]-=scale*d[i];
+            }
+            if(!converged){double gg0,gm0,gp0,gg1,gm1,gp1;evalTriode(gg0,gm0,gp0,gg1,gm1,gp1);}
+            for(int i=0;i<N;++i){double vi=vlin[i];for(int j=0;j<4;++j)vi-=M_[i][j]*c[j];v_[i]=vi;}
+            lastConverged_=converged;
+            if(err>=.01)++failures_;
+            return;
+        }
         for(int i=0;i<N;++i)for(int j=0;j<N;++j)vlin[i]+=inv_[i][j]*b[j];
         for(int i=0;i<Q;++i)xl[i]=vlin[pn_[i]]-(kn_[i]<0?0:vlin[kn_[i]]);
         double c[Q]{},err=0;bool converged=false;
