@@ -65,6 +65,7 @@ public:
         const double phaseVoltage=ground_==0?parameters_.mainsRms*std::sqrt(2.)*std::sin(phase_):0;
         const double phaseCurrent=ground_==0?50e-9*parameters_.mainsRms*std::sqrt(2.)*2*std::numbers::pi*parameters_.mainsHz*std::cos(phase_):0;
         groundCap_={phaseVoltage,phaseCurrent};trialGround_=groundCap_;lastChassis_=trialChassis_=groundImpulse_=0;lastResidual_=0;converged_=true;
+        updateHistoryOpen();
     }
     Rails solveTrial(Loads load,double chassisVoltage=0)noexcept;
     struct TrialState {
@@ -86,6 +87,7 @@ public:
         chokeCurrent_=trialChoke_;chokeVoltage_=nodes_[1]-nodes_[2];groundCap_=trialGround_;lastChassis_=trialChassis_;groundImpulse_=0;
         phase_+=2*std::numbers::pi*parameters_.mainsHz/rate_;
         if(phase_>=2*std::numbers::pi)phase_=std::fmod(phase_,2*std::numbers::pi);
+        updateHistoryOpen();
     }
     Rails processSample(Loads loads,double chassisVoltage=0)noexcept{const auto r=solveTrial(loads,chassisVoltage);commit();return r;}
     Rails getRails()const noexcept{return {nodes_[1],nodes_[2],nodes_[3],nodes_[4],nodes_[6],nodes_[0]};}
@@ -122,6 +124,7 @@ private:
     Mat inverse_{};std::array<int,5>map_{};int count_=4;
     double chokeG_=0,chokeCurrent_=0,chokeVoltage_=0,trialChoke_=0;
     double biasInv00_=0,biasInv01_=0,biasInv11_=0;
+    Vec histOpen_{};double histChoke_=0,biasOpen0_=0,biasOpen1_=0;
     double rectifierCurrent_=0,biasCurrent_=0,lastResidual_=0;bool converged_=true;
     CapacitorState groundCap_{},trialGround_{};
     double lastChassis_=0,trialChassis_=0,groundImpulse_=0;
@@ -135,6 +138,16 @@ private:
     };
     std::array<BuildCacheEntry,4> buildCache_{};uint64_t parametersEpoch_=0,cacheStamp_=0;
     void build()noexcept;
+    void updateHistoryOpen()noexcept{
+        Vec rhs{};for(int i=0;i<5;++i)rhs[map_[i]]+=gcap_[i]*caps_[i].voltage+caps_[i].current;
+        histChoke_=chokeG_*(chokeVoltage_+(2*rate_*parameters_.chokeHenries-parameters_.chokeResistance)*chokeCurrent_);
+        rhs[map_[1]]-=histChoke_;rhs[map_[2]]+=histChoke_;
+        for(int i=0;i<count_;++i){double s=0;for(int j=0;j<count_;++j)s+=inverse_[i][j]*rhs[j];histOpen_[i]=s;}
+        const double br0=gcap_[5]*caps_[5].voltage+caps_[5].current;
+        const double br1=gcap_[6]*caps_[6].voltage+caps_[6].current;
+        biasOpen0_=biasInv00_*br0+biasInv01_*br1;
+        biasOpen1_=biasInv01_*br0+biasInv11_*br1;
+    }
 };
 inline void BassmanPowerSupply::build()noexcept{
     for(auto& e:buildCache_){
@@ -142,6 +155,7 @@ inline void BassmanPowerSupply::build()noexcept{
             e.stamp=++cacheStamp_;
             gcap_=e.gcap;map_=e.map;count_=e.count;chokeG_=e.chokeG;
             inverse_=e.inverse;biasInv00_=e.biasInv00;biasInv01_=e.biasInv01;biasInv11_=e.biasInv11;
+            updateHistoryOpen();
             return;
         }
     }
@@ -161,6 +175,7 @@ inline void BassmanPowerSupply::build()noexcept{
     for(std::size_t idx=1;idx<buildCache_.size();++idx)
         if(!buildCache_[idx].valid||(buildCache_[victim].valid&&buildCache_[idx].stamp<buildCache_[victim].stamp))victim=idx;
     buildCache_[victim]={rate_,play_,parametersEpoch_,++cacheStamp_,true,gcap_,map_,count_,chokeG_,biasInv00_,biasInv01_,biasInv11_,inverse_};
+    updateHistoryOpen();
 }
 inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,double chassisVoltage)noexcept{
     const double nextPhase=phase_+2*std::numbers::pi*parameters_.mainsHz/rate_;
@@ -168,11 +183,9 @@ inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,doubl
     const double sine=cachedSin_,ratio=parameters_.mainsRms/117;
     const double ac=power_?parameters_.highVoltageRms*std::sqrt(2.)*ratio*sine:0;
     const double biasAC=power_?parameters_.biasTapRms*std::sqrt(2.)*ratio*sine:0;
-    Vec rhs{},open{};for(int i=0;i<5;++i)rhs[map_[i]]+=gcap_[i]*caps_[i].voltage+caps_[i].current;
-    rhs[map_[1]]-=load.plate;rhs[map_[2]]-=load.screen;rhs[map_[3]]-=load.phaseInverter;rhs[map_[4]]-=load.preamp;
-    const double history=chokeG_*(chokeVoltage_+(2*rate_*parameters_.chokeHenries-parameters_.chokeResistance)*chokeCurrent_);
-    rhs[map_[1]]-=history;rhs[map_[2]]+=history;
-    for(int i=0;i<count_;++i)for(int j=0;j<count_;++j)open[i]+=inverse_[i][j]*rhs[j];
+    const int m1=map_[1],m2=map_[2],m3=map_[3],m4=map_[4];
+    Vec open{};
+    for(int i=0;i<count_;++i)open[i]=histOpen_[i]-(inverse_[i][m1]*load.plate+inverse_[i][m2]*load.screen+inverse_[i][m3]*load.phaseInverter+inverse_[i][m4]*load.preamp);
     const int cathode=map_[0];const double z=inverse_[cathode][cathode],vOpen=open[cathode];
     auto rectifier=[&](double voltage){
         const double emission=parameters_.emission;
@@ -192,10 +205,8 @@ inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,doubl
         lastResidual_=std::abs((v-vOpen)/z-diode.current);converged_=lastResidual_<2e-9;
     }
     for(int i=0;i<5;++i)nodes_[i]=open[map_[i]]+inverse_[map_[i]][cathode]*rectifierCurrent_;
-    trialChoke_=chokeG_*(nodes_[1]-nodes_[2])+history;
-    const double br0=gcap_[5]*caps_[5].voltage+caps_[5].current;
-    const double br1=gcap_[6]*caps_[6].voltage+caps_[6].current-load.bias;
-    const double b0=biasInv00_*br0+biasInv01_*br1,b1=biasInv01_*br0+biasInv11_*br1;
+    trialChoke_=chokeG_*(nodes_[1]-nodes_[2])+histChoke_;
+    const double b0=biasOpen0_-biasInv01_*load.bias,b1=biasOpen1_-biasInv11_*load.bias;
     const double threshold=biasAC+parameters_.biasForwardDrop;
     biasCurrent_=std::max(0.,(b0-threshold)/(biasInv00_+parameters_.biasResistance));
     nodes_[5]=b0-biasInv00_*biasCurrent_;nodes_[6]=b1-biasInv01_*biasCurrent_;

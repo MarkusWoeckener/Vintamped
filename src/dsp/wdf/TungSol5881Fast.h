@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
+#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <mutex>
@@ -34,6 +36,16 @@ public:
             buildFactorBins();
             sqrt250Over300_ = std::sqrt(250.0 / 300.0);
             tailToScreenScale_ = factorFirstCurrent * std::pow((-25.0 - cutoff) / (factorFirstGrid - cutoff), tailExponent);
+            for (int k = 0; k <= kTailMaxExp; ++k) {
+                tailPow2Neg_[static_cast<std::size_t>(k)] = static_cast<double>(
+                    std::pow(2.0L, -static_cast<long double>(k) * static_cast<long double>(tailExponent)));
+            }
+            for (std::size_t i = 0; i < 64; ++i) {
+                const double mid = 1.0 + (double(i) + 0.5) / 64.0;
+                tailInvMid_[i] = 1.0 / mid;
+                tailMantPow_[i] = static_cast<double>(
+                    std::pow(static_cast<long double>(mid), static_cast<long double>(tailExponent)));
+            }
             ready_.store(true, std::memory_order_release);
         });
     }
@@ -79,10 +91,11 @@ public:
                         const double ratio = f.v * invC;
                         const double dGn = f.gx * invC;
                         const double dPn = (f.gy - ratio * c.d) * invC;
+                        const double invVs = 1.0 / vs;
                         out.ia = ratio * zg.v;
                         out.dIa_dVg = dGn * zg.v * invR;
                         out.dIa_dVp = dPn * zg.v * invR + ratio * zg.gy;
-                        out.dIa_dVs = (-dGn * gn - dPn * pn) * zg.v / vs + ratio * zg.gx;
+                        out.dIa_dVs = (-dGn * gn - dPn * pn) * zg.v * invVs + ratio * zg.gx;
                     }
                 }
             }
@@ -111,10 +124,11 @@ public:
         const double scale = r * rSqrt;
         const double isVal = ib.v * sf.v * scale;
         if (isVal > 0.0) {
+            const double invVs = 1.0 / vs;
             out.is = isVal;
             out.dIs_dVg = ib.v * sf.d * rSqrt;
             out.dIs_dVp = (vp >= 0.0) ? (ib.d * sf.v * rSqrt) : 0.0;
-            out.dIs_dVs = (1.5 * ib.v * sf.v - ib.d * pn * sf.v - ib.v * sf.d * gn) * scale / vs;
+            out.dIs_dVs = (1.5 * ib.v * sf.v - ib.d * pn * sf.v - ib.v * sf.d * gn) * scale * invVs;
         }
 
         out.ia *= 0.001;
@@ -204,18 +218,18 @@ private:
         double v = 0.0, gx = 0.0, gy = 0.0;
     };
     struct alignas(32) CommonKnot {
-        double x0 = 0.0;
-        alignas(32) double a[8]{};
-        alignas(32) double b[8]{};
-        alignas(32) double c[8]{};
-        alignas(32) double d[8]{};
+        double x0;
+        alignas(32) double a[8];
+        alignas(32) double b[8];
+        alignas(32) double c[8];
+        alignas(32) double d[8];
     };
     struct alignas(32) Screen300Knot {
-        double x0 = 0.0;
-        alignas(32) double a[4]{};
-        alignas(32) double b[4]{};
-        alignas(32) double c[4]{};
-        alignas(32) double d[4]{};
+        double x0;
+        alignas(32) double a[4];
+        alignas(32) double b[4];
+        alignas(32) double c[4];
+        alignas(32) double d[4];
     };
 
     static constexpr std::size_t kPlateBins = 1024;
@@ -224,15 +238,24 @@ private:
     static constexpr double kCurveBinMax = 650.0;
     static constexpr std::size_t kFactorBins = 64;
 
+    static constexpr std::size_t kMaxPlateKnots = 48;
+    static constexpr std::size_t kMaxScreen300Knots = 32;
+    static constexpr int kTailMaxExp = 120;
+
     inline static std::once_flag initialized_;
     inline static std::atomic<bool> ready_{false};
-    inline static std::vector<CommonKnot> plateKnots_;
-    inline static std::vector<Screen300Knot> screen300Knots_;
+    inline static std::array<CommonKnot, kMaxPlateKnots> plateKnots_;
+    inline static std::size_t plateKnotCount_ = 0;
+    inline static std::array<Screen300Knot, kMaxScreen300Knots> screen300Knots_;
+    inline static std::size_t screen300KnotCount_ = 0;
     inline static std::array<uint8_t, kPlateBins> plateBin_{};
     inline static std::array<uint8_t, kCurveBins> screen300Bin_{};
     inline static std::array<std::array<uint8_t, kCurveBins>, 5> screenBins_{};
     inline static std::array<uint8_t, kCurveBins> traceBins_{};
     inline static std::array<uint8_t, kFactorBins> factorBins_{};
+    inline static std::array<double, kTailMaxExp + 1> tailPow2Neg_{};
+    inline static std::array<double, 64> tailMantPow_{};
+    inline static std::array<double, 64> tailInvMid_{};
     inline static double tailToScreenScale_ = 0.0;
     inline static double sqrt250Over300_ = 0.0;
 
@@ -266,8 +289,9 @@ private:
         for (double x : xs) {
             if (uniqueXs.empty() || std::abs(x - uniqueXs.back()) > 1e-12) uniqueXs.push_back(x);
         }
-        plateKnots_.resize(uniqueXs.size());
-        for (std::size_t m = 0; m < uniqueXs.size(); ++m) {
+        assert(uniqueXs.size() <= kMaxPlateKnots);
+        plateKnotCount_ = std::min(uniqueXs.size(), kMaxPlateKnots);
+        for (std::size_t m = 0; m < plateKnotCount_; ++m) {
             const double xm = uniqueXs[m];
             plateKnots_[m].x0 = xm;
             for (int c = 0; c < 7; ++c) {
@@ -291,7 +315,7 @@ private:
         std::size_t kIdx = 0;
         for (std::size_t b = 0; b < kPlateBins; ++b) {
             const double xStart = double(b) * step;
-            while (kIdx + 1 < plateKnots_.size() && plateKnots_[kIdx + 1].x0 <= xStart) ++kIdx;
+            while (kIdx + 1 < plateKnotCount_ && plateKnots_[kIdx + 1].x0 <= xStart) ++kIdx;
             plateBin_[b] = static_cast<uint8_t>(kIdx);
         }
     }
@@ -309,8 +333,9 @@ private:
         for (double x : xs) {
             if (uniqueXs.empty() || std::abs(x - uniqueXs.back()) > 1e-12) uniqueXs.push_back(x);
         }
-        screen300Knots_.resize(uniqueXs.size());
-        for (std::size_t m = 0; m < uniqueXs.size(); ++m) {
+        assert(uniqueXs.size() <= kMaxScreen300Knots);
+        screen300KnotCount_ = std::min(uniqueXs.size(), kMaxScreen300Knots);
+        for (std::size_t m = 0; m < screen300KnotCount_; ++m) {
             const double xm = uniqueXs[m];
             screen300Knots_[m].x0 = xm;
             for (int lane = 0; lane < 3; ++lane) {
@@ -334,7 +359,7 @@ private:
         std::size_t kIdx = 0;
         for (std::size_t b = 0; b < kCurveBins; ++b) {
             const double xStart = double(b) * step;
-            while (kIdx + 1 < screen300Knots_.size() && screen300Knots_[kIdx + 1].x0 <= xStart) ++kIdx;
+            while (kIdx + 1 < screen300KnotCount_ && screen300Knots_[kIdx + 1].x0 <= xStart) ++kIdx;
             screen300Bin_[b] = static_cast<uint8_t>(kIdx);
         }
     }
@@ -362,39 +387,39 @@ private:
         }
     }
 
-    static std::size_t findCommonPlateKnot(double pn) noexcept {
-        const std::size_t n = plateKnots_.size();
-        if (pn >= plateKnots_[n - 1].x0) return n - 1;
+    static inline std::size_t findCommonPlateKnot(double pn) noexcept {
+        const std::size_t n = plateKnotCount_;
+        if (pn >= plateKnots_[n - 1].x0) [[unlikely]] return n - 1;
         const std::size_t bin = std::min<std::size_t>(kPlateBins - 1, static_cast<std::size_t>(pn * (double(kPlateBins - 1) / kPlateBinMax)));
         std::size_t idx = plateBin_[bin];
         while (idx + 1 < n && pn >= plateKnots_[idx + 1].x0) ++idx;
         return idx;
     }
 
-    static std::size_t findScreen300Knot(double p) noexcept {
-        const std::size_t n = screen300Knots_.size();
-        if (p >= screen300Knots_[n - 1].x0) return n - 1;
+    static inline std::size_t findScreen300Knot(double p) noexcept {
+        const std::size_t n = screen300KnotCount_;
+        if (p >= screen300Knots_[n - 1].x0) [[unlikely]] return n - 1;
         const std::size_t bin = std::min<std::size_t>(kCurveBins - 1, static_cast<std::size_t>(p * (double(kCurveBins - 1) / kCurveBinMax)));
         std::size_t idx = screen300Bin_[bin];
         while (idx + 1 < n && p >= screen300Knots_[idx + 1].x0) ++idx;
         return idx;
     }
 
-    static std::size_t findCurveKnot(tungsol5881_detail::Curve f, const std::array<uint8_t, kCurveBins>& bins, double x) noexcept {
+    static inline std::size_t findCurveKnot(tungsol5881_detail::Curve f, const std::array<uint8_t, kCurveBins>& bins, double x) noexcept {
         const std::size_t n = f.size;
-        if (x >= f.data[n - 1].x) return n - 1;
+        if (x >= f.data[n - 1].x) [[unlikely]] return n - 1;
         const std::size_t bin = std::min<std::size_t>(kCurveBins - 1, static_cast<std::size_t>(x * (double(kCurveBins - 1) / kCurveBinMax)));
         std::size_t idx = bins[bin];
         while (idx + 1 < n && x >= f.data[idx + 1].x) ++idx;
         return idx;
     }
 
-    static std::size_t findFactorKnot(double x) noexcept {
+    static inline std::size_t findFactorKnot(double x) noexcept {
         using namespace tungsol5881_detail;
         constexpr double lo = factorFirstGrid;
         constexpr double invSpan = double(kFactorBins - 1) / (0.0 - lo);
         const std::size_t n = screenFactor.size;
-        if (x >= screenFactor.data[n - 1].x) return n - 1;
+        if (x >= screenFactor.data[n - 1].x) [[unlikely]] return n - 1;
         const std::size_t bin = std::min<std::size_t>(kFactorBins - 1, static_cast<std::size_t>((x - lo) * invSpan));
         std::size_t idx = factorBins_[bin];
         while (idx + 1 < n && x >= screenFactor.data[idx + 1].x) ++idx;
@@ -568,8 +593,25 @@ private:
         return m;
     }
 
-    static double tailPower(double u) noexcept {
-        return std::exp(tungsol5881_detail::tailExponent * std::log(u));
+    static inline double tailPower(double u) noexcept {
+        if (u <= 0.0) [[unlikely]] return 0.0;
+        const uint64_t bits = std::bit_cast<uint64_t>(u);
+        const int exp = int((bits >> 52) & 0x7FFu) - 1023;
+        if (exp < -kTailMaxExp || exp > 0) [[unlikely]] {
+            return std::exp(tungsol5881_detail::tailExponent * std::log(u));
+        }
+        const double m = std::bit_cast<double>((bits & 0x000FFFFFFFFFFFFFULL) | 0x3FF0000000000000ULL);
+        const std::size_t idx = static_cast<std::size_t>((bits >> 46) & 63u);
+        const double mid = 1.0 + (double(idx) + 0.5) / 64.0;
+        const double t = (m - mid) * tailInvMid_[idx];
+        constexpr double c1 = tungsol5881_detail::tailExponent;
+        constexpr double c2 = c1 * (c1 - 1.0) * (1.0 / 2.0);
+        constexpr double c3 = c2 * (c1 - 2.0) * (1.0 / 3.0);
+        constexpr double c4 = c3 * (c1 - 3.0) * (1.0 / 4.0);
+        constexpr double c5 = c4 * (c1 - 4.0) * (1.0 / 5.0);
+        constexpr double c6 = c5 * (c1 - 5.0) * (1.0 / 6.0);
+        const double poly = 1.0 + t * (c1 + t * (c2 + t * (c3 + t * (c4 + t * (c5 + t * c6)))));
+        return tailPow2Neg_[static_cast<std::size_t>(-exp)] * tailMantPow_[idx] * poly;
     }
 
     static D2 hermiteBlend(double t, double x0, double x1, D1 y0, D1 s0, D1 y1, D1 s1) noexcept {
@@ -942,10 +984,10 @@ private:
         return out > 0.0 ? out : 0.0;
     }
 
-    static D1 screenBase1D(double p) noexcept {
+    static inline D1 screenBase1D(double p) noexcept {
         using namespace tungsol5881_detail;
         const auto& last = screenTrace.data[screenTrace.size - 1];
-        if (p > last.x) {
+        if (p > last.x) [[unlikely]] {
             const double slope = last.c / last.d;
             const double f = last.d * std::exp(slope * (p - last.x));
             return {f, f * slope};
@@ -953,10 +995,10 @@ private:
         return curve1D(screenTrace, findCurveKnot(screenTrace, traceBins_, p), p);
     }
 
-    static double screenBaseVal(double p) noexcept {
+    static inline double screenBaseVal(double p) noexcept {
         using namespace tungsol5881_detail;
         const auto& last = screenTrace.data[screenTrace.size - 1];
-        if (p > last.x) {
+        if (p > last.x) [[unlikely]] {
             return last.d * std::exp((last.c / last.d) * (p - last.x));
         }
         return curveVal(screenTrace, findCurveKnot(screenTrace, traceBins_, p), p);

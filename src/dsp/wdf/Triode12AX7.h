@@ -126,10 +126,7 @@ public:
         : params_(make12AX7Params()),
           pTable_(&getSharedTable12AX7())
     {
-        const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
-        const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
-        invDVgk_ = 1.0f / dVgk;
-        invDVpk_ = 1.0f / dVpk;
+        initScales();
     }
 
     explicit Triode2DLUT(const TriodeKorenParameters& params)
@@ -159,10 +156,7 @@ public:
             pTable_ = custom.get();
         }
 
-        const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
-        const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
-        invDVgk_ = 1.0f / dVgk;
-        invDVpk_ = 1.0f / dVpk;
+        initScales();
     }
 
     /**
@@ -306,12 +300,11 @@ public:
         }
         // GE continuation uses these exact double coordinates. The same scales
         // inside the table avoid a nanampere current jump at the outer edges.
-        const bool manufacturer=params_.useGE12AY7 || params_.useGE12AX7;
-        const double invG=manufacturer ? double(NUM_VGK-1)/(MAX_VGK-MIN_VGK) : double(invDVgk_);
-        const double invP=manufacturer ? double(NUM_VPK-1)/(MAX_VPK-MIN_VPK) : double(invDVpk_);
+        const double invG=invGDouble_,invP=invPDouble_;
         const double u=(vgk-MIN_VGK)*invG,v=(vpk-MIN_VPK)*invP;
-        const auto i=size_t(std::clamp(std::floor(u),0.,double(NUM_VGK-2)));
-        const auto j=size_t(std::clamp(std::floor(v),0.,double(NUM_VPK-2)));
+        int ii=int(u);if(ii<0)ii=0;else if(ii>int(NUM_VGK-2))ii=int(NUM_VGK-2);
+        int jj=int(v);if(jj<0)jj=0;else if(jj>int(NUM_VPK-2))jj=int(NUM_VPK-2);
+        const auto i=size_t(ii),j=size_t(jj);
         const double fx=u-i,fy=v-j;
         const auto& t=pTable_->table;
         const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
@@ -330,12 +323,10 @@ public:
             const double e=vpk*soft/p.Kp;
             return 2.*std::pow(e,p.Ex)/p.Kg;
         }
-        const bool manufacturer=params_.useGE12AY7||params_.useGE12AX7;
-        const double invG=manufacturer?double(NUM_VGK-1)/(MAX_VGK-MIN_VGK):double(invDVgk_);
-        const double invP=manufacturer?double(NUM_VPK-1)/(MAX_VPK-MIN_VPK):double(invDVpk_);
-        const double u=(vgk-MIN_VGK)*invG,v=(vpk-MIN_VPK)*invP;
-        const auto i=size_t(std::clamp(std::floor(u),0.,double(NUM_VGK-2)));
-        const auto j=size_t(std::clamp(std::floor(v),0.,double(NUM_VPK-2)));
+        const double u=(vgk-MIN_VGK)*invGDouble_,v=(vpk-MIN_VPK)*invPDouble_;
+        int ii=int(u);if(ii<0)ii=0;else if(ii>int(NUM_VGK-2))ii=int(NUM_VGK-2);
+        int jj=int(v);if(jj<0)jj=0;else if(jj>int(NUM_VPK-2))jj=int(NUM_VPK-2);
+        const auto i=size_t(ii),j=size_t(jj);
         const double fx=u-i,fy=v-j;
         const auto& t=pTable_->table;
         const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
@@ -343,6 +334,15 @@ public:
     }
 
 private:
+    void initScales() noexcept {
+        const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
+        const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
+        invDVgk_ = 1.0f / dVgk;
+        invDVpk_ = 1.0f / dVpk;
+        const bool manufacturer = params_.useGE12AY7 || params_.useGE12AX7;
+        invGDouble_ = manufacturer ? double(NUM_VGK - 1) / (MAX_VGK - MIN_VGK) : double(invDVgk_);
+        invPDouble_ = manufacturer ? double(NUM_VPK - 1) / (MAX_VPK - MIN_VPK) : double(invDVpk_);
+    }
     static double lookupManufacturerIa(double vg,double vp,
         const std::array<std::array<float,NUM_VPK>,NUM_VGK>& t) noexcept {
         if(vp<=0||vg<MIN_VGK)return 0.;
@@ -380,6 +380,8 @@ private:
     const TableData* pTable_ = nullptr;
     float invDVgk_ = 1.0f;
     float invDVpk_ = 1.0f;
+    double invGDouble_ = 1.0;
+    double invPDouble_ = 1.0;
 };
 
 /**

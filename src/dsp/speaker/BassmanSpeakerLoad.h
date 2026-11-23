@@ -86,7 +86,9 @@ public:
         const double im=0.5*(i_+trialI_);
         temperature_=thermalDecay_*temperature_+(1.0-thermalDecay_)*params_.Rth*re*im*im;
         i_=trialI_;v_=trialV_;x_=trialX_;voltage_=trialVoltage_;
-        hasTrial_=false; updateCache();
+        hasTrial_=false;
+        if(params_.alphaCu!=0.0f)updateLinearCoefficients();
+        updateLinearHistory();
     }
     struct TrialState {
         double trialI=0,trialV=0,trialX=0,trialVoltage=0;
@@ -129,21 +131,33 @@ public:
     }
 
 private:
-    void updateCache() noexcept {
+    void updateLinearCoefficients() noexcept {
         linear_=params_.betaBl==0&&params_.betaKms==0&&params_.gammaKms==0&&params_.betaLe==0;
         if(!linear_)return;
         const double re=params_.Re0*(1.0+params_.alphaCu*temperature_);
         cachedA_=params_.Le0/dt_+.5*re;cachedB_=.5*params_.Bl0;
         cachedD_=params_.Mms/dt_+.5*params_.Rms+.25*dt_*params_.Kms0;
-        cachedRhs10_=(params_.Le0/dt_-.5*re)*i_-cachedB_*v_;
-        cachedRhs2_=cachedB_*i_+(params_.Mms/dt_-.5*params_.Rms-.25*dt_*params_.Kms0)*v_-params_.Kms0*x_;
-        const double det=cachedA_*cachedD_+cachedB_*cachedB_,rh=cachedRhs10_+.5*voltage_;
-        cachedI0_=(cachedD_*rh-cachedB_*cachedRhs2_)/det;cachedIU_=.5*cachedD_/det;
-        cachedV0_=(cachedA_*cachedRhs2_+cachedB_*rh)/det;cachedVU_=.5*cachedB_/det;
-        cachedConductance_=2*cachedD_/det;
+        cachedInvDet_=1.0/(cachedA_*cachedD_+cachedB_*cachedB_);
+        cachedRhs1A_=params_.Le0/dt_-.5*re;
+        cachedRhs2D_=params_.Mms/dt_-.5*params_.Rms-.25*dt_*params_.Kms0;
+        cachedIU_=.5*cachedD_*cachedInvDet_;
+        cachedVU_=.5*cachedB_*cachedInvDet_;
+        cachedConductance_=2.0*cachedD_*cachedInvDet_;
+    }
+    void updateLinearHistory() noexcept {
+        if(!linear_)return;
+        cachedRhs10_=cachedRhs1A_*i_-cachedB_*v_;
+        cachedRhs2_=cachedB_*i_+cachedRhs2D_*v_-params_.Kms0*x_;
+        const double rh=cachedRhs10_+.5*voltage_;
+        cachedI0_=(cachedD_*rh-cachedB_*cachedRhs2_)*cachedInvDet_;
+        cachedV0_=(cachedA_*cachedRhs2_+cachedB_*rh)*cachedInvDet_;
+    }
+    void updateCache() noexcept {
+        updateLinearCoefficients();
+        updateLinearHistory();
     }
     bool linear_=false;
-    double cachedA_=0,cachedB_=0,cachedD_=0,cachedRhs10_=0,cachedRhs2_=0,cachedI0_=0,cachedIU_=0,cachedV0_=0,cachedVU_=0,cachedConductance_=0;
+    double cachedA_=0,cachedB_=0,cachedD_=0,cachedInvDet_=0,cachedRhs1A_=0,cachedRhs2D_=0,cachedRhs10_=0,cachedRhs2_=0,cachedI0_=0,cachedIU_=0,cachedV0_=0,cachedVU_=0,cachedConductance_=0;
     [[nodiscard]] Port finishTrial(double ni,double nv,double conductance)noexcept {
         trialI_=ni;trialV_=nv;trialX_=x_+0.5*dt_*(v_+nv);
         trialPort_={4.0*ni,conductance};
