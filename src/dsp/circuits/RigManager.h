@@ -264,6 +264,7 @@ public:
         springReverb_.reset();
         revConvolverL_.reset();
         revConvolverR_.reset();
+        reverbWetActive_ = false;
         subBlockPhase_ = 0;
         currentReverbMix_ = targetReverbMix_;
 
@@ -964,14 +965,17 @@ public:
             const float outClean = subsonicFilterL_.processSample(rawOut);
 
             // 6. Continuous Studio Reverb (AKG BX20E1) post-cab at base rate
-            currentReverbMix_ += reverbMixRampCoeff_ * (targetReverbMix_ - currentReverbMix_);
-            const float rawWetL = revConvolverL_.processSample(outClean);
-            const float rawWetR = revConvolverR_.processSample(outClean);
-            const float wet = 0.5f * (rawWetL + rawWetR) * kReverbReturnGain;
-            const float dryGain = 1.0f - currentReverbMix_;
-            const float wetGain = currentReverbMix_;
+            float finalOut = outClean;
+            if (stepReverbActive()) {
+                const float rawWetL = revConvolverL_.processSample(outClean);
+                const float rawWetR = revConvolverR_.processSample(outClean);
+                const float wet = 0.5f * (rawWetL + rawWetR) * kReverbReturnGain;
+                const float dryGain = 1.0f - currentReverbMix_;
+                const float wetGain = currentReverbMix_;
+                finalOut = dryGain * outClean + wetGain * wet;
+            }
             currentOutputGain_ += outputGainRamp_ * (targetOutputGain_ - currentOutputGain_);
-            buffer[i] = applySafetyLimiter(currentOutputGain_ * (dryGain * outClean + wetGain * wet));
+            buffer[i] = applySafetyLimiter(currentOutputGain_ * finalOut);
         }
     }
 
@@ -1057,17 +1061,22 @@ public:
             const float outCleanR = subsonicFilterR_.processSample(rawOutR);
 
             // 6. Continuous Studio Reverb (AKG BX20E1) post-cab at base rate
-            currentReverbMix_ += reverbMixRampCoeff_ * (targetReverbMix_ - currentReverbMix_);
-            const float monoIn = 0.5f * (outCleanL + outCleanR);
-            const float rawWetL = revConvolverL_.processSample(monoIn);
-            const float rawWetR = revConvolverR_.processSample(monoIn);
-            const float wetL = rawWetL * kReverbReturnGain;
-            const float wetR = rawWetR * kReverbReturnGain;
-            const float dryGain = 1.0f - currentReverbMix_;
-            const float wetGain = currentReverbMix_;
+            float finalOutL = outCleanL;
+            float finalOutR = outCleanR;
+            if (stepReverbActive()) {
+                const float monoIn = 0.5f * (outCleanL + outCleanR);
+                const float rawWetL = revConvolverL_.processSample(monoIn);
+                const float rawWetR = revConvolverR_.processSample(monoIn);
+                const float wetL = rawWetL * kReverbReturnGain;
+                const float wetR = rawWetR * kReverbReturnGain;
+                const float dryGain = 1.0f - currentReverbMix_;
+                const float wetGain = currentReverbMix_;
+                finalOutL = dryGain * outCleanL + wetGain * wetL;
+                finalOutR = dryGain * outCleanR + wetGain * wetR;
+            }
             currentOutputGain_ += outputGainRamp_ * (targetOutputGain_ - currentOutputGain_);
-            outL[i] = applySafetyLimiter(currentOutputGain_ * (dryGain * outCleanL + wetGain * wetL));
-            outR[i] = applySafetyLimiter(currentOutputGain_ * (dryGain * outCleanR + wetGain * wetR));
+            outL[i] = applySafetyLimiter(currentOutputGain_ * finalOutL);
+            outR[i] = applySafetyLimiter(currentOutputGain_ * finalOutR);
         }
     }
 
@@ -1085,7 +1094,7 @@ public:
                 advanceAndApplySmoothing(kSubsampleInterval);
             }
             const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
-            const size_t chunkSize = std::min({samplesRemaining, roomInRaster, size_t{1}});
+            const size_t chunkSize = isCompleteBassman() ? std::min(samplesRemaining, roomInRaster) : std::min({samplesRemaining, roomInRaster, size_t{1}});
             processSubBlock(buffer + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
@@ -1107,7 +1116,7 @@ public:
                 advanceAndApplySmoothing(kSubsampleInterval);
             }
             const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
-            const size_t chunkSize = std::min({samplesRemaining, roomInRaster, size_t{1}});
+            const size_t chunkSize = isCompleteBassman() ? std::min(samplesRemaining, roomInRaster) : std::min({samplesRemaining, roomInRaster, size_t{1}});
             processSubBlockStereo(inMono + offset, outL + offset, outR + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
@@ -1291,8 +1300,24 @@ private:
     float targetReverbMix_ = 0.0f;
     float currentReverbMix_ = 0.0f;
     float reverbMixRampCoeff_ = 0.001f;
+    bool reverbWetActive_ = false;
     static constexpr float kReverbReturnGain = 0.075f;
     size_t subBlockPhase_ = 0;
+
+    [[nodiscard]] inline bool stepReverbActive() noexcept {
+        if (targetReverbMix_ <= 1.0e-6f && currentReverbMix_ <= 1.0e-6f) {
+            if (reverbWetActive_) [[unlikely]] {
+                revConvolverL_.reset();
+                revConvolverR_.reset();
+                reverbWetActive_ = false;
+            }
+            currentReverbMix_ = 0.0f;
+            return false;
+        }
+        currentReverbMix_ += reverbMixRampCoeff_ * (targetReverbMix_ - currentReverbMix_);
+        reverbWetActive_ = true;
+        return true;
+    }
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;

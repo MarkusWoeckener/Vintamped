@@ -154,7 +154,7 @@ public:
     DynamicResidualEvaluation evaluateDynamicResidual(const std::array<double,6>& state,const std::array<double,2>& piPlate,
         const std::array<double,2>& couplingG,const std::array<double,2>& couplingH,double bias,
         double plateRail,double screenRail,Load& load,double feedback,double secondary) noexcept {
-        const auto port=load.solveTrial(secondary);const double z=secondaryR+2*leakageL*rate_,magG=1/(2*magnetizingL*rate_);
+        const auto port=load.solveTrial(secondary);const double magG=1/(2*magnetizingL*rate_);
         trialI_=port.current+feedback;trialLeak_=2*leakageL*rate_*(trialI_-windingCurrent_)-leakVoltage_;
         trialE_=secondary+secondaryR*trialI_+trialLeak_;trialM_=magCurrent_+(trialE_+emf_)*magG;
         DynamicResidualEvaluation out;

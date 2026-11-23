@@ -69,7 +69,12 @@ public:
     // keep capacitor histories fixed for an outer coupled-port Newton iteration.
     double solveTrial(float in,double mixerCurrent=0.0){solve(in,false,mixerCurrent);return v_[7];}
     void commit(){
-        for(int i=0;i<capacitorCount();++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
+        if(!marshall_){
+            for(int i=0;i<4;++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
+            if(physicalInput_)for(int i=6;i<8;++i)hist_[i]=-2*capG_[i]*v_[ca_[i]]-hist_[i];
+        }else{
+            for(int i=0;i<capacitorCount();++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
+        }
         updateHistVlin();
     }
     struct TrialState {
@@ -95,13 +100,18 @@ public:
     // Includes both triodes, their shared cathode and all passive/capacitor ports.
     double mixerPortResistance()const{
         if(!marshall_){
+            if(lastGg0_==0.0&&lastGg1_==0.0){
+                double di1=0.0,di3=0.0;
+                if(solveZeroGrid2x2(R_,port7_.data(),lastGm0_,lastGp0_,lastGm1_,lastGp1_,di1,di3))
+                    return inv_[7][7]-(M_[7][1]*di1+M_[7][3]*di3);
+            }
             double a[4][5]{};
             for(int i=0;i<4;++i){
                 a[i][0]=(i==0?1.:0.)+R_[i][0]*lastGg0_+R_[i][1]*lastGm0_;
                 a[i][1]=(i==1?1.:0.)+R_[i][1]*lastGp0_;
                 a[i][2]=(i==2?1.:0.)+R_[i][2]*lastGg1_+R_[i][3]*lastGm1_;
                 a[i][3]=(i==3?1.:0.)+R_[i][3]*lastGp1_;
-                a[i][4]=inv_[pn_[i]][7]-inv_[kn_[i]][7];
+                a[i][4]=port7_[i];
             }
             for(int k=0;k<4;++k){int p=k;for(int i=k+1;i<4;++i)if(std::abs(a[i][k])>std::abs(a[p][k]))p=i;
                 if(p!=k)for(int q=k;q<5;++q)std::swap(a[p][q],a[k][q]);
@@ -140,12 +150,27 @@ private:
     int capacitorCount()const{return physicalInput_?8:6;}
     bool activeInput(int channel)const{return channel==0?(input_==0||input_==2||input_==3):(input_==1||input_==2||input_==4);}
     static constexpr int pn_[Q]={8,0,9,1,11},kn_[Q]={2,2,2,2,-1};
+    static inline bool solveZeroGrid2x2(const double R[Q][Q],const double rhs[4],
+        double gm0,double gp0,double gm1,double gp1,double& di1,double& di3) noexcept {
+        const double a00=1.0+gm0*R[0][1]+gp0*R[1][1];
+        const double a01=gm0*R[0][3]+gp0*R[1][3];
+        const double a10=gm1*R[2][1]+gp1*R[3][1];
+        const double a11=1.0+gm1*R[2][3]+gp1*R[3][3];
+        const double det=a00*a11-a01*a10;
+        if(!(std::abs(det)>1e-22))return false;
+        const double invDet=1.0/det;
+        const double r0=gm0*rhs[0]+gp0*rhs[1];
+        const double r1=gm1*rhs[2]+gp1*rhs[3];
+        di1=(a11*r0-a01*r1)*invDet;
+        di3=(a00*r1-a10*r0)*invDet;
+        return true;
+    }
     void build(bool dc){
         if(!dc){
             for(auto& e:buildCache_){
                 if(e.valid&&e.rate==rate_&&e.epoch==configEpoch_){
                     e.stamp=++cacheStamp_;
-                    capG_=e.capG;collectorLogG_=e.collectorLogG;
+                    capG_=e.capG;collectorLogG_=e.collectorLogG;port7_=e.port7;
                     for(int i=0;i<N;++i){for(int j=0;j<N;++j)inv_[i][j]=e.inv[i][j];for(int j=0;j<Q;++j)M_[i][j]=e.M[i][j];}
                     for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)R_[i][j]=e.R[i][j];
                     updateHistVlin();
@@ -184,6 +209,7 @@ private:
         // Current order Ig1,Ia1,Ig2,Ia2, flowing from their terminal to shared K.
         for(int i=0;i<N;++i)for(int j=0;j<Q;++j)M_[i][j]=inv_[i][pn_[j]]-(kn_[j]<0?0:inv_[i][kn_[j]]);
         for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)R_[i][j]=M_[pn_[i]][j]-(kn_[i]<0?0:M_[kn_[i]][j]);
+        for(int i=0;i<4;++i)port7_[i]=inv_[pn_[i]][7]-inv_[kn_[i]][7];
         collectorLogG_=std::log(R_[4][4]*1.98e-9/.027);
         if(!dc){
             std::size_t victim=0;
@@ -191,13 +217,21 @@ private:
                 if(!buildCache_[idx].valid||(buildCache_[victim].valid&&buildCache_[idx].stamp<buildCache_[victim].stamp))victim=idx;
             auto& dst=buildCache_[victim];
             dst.rate=rate_;dst.epoch=configEpoch_;dst.stamp=++cacheStamp_;dst.valid=true;
-            dst.capG=capG_;dst.collectorLogG=collectorLogG_;
+            dst.capG=capG_;dst.collectorLogG=collectorLogG_;dst.port7=port7_;
             for(int i=0;i<N;++i){for(int j=0;j<N;++j)dst.inv[i][j]=inv_[i][j];for(int j=0;j<Q;++j)dst.M[i][j]=M_[i][j];}
             for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)dst.R[i][j]=R_[i][j];
             updateHistVlin();
         }
     }
     void updateHistVlin() noexcept {
+        if(!marshall_){
+            double hb[11]{};
+            for(int i=0;i<4;++i){hb[ca_[i]]-=hist_[i];if(cb_[i]>=0)hb[cb_[i]]+=hist_[i];}
+            if(physicalInput_)for(int i=6;i<8;++i)hb[ca_[i]]-=hist_[i];
+            histVlin_.fill(0.0);
+            for(int j=0;j<11;++j){const double hbj=hb[j];if(hbj!=0.0)for(int i=0;i<11;++i)histVlin_[i]+=inv_[i][j]*hbj;}
+            return;
+        }
         double hb[N]{};
         for(int i=0;i<capacitorCount();++i){hb[ca_[i]]-=hist_[i];if(cb_[i]>=0)hb[cb_[i]]+=hist_[i];}
         histVlin_.fill(0.0);
@@ -229,21 +263,14 @@ private:
         return (vt*w)/resistance-offset;
     }
     void solve(float input,bool dc,double mixerCurrent=0.0){
-        double b[N]{},vlin[N]{},xl[Q]{};
-        b[0]=b[1]=supply_/100000;
-        if(mixerCurrent!=0.0)b[7]-=mixerCurrent;
         const double in=dc?0:input*(physicalInput_?1.0:(input_>=3?.5:1.0));
-        if(physicalInput_)b[10]=sourceResistance_>0?in/sourceResistance_:in;
-        else{
-        b[8]=(input_==0||input_==2||input_==3)?in/34000:0;
-        b[9]=(input_==1||input_==2||input_==4)?in/34000:0;}
-        if(!dc)for(int i=0;i<capacitorCount();++i){b[ca_[i]]-=hist_[i];if(cb_[i]>=0)b[cb_[i]]+=hist_[i];}
         if(!marshall_){
+            double vlin[11]{},xl[4]{};
             const double b0=supply_/100000;
             const double b8=(!physicalInput_&&(input_==0||input_==2||input_==3))?in/34000:0.0;
             const double b9=(!physicalInput_&&(input_==1||input_==2||input_==4))?in/34000:0.0;
             const double b10=physicalInput_?(sourceResistance_>0?in/sourceResistance_:in):0.0;
-            for(int i=0;i<N;++i){
+            for(int i=0;i<11;++i){
                 double vi=(dc?0.0:histVlin_[i])+(inv_[i][0]+inv_[i][1])*b0;
                 if(b8!=0.0)vi+=inv_[i][8]*b8;
                 if(b9!=0.0)vi+=inv_[i][9]*b9;
@@ -263,36 +290,53 @@ private:
                 c[2]=x_[2]>0?x_[2]*x_[2]/1000.:0.;gg1=x_[2]>0?2.*x_[2]/1000.:0.;c[3]=ia1;
             };
             for(int iter=0;iter<(dc?48:20);++iter){
-                double a[4][5]{};
+                double res[4]{};
                 evalTriode();
                 err=0;
                 for(int i=0;i<4;++i){
-                    double res=x_[i]-xl[i];
-                    for(int j=0;j<4;++j)res+=R_[i][j]*c[j];
-                    a[i][4]=res;
-                    err=std::max(err,std::abs(res));
+                    double r=x_[i]-xl[i];
+                    for(int j=0;j<4;++j)r+=R_[i][j]*c[j];
+                    res[i]=r;
+                    err=std::max(err,std::abs(r));
                 }
                 if(err<1e-9){converged=true;break;}
-                for(int i=0;i<4;++i){
-                    a[i][0]=(i==0?1.:0.)+R_[i][0]*gg0+R_[i][1]*gm0;
-                    a[i][1]=(i==1?1.:0.)+R_[i][1]*gp0;
-                    a[i][2]=(i==2?1.:0.)+R_[i][2]*gg1+R_[i][3]*gm1;
-                    a[i][3]=(i==3?1.:0.)+R_[i][3]*gp1;
+                double d[4]{};
+                double di1=0.0,di3=0.0;
+                if(gg0==0.0&&gg1==0.0&&solveZeroGrid2x2(R_,res,gm0,gp0,gm1,gp1,di1,di3)){
+                    for(int i=0;i<4;++i)d[i]=res[i]-R_[i][1]*di1-R_[i][3]*di3;
+                }else{
+                    double a[4][5]{};
+                    for(int i=0;i<4;++i){
+                        a[i][0]=(i==0?1.:0.)+R_[i][0]*gg0+R_[i][1]*gm0;
+                        a[i][1]=(i==1?1.:0.)+R_[i][1]*gp0;
+                        a[i][2]=(i==2?1.:0.)+R_[i][2]*gg1+R_[i][3]*gm1;
+                        a[i][3]=(i==3?1.:0.)+R_[i][3]*gp1;
+                        a[i][4]=res[i];
+                    }
+                    for(int k=0;k<4;++k){int p=k;for(int j=k+1;j<4;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
+                        if(p!=k)for(int j=k;j<5;++j)std::swap(a[p][j],a[k][j]);
+                        for(int i=k+1;i<4;++i){double m=a[i][k]/a[k][k];for(int j=k;j<5;++j)a[i][j]-=m*a[k][j];}}
+                    for(int i=3;i>=0;--i){double v=a[i][4];for(int j=i+1;j<4;++j)v-=a[i][j]*d[j];d[i]=v/a[i][i];}
                 }
-                for(int k=0;k<4;++k){int p=k;for(int j=k+1;j<4;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
-                    if(p!=k)for(int j=k;j<5;++j)std::swap(a[p][j],a[k][j]);
-                    for(int i=k+1;i<4;++i){double m=a[i][k]/a[k][k];for(int j=k;j<5;++j)a[i][j]-=m*a[k][j];}}
-                double d[4];for(int i=3;i>=0;--i){double v=a[i][4];for(int j=i+1;j<4;++j)v-=a[i][j]*d[j];d[i]=v/a[i][i];}
                 double scale=1;for(int i=0;i<4;++i)scale=std::min(scale,(i%2?30.:2.)/std::max(1e-10,std::abs(d[i])));
                 for(int i=0;i<4;++i)x_[i]-=scale*d[i];
             }
             if(!converged)evalTriode();
             lastGg0_=gg0;lastGm0_=gm0;lastGp0_=gp0;lastGg1_=gg1;lastGm1_=gm1;lastGp1_=gp1;
-            for(int i=0;i<N;++i){double vi=vlin[i];for(int j=0;j<4;++j)vi-=M_[i][j]*c[j];v_[i]=vi;}
+            for(int i=0;i<11;++i){double vi=vlin[i];for(int j=0;j<4;++j)vi-=M_[i][j]*c[j];v_[i]=vi;}
+            v_[11]=0.0;
             lastConverged_=converged;
             if(err>=.01)++failures_;
             return;
         }
+        double b[N]{},vlin[N]{},xl[Q]{};
+        b[0]=b[1]=supply_/100000;
+        if(mixerCurrent!=0.0)b[7]-=mixerCurrent;
+        if(physicalInput_)b[10]=sourceResistance_>0?in/sourceResistance_:in;
+        else{
+        b[8]=(input_==0||input_==2||input_==3)?in/34000:0;
+        b[9]=(input_==1||input_==2||input_==4)?in/34000:0;}
+        if(!dc)for(int i=0;i<capacitorCount();++i){b[ca_[i]]-=hist_[i];if(cb_[i]>=0)b[cb_[i]]+=hist_[i];}
         for(int i=0;i<N;++i)for(int j=0;j<N;++j)vlin[i]+=inv_[i][j]*b[j];
         for(int i=0;i<Q;++i)xl[i]=vlin[pn_[i]]-(kn_[i]<0?0:vlin[kn_[i]]);
         double c[Q]{},err=0;bool converged=false;
@@ -335,11 +379,11 @@ private:
     struct BuildCacheEntry {
         double rate=0;uint64_t epoch=0,stamp=0;bool valid=false;
         double inv[N][N]{},M[N][Q]{},R[Q][Q]{};
-        std::array<double,8> capG{};double collectorLogG=0;
+        std::array<double,8> capG{};std::array<double,4> port7{};double collectorLogG=0;
     };
     std::array<BuildCacheEntry,4> buildCache_{};uint64_t configEpoch_=0,cacheStamp_=0;
     double inv_[N][N]{},M_[N][Q]{},R_[Q][Q]{};
-    std::array<double,N> histVlin_{};
+    std::array<double,N> histVlin_{};std::array<double,4> port7_{};
     std::array<double,8> capG_{},hist_{};std::array<double,Q>x_{};std::array<double,N>v_{};
     unsigned failures_=0;
 };
