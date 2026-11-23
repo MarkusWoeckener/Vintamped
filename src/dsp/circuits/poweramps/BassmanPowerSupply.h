@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace dsp::circuits::poweramps {
@@ -123,6 +124,8 @@ private:
     double rectifierCurrent_=0,biasCurrent_=0,lastResidual_=0;bool converged_=true;
     CapacitorState groundCap_{},trialGround_{};
     double lastChassis_=0,trialChassis_=0,groundImpulse_=0;
+    double cachedSinPhase_=std::numeric_limits<double>::quiet_NaN(),cachedSin_=0;
+    double cachedCosPhase_=std::numeric_limits<double>::quiet_NaN(),cachedCos_=0;
     void build()noexcept;
 };
 inline void BassmanPowerSupply::build()noexcept{
@@ -141,7 +144,8 @@ inline void BassmanPowerSupply::build()noexcept{
 }
 inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,double chassisVoltage)noexcept{
     const double nextPhase=phase_+2*std::numbers::pi*parameters_.mainsHz/rate_;
-    const double sine=std::sin(nextPhase),ratio=parameters_.mainsRms/117;
+    if(nextPhase!=cachedSinPhase_){cachedSinPhase_=nextPhase;cachedSin_=std::sin(nextPhase);}
+    const double sine=cachedSin_,ratio=parameters_.mainsRms/117;
     const double ac=power_?parameters_.highVoltageRms*std::sqrt(2.)*ratio*sine:0;
     const double biasAC=power_?parameters_.biasTapRms*std::sqrt(2.)*ratio*sine:0;
     Vec rhs{},open{};for(int i=0;i<5;++i)rhs[map_[i]]+=gcap_[i]*caps_[i].voltage+caps_[i].current;
@@ -182,7 +186,11 @@ inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,doubl
     // Differentiate the known sinusoidal source analytically. Trapezoidal
     // current histories for a prescribed voltage would create an undamped
     // alternating numerical current after changing the ground switch.
-    const double lineSlope=ground_==0?parameters_.mainsRms*std::sqrt(2.)*2*std::numbers::pi*parameters_.mainsHz*std::cos(nextPhase):0;
+    double lineSlope=0;
+    if(ground_==0){
+        if(nextPhase!=cachedCosPhase_){cachedCosPhase_=nextPhase;cachedCos_=std::cos(nextPhase);}
+        lineSlope=parameters_.mainsRms*std::sqrt(2.)*2*std::numbers::pi*parameters_.mainsHz*cachedCos_;
+    }
     trialChassis_=chassisVoltage;
     trialGround_={gv,50e-9*(lineSlope-(chassisVoltage-lastChassis_)*rate_)+groundImpulse_*rate_};
     return getRails();

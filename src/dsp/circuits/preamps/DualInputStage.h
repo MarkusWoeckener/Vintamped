@@ -19,6 +19,7 @@ public:
         rate=std::max(1000.,rate);if(rate==rate_)return;
         const auto oldG=capG_;rate_=rate;build(false);
         for(int i=0;i<capacitorCount();++i)hist_[i]+=(oldG[i]-capG_[i])*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]));
+        updateHistVlin();
     }
     void setVolumes(float bright,float normal){
         if(bright==vol_[0]&&normal==vol_[1])return;
@@ -39,7 +40,7 @@ public:
         if(physicalInput_&&sourceResistance_==resistance&&inputCapacitance_==capacitance)return;
         const bool newCap=!physicalInput_||inputCapacitance_!=capacitance;
         physicalInput_=true;sourceResistance_=resistance;inputCapacitance_=capacitance;build(false);
-        if(newCap)for(int i=6;i<8;++i)hist_[i]=-capG_[i]*v_[ca_[i]];
+        if(newCap){for(int i=6;i<8;++i)hist_[i]=-capG_[i]*v_[ca_[i]];updateHistVlin();}
     }
     void disablePhysicalInput(){if(!physicalInput_)return;physicalInput_=false;hist_[6]=hist_[7]=0;build(false);}
     void setSourceResistance(double resistance){enablePhysicalInput(resistance,inputCapacitance_);}
@@ -59,6 +60,7 @@ public:
         hist_.fill(0);build(true);x_={-1.5,180,-1.5,180,0};solve(0,true);
         auto dc=v_;build(false);
         for(int i=0;i<capacitorCount();++i)hist_[i]=-capG_[i]*(dc[ca_[i]]-(cb_[i]<0?0:dc[cb_[i]]));
+        updateHistVlin();
         failures_=0;
     }
     float processSample(float in){solveTrial(in,0.0);commit();return float(v_[7]);}
@@ -67,25 +69,46 @@ public:
     double solveTrial(float in,double mixerCurrent=0.0){solve(in,false,mixerCurrent);return v_[7];}
     void commit(){
         for(int i=0;i<capacitorCount();++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
+        updateHistVlin();
     }
     struct TrialState {
         double supply=325,lastCollectorSlope=0;
+        double lastGg0=0,lastGm0=0,lastGp0=0,lastGg1=0,lastGm1=0,lastGp1=0;
         std::array<double,5> x{};
         std::array<double,12> v{};
         unsigned failures=0;
         bool lastConverged=true;
     };
     TrialState saveTrialState() const noexcept {
-        return {supply_,lastCollectorSlope_,x_,v_,failures_,lastConverged_};
+        return {supply_,lastCollectorSlope_,lastGg0_,lastGm0_,lastGp0_,lastGg1_,lastGm1_,lastGp1_,x_,v_,failures_,lastConverged_};
     }
     void restoreTrialState(const TrialState& s) noexcept {
-        supply_=s.supply;lastCollectorSlope_=s.lastCollectorSlope;x_=s.x;v_=s.v;
+        supply_=s.supply;lastCollectorSlope_=s.lastCollectorSlope;
+        lastGg0_=s.lastGg0;lastGm0_=s.lastGm0;lastGp0_=s.lastGp0;
+        lastGg1_=s.lastGg1;lastGm1_=s.lastGm1;lastGp1_=s.lastGp1;
+        x_=s.x;v_=s.v;
         failures_=s.failures;lastConverged_=s.lastConverged;
     }
     double mixerVoltage()const{return v_[7];}
     // Exact incremental -dVmixer/dIexternal at this nonlinear operating point.
     // Includes both triodes, their shared cathode and all passive/capacitor ports.
     double mixerPortResistance()const{
+        if(!marshall_){
+            double a[4][5]{};
+            for(int i=0;i<4;++i){
+                a[i][0]=(i==0?1.:0.)+R_[i][0]*lastGg0_+R_[i][1]*lastGm0_;
+                a[i][1]=(i==1?1.:0.)+R_[i][1]*lastGp0_;
+                a[i][2]=(i==2?1.:0.)+R_[i][2]*lastGg1_+R_[i][3]*lastGm1_;
+                a[i][3]=(i==3?1.:0.)+R_[i][3]*lastGp1_;
+                a[i][4]=inv_[pn_[i]][7]-inv_[kn_[i]][7];
+            }
+            for(int k=0;k<4;++k){int p=k;for(int i=k+1;i<4;++i)if(std::abs(a[i][k])>std::abs(a[p][k]))p=i;
+                if(p!=k)for(int q=k;q<5;++q)std::swap(a[p][q],a[k][q]);
+                for(int i=k+1;i<4;++i){const double f=a[i][k]/a[k][k];for(int q=k;q<5;++q)a[i][q]-=f*a[k][q];}}
+            double d[4]{};for(int i=3;i>=0;--i){double v=a[i][4];for(int k=i+1;k<4;++k)v-=a[i][k]*d[k];d[i]=v/a[i][i];}
+            const double di0=lastGg0_*d[0],di1=lastGm0_*d[0]+lastGp0_*d[1],di2=lastGg1_*d[2],di3=lastGm1_*d[2]+lastGp1_*d[3];
+            return inv_[7][7]-(M_[7][0]*di0+M_[7][1]*di1+M_[7][2]*di2+M_[7][3]*di3);
+        }
         double c[Q]{},j[Q][Q]{},a[4][5]{};currents(x_,c,j);
         double port[Q]{};
         for(int i=0;i<Q;++i)port[i]=inv_[pn_[i]][7]-(kn_[i]<0?0:inv_[kn_[i]][7]);
@@ -149,6 +172,13 @@ private:
         for(int i=0;i<N;++i)for(int j=0;j<Q;++j)M_[i][j]=inv_[i][pn_[j]]-(kn_[j]<0?0:inv_[i][kn_[j]]);
         for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)R_[i][j]=M_[pn_[i]][j]-(kn_[i]<0?0:M_[kn_[i]][j]);
         collectorLogG_=std::log(R_[4][4]*1.98e-9/.027);
+        if(!dc)updateHistVlin();
+    }
+    void updateHistVlin() noexcept {
+        double hb[N]{};
+        for(int i=0;i<capacitorCount();++i){hb[ca_[i]]-=hist_[i];if(cb_[i]>=0)hb[cb_[i]]+=hist_[i];}
+        histVlin_.fill(0.0);
+        for(int j=0;j<N-1;++j){const double hbj=hb[j];if(hbj!=0.0)for(int i=0;i<N;++i)histVlin_[i]+=inv_[i][j]*hbj;}
     }
     void currents(const std::array<double,Q>& x,double* c,double J[Q][Q])const{
         for(int i=0;i<2;++i){double ia,gm,gp;lut_.lookupIaAndDerivativesDouble(x[2*i],x[2*i+1],ia,gm,gp);
@@ -186,11 +216,23 @@ private:
         b[9]=(input_==1||input_==2||input_==4)?in/34000:0;}
         if(!dc)for(int i=0;i<capacitorCount();++i){b[ca_[i]]-=hist_[i];if(cb_[i]>=0)b[cb_[i]]+=hist_[i];}
         if(!marshall_){
-            for(int j=0;j<N-1;++j){const double bj=b[j];if(bj!=0.0)for(int i=0;i<N;++i)vlin[i]+=inv_[i][j]*bj;}
+            const double b0=supply_/100000;
+            const double b8=(!physicalInput_&&(input_==0||input_==2||input_==3))?in/34000:0.0;
+            const double b9=(!physicalInput_&&(input_==1||input_==2||input_==4))?in/34000:0.0;
+            const double b10=physicalInput_?(sourceResistance_>0?in/sourceResistance_:in):0.0;
+            for(int i=0;i<N;++i){
+                double vi=(dc?0.0:histVlin_[i])+(inv_[i][0]+inv_[i][1])*b0;
+                if(b8!=0.0)vi+=inv_[i][8]*b8;
+                if(b9!=0.0)vi+=inv_[i][9]*b9;
+                if(b10!=0.0)vi+=inv_[i][10]*b10;
+                if(mixerCurrent!=0.0)vi-=inv_[i][7]*mixerCurrent;
+                vlin[i]=vi;
+            }
             for(int i=0;i<4;++i)xl[i]=vlin[pn_[i]]-vlin[kn_[i]];
             double c[4]{},err=0;bool converged=false;
+            double gg0=0,gm0=0,gp0=0,gg1=0,gm1=0,gp1=0;
             lastCollectorSlope_=0.0;
-            auto evalTriode=[&](double& gg0,double& gm0,double& gp0,double& gg1,double& gm1,double& gp1) noexcept {
+            auto evalTriode=[&]() noexcept {
                 double ia0,ia1;
                 lut_.lookupIaAndDerivativesDouble(x_[0],x_[1],ia0,gm0,gp0);
                 lut_.lookupIaAndDerivativesDouble(x_[2],x_[3],ia1,gm1,gp1);
@@ -198,8 +240,8 @@ private:
                 c[2]=x_[2]>0?x_[2]*x_[2]/1000.:0.;gg1=x_[2]>0?2.*x_[2]/1000.:0.;c[3]=ia1;
             };
             for(int iter=0;iter<(dc?48:20);++iter){
-                double gg0,gm0,gp0,gg1,gm1,gp1,a[4][5]{};
-                evalTriode(gg0,gm0,gp0,gg1,gm1,gp1);
+                double a[4][5]{};
+                evalTriode();
                 err=0;
                 for(int i=0;i<4;++i){
                     double res=x_[i]-xl[i];
@@ -215,13 +257,14 @@ private:
                     a[i][3]=(i==3?1.:0.)+R_[i][3]*gp1;
                 }
                 for(int k=0;k<4;++k){int p=k;for(int j=k+1;j<4;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
-                    for(int j=k;j<5;++j)std::swap(a[p][j],a[k][j]);
+                    if(p!=k)for(int j=k;j<5;++j)std::swap(a[p][j],a[k][j]);
                     for(int i=k+1;i<4;++i){double m=a[i][k]/a[k][k];for(int j=k;j<5;++j)a[i][j]-=m*a[k][j];}}
                 double d[4];for(int i=3;i>=0;--i){double v=a[i][4];for(int j=i+1;j<4;++j)v-=a[i][j]*d[j];d[i]=v/a[i][i];}
                 double scale=1;for(int i=0;i<4;++i)scale=std::min(scale,(i%2?30.:2.)/std::max(1e-10,std::abs(d[i])));
                 for(int i=0;i<4;++i)x_[i]-=scale*d[i];
             }
-            if(!converged){double gg0,gm0,gp0,gg1,gm1,gp1;evalTriode(gg0,gm0,gp0,gg1,gm1,gp1);}
+            if(!converged)evalTriode();
+            lastGg0_=gg0;lastGm0_=gm0;lastGp0_=gp0;lastGg1_=gg1;lastGm1_=gm1;lastGp1_=gp1;
             for(int i=0;i<N;++i){double vi=vlin[i];for(int j=0;j<4;++j)vi-=M_[i][j]*c[j];v_[i]=vi;}
             lastConverged_=converged;
             if(err>=.01)++failures_;
@@ -260,12 +303,14 @@ private:
         if(err>=.01)++failures_;
     }
     double lastCollectorSlope_=0.0;bool lastConverged_=true;
+    double lastGg0_=0,lastGm0_=0,lastGp0_=0,lastGg1_=0,lastGm1_=0,lastGp1_=0;
     bool tremolo_=false;float depth_=.5f;double base_=0,collectorOffset_=1.98e-9,collectorLogG_=0;
     bool marshall_;wdf::Triode2DLUT lut_;
     double supply_=325;
     bool physicalInput_=false;double sourceResistance_=0,inputCapacitance_=160e-12;
     double rate_=48000;int input_=0;std::array<float,2> vol_{.6f,0};
     double inv_[N][N]{},M_[N][Q]{},R_[Q][Q]{};
+    std::array<double,N> histVlin_{};
     std::array<double,8> capG_{},hist_{};std::array<double,Q>x_{};std::array<double,N>v_{};
     unsigned failures_=0;
 };

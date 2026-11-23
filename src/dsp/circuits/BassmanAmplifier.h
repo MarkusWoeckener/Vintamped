@@ -155,6 +155,10 @@ public:
                 const std::array<double,2>& gc,const std::array<double,2>& hc,double bias,double nfb,double secondary){
                 return output.evaluateDynamic(state,plates,gc,hc,bias,rails.plate,rails.screen,load,nfb,secondary);
             }
+            auto residualOnly(const std::array<double,6>& state,const std::array<double,2>& plates,
+                const std::array<double,2>& gc,const std::array<double,2>& hc,double bias,double nfb,double secondary){
+                return output.evaluateDynamicResidual(state,plates,gc,hc,bias,rails.plate,rails.screen,load,nfb,secondary);
+            }
         };
         for(iterations_=0;iterations_<12;++iterations_){
             Callback callback{output_,speaker_,rails};

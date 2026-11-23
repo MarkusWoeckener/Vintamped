@@ -69,6 +69,7 @@ public:
     float getMiddle()const noexcept{return float(mid_);}
     float getPresence()const noexcept{return float(presence_);}
     void reset(double preamp=325,double piSupply=385,double bias=-48) noexcept {
+        dynamicJacobianBuf_[0]={};dynamicJacobianBuf_[1]={};activeJac_=0;
         x_={1.17,181.8,182.4,42,42,44,255,245};caps_={};
         build(true);solve({},0,preamp,piSupply,bias,100);equilibrium_=nodes_;
         for(int i=0;i<8;++i)caps_[i]={voltage(i),0};
@@ -172,7 +173,7 @@ public:
     using DynamicMatrix=std::array<DynamicState,15>;
     const DynamicState& getDynamicState()const noexcept{return dynamicState_;}
     const DynamicState& getDynamicResidual()const noexcept{return dynamicResidual_;}
-    const DynamicMatrix& getDynamicJacobian()const noexcept{return dynamicJacobian_;}
+    const DynamicMatrix& getDynamicJacobian()const noexcept{return dynamicJacobianBuf_[activeJac_];}
     static bool dynamicDense(DynamicMatrix a,DynamicState b,DynamicState& x)noexcept{
         for(int k=0;k<15;++k){int p=k;for(int i=k+1;i<15;++i)if(std::abs(a[i][k])>std::abs(a[p][k]))p=i;
             if(!std::isfinite(a[p][k])||std::abs(a[p][k])<1e-22)return false;
@@ -206,8 +207,11 @@ public:
         for(double value:result)if(!std::isfinite(value))return false;
         return (dynamicResidualRow<Row>(matrix,right,result,std::make_index_sequence<15>{})&&...);
     }
-    static bool dynamicCondensed(const DynamicMatrix& matrix,const DynamicState& right,DynamicState& result)noexcept{
-        if(!dynamicHasSupport(matrix,std::make_index_sequence<15>{}))return dynamicDense(matrix,right,result);
+    template<bool CheckSupport=true>
+    static bool dynamicCondensedImpl(const DynamicMatrix& matrix,const DynamicState& right,DynamicState& result)noexcept{
+        if constexpr(CheckSupport){
+            if(!dynamicHasSupport(matrix,std::make_index_sequence<15>{}))return dynamicDense(matrix,right,result);
+        }
         std::array<std::array<double,10>,9> a{};
         for(int i=0;i<9;++i){for(int j=0;j<9;++j)a[i][j]=matrix[i][j];a[i][9]=right[i];}
         double u[2][3]{},v[2][3]{},q[2][3]{};
@@ -218,7 +222,7 @@ public:
             for(int i=0;i<3;++i){for(int j=0;j<3;++j)m[i][j]=matrix[base+i][base+j];m[i][3]=i==0?1.:0.;m[i][4]=i==2?1.:0.;m[i][5]=right[base+i];}
             for(int k=0;k<3;++k){int p=k;for(int i=k+1;i<3;++i)if(std::abs(m[i][k])>std::abs(m[p][k]))p=i;
                 if(!std::isfinite(m[p][k])||std::abs(m[p][k])<1e-20)return dynamicDense(matrix,right,result);
-                for(int j=k;j<6;++j)std::swap(m[k][j],m[p][j]);reciprocal[k]=1./m[k][k];
+                for(int j=k;j<6;++j)if(p!=k)std::swap(m[k][j],m[p][j]);reciprocal[k]=1./m[k][k];
                 for(int i=k+1;i<3;++i){double f=m[i][k]*reciprocal[k];for(int j=k+1;j<6;++j)m[i][j]-=f*m[k][j];}}
             for(int i=2;i>=0;--i){double a0=m[i][3],a2=m[i][4],b=m[i][5];
                 for(int j=i+1;j<3;++j){a0-=m[i][j]*u[block][j];a2-=m[i][j]*v[block][j];b-=m[i][j]*q[block][j];}
@@ -243,7 +247,7 @@ public:
         for(int i=0;i<4;++i){for(int j=0;j<4;++j)reduced[i][j]=a[core[i]][core[j]];reduced[i][4]=a[core[i]][9];}
         for(int k=0;k<4;++k){int p=k;for(int i=k+1;i<4;++i)if(std::abs(reduced[i][k])>std::abs(reduced[p][k]))p=i;
             if(!std::isfinite(reduced[p][k])||std::abs(reduced[p][k])<1e-22)return dynamicDense(matrix,right,result);
-            for(int j=k;j<5;++j)std::swap(reduced[k][j],reduced[p][j]);
+            if(p!=k)for(int j=k;j<5;++j)std::swap(reduced[k][j],reduced[p][j]);
             for(int i=k+1;i<4;++i){double factor=reduced[i][k]/reduced[k][k];for(int j=k+1;j<5;++j)reduced[i][j]-=factor*reduced[k][j];}}
         for(int i=3;i>=0;--i){double value=reduced[i][4];for(int j=i+1;j<4;++j)value-=reduced[i][j]*result[core[j]];result[core[i]]=value/reduced[i][i];}
         for(int k:{6,7}){double value=a[k][9];for(int j:core)value-=a[k][j]*result[j];result[k]=value/a[k][k];}
@@ -254,14 +258,21 @@ public:
         if(!dynamicBackwardResidual(matrix,right,result,std::make_index_sequence<15>{}))return dynamicDense(matrix,right,result);
         return true;
     }
+    static bool dynamicCondensed(const DynamicMatrix& matrix,const DynamicState& right,DynamicState& result)noexcept{
+        return dynamicCondensedImpl<true>(matrix,right,result);
+    }
     template<class Callback>
     void evaluateDynamicState(const DynamicState& z,Callback& output,DynamicState& f,DynamicMatrix& j)noexcept{
+        j={};
+        evaluateDynamicStateSparse(z,output,f,j);
+    }
+    template<class Callback>
+    void evaluateDynamicStateSparse(const DynamicState& z,Callback& output,DynamicState& f,DynamicMatrix& j)noexcept{
         Vec xx{},rhs{};for(int i=0;i<Q;++i){xx[i]=z[i];rhs[i]=jointRhs_[i]+jointRhsS_[i]*z[8];}
         rhs[1]+=dynamicPreamp_/100000;rhs[6]+=dynamicPI_/82000;rhs[7]+=dynamicPI_/100000;
         Output dummy1{},dummy2{};
-        j={};
-        // Stamp the eight-node stage directly into the full-system workspace.
-        // All fifteen residual entries are assigned before this method returns.
+        // Caller guarantees off-mask entries of j are already zeroed.
+        // All support entries and all fifteen residual entries are assigned below.
         evaluate(xx,rhs,jointH_,dynamicInput_,dynamicPreamp_,dynamicBias_,f,j,dummy1,dummy2,false);
         for(int i=0;i<8;++i)j[i][8]=-jointRhsS_[i];
         const double i6=gcap_[6]*(z[6]-z[14])-jointH_[6],i7=gcap_[7]*(z[7]-z[11])-jointH_[7];
@@ -278,6 +289,28 @@ public:
             for(int i=0;i<8;++i)j[start][i]=-o.plateFeedback[k]*jointFbX_[i]/27000.;
             j[start+2][pinode]=o.gridPI[k];
         }
+    }
+    template<class Callback>
+    void evaluateDynamicResidual(const DynamicState& z,Callback& output,DynamicState& f)noexcept{
+        Vec xx{},rhs{};for(int i=0;i<Q;++i){xx[i]=z[i];rhs[i]=jointRhs_[i]+jointRhsS_[i]*z[8];}
+        rhs[1]+=dynamicPreamp_/100000;rhs[6]+=dynamicPI_/82000;rhs[7]+=dynamicPI_/100000;
+        evaluateResidualOnly(xx,rhs,dynamicInput_,dynamicPreamp_,f);
+        const double i6=gcap_[6]*(z[6]-z[14])-jointH_[6],i7=gcap_[7]*(z[7]-z[11])-jointH_[7];
+        f[6]+=i6;f[7]+=i7;
+        const int fb=map_[14]-Q;double feedback=jointIp_[fb]+jointIpS_[fb]*z[8];for(int i=0;i<8;++i)feedback+=jointFbX_[i]*z[i];
+        const double nfb=(z[8]-feedback)/27000.;
+        std::array<double,6> power{};for(int i=0;i<6;++i)power[i]=z[9+i];
+        const std::array<double,2> pi{z[7],z[6]},g{gcap_[7],gcap_[6]},h{jointH_[7],jointH_[6]};
+        const auto apply=[&](const auto& o){
+            f[8]=o.secondary;
+            for(int k=0;k<2;++k){const int start=9+3*k;
+                for(int row=0;row<3;++row)f[start+row]=o.residual[k][row];
+            }
+        };
+        if constexpr(requires{output.residualOnly(power,pi,g,h,dynamicBias_,nfb,z[8]);})
+            apply(output.residualOnly(power,pi,g,h,dynamicBias_,nfb,z[8]));
+        else
+            apply(output(power,pi,g,h,dynamicBias_,nfb,z[8]));
     }
     static double dynamicMerit(const DynamicState& f)noexcept{
         double r=std::abs(f[8])*1e-5;
@@ -299,20 +332,26 @@ public:
         }
         if(!dynamicReady_){for(int i=0;i<8;++i)dynamicState_[i]=x_[i];dynamicState_[8]=secondary;auto power=output.initial();for(int i=0;i<6;++i)dynamicState_[9+i]=power[i];dynamicReady_=true;}
         converged_=false;
-        evaluateDynamicState(dynamicState_,output,dynamicResidual_,dynamicJacobian_);
-        bool evaluatedState=true;
+        auto& activeJ=dynamicJacobianBuf_;
+        evaluateDynamicStateSparse(dynamicState_,output,dynamicResidual_,activeJ[activeJac_]);
+        bool evaluatedState=true,haveJacobian=true;
         for(iterations_=0;iterations_<limit;++iterations_){
             if(dynamicAccepted(dynamicResidual_)){converged_=true;break;}
+            if(!haveJacobian){evaluateDynamicStateSparse(dynamicState_,output,dynamicResidual_,activeJ[activeJac_]);haveJacobian=true;}
             DynamicState right{},delta{};for(int i=0;i<15;++i)right[i]=-dynamicResidual_[i];
-            if(!dynamicCondensed(dynamicJacobian_,right,delta))break;
+            if(!dynamicCondensedImpl<false>(activeJ[activeJac_],right,delta))break;
             const double oldMerit=dynamicMerit(dynamicResidual_);bool accepted=false;
-            // evaluateDynamicState fully initializes this buffer before use.
-            DynamicMatrix trialJacobian;
+            DynamicState lastRejected{};
             // A bilinear device LUT is continuous but has one-sided Jacobians.
             // If its old-region tangent cannot cross a boundary, retry once
             // using the final directional trial's region, with the SAME F(x).
             for(int directionAttempt=0;directionAttempt<2&&!accepted;++directionAttempt){
-                if(directionAttempt&&!dynamicCondensed(trialJacobian,right,delta))break;
+                const int trialJacIdx=1-activeJac_;
+                if(directionAttempt){
+                    DynamicState unusedResidual{};
+                    evaluateDynamicStateSparse(lastRejected,output,unusedResidual,activeJ[trialJacIdx]);
+                    if(!dynamicCondensedImpl<false>(activeJ[trialJacIdx],right,delta))break;
+                }
                 double scale=1;for(int i=0;i<15;++i){double bound=i==0?5:i<8?((i==1||i==2||i>=6)?50:15):i==8?20:((i-9)%3==0?100:(i-9)%3==1?50:25);if(std::abs(delta[i])>bound)scale=std::min(scale,bound/std::abs(delta[i]));}
                 for(int plate:{9,12}){
                     const double v=dynamicState_[plate],d=delta[plate];
@@ -320,14 +359,32 @@ public:
                     if(v<-neighborhood&&d>0&&v+scale*d>0)scale=std::min(scale,(-v+side)/d);
                     if(v>neighborhood&&d<0&&v+scale*d<0)scale=std::min(scale,(-v-side)/d);
                 }
-                for(int back=0;back<16;++back){DynamicState candidate{},ff{};for(int i=0;i<15;++i)candidate[i]=dynamicState_[i]+scale*delta[i];evaluateDynamicState(candidate,output,ff,trialJacobian);evaluatedState=false;
-                    if(dynamicAccepted(ff)||dynamicMerit(ff)<oldMerit*(1-1e-4*scale)){dynamicState_=candidate;dynamicResidual_=ff;dynamicJacobian_=trialJacobian;accepted=true;evaluatedState=true;break;}scale*=.5;}
+                for(int back=0;back<16;++back){
+                    DynamicState candidate{},ff{};for(int i=0;i<15;++i)candidate[i]=dynamicState_[i]+scale*delta[i];
+                    if(back==0){
+                        evaluateDynamicStateSparse(candidate,output,ff,activeJ[trialJacIdx]);evaluatedState=false;
+                        if(dynamicAccepted(ff)||dynamicMerit(ff)<oldMerit*(1-1e-4*scale)){
+                            dynamicState_=candidate;dynamicResidual_=ff;activeJac_=trialJacIdx;
+                            accepted=true;evaluatedState=true;haveJacobian=true;break;
+                        }
+                    }else{
+                        evaluateDynamicResidual(candidate,output,ff);evaluatedState=false;
+                        if(dynamicAccepted(ff)||dynamicMerit(ff)<oldMerit*(1-1e-4*scale)){
+                            dynamicState_=candidate;dynamicResidual_=ff;
+                            accepted=true;evaluatedState=true;haveJacobian=false;break;
+                        }
+                        if(directionAttempt==0&&back==15)lastRejected=candidate;
+                    }
+                    scale*=.5;
+                }
             }
             if(!accepted)break;
         }
-        if(!evaluatedState)evaluateDynamicState(dynamicState_,output,dynamicResidual_,dynamicJacobian_);converged_=dynamicAccepted(dynamicResidual_);
+        if(!evaluatedState){evaluateDynamicStateSparse(dynamicState_,output,dynamicResidual_,activeJ[activeJac_]);haveJacobian=true;}
+        converged_=dynamicAccepted(dynamicResidual_);
         secondary=secondary_=dynamicState_[8];for(int i=0;i<8;++i)x_[i]=dynamicState_[i];
-        residual_=0;for(int i=0;i<8;++i){residual_=std::max(residual_,std::abs(dynamicResidual_[i]));for(int k=0;k<8;++k)lastJac_[i][k]=dynamicJacobian_[i][k];}
+        residual_=0;const DynamicMatrix& finalJ=activeJ[activeJac_];
+        for(int i=0;i<8;++i){residual_=std::max(residual_,std::abs(dynamicResidual_[i]));for(int k=0;k<8;++k)lastJac_[i][k]=finalJ[i][k];}
         jointResidual_=std::abs(dynamicResidual_[8]);
         const int fb=map_[14]-Q;Vec pb{},pv{};
         for(int i=0;i<passiveCount_;++i){pb[i]=jointB_[Q+i]+(i==fb?secondary/27000.:0);for(int k=0;k<8;++k)pb[i]-=cross_[k][i]*x_[k];}
@@ -381,7 +438,7 @@ private:
     std::array<int,L> map_{};
     int passiveCount_=0;
     Vec jointCommitted_{},jointPrevious_{};bool jointPredictionReady_=false,jointWasUsed_=false;
-    DynamicState dynamicState_{},dynamicResidual_{};DynamicMatrix dynamicJacobian_{};bool dynamicReady_=false;InputPort dynamicInput_{};double dynamicPreamp_=325,dynamicPI_=385,dynamicBias_=-48;
+    DynamicState dynamicState_{},dynamicResidual_{};DynamicMatrix dynamicJacobianBuf_[2]{};int activeJac_=0;bool dynamicReady_=false;InputPort dynamicInput_{};double dynamicPreamp_=325,dynamicPI_=385,dynamicBias_=-48;
     bool jointHistoryReady_=false;
     std::array<double,8> jointH_{};std::array<double,L> jointB_{};
     Vec jointIp_{},jointRhs_{},jointIpS_{},jointRhsS_{},jointFbX_{};
@@ -492,6 +549,26 @@ private:
         if(includeOutputs){
         o1=output(x[6],h[6],bias,gcap_[6]);o2=output(x[7],h[7],bias,gcap_[7]);
         f[6]+=o1.current;j[6][6]+=o1.conductance;f[7]+=o2.current;j[7][7]+=o2.conductance;
+        }
+    }
+    template<class Residual>
+    void evaluateResidualOnly(const Vec& x,const Vec& rhs,InputPort input,double preamp,Residual& f)noexcept{
+        for(int i=0;i<Q;++i){f[i]=-rhs[i];for(int k=0;k<Q;++k)f[i]+=reduced_[i][k]*x[k];}
+        const double target=input.voltage-x[0],r=std::max(0.,input.resistance);
+        const double vg=target<=0?target:2*target/(1+std::sqrt(1+4*r*target/1000));
+        double ia=tube_.lookupIaDouble(vg,x[1]-x[0]);
+        const double grid=ig(vg);
+        inputGrid_=x[0]+vg;inputCurrent_=grid;
+        f[0]-=ia+grid;f[1]+=ia;
+        const double vg2=x[1]-x[2];ia=tube_.lookupIaDouble(vg2,preamp-x[2]);
+        const double grid2=ig(vg2);
+        f[1]+=grid2;f[2]-=ia+grid2;
+        preampCurrent_=(preamp-x[1])/100000+ia;
+        for(int section=0;section<2;++section){
+            const int gridNode=3+section,plate=6+section,k=5;
+            const double v=x[gridNode]-x[k];ia=tube_.lookupIaDouble(v,x[plate]-x[k]);
+            const double current=ig(v);
+            f[plate]+=ia;f[gridNode]+=current;f[k]-=ia+current;
         }
     }
     void solve(InputPort input,double secondary,double preamp,double piSupply,double bias,int limit)noexcept{

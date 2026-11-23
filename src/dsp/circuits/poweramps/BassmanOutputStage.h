@@ -145,6 +145,41 @@ public:
     double getCapacitanceEnergy()const noexcept {
         double e=0;for(const auto&c:capState_)e+=.5*(inputCapacitance*c[0].voltage*c[0].voltage+outputCapacitance*c[1].voltage*c[1].voltage+mutualCapacitance*c[2].voltage*c[2].voltage);return e;
     }
+    struct DynamicResidualEvaluation {
+        double secondary=0;
+        std::array<std::array<double,3>,2> residual{};
+        bool finite=true;
+    };
+    template<class Load>
+    DynamicResidualEvaluation evaluateDynamicResidual(const std::array<double,6>& state,const std::array<double,2>& piPlate,
+        const std::array<double,2>& couplingG,const std::array<double,2>& couplingH,double bias,
+        double plateRail,double screenRail,Load& load,double feedback,double secondary) noexcept {
+        const auto port=load.solveTrial(secondary);const double z=secondaryR+2*leakageL*rate_,magG=1/(2*magnetizingL*rate_);
+        trialI_=port.current+feedback;trialLeak_=2*leakageL*rate_*(trialI_-windingCurrent_)-leakVoltage_;
+        trialE_=secondary+secondaryR*trialI_+trialLeak_;trialM_=magCurrent_+(trialE_+emf_)*magG;
+        DynamicResidualEvaluation out;
+        result_.secondary=secondary;result_.plateCurrent=0;result_.screenCurrent=0;double totalPlate[2]{};residual_=0;
+        const double gi=2*rate_*inputCapacitance,go=2*rate_*outputCapacitance,gm=2*rate_*mutualCapacitance;
+        for(int k=0;k<2;++k){
+            const double p=state[3*k],s=state[3*k+1],g=state[3*k+2],sign=k?1.:-1.;
+            const double hi=gi*capState_[k][0].voltage+capState_[k][0].current;
+            const double ho=go*capState_[k][1].voltage+capState_[k][1].current;
+            const double hm=gm*capState_[k][2].voltage+capState_[k][2].current;
+            const double ii=gi*g-hi,io=go*p-ho,im=gm*(g-p)-hm;
+            const auto tube=wdf::TungSol5881Fast::evaluateValues(g,p,s);
+            const double jp=tube.ia+io-im;
+            const double source=plateRail+sign*halfTurnsRatio*trialE_;
+            const double ig=g>0?g*g/1000.:0;
+            out.residual[k]={(p-source)/primaryHalfR+jp,(s-screenRail)/470+tube.is,
+                (g-bias)/220000.+ig+ii+im-couplingG[k]*(piPlate[k]-g)+couplingH[k]};
+            totalPlate[k]=jp;primaryCurrent_[k]=jp;result_.plate[k]=p;result_.screen[k]=s;result_.ia[k]=tube.ia;result_.is[k]=tube.is;
+            result_.plateCurrent+=jp;result_.screenCurrent+=tube.is;
+            capTrial_[k]={CapState{g,ii},CapState{p,io},CapState{g-p,im}};
+            for(double v:out.residual[k]){residual_=std::max(residual_,std::abs(v));out.finite=out.finite&&std::isfinite(v);}
+        }
+        out.secondary=trialI_+trialM_-halfTurnsRatio*(totalPlate[0]-totalPlate[1]);secondaryResidual_=out.secondary;
+        converged_=out.finite&&residual_<1e-9;pending_=dynamicPending_=true;return out;
+    }
     template<class Load>
     DynamicEvaluation evaluateDynamic(const std::array<double,6>& state,const std::array<double,2>& piPlate,
         const std::array<double,2>& couplingG,const std::array<double,2>& couplingH,double bias,

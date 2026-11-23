@@ -320,7 +320,42 @@ public:
         gp=((1-fx)*(p01-p00)+fx*(p11-p10))*invP;
     }
 
+    [[nodiscard]] inline double lookupIaDouble(double vgk,double vpk) const noexcept {
+        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK){
+            if(vpk<=0)return 0.;
+            if(params_.useGE12AY7||params_.useGE12AX7){return lookupManufacturerIa(vgk,vpk,params_.useGE12AY7?ge12ay7::table:ge12ax7::table);}
+            const auto& p=params_;const double den=std::sqrt(p.Kvb+vpk*vpk);
+            const double x=p.Kp*(1./p.mu+vgk/den);
+            const double soft=x>30?x:x<-30?std::exp(x):std::log1p(std::exp(x));
+            const double e=vpk*soft/p.Kp;
+            return 2.*std::pow(e,p.Ex)/p.Kg;
+        }
+        const bool manufacturer=params_.useGE12AY7||params_.useGE12AX7;
+        const double invG=manufacturer?double(NUM_VGK-1)/(MAX_VGK-MIN_VGK):double(invDVgk_);
+        const double invP=manufacturer?double(NUM_VPK-1)/(MAX_VPK-MIN_VPK):double(invDVpk_);
+        const double u=(vgk-MIN_VGK)*invG,v=(vpk-MIN_VPK)*invP;
+        const auto i=size_t(std::clamp(std::floor(u),0.,double(NUM_VGK-2)));
+        const auto j=size_t(std::clamp(std::floor(v),0.,double(NUM_VPK-2)));
+        const double fx=u-i,fy=v-j;
+        const auto& t=pTable_->table;
+        const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
+        return (1-fx)*(1-fy)*p00+fx*(1-fy)*p10+(1-fx)*fy*p01+fx*fy*p11;
+    }
+
 private:
+    static double lookupManufacturerIa(double vg,double vp,
+        const std::array<std::array<float,NUM_VPK>,NUM_VGK>& t) noexcept {
+        if(vp<=0||vg<MIN_VGK)return 0.;
+        constexpr double ug=double(NUM_VGK-1)/(MAX_VGK-MIN_VGK);
+        constexpr double up=double(NUM_VPK-1)/(MAX_VPK-MIN_VPK);
+        const double u=(vg-MIN_VGK)*ug,v=vp*up;
+        const auto i=size_t(std::clamp(std::floor(u),0.,double(NUM_VGK-2)));
+        const auto j=size_t(std::clamp(std::floor(v),0.,double(NUM_VPK-2)));
+        const double x=u-i,y=v-j;
+        const double a=t[i][j],b=t[i+1][j],c=t[i][j+1],d=t[i+1][j+1];
+        const double ia=(1-x)*(1-y)*a+x*(1-y)*b+(1-x)*y*c+x*y*d;
+        return ia<=0?0.:ia;
+    }
     // Same calibrated surface for nominal lookups and out-of-range continuation.
     // Linear edge continuation is an explicit approximation outside the GE plot;
     // it never falls back to the uncalibrated Koren law.
