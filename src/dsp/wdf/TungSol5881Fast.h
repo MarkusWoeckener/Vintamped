@@ -53,21 +53,59 @@ public:
     static bool ready() noexcept { return ready_.load(std::memory_order_acquire); }
 
     static Result evaluate(double vg, double vp, double vs) noexcept {
-        using namespace tungsol5881_detail;
-        if (!ready()) return TungSol5881::evaluate(vg, vp, vs);
+        if (!ready()) [[unlikely]] return TungSol5881::evaluate(vg, vp, vs);
         if (!std::isfinite(vg) || !std::isfinite(vp) || !std::isfinite(vs) || vs <= 0.0) return {};
-
         const double invVs = 1.0 / vs;
         const double invR = 250.0 * invVs;
         const double gn = vg * invR;
-        if (gn <= cutoff) return {};
+        if (gn <= tungsol5881_detail::cutoff) return {};
         const double r = vs * (1.0 / 250.0);
         const double pNonNeg = vp < 0.0 ? 0.0 : vp;
-        const double pn = pNonNeg * invR;
-        const double rSqrt = std::sqrt(r);
+        return evaluatePrecomp(vg, vp, vs, invVs, invR, r, std::sqrt(r), gn, pNonNeg * invR);
+    }
+
+    static inline void evaluatePair(
+        double vg0, double vp0, double vs0,
+        double vg1, double vp1, double vs1,
+        Result& out0, Result& out1) noexcept {
+        if (!ready() || !(vs0 > 0.0 && vs1 > 0.0 &&
+            std::isfinite(vg0) && std::isfinite(vp0) && std::isfinite(vs0) &&
+            std::isfinite(vg1) && std::isfinite(vp1) && std::isfinite(vs1))) [[unlikely]] {
+            out0 = evaluate(vg0, vp0, vs0);
+            out1 = evaluate(vg1, vp1, vs1);
+            return;
+        }
+#if defined(__AVX2__)
+        const __m128d vVs = _mm_set_pd(vs1, vs0);
+        const __m128d vInvVs = _mm_div_pd(_mm_set1_pd(1.0), vVs);
+        const __m128d vR = _mm_mul_pd(vVs, _mm_set1_pd(1.0 / 250.0));
+        const __m128d vRSqrt = _mm_sqrt_pd(vR);
+        const __m128d vInvR = _mm_mul_pd(_mm_set1_pd(250.0), vInvVs);
+        const __m128d vGn = _mm_mul_pd(_mm_set_pd(vg1, vg0), vInvR);
+        const __m128d vPn = _mm_mul_pd(_mm_max_pd(_mm_setzero_pd(), _mm_set_pd(vp1, vp0)), vInvR);
+        alignas(16) double invVsA[2], invRA[2], rA[2], rSqrtA[2], gnA[2], pnA[2];
+        _mm_store_pd(invVsA, vInvVs);
+        _mm_store_pd(invRA, vInvR);
+        _mm_store_pd(rA, vR);
+        _mm_store_pd(rSqrtA, vRSqrt);
+        _mm_store_pd(gnA, vGn);
+        _mm_store_pd(pnA, vPn);
+        out0 = evaluatePrecomp(vg0, vp0, vs0, invVsA[0], invRA[0], rA[0], rSqrtA[0], gnA[0], pnA[0]);
+        out1 = evaluatePrecomp(vg1, vp1, vs1, invVsA[1], invRA[1], rA[1], rSqrtA[1], gnA[1], pnA[1]);
+#else
+        out0 = evaluate(vg0, vp0, vs0);
+        out1 = evaluate(vg1, vp1, vs1);
+#endif
+    }
+
+    static inline Result evaluatePrecomp(double vg, double vp, double vs,
+                                         double invVs, double invR, double r, double rSqrt,
+                                         double gn, double pn) noexcept {
+        using namespace tungsol5881_detail;
+        if (gn <= cutoff) return {};
 
         double sharedTail = -1.0;
-        const bool hasTail = (gn > cutoff && gn < -25.0);
+        const bool hasTail = (gn < -25.0);
         if (hasTail) {
             sharedTail = tailPower((gn - cutoff) / (-25.0 - cutoff));
         }
@@ -76,9 +114,16 @@ public:
         if (vp > 0.0) {
             D1 cachedZero{};
             bool hasZero = false;
+            bool usedDirectRatio = false;
+            D2 directRatio{};
             std::size_t kIdx = 0;
-            const D2 f = family2D(gn, pn, sharedTail, cachedZero, hasZero, kIdx);
-            if (f.v > 0.0) {
+            const D2 f = family2D(gn, pn, sharedTail, cachedZero, hasZero, kIdx, directRatio, usedDirectRatio);
+            D2 ratio{};
+            bool haveRatio = false;
+            if (usedDirectRatio) {
+                ratio = directRatio;
+                haveRatio = (ratio.v > 0.0);
+            } else if (f.v > 0.0) {
                 D1 c = cachedZero;
                 if (!hasZero) {
                     const auto& knot = plateKnots_[kIdx];
@@ -87,20 +132,22 @@ public:
                     c = v3 > 0.0 ? D1{v3, (3.0 * knot.a[3] * dx + 2.0 * knot.b[3]) * dx + knot.c[3]} : D1{};
                 }
                 if (c.v > 1e-18) {
-                    const D2 zg = zeroGrid2D(vs, vp, rSqrt);
-                    if (zg.v > 0.0 || zg.gx != 0.0 || zg.gy != 0.0) {
-                        const double invC = 1.0 / c.v;
-                        const double ratio = f.v * invC;
-                        const double dGn = f.gx * invC;
-                        const double dPn = (f.gy - ratio * c.d) * invC;
-                        out.ia = ratio * zg.v;
-                        out.dIa_dVg = dGn * zg.v * invR;
-                        out.dIa_dVp = dPn * zg.v * invR + ratio * zg.gy;
-                        out.dIa_dVs = (-dGn * gn - dPn * pn) * zg.v * invVs + ratio * zg.gx;
-                    }
+                    const double invC = 1.0 / c.v;
+                    const double rv = f.v * invC;
+                    ratio = {rv, f.gx * invC, (f.gy - rv * c.d) * invC};
+                    haveRatio = true;
                 }
             }
-            if (vs > 175.0 && vs < 295.0 && vg > -24.5 && vg < -10.5 && vp > 150.0 && vp < 460.0) [[unlikely]] {
+            if (haveRatio) {
+                const D2 zg = zeroGrid2D(vs, vp, rSqrt, invVs);
+                if (zg.v > 0.0 || zg.gx != 0.0 || zg.gy != 0.0) {
+                    out.ia = ratio.v * zg.v;
+                    out.dIa_dVg = ratio.gx * zg.v * invR;
+                    out.dIa_dVp = ratio.gy * zg.v * invR + ratio.v * zg.gy;
+                    out.dIa_dVs = (-ratio.gx * gn - ratio.gy * pn) * zg.v * invVs + ratio.v * zg.gx;
+                }
+            }
+            if (vs < 295.0 && vs > 175.0 && vg > -24.5 && vg < -10.5 && vp > 150.0 && vp < 460.0) [[unlikely]] {
                 for (const auto& a : anchors) {
                     const double dg = vg - a.g, dp = vp - a.p, ds = vs - a.s;
                     if (std::abs(dg) >= 2.0 || std::abs(dp) >= 100.0 || std::abs(ds) >= 25.0) continue;
@@ -143,35 +190,81 @@ public:
     }
 
     static Values evaluateValues(double vg, double vp, double vs) noexcept {
-        using namespace tungsol5881_detail;
-        if (!ready()) {
+        if (!ready()) [[unlikely]] {
             const auto r = TungSol5881::evaluate(vg, vp, vs);
             return {r.ia, r.is};
         }
         if (!std::isfinite(vg) || !std::isfinite(vp) || !std::isfinite(vs) || vs <= 0.0) return {};
-
         const double invVs = 1.0 / vs;
         const double invR = 250.0 * invVs;
         const double gn = vg * invR;
-        if (gn <= cutoff) return {};
+        if (gn <= tungsol5881_detail::cutoff) return {};
         const double r = vs * (1.0 / 250.0);
         const double pNonNeg = vp < 0.0 ? 0.0 : vp;
-        const double pn = pNonNeg * invR;
-        const double rSqrt = std::sqrt(r);
+        return evaluateValuesPrecomp(vg, vp, vs, invVs, r, std::sqrt(r), gn, pNonNeg * invR);
+    }
+
+    static inline void evaluateValuesPair(
+        double vg0, double vp0, double vs0,
+        double vg1, double vp1, double vs1,
+        Values& out0, Values& out1) noexcept {
+        if (!ready() || !(vs0 > 0.0 && vs1 > 0.0 &&
+            std::isfinite(vg0) && std::isfinite(vp0) && std::isfinite(vs0) &&
+            std::isfinite(vg1) && std::isfinite(vp1) && std::isfinite(vs1))) [[unlikely]] {
+            out0 = evaluateValues(vg0, vp0, vs0);
+            out1 = evaluateValues(vg1, vp1, vs1);
+            return;
+        }
+#if defined(__AVX2__)
+        const __m128d vVs = _mm_set_pd(vs1, vs0);
+        const __m128d vInvVs = _mm_div_pd(_mm_set1_pd(1.0), vVs);
+        const __m128d vR = _mm_mul_pd(vVs, _mm_set1_pd(1.0 / 250.0));
+        const __m128d vRSqrt = _mm_sqrt_pd(vR);
+        const __m128d vInvR = _mm_mul_pd(_mm_set1_pd(250.0), vInvVs);
+        const __m128d vGn = _mm_mul_pd(_mm_set_pd(vg1, vg0), vInvR);
+        const __m128d vPn = _mm_mul_pd(_mm_max_pd(_mm_setzero_pd(), _mm_set_pd(vp1, vp0)), vInvR);
+        alignas(16) double invVsA[2], rA[2], rSqrtA[2], gnA[2], pnA[2];
+        _mm_store_pd(invVsA, vInvVs);
+        _mm_store_pd(rA, vR);
+        _mm_store_pd(rSqrtA, vRSqrt);
+        _mm_store_pd(gnA, vGn);
+        _mm_store_pd(pnA, vPn);
+        out0 = evaluateValuesPrecomp(vg0, vp0, vs0, invVsA[0], rA[0], rSqrtA[0], gnA[0], pnA[0]);
+        out1 = evaluateValuesPrecomp(vg1, vp1, vs1, invVsA[1], rA[1], rSqrtA[1], gnA[1], pnA[1]);
+#else
+        out0 = evaluateValues(vg0, vp0, vs0);
+        out1 = evaluateValues(vg1, vp1, vs1);
+#endif
+    }
+
+    static inline Values evaluateValuesPrecomp(double vg, double vp, double vs,
+                                               double invVs, double r, double rSqrt,
+                                               double gn, double pn) noexcept {
+        using namespace tungsol5881_detail;
+        if (gn <= cutoff) return {};
 
         double sharedTail = -1.0;
-        const bool hasTail = (gn > cutoff && gn < -25.0);
+        const bool hasTail = (gn < -25.0);
         if (hasTail) {
             sharedTail = tailPower((gn - cutoff) / (-25.0 - cutoff));
         }
 
         Values out{};
         if (vp > 0.0) {
+            double directRatio = 0.0;
+            bool usedDirectRatio = false;
             double cachedZero = 0.0;
             bool hasZero = false;
             std::size_t kIdx = 0;
-            const double fVal = familyVal(gn, pn, sharedTail, cachedZero, hasZero, kIdx);
-            if (fVal > 0.0) {
+            const double fVal = familyValAndRatio(gn, pn, sharedTail, cachedZero, hasZero, kIdx, directRatio, usedDirectRatio);
+            if (usedDirectRatio) {
+                if (directRatio > 0.0) {
+                    const double zgVal = zeroGridVal(vs, vp, rSqrt, invVs);
+                    if (zgVal > 0.0) {
+                        out.ia = directRatio * zgVal;
+                    }
+                }
+            } else if (fVal > 0.0) {
                 double cVal = cachedZero;
                 if (!hasZero) {
                     const auto& knot = plateKnots_[kIdx];
@@ -180,14 +273,14 @@ public:
                     cVal = v3 > 0.0 ? v3 : 0.0;
                 }
                 if (cVal > 1e-18) {
-                    const double zgVal = zeroGridVal(vs, vp, rSqrt);
+                    const double zgVal = zeroGridVal(vs, vp, rSqrt, invVs);
                     if (zgVal > 0.0) {
                         const double invC = 1.0 / cVal;
                         out.ia = (fVal * invC) * zgVal;
                     }
                 }
             }
-            if (vs > 175.0 && vs < 295.0 && vg > -24.5 && vg < -10.5 && vp > 150.0 && vp < 460.0) [[unlikely]] {
+            if (vs < 295.0 && vs > 175.0 && vg > -24.5 && vg < -10.5 && vp > 150.0 && vp < 460.0) [[unlikely]] {
                 for (const auto& a : anchors) {
                     const double dg = vg - a.g, dp = vp - a.p, ds = vs - a.s;
                     if (std::abs(dg) >= 2.0 || std::abs(dp) >= 100.0 || std::abs(ds) >= 25.0) continue;
@@ -390,42 +483,46 @@ private:
     }
 
     static inline std::size_t findCommonPlateKnot(double pn) noexcept {
-        const std::size_t n = plateKnotCount_;
-        if (pn >= plateKnots_[n - 1].x0) [[unlikely]] return n - 1;
-        const std::size_t bin = std::min<std::size_t>(kPlateBins - 1, static_cast<std::size_t>(pn * (double(kPlateBins - 1) / kPlateBinMax)));
-        std::size_t idx = plateBin_[bin];
+        const int n = static_cast<int>(plateKnotCount_);
+        if (pn >= plateKnots_[n - 1].x0) [[unlikely]] return static_cast<std::size_t>(n - 1);
+        const int raw = static_cast<int>(pn * (double(kPlateBins - 1) / kPlateBinMax));
+        const int bin = raw < 0 ? 0 : (raw < int(kPlateBins) ? raw : int(kPlateBins - 1));
+        int idx = plateBin_[static_cast<std::size_t>(bin)];
         while (idx + 1 < n && pn >= plateKnots_[idx + 1].x0) ++idx;
-        return idx;
+        return static_cast<std::size_t>(idx);
     }
 
     static inline std::size_t findScreen300Knot(double p) noexcept {
-        const std::size_t n = screen300KnotCount_;
-        if (p >= screen300Knots_[n - 1].x0) [[unlikely]] return n - 1;
-        const std::size_t bin = std::min<std::size_t>(kCurveBins - 1, static_cast<std::size_t>(p * (double(kCurveBins - 1) / kCurveBinMax)));
-        std::size_t idx = screen300Bin_[bin];
+        const int n = static_cast<int>(screen300KnotCount_);
+        if (p >= screen300Knots_[n - 1].x0) [[unlikely]] return static_cast<std::size_t>(n - 1);
+        const int raw = static_cast<int>(p * (double(kCurveBins - 1) / kCurveBinMax));
+        const int bin = raw < 0 ? 0 : (raw < int(kCurveBins) ? raw : int(kCurveBins - 1));
+        int idx = screen300Bin_[static_cast<std::size_t>(bin)];
         while (idx + 1 < n && p >= screen300Knots_[idx + 1].x0) ++idx;
-        return idx;
+        return static_cast<std::size_t>(idx);
     }
 
     static inline std::size_t findCurveKnot(tungsol5881_detail::Curve f, const std::array<uint8_t, kCurveBins>& bins, double x) noexcept {
-        const std::size_t n = f.size;
-        if (x >= f.data[n - 1].x) [[unlikely]] return n - 1;
-        const std::size_t bin = std::min<std::size_t>(kCurveBins - 1, static_cast<std::size_t>(x * (double(kCurveBins - 1) / kCurveBinMax)));
-        std::size_t idx = bins[bin];
+        const int n = static_cast<int>(f.size);
+        if (x >= f.data[n - 1].x) [[unlikely]] return static_cast<std::size_t>(n - 1);
+        const int raw = static_cast<int>(x * (double(kCurveBins - 1) / kCurveBinMax));
+        const int bin = raw < 0 ? 0 : (raw < int(kCurveBins) ? raw : int(kCurveBins - 1));
+        int idx = bins[static_cast<std::size_t>(bin)];
         while (idx + 1 < n && x >= f.data[idx + 1].x) ++idx;
-        return idx;
+        return static_cast<std::size_t>(idx);
     }
 
     static inline std::size_t findFactorKnot(double x) noexcept {
         using namespace tungsol5881_detail;
         constexpr double lo = factorFirstGrid;
         constexpr double invSpan = double(kFactorBins - 1) / (0.0 - lo);
-        const std::size_t n = screenFactor.size;
-        if (x >= screenFactor.data[n - 1].x) [[unlikely]] return n - 1;
-        const std::size_t bin = std::min<std::size_t>(kFactorBins - 1, static_cast<std::size_t>((x - lo) * invSpan));
-        std::size_t idx = factorBins_[bin];
+        const int n = static_cast<int>(screenFactor.size);
+        if (x >= screenFactor.data[n - 1].x) [[unlikely]] return static_cast<std::size_t>(n - 1);
+        const int raw = static_cast<int>((x - lo) * invSpan);
+        const int bin = raw < 0 ? 0 : (raw < int(kFactorBins) ? raw : int(kFactorBins - 1));
+        int idx = factorBins_[static_cast<std::size_t>(bin)];
         while (idx + 1 < n && x >= screenFactor.data[idx + 1].x) ++idx;
-        return idx;
+        return static_cast<std::size_t>(idx);
     }
 
     static D1 bump1D(double x, double width) noexcept {
@@ -444,7 +541,8 @@ private:
     static double curveVal(tungsol5881_detail::Curve f, std::size_t idx, double x) noexcept {
         const auto& k = f.data[idx];
         const double dx = x - k.x;
-        const double v = ((k.a * dx + k.b) * dx + k.c) * dx + k.d;
+        const double dx2 = dx * dx;
+        const double v = (k.a * dx + k.b) * dx2 + (k.c * dx + k.d);
         return v > 0.0 ? v : 0.0;
     }
 
@@ -459,20 +557,18 @@ private:
         const double dxScalar = pn - knot.x0;
 #if defined(__AVX2__)
         const __m256d dx = _mm256_set1_pd(dxScalar);
+        const __m256d dx2 = _mm256_mul_pd(dx, dx);
         const __m256d va = _mm256_loadu_pd(&knot.a[base]);
         const __m256d vb = _mm256_loadu_pd(&knot.b[base]);
         const __m256d vc = _mm256_loadu_pd(&knot.c[base]);
         const __m256d vd = _mm256_loadu_pd(&knot.d[base]);
-        __m256d v = _mm256_add_pd(_mm256_mul_pd(va, dx), vb);
-        v = _mm256_add_pd(_mm256_mul_pd(v, dx), vc);
-        v = _mm256_add_pd(_mm256_mul_pd(v, dx), vd);
+        __m256d v = _mm256_fmadd_pd(_mm256_fmadd_pd(va, dx, vb), dx2, _mm256_fmadd_pd(vc, dx, vd));
         const __m256d zero = _mm256_setzero_pd();
         const __m256d mask = _mm256_cmp_pd(v, zero, _CMP_GT_OQ);
         v = _mm256_and_pd(v, mask);
         const __m256d c3 = _mm256_set1_pd(3.0);
         const __m256d c2 = _mm256_set1_pd(2.0);
-        __m256d dv = _mm256_add_pd(_mm256_mul_pd(_mm256_mul_pd(c3, va), dx), _mm256_mul_pd(c2, vb));
-        dv = _mm256_add_pd(_mm256_mul_pd(dv, dx), vc);
+        __m256d dv = _mm256_fmadd_pd(_mm256_fmadd_pd(_mm256_mul_pd(c3, va), dx, _mm256_mul_pd(c2, vb)), dx, vc);
         dv = _mm256_and_pd(dv, mask);
         alignas(32) double vs[4], dvs[4];
         _mm256_store_pd(vs, v);
@@ -493,13 +589,12 @@ private:
         const double dxScalar = pn - knot.x0;
 #if defined(__AVX2__)
         const __m256d dx = _mm256_set1_pd(dxScalar);
+        const __m256d dx2 = _mm256_mul_pd(dx, dx);
         const __m256d va = _mm256_loadu_pd(&knot.a[base]);
         const __m256d vb = _mm256_loadu_pd(&knot.b[base]);
         const __m256d vc = _mm256_loadu_pd(&knot.c[base]);
         const __m256d vd = _mm256_loadu_pd(&knot.d[base]);
-        __m256d v = _mm256_add_pd(_mm256_mul_pd(va, dx), vb);
-        v = _mm256_add_pd(_mm256_mul_pd(v, dx), vc);
-        v = _mm256_add_pd(_mm256_mul_pd(v, dx), vd);
+        __m256d v = _mm256_fmadd_pd(_mm256_fmadd_pd(va, dx, vb), dx2, _mm256_fmadd_pd(vc, dx, vd));
         const __m256d zero = _mm256_setzero_pd();
         v = _mm256_and_pd(v, _mm256_cmp_pd(v, zero, _CMP_GT_OQ));
         _mm256_storeu_pd(out, v);
@@ -548,13 +643,12 @@ private:
         const double dxScalar = p - knot.x0;
 #if defined(__AVX2__)
         const __m256d dx = _mm256_set1_pd(dxScalar);
+        const __m256d dx2 = _mm256_mul_pd(dx, dx);
         const __m256d va = _mm256_load_pd(knot.a);
         const __m256d vb = _mm256_load_pd(knot.b);
         const __m256d vc = _mm256_load_pd(knot.c);
         const __m256d vd = _mm256_load_pd(knot.d);
-        __m256d v = _mm256_add_pd(_mm256_mul_pd(va, dx), vb);
-        v = _mm256_add_pd(_mm256_mul_pd(v, dx), vc);
-        v = _mm256_add_pd(_mm256_mul_pd(v, dx), vd);
+        __m256d v = _mm256_fmadd_pd(_mm256_fmadd_pd(va, dx, vb), dx2, _mm256_fmadd_pd(vc, dx, vd));
         const __m256d zero = _mm256_setzero_pd();
         v = _mm256_and_pd(v, _mm256_cmp_pd(v, zero, _CMP_GT_OQ));
         alignas(32) double vs[4];
@@ -646,9 +740,62 @@ private:
         return val > 0.0 ? val : 0.0;
     }
 
-    static D2 family2D(double gn, double pn, double sharedTail, D1& outZero, bool& hasZero, std::size_t& outKnotIdx) noexcept {
+    static inline D2 hermiteTwoInterior1D(double t, double x0, double invH, double h,
+                                          D1 yA, D1 yB,
+                                          double w0a, double w1a, D1 d0, D1 d1,
+                                          double w0b, double w1b, D1 d2,
+                                          D1 cZero, D2& outRatio) noexcept {
+        const bool okA = (d0.v * d1.v > 0.0);
+        const bool okB = (d1.v * d2.v > 0.0);
+        const D1 denA = okA ? (w0a * d1 + w1a * d0) : D1{1.0, 0.0};
+        const D1 denB = okB ? (w0b * d2 + w1b * d1) : D1{1.0, 0.0};
+        const double cSafe = (cZero.v > 1e-18) ? cZero.v : 1.0;
+        const double ab = denA.v * denB.v;
+        const double invAll = 1.0 / (ab * cSafe);
+        D1 s0{}, s1{};
+        if (okA) {
+            const double invDenA = (denB.v * cSafe) * invAll;
+            const D1 numA = (w0a + w1a) * (d0 * d1);
+            const double q = numA.v * invDenA;
+            s0 = {q, (numA.d - q * denA.d) * invDenA};
+        }
+        if (okB) {
+            const double invDenB = (denA.v * cSafe) * invAll;
+            const D1 numB = (w0b + w1b) * (d1 * d2);
+            const double q = numB.v * invDenB;
+            s1 = {q, (numB.d - q * denB.d) * invDenB};
+        }
+        const double u = (t - x0) * invH;
+        const double u2 = u * u, u3 = u2 * u;
+        const double c0 = 2.0 * u3 - 3.0 * u2 + 1.0;
+        const double c1 = (u3 - 2.0 * u2 + u) * h;
+        const double c2 = -2.0 * u3 + 3.0 * u2;
+        const double c3 = (u3 - u2) * h;
+        const D1 val = c0 * yA + c1 * s0 + c2 * yB + c3 * s1;
+        if (val.v <= 0.0) {
+            outRatio = {};
+            return {};
+        }
+        const double dc0 = (6.0 * u2 - 6.0 * u) * invH;
+        const double dc1 = 3.0 * u2 - 4.0 * u + 1.0;
+        const double dc2 = (-6.0 * u2 + 6.0 * u) * invH;
+        const double dc3 = 3.0 * u2 - 2.0 * u;
+        const double d_t = dc0 * yA.v + dc1 * s0.v + dc2 * yB.v + dc3 * s1.v;
+        if (cZero.v > 1e-18) {
+            const double invC = ab * invAll;
+            const double ratio = val.v * invC;
+            outRatio = {ratio, d_t * invC, (val.d - ratio * cZero.d) * invC};
+        } else {
+            outRatio = {};
+        }
+        return {val.v, d_t, val.d};
+    }
+
+    static inline D2 family2D(double gn, double pn, double sharedTail, D1& outZero, bool& hasZero,
+                              std::size_t& outKnotIdx, D2& outRatio, bool& usedDirectRatio) noexcept {
         using namespace tungsol5881_detail;
         hasZero = false;
+        usedDirectRatio = false;
         if (gn <= cutoff) return {};
         const std::size_t kIdx = findCommonPlateKnot(pn);
         outKnotIdx = kIdx;
@@ -675,13 +822,15 @@ private:
             const D1 d0 = (y[1] - y[0]) / 5.0, d1 = (y[2] - y[1]) / 10.0;
             return hermiteBlend(gn, -25.0, -20.0, y[0], endSlope1D(5.0, 10.0, d0, d1), y[1], interiorSlope1D(5.0, 10.0, d0, d1));
         }
+        usedDirectRatio = true;
         if (gn < -10.0) {
             D1 y[4];
             eval4Plate(kIdx, pn, 0, y); // y[0..3] = c0..c3
             outZero = y[3];
             hasZero = true;
             const D1 d0 = (y[1] - y[0]) / 5.0, d1 = (y[2] - y[1]) / 10.0, d2 = (y[3] - y[2]) / 10.0;
-            return hermiteBlend(gn, -20.0, -10.0, y[1], interiorSlope1D(5.0, 10.0, d0, d1), y[2], interiorSlope1D(10.0, 10.0, d1, d2));
+            return hermiteTwoInterior1D(gn, -20.0, 0.1, 10.0, y[1], y[2],
+                                        25.0, 20.0, d0, d1, 30.0, 30.0, d2, y[3], outRatio);
         }
         if (gn < 0.0) {
             D1 y[4];
@@ -689,7 +838,8 @@ private:
             outZero = y[2];
             hasZero = true;
             const D1 d1 = (y[1] - y[0]) / 10.0, d2 = (y[2] - y[1]) / 10.0, d3 = (y[3] - y[2]) / 5.0;
-            return hermiteBlend(gn, -10.0, 0.0, y[1], interiorSlope1D(10.0, 10.0, d1, d2), y[2], interiorSlope1D(10.0, 5.0, d2, d3));
+            return hermiteTwoInterior1D(gn, -10.0, 0.1, 10.0, y[1], y[2],
+                                        30.0, 30.0, d1, d2, 20.0, 25.0, d3, y[2], outRatio);
         }
         if (gn < 5.0) {
             D1 y[4];
@@ -697,7 +847,8 @@ private:
             outZero = y[1];
             hasZero = true;
             const D1 d2 = (y[1] - y[0]) / 10.0, d3 = (y[2] - y[1]) / 5.0, d4 = (y[3] - y[2]) / 5.0;
-            return hermiteBlend(gn, 0.0, 5.0, y[1], interiorSlope1D(10.0, 5.0, d2, d3), y[2], interiorSlope1D(5.0, 5.0, d3, d4));
+            return hermiteTwoInterior1D(gn, 0.0, 0.2, 5.0, y[1], y[2],
+                                        20.0, 25.0, d2, d3, 15.0, 15.0, d4, y[1], outRatio);
         }
         if (gn < 10.0) {
             D1 y[4];
@@ -705,17 +856,44 @@ private:
             outZero = y[0];
             hasZero = true;
             const D1 d3 = (y[1] - y[0]) / 5.0, d4 = (y[2] - y[1]) / 5.0, d5 = (y[3] - y[2]) / 5.0;
-            return hermiteBlend(gn, 5.0, 10.0, y[1], interiorSlope1D(5.0, 5.0, d3, d4), y[2], interiorSlope1D(5.0, 5.0, d4, d5));
+            return hermiteTwoInterior1D(gn, 5.0, 0.2, 5.0, y[1], y[2],
+                                        15.0, 15.0, d3, d4, 15.0, 15.0, d5, y[0], outRatio);
         }
+        usedDirectRatio = false;
         D1 y[4];
         eval4Plate(kIdx, pn, 4, y); // y[0..2] = c4..c6
         const D1 d4 = (y[1] - y[0]) / 5.0, d5 = (y[2] - y[1]) / 5.0;
         return hermiteBlend(gn, 10.0, 15.0, y[1], interiorSlope1D(5.0, 5.0, d4, d5), y[2], endSlope1D(5.0, 5.0, d5, d4));
     }
 
-    static double familyVal(double gn, double pn, double sharedTail, double& outZero, bool& hasZero, std::size_t& outKnotIdx) noexcept {
+    static inline double hermiteTwoInteriorVal(double t, double x0, double invH, double h,
+                                               double yA, double yB,
+                                               double w0a, double w1a, double d0, double d1,
+                                               double w0b, double w1b, double d2,
+                                               double cZero, double& outRatio) noexcept {
+        const bool okA = (d0 * d1 > 0.0);
+        const bool okB = (d1 * d2 > 0.0);
+        const double denA = okA ? (w0a * d1 + w1a * d0) : 1.0;
+        const double denB = okB ? (w0b * d2 + w1b * d1) : 1.0;
+        const double cSafe = (cZero > 1e-18) ? cZero : 1.0;
+        const double ab = denA * denB;
+        const double invAll = 1.0 / (ab * cSafe);
+        const double s0 = okA ? ((w0a + w1a) * d0 * d1 * (denB * cSafe) * invAll) : 0.0;
+        const double s1 = okB ? ((w0b + w1b) * d1 * d2 * (denA * cSafe) * invAll) : 0.0;
+        const double u = (t - x0) * invH;
+        const double u2 = u * u, u3 = u2 * u;
+        const double fVal = (2.0 * u3 - 3.0 * u2 + 1.0) * yA + ((u3 - 2.0 * u2 + u) * h) * s0 +
+                            (-2.0 * u3 + 3.0 * u2) * yB + ((u3 - u2) * h) * s1;
+        outRatio = (fVal > 0.0 && cZero > 1e-18) ? (fVal * (ab * invAll)) : 0.0;
+        return fVal > 0.0 ? fVal : 0.0;
+    }
+
+    static inline double familyValAndRatio(double gn, double pn, double sharedTail,
+                                           double& outZero, bool& hasZero, std::size_t& outKnotIdx,
+                                           double& outRatio, bool& usedDirectRatio) noexcept {
         using namespace tungsol5881_detail;
         hasZero = false;
+        usedDirectRatio = false;
         if (gn <= cutoff) return 0.0;
         const std::size_t kIdx = findCommonPlateKnot(pn);
         outKnotIdx = kIdx;
@@ -728,51 +906,57 @@ private:
         if (gn > 15.0) {
             double y[4];
             eval4PlateValues(kIdx, pn, 4, y);
-            const double s6 = endSlopeVal(5.0, 5.0, (y[2] - y[1]) / 5.0, (y[1] - y[0]) / 5.0);
+            const double s6 = endSlopeVal(5.0, 5.0, (y[2] - y[1]) * 0.2, (y[1] - y[0]) * 0.2);
             const double val = y[2] + s6 * (gn - 15.0);
             return val > 0.0 ? val : 0.0;
         }
         if (gn < -20.0) {
             double y[4];
             eval4PlateValues(kIdx, pn, 0, y);
-            const double d0 = (y[1] - y[0]) / 5.0, d1 = (y[2] - y[1]) / 10.0;
+            const double d0 = (y[1] - y[0]) * 0.2, d1 = (y[2] - y[1]) * 0.1;
             return hermiteBlendVal(gn, -25.0, -20.0, y[0], endSlopeVal(5.0, 10.0, d0, d1), y[1], interiorSlopeVal(5.0, 10.0, d0, d1));
         }
+        usedDirectRatio = true;
         if (gn < -10.0) {
             double y[4];
-            eval4PlateValues(kIdx, pn, 0, y);
+            eval4PlateValues(kIdx, pn, 0, y); // y[0..3] = c0..c3
             outZero = y[3];
             hasZero = true;
-            const double d0 = (y[1] - y[0]) / 5.0, d1 = (y[2] - y[1]) / 10.0, d2 = (y[3] - y[2]) / 10.0;
-            return hermiteBlendVal(gn, -20.0, -10.0, y[1], interiorSlopeVal(5.0, 10.0, d0, d1), y[2], interiorSlopeVal(10.0, 10.0, d1, d2));
+            const double d0 = (y[1] - y[0]) * 0.2, d1 = (y[2] - y[1]) * 0.1, d2 = (y[3] - y[2]) * 0.1;
+            return hermiteTwoInteriorVal(gn, -20.0, 0.1, 10.0, y[1], y[2],
+                                         25.0, 20.0, d0, d1, 30.0, 30.0, d2, y[3], outRatio);
         }
         if (gn < 0.0) {
             double y[4];
-            eval4PlateValues(kIdx, pn, 1, y);
+            eval4PlateValues(kIdx, pn, 1, y); // y[0..3] = c1..c4
             outZero = y[2];
             hasZero = true;
-            const double d1 = (y[1] - y[0]) / 10.0, d2 = (y[2] - y[1]) / 10.0, d3 = (y[3] - y[2]) / 5.0;
-            return hermiteBlendVal(gn, -10.0, 0.0, y[1], interiorSlopeVal(10.0, 10.0, d1, d2), y[2], interiorSlopeVal(10.0, 5.0, d2, d3));
+            const double d1 = (y[1] - y[0]) * 0.1, d2 = (y[2] - y[1]) * 0.1, d3 = (y[3] - y[2]) * 0.2;
+            return hermiteTwoInteriorVal(gn, -10.0, 0.1, 10.0, y[1], y[2],
+                                         30.0, 30.0, d1, d2, 20.0, 25.0, d3, y[2], outRatio);
         }
         if (gn < 5.0) {
             double y[4];
-            eval4PlateValues(kIdx, pn, 2, y);
+            eval4PlateValues(kIdx, pn, 2, y); // y[0..3] = c2..c5
             outZero = y[1];
             hasZero = true;
-            const double d2 = (y[1] - y[0]) / 10.0, d3 = (y[2] - y[1]) / 5.0, d4 = (y[3] - y[2]) / 5.0;
-            return hermiteBlendVal(gn, 0.0, 5.0, y[1], interiorSlopeVal(10.0, 5.0, d2, d3), y[2], interiorSlopeVal(5.0, 5.0, d3, d4));
+            const double d2 = (y[1] - y[0]) * 0.1, d3 = (y[2] - y[1]) * 0.2, d4 = (y[3] - y[2]) * 0.2;
+            return hermiteTwoInteriorVal(gn, 0.0, 0.2, 5.0, y[1], y[2],
+                                         20.0, 25.0, d2, d3, 15.0, 15.0, d4, y[1], outRatio);
         }
         if (gn < 10.0) {
             double y[4];
-            eval4PlateValues(kIdx, pn, 3, y);
+            eval4PlateValues(kIdx, pn, 3, y); // y[0..3] = c3..c6
             outZero = y[0];
             hasZero = true;
-            const double d3 = (y[1] - y[0]) / 5.0, d4 = (y[2] - y[1]) / 5.0, d5 = (y[3] - y[2]) / 5.0;
-            return hermiteBlendVal(gn, 5.0, 10.0, y[1], interiorSlopeVal(5.0, 5.0, d3, d4), y[2], interiorSlopeVal(5.0, 5.0, d4, d5));
+            const double d3 = (y[1] - y[0]) * 0.2, d4 = (y[2] - y[1]) * 0.2, d5 = (y[3] - y[2]) * 0.2;
+            return hermiteTwoInteriorVal(gn, 5.0, 0.2, 5.0, y[1], y[2],
+                                         15.0, 15.0, d3, d4, 15.0, 15.0, d5, y[0], outRatio);
         }
+        usedDirectRatio = false;
         double y[4];
         eval4PlateValues(kIdx, pn, 4, y);
-        const double d4 = (y[1] - y[0]) / 5.0, d5 = (y[2] - y[1]) / 5.0;
+        const double d4 = (y[1] - y[0]) * 0.2, d5 = (y[2] - y[1]) * 0.2;
         return hermiteBlendVal(gn, 10.0, 15.0, y[1], interiorSlopeVal(5.0, 5.0, d4, d5), y[2], endSlopeVal(5.0, 5.0, d5, d4));
     }
 
@@ -786,26 +970,26 @@ private:
         return curveVal(f, findCurveKnot(f, screenBins_[idx], p), p);
     }
 
-    static D2 zeroGrid2D(double s, double p, double rSqrt) noexcept {
+    static inline D2 zeroGrid2D(double s, double p, double rSqrt, double invVs) noexcept {
         using namespace tungsol5881_detail;
         if (s > 300.0) {
             const double ratio = s * (1.0 / 300.0);
             const double s3Sqrt = rSqrt * sqrt250Over300_;
             const double r15 = ratio * s3Sqrt;
-            const double dr15_ds = 1.5 * s3Sqrt / 300.0;
-            const D1 c4 = sc1D(4, p / ratio);
+            const double dr15_ds = 1.5 * s3Sqrt * (1.0 / 300.0);
+            const D1 c4 = sc1D(4, p * (300.0 * invVs));
             double outV = c4.v * r15;
-            double outDs = (-c4.d * p / (ratio * s)) * r15 + c4.v * dr15_ds;
+            double outDs = (-c4.d * p * (300.0 * invVs) * invVs) * r15 + c4.v * dr15_ds;
             double outDp = c4.d * s3Sqrt;
             if (s < 400.0) {
                 D1 y[3];
                 D1 c4d;
                 eval4Screen300(findScreen300Knot(p), p, y, c4d);
-                const D1 wanted = endSlope1D(50.0, 100.0, (y[2] - y[1]) / 50.0, (y[1] - y[0]) / 100.0);
+                const D1 wanted = endSlope1D(50.0, 100.0, (y[2] - y[1]) * (1.0 / 50.0), (y[1] - y[0]) * 0.01);
                 const D1 pVar{p, 1.0};
-                const D1 homogeneous = (1.5 * y[2] - pVar * c4d) / 300.0;
+                const D1 homogeneous = (1.5 * y[2] - pVar * c4d) * (1.0 / 300.0);
                 const D1 diff = wanted - homogeneous;
-                const double fade = 1.0 - (s - 300.0) / 100.0;
+                const double fade = 1.0 - (s - 300.0) * 0.01;
                 const double fade2 = fade * fade;
                 const double fade3 = fade2 * fade;
                 const double w = (s - 300.0) * fade3;
@@ -908,19 +1092,19 @@ private:
         return out.v > 0.0 ? out : D2{};
     }
 
-    static double zeroGridVal(double s, double p, double rSqrt) noexcept {
+    static inline double zeroGridVal(double s, double p, double rSqrt, double invVs) noexcept {
         using namespace tungsol5881_detail;
         if (s > 300.0) {
             const double ratio = s * (1.0 / 300.0);
             const double r15 = ratio * (rSqrt * sqrt250Over300_);
-            double outV = scVal(4, p / ratio) * r15;
+            double outV = scVal(4, p * (300.0 * invVs)) * r15;
             if (s < 400.0) {
                 double y[3];
                 double c4d = 0.0;
                 eval4Screen300Val(findScreen300Knot(p), p, y, c4d);
-                const double wanted = endSlopeVal(50.0, 100.0, (y[2] - y[1]) / 50.0, (y[1] - y[0]) / 100.0);
-                const double homogeneous = (1.5 * y[2] - p * c4d) / 300.0;
-                const double fade = 1.0 - (s - 300.0) / 100.0;
+                const double wanted = endSlopeVal(50.0, 100.0, (y[2] - y[1]) * (1.0 / 50.0), (y[1] - y[0]) * 0.01);
+                const double homogeneous = (1.5 * y[2] - p * c4d) * (1.0 / 300.0);
+                const double fade = 1.0 - (s - 300.0) * 0.01;
                 outV += (s - 300.0) * (wanted - homogeneous) * fade * fade * fade;
             }
             return outV > 0.0 ? outV : 0.0;
@@ -1031,7 +1215,7 @@ private:
         return curveVal(screenTrace, findCurveKnot(screenTrace, traceBins_, p), p);
     }
 
-    static D1 screenFactor1D(double gn, double sharedTail) noexcept {
+    static inline D1 screenFactor1D(double gn, double sharedTail) noexcept {
         using namespace tungsol5881_detail;
         if (gn <= cutoff) return {};
         if (gn < factorFirstGrid) {
@@ -1045,7 +1229,7 @@ private:
         return curve1D(screenFactor, findFactorKnot(gn), gn);
     }
 
-    static double screenFactorVal(double gn, double sharedTail) noexcept {
+    static inline double screenFactorVal(double gn, double sharedTail) noexcept {
         using namespace tungsol5881_detail;
         if (gn <= cutoff) return 0.0;
         if (gn < factorFirstGrid) {

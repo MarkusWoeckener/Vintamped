@@ -211,6 +211,9 @@ public:
         return drive;
     }
     void commitCoupled() noexcept { inputStage_.commit();coupled_.commit(); }
+    void warmStartDynamicRails(double dPreamp,double dPI,double dBias,double dPlate,double dScreen) noexcept {
+        coupled_.warmStartForRailDelta(dPreamp,dPI,dBias,dPlate,dScreen);
+    }
     struct TrialState {
         DualInputStage::TrialState input{};
         BassmanV2PI::TrialState coupled{};

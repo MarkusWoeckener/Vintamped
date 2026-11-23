@@ -160,10 +160,19 @@ public:
         trialE_=secondary+secondaryR*trialI_+trialLeak_;trialM_=magCurrent_+(trialE_+emf_)*magG_;
         DynamicResidualEvaluation out;
         result_.secondary=secondary;result_.plateCurrent=0;result_.screenCurrent=0;double totalPlate[2]{};residual_=0;
+        wdf::TungSol5881Fast::Values pairTubes[2];
+        [&]<class T>(){
+            if constexpr(requires{T::evaluateValuesPair(state[2],state[0],state[1],state[5],state[3],state[4],pairTubes[0],pairTubes[1]);})
+                T::evaluateValuesPair(state[2],state[0],state[1],state[5],state[3],state[4],pairTubes[0],pairTubes[1]);
+            else{
+                pairTubes[0]=T::evaluateValues(state[2],state[0],state[1]);
+                pairTubes[1]=T::evaluateValues(state[5],state[3],state[4]);
+            }
+        }.template operator()<wdf::TungSol5881Fast>();
         for(int k=0;k<2;++k){
             const double p=state[3*k],s=state[3*k+1],g=state[3*k+2],sign=k?1.:-1.;
             const double ii=gi_*g-capHist_[k][0],io=go_*p-capHist_[k][1],im=gm_*(g-p)-capHist_[k][2];
-            const auto tube=wdf::TungSol5881Fast::evaluateValues(g,p,s);
+            const auto& tube=pairTubes[k];
             const double jp=tube.ia+io-im;
             const double source=plateRail+sign*halfTurnsRatio*trialE_;
             const double ig=g>0?g*g/1000.:0;
@@ -186,10 +195,19 @@ public:
         trialE_=secondary+secondaryR*trialI_+trialLeak_;trialM_=magCurrent_+(trialE_+emf_)*magG_;
         DynamicEvaluation out;out.dSecondary=port.conductance+magG_*(1+z_*port.conductance);out.dFeedback=1+magG_*z_;
         result_.secondary=secondary;result_.plateCurrent=0;result_.screenCurrent=0;double totalPlate[2]{};residual_=0;
+        wdf::TungSol5881Fast::Result pairTubes[2];
+        [&]<class T>(){
+            if constexpr(requires{T::evaluatePair(state[2],state[0],state[1],state[5],state[3],state[4],pairTubes[0],pairTubes[1]);})
+                T::evaluatePair(state[2],state[0],state[1],state[5],state[3],state[4],pairTubes[0],pairTubes[1]);
+            else{
+                pairTubes[0]=T::evaluate(state[2],state[0],state[1]);
+                pairTubes[1]=T::evaluate(state[5],state[3],state[4]);
+            }
+        }.template operator()<wdf::TungSol5881Fast>();
         for(int k=0;k<2;++k){
             const double p=state[3*k],s=state[3*k+1],g=state[3*k+2],sign=k?1.:-1.;
             const double ii=gi_*g-capHist_[k][0],io=go_*p-capHist_[k][1],im=gm_*(g-p)-capHist_[k][2];
-            const auto tube=wdf::TungSol5881Fast::evaluate(g,p,s);
+            const auto& tube=pairTubes[k];
             const double jp=tube.ia+io-im,jpP=tube.dIa_dVp+go_+gm_,jpS=tube.dIa_dVs,jpG=tube.dIa_dVg-gm_;
             const double source=plateRail+sign*halfTurnsRatio*trialE_;
             const double ig=g>0?g*g/1000.:0,dig=g>0?2*g/1000.:0;

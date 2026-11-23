@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#if defined(__AVX2__)
+#include <immintrin.h>
+#endif
 
 namespace dsp::circuits::poweramps {
 // Original Fender 5F6-A I-EG passive supply topology. Nominal transformer
@@ -39,8 +42,10 @@ public:
         parameters_=p;++parametersEpoch_;updateMainsStep();build();
     }
     const Parameters& getParameters()const noexcept{return parameters_;}
-    void setSwitches(bool powerOn,bool standbyPlay,int groundPosition)noexcept{
-        power_=powerOn;const int selected=std::clamp(groundPosition,0,1);
+    bool setSwitches(bool powerOn,bool standbyPlay,int groundPosition)noexcept{
+        const int selected=std::clamp(groundPosition,0,1);
+        const bool changed=(powerOn!=power_)||(selected!=ground_)||(standbyPlay!=play_);
+        power_=powerOn;
         if(selected!=ground_){groundImpulse_+=50e-9*((selected==0?1.:0.)-(ground_==0?1.:0.))*parameters_.mainsRms*std::sqrt(2.)*std::sin(phase_);ground_=selected;}
         if(standbyPlay!=play_){
             if(standbyPlay){
@@ -54,6 +59,7 @@ public:
             }
             play_=standbyPlay;build();
         }
+        return changed;
     }
     // Initial rails are explicit capacitor conditions, not a regulated target.
     void reset()noexcept{reset(Rails{},0,0);}
@@ -125,27 +131,56 @@ private:
     std::array<double,7>nodes_{},gcap_{};std::array<CapacitorState,7>caps_{};
     Mat inverse_{};std::array<int,5>map_{};int count_=4;
     double chokeG_=0,chokeCurrent_=0,chokeVoltage_=0,trialChoke_=0;
-    double biasInv00_=0,biasInv01_=0,biasInv11_=0;
-    Vec histOpen_{};double histChoke_=0,biasOpen0_=0,biasOpen1_=0;
+    double biasInv00_=0,biasInv01_=0,biasInv11_=0,invZ_=0.0,invBiasDenom_=0.0;
+    alignas(32) std::array<std::array<double,4>,4> invCol4_{};
+    alignas(32) std::array<double,8> histOpen_{};double histChoke_=0,biasOpen0_=0,biasOpen1_=0;
     double rectifierCurrent_=0,biasCurrent_=0,lastResidual_=0;bool converged_=true;
     CapacitorState groundCap_{},trialGround_{};
     double lastChassis_=0,trialChassis_=0,groundImpulse_=0;
     double dPhase_=0,sinStep_=0,cosStep_=1,sinPhase_=0,cosPhase_=1;int trigSyncCount_=0;
-    void updateMainsStep()noexcept{dPhase_=2*std::numbers::pi*parameters_.mainsHz/rate_;sinStep_=std::sin(dPhase_);cosStep_=std::cos(dPhase_);}
     void syncPhaseTrig()noexcept{trigSyncCount_=0;sinPhase_=std::sin(phase_);cosPhase_=std::cos(phase_);}
+    double hvAcPeak_=0,biasAcPeak_=0,linePeak_=0,lineSlopePeak_=0;
+    void updateMainsStep()noexcept{
+        dPhase_=2*std::numbers::pi*parameters_.mainsHz/rate_;
+        sinStep_=std::sin(dPhase_);cosStep_=std::cos(dPhase_);
+        const double ratio=parameters_.mainsRms/117.;
+        hvAcPeak_=parameters_.highVoltageRms*std::sqrt(2.)*ratio;
+        biasAcPeak_=parameters_.biasTapRms*std::sqrt(2.)*ratio;
+        linePeak_=parameters_.mainsRms*std::sqrt(2.);
+        lineSlopePeak_=linePeak_*2*std::numbers::pi*parameters_.mainsHz;
+    }
     struct BuildCacheEntry {
         double rate=0;bool play=true;uint64_t epoch=0,stamp=0;bool valid=false;
         std::array<double,7> gcap{};std::array<int,5> map{};int count=4;
-        double chokeG=0,biasInv00=0,biasInv01=0,biasInv11=0;
+        double chokeG=0,biasInv00=0,biasInv01=0,biasInv11=0,invZ=0.0,invBiasDenom=0.0;
         Mat inverse{};
+        alignas(32) std::array<std::array<double,4>,4> invCol4{};
     };
     std::array<BuildCacheEntry,4> buildCache_{};uint64_t parametersEpoch_=0,cacheStamp_=0;
     void build()noexcept;
     void updateHistoryOpen()noexcept{
-        Vec rhs{};for(int i=0;i<5;++i)rhs[map_[i]]+=gcap_[i]*caps_[i].voltage+caps_[i].current;
         histChoke_=chokeG_*(chokeVoltage_+(2*rate_*parameters_.chokeHenries-parameters_.chokeResistance)*chokeCurrent_);
+#if defined(__AVX2__)
+        if(play_){
+            const double r0=((gcap_[0]*caps_[0].voltage+caps_[0].current)+(gcap_[1]*caps_[1].voltage+caps_[1].current))-histChoke_;
+            const double r1=(gcap_[2]*caps_[2].voltage+caps_[2].current)+histChoke_;
+            const double r2=gcap_[3]*caps_[3].voltage+caps_[3].current;
+            const double r3=gcap_[4]*caps_[4].voltage+caps_[4].current;
+            __m256d h=_mm256_mul_pd(_mm256_loadu_pd(&invCol4_[0][0]),_mm256_set1_pd(r0));
+            h=_mm256_add_pd(h,_mm256_mul_pd(_mm256_loadu_pd(&invCol4_[1][0]),_mm256_set1_pd(r1)));
+            h=_mm256_add_pd(h,_mm256_mul_pd(_mm256_loadu_pd(&invCol4_[2][0]),_mm256_set1_pd(r2)));
+            h=_mm256_add_pd(h,_mm256_mul_pd(_mm256_loadu_pd(&invCol4_[3][0]),_mm256_set1_pd(r3)));
+            _mm256_storeu_pd(&histOpen_[0],h);
+        }else{
+            Vec rhs{};for(int i=0;i<5;++i)rhs[map_[i]]+=gcap_[i]*caps_[i].voltage+caps_[i].current;
+            rhs[map_[1]]-=histChoke_;rhs[map_[2]]+=histChoke_;
+            for(int i=0;i<count_;++i){double s=0;for(int j=0;j<count_;++j)s+=inverse_[i][j]*rhs[j];histOpen_[i]=s;}
+        }
+#else
+        Vec rhs{};for(int i=0;i<5;++i)rhs[map_[i]]+=gcap_[i]*caps_[i].voltage+caps_[i].current;
         rhs[map_[1]]-=histChoke_;rhs[map_[2]]+=histChoke_;
         for(int i=0;i<count_;++i){double s=0;for(int j=0;j<count_;++j)s+=inverse_[i][j]*rhs[j];histOpen_[i]=s;}
+#endif
         const double br0=gcap_[5]*caps_[5].voltage+caps_[5].current;
         const double br1=gcap_[6]*caps_[6].voltage+caps_[6].current;
         biasOpen0_=biasInv00_*br0+biasInv01_*br1;
@@ -158,6 +193,7 @@ inline void BassmanPowerSupply::build()noexcept{
             e.stamp=++cacheStamp_;
             gcap_=e.gcap;map_=e.map;count_=e.count;chokeG_=e.chokeG;
             inverse_=e.inverse;biasInv00_=e.biasInv00;biasInv01_=e.biasInv01;biasInv11_=e.biasInv11;
+            invCol4_=e.invCol4;invZ_=e.invZ;invBiasDenom_=e.invBiasDenom;
             updateHistoryOpen();
             return;
         }
@@ -174,46 +210,87 @@ inline void BassmanPowerSupply::build()noexcept{
         for(int i=0;i<5;++i)if(i!=k){double m=a[i][k];for(int j=0;j<5;++j){a[i][j]-=m*a[k][j];inverse_[i][j]-=m*inverse_[k][j];}}}
     const double aa=gcap_[5]+1./15000,dd=gcap_[6]+1./15000+1./56000,det=aa*dd-1./(15000.*15000.);
     biasInv00_=dd/det;biasInv01_=(1./15000)/det;biasInv11_=aa/det;
+    invZ_=1.0/inverse_[map_[0]][map_[0]];
+    invBiasDenom_=1.0/(biasInv00_+parameters_.biasResistance);
+    invCol4_={};
+    if(play_){for(int j=0;j<4;++j)for(int i=0;i<4;++i)invCol4_[j][i]=inverse_[i][j];}
     std::size_t victim=0;
     for(std::size_t idx=1;idx<buildCache_.size();++idx)
         if(!buildCache_[idx].valid||(buildCache_[victim].valid&&buildCache_[idx].stamp<buildCache_[victim].stamp))victim=idx;
-    buildCache_[victim]={rate_,play_,parametersEpoch_,++cacheStamp_,true,gcap_,map_,count_,chokeG_,biasInv00_,biasInv01_,biasInv11_,inverse_};
+    buildCache_[victim]={rate_,play_,parametersEpoch_,++cacheStamp_,true,gcap_,map_,count_,chokeG_,biasInv00_,biasInv01_,biasInv11_,invZ_,invBiasDenom_,inverse_,invCol4_};
     updateHistoryOpen();
 }
 inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,double chassisVoltage)noexcept{
-    const double sine=sinPhase_*cosStep_+cosPhase_*sinStep_,ratio=parameters_.mainsRms/117;
-    const double ac=power_?parameters_.highVoltageRms*std::sqrt(2.)*ratio*sine:0;
-    const double biasAC=power_?parameters_.biasTapRms*std::sqrt(2.)*ratio*sine:0;
-    const int m1=map_[1],m2=map_[2],m3=map_[3],m4=map_[4];
+    const double sine=sinPhase_*cosStep_+cosPhase_*sinStep_;
+    const double ac=power_?hvAcPeak_*sine:0.0;
+    const double biasAC=power_?biasAcPeak_*sine:0.0;
+    const int cathode=map_[0];const double z=inverse_[cathode][cathode];
+    double vOpen=0.0;
     Vec open{};
+#if defined(__AVX2__)
+    __m256d vOpen4=_mm256_setzero_pd();
+    if(play_){
+        __m256d sum=_mm256_mul_pd(_mm256_loadu_pd(&invCol4_[0][0]),_mm256_set1_pd(load.plate));
+        sum=_mm256_add_pd(sum,_mm256_mul_pd(_mm256_loadu_pd(&invCol4_[1][0]),_mm256_set1_pd(load.screen)));
+        sum=_mm256_add_pd(sum,_mm256_mul_pd(_mm256_loadu_pd(&invCol4_[2][0]),_mm256_set1_pd(load.phaseInverter)));
+        sum=_mm256_add_pd(sum,_mm256_mul_pd(_mm256_loadu_pd(&invCol4_[3][0]),_mm256_set1_pd(load.preamp)));
+        vOpen4=_mm256_sub_pd(_mm256_loadu_pd(&histOpen_[0]),sum);
+        vOpen=_mm_cvtsd_f64(_mm256_castpd256_pd128(vOpen4));
+    }else{
+        const int m1=map_[1],m2=map_[2],m3=map_[3],m4=map_[4];
+        for(int i=0;i<count_;++i)open[i]=histOpen_[i]-(inverse_[i][m1]*load.plate+inverse_[i][m2]*load.screen+inverse_[i][m3]*load.phaseInverter+inverse_[i][m4]*load.preamp);
+        vOpen=open[cathode];
+    }
+#else
+    const int m1=map_[1],m2=map_[2],m3=map_[3],m4=map_[4];
     for(int i=0;i<count_;++i)open[i]=histOpen_[i]-(inverse_[i][m1]*load.plate+inverse_[i][m2]*load.screen+inverse_[i][m3]*load.phaseInverter+inverse_[i][m4]*load.preamp);
-    const int cathode=map_[0];const double z=inverse_[cathode][cathode],vOpen=open[cathode];
-    auto rectifier=[&](double voltage){
-        const double emission=parameters_.emission;
-        auto a=gz34Anode(ac-voltage,parameters_.anodeSourceResistance*emission);
-        auto b=gz34Anode(-ac-voltage,parameters_.anodeSourceResistance*emission);
-        return CurrentSlope{emission*(a.current+b.current),emission*(a.conductance+b.conductance)};
-    };
+    vOpen=open[cathode];
+#endif
+    const double absAc=std::abs(ac),emission=parameters_.emission,rSrc=parameters_.anodeSourceResistance*emission;
     double v=vOpen;rectifierCurrent_=0;lastResidual_=0;converged_=true;
-    if(parameters_.emission>0&&vOpen<std::abs(ac)){
-        double low=vOpen,high=std::abs(ac);v=std::clamp(nodes_[0],low,high);
+    if(emission>0&&vOpen<absAc){
+        double low=vOpen,high=absAc;v=std::clamp(nodes_[0],low,high);
+        const bool singleBranch=(low>=0.0);
+        auto rectifier=[&](double voltage) noexcept {
+            if(singleBranch){
+                auto a=gz34Anode(absAc-voltage,rSrc);
+                return CurrentSlope{emission*a.current,emission*a.conductance};
+            }
+            auto a=gz34Anode(ac-voltage,rSrc);
+            auto b=gz34Anode(-ac-voltage,rSrc);
+            return CurrentSlope{emission*(a.current+b.current),emission*(a.conductance+b.conductance)};
+        };
+        CurrentSlope lastDiode{};bool convergedLoop=false;
         for(int iter=0;iter<24;++iter){const auto diode=rectifier(v);const double f=v-vOpen-z*diode.current;
-            if(std::abs(f)<1e-12)break;
+            if(std::abs(f)<1e-12){lastDiode=diode;convergedLoop=true;break;}
             if(f>0)high=v;else low=v;
             double next=v-f/(1+z*diode.conductance);v=(next>low&&next<high)?next:.5*(low+high);
         }
-        const auto diode=rectifier(v);rectifierCurrent_=diode.current;
-        lastResidual_=std::abs((v-vOpen)/z-diode.current);converged_=lastResidual_<2e-9;
+        const auto diode=convergedLoop?lastDiode:rectifier(v);
+        rectifierCurrent_=diode.current;
+        lastResidual_=std::abs((v-vOpen)*invZ_-diode.current);converged_=lastResidual_<2e-9;
     }
+#if defined(__AVX2__)
+    if(play_){
+        const __m256d n14=(rectifierCurrent_!=0.0)
+            ?_mm256_add_pd(vOpen4,_mm256_mul_pd(_mm256_loadu_pd(&invCol4_[0][0]),_mm256_set1_pd(rectifierCurrent_)))
+            :vOpen4;
+        _mm256_storeu_pd(&nodes_[1],n14);
+        nodes_[0]=nodes_[1];
+    }else{
+        for(int i=0;i<5;++i)nodes_[i]=open[map_[i]]+inverse_[map_[i]][cathode]*rectifierCurrent_;
+    }
+#else
     for(int i=0;i<5;++i)nodes_[i]=open[map_[i]]+inverse_[map_[i]][cathode]*rectifierCurrent_;
+#endif
     trialChoke_=chokeG_*(nodes_[1]-nodes_[2])+histChoke_;
     const double b0=biasOpen0_-biasInv01_*load.bias,b1=biasOpen1_-biasInv11_*load.bias;
     const double threshold=biasAC+parameters_.biasForwardDrop;
-    biasCurrent_=std::max(0.,(b0-threshold)/(biasInv00_+parameters_.biasResistance));
+    biasCurrent_=std::max(0.,(b0-threshold)*invBiasDenom_);
     nodes_[5]=b0-biasInv00_*biasCurrent_;nodes_[6]=b1-biasInv01_*biasCurrent_;
     // Both ground-switch wires are before Power/fuse. This capacitor therefore
     // still sees mains when Power is off. It does not inject invented audio hum.
-    const double line=ground_==0?parameters_.mainsRms*std::sqrt(2.)*sine:0;
+    const double line=ground_==0?linePeak_*sine:0;
     const double gv=line-chassisVoltage;
     // Differentiate the known sinusoidal source analytically. Trapezoidal
     // current histories for a prescribed voltage would create an undamped
@@ -221,7 +298,7 @@ inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,doubl
     double lineSlope=0;
     if(ground_==0){
         const double cosine=cosPhase_*cosStep_-sinPhase_*sinStep_;
-        lineSlope=parameters_.mainsRms*std::sqrt(2.)*2*std::numbers::pi*parameters_.mainsHz*cosine;
+        lineSlope=lineSlopePeak_*cosine;
     }
     trialChassis_=chassisVoltage;
     trialGround_={gv,50e-9*(lineSlope-(chassisVoltage-lastChassis_)*rate_)+groundImpulse_*rate_};

@@ -333,6 +333,9 @@ public:
     inline void setPedalType(PedalType pedal) noexcept {
         if (pedalType_ != pedal) {
             pedalType_ = pedal;
+            applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
+            applyPedalTone(smoothedPedalTone_.getCurrentValue());
+            applyPedalLevel(smoothedPedalLevel_.getCurrentValue());
             updateInputCoupling();
         }
     }
@@ -967,8 +970,13 @@ public:
             // 6. Continuous Studio Reverb (AKG BX20E1) post-cab at base rate
             float finalOut = outClean;
             if (stepReverbActive()) {
-                const float rawWetL = revConvolverL_.processSample(outClean);
-                const float rawWetR = revConvolverR_.processSample(outClean);
+                float rawWetL = 0.0f, rawWetR = 0.0f;
+                if (revConvolverL_.canShareInputWith(revConvolverR_)) {
+                    revConvolverL_.processStereoSharedInput(revConvolverR_, outClean, rawWetL, rawWetR);
+                } else {
+                    rawWetL = revConvolverL_.processSample(outClean);
+                    rawWetR = revConvolverR_.processSample(outClean);
+                }
                 const float wet = 0.5f * (rawWetL + rawWetR) * kReverbReturnGain;
                 const float dryGain = 1.0f - currentReverbMix_;
                 const float wetGain = currentReverbMix_;
@@ -1065,8 +1073,13 @@ public:
             float finalOutR = outCleanR;
             if (stepReverbActive()) {
                 const float monoIn = 0.5f * (outCleanL + outCleanR);
-                const float rawWetL = revConvolverL_.processSample(monoIn);
-                const float rawWetR = revConvolverR_.processSample(monoIn);
+                float rawWetL = 0.0f, rawWetR = 0.0f;
+                if (revConvolverL_.canShareInputWith(revConvolverR_)) {
+                    revConvolverL_.processStereoSharedInput(revConvolverR_, monoIn, rawWetL, rawWetR);
+                } else {
+                    rawWetL = revConvolverL_.processSample(monoIn);
+                    rawWetR = revConvolverR_.processSample(monoIn);
+                }
                 const float wetL = rawWetL * kReverbReturnGain;
                 const float wetR = rawWetR * kReverbReturnGain;
                 const float dryGain = 1.0f - currentReverbMix_;
@@ -1419,27 +1432,36 @@ private:
 
     // Internal circuit parameter applicators
     inline void applyPedalDrive(float val) noexcept {
-        pedalBluesbreaker_.setDrive(val);
-        pedalTS9_.setDrive(val);
-        pedalSD1_.setDrive(val);
-        pedalFuzzFace_.setFuzz(val);
-        pedalTrebleBooster_.setBoost(val);
+        switch (pedalType_) {
+            case PedalType::None:          return;
+            case PedalType::Bluesbreaker:  pedalBluesbreaker_.setDrive(val); break;
+            case PedalType::TS9:           pedalTS9_.setDrive(val); break;
+            case PedalType::SD1:           pedalSD1_.setDrive(val); break;
+            case PedalType::FuzzFace:      pedalFuzzFace_.setFuzz(val); break;
+            case PedalType::TrebleBooster: pedalTrebleBooster_.setBoost(val); break;
+        }
         updateInputCoupling();
     }
 
     inline void applyPedalTone(float val) noexcept {
-        pedalBluesbreaker_.setTone(val);
-        pedalTS9_.setTone(val);
-        pedalSD1_.setTone(val);
+        switch (pedalType_) {
+            case PedalType::Bluesbreaker:  pedalBluesbreaker_.setTone(val); break;
+            case PedalType::TS9:           pedalTS9_.setTone(val); break;
+            case PedalType::SD1:           pedalSD1_.setTone(val); break;
+            default:                       return;
+        }
         updateInputCoupling();
     }
 
     inline void applyPedalLevel(float val) noexcept {
-        pedalBluesbreaker_.setVolume(val);
-        pedalTS9_.setLevel(val);
-        pedalSD1_.setLevel(val);
-        pedalFuzzFace_.setVolume(val);
-        pedalTrebleBooster_.setLevel(val);
+        switch (pedalType_) {
+            case PedalType::None:          return;
+            case PedalType::Bluesbreaker:  pedalBluesbreaker_.setVolume(val); break;
+            case PedalType::TS9:           pedalTS9_.setLevel(val); break;
+            case PedalType::SD1:           pedalSD1_.setLevel(val); break;
+            case PedalType::FuzzFace:      pedalFuzzFace_.setVolume(val); break;
+            case PedalType::TrebleBooster: pedalTrebleBooster_.setLevel(val); break;
+        }
         updateInputCoupling();
     }
 

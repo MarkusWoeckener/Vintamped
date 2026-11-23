@@ -314,6 +314,27 @@ public:
         gp=(a1-a0)*invP;
     }
 
+    inline void lookupIaAndDerivativesCrossDouble(double vgk,double vpk,double& ia,double& gm,double& gp,double& gmp) const noexcept {
+        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
+            gmp=0.0;
+            lookupIaAndDerivativesDouble(vgk,vpk,ia,gm,gp);
+            return;
+        }
+        const double invG=invGDouble_,invP=invPDouble_;
+        const double u=(vgk-MIN_VGK)*invG,v=(vpk-MIN_VPK)*invP;
+        int ii=int(u);if(ii<0)ii=0;else if(ii>int(NUM_VGK-2))ii=int(NUM_VGK-2);
+        int jj=int(v);if(jj<0)jj=0;else if(jj>int(NUM_VPK-2))jj=int(NUM_VPK-2);
+        const auto i=size_t(ii),j=size_t(jj);
+        const double fx=u-i,fy=v-j;
+        const auto& t=pTable_->table;
+        const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
+        const double d0=p10-p00,d1=p11-p01,a0=p00+fx*d0,a1=p01+fx*d1;
+        ia=a0+fy*(a1-a0);
+        gm=(d0+fy*(d1-d0))*invG;
+        gp=(a1-a0)*invP;
+        gmp=(d1-d0)*invGP_;
+    }
+
     [[nodiscard]] inline double lookupIaDouble(double vgk,double vpk) const noexcept {
         if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
             if(vpk<=0)return 0.;
@@ -344,6 +365,7 @@ private:
         const bool manufacturer = params_.useGE12AY7 || params_.useGE12AX7;
         invGDouble_ = manufacturer ? double(NUM_VGK - 1) / (MAX_VGK - MIN_VGK) : double(invDVgk_);
         invPDouble_ = manufacturer ? double(NUM_VPK - 1) / (MAX_VPK - MIN_VPK) : double(invDVpk_);
+        invGP_ = invGDouble_ * invPDouble_;
     }
     static double lookupManufacturerIa(double vg,double vp,
         const std::array<std::array<float,NUM_VPK>,NUM_VGK>& t) noexcept {
@@ -384,6 +406,7 @@ private:
     float invDVpk_ = 1.0f;
     double invGDouble_ = 1.0;
     double invPDouble_ = 1.0;
+    double invGP_ = 1.0;
 };
 
 /**

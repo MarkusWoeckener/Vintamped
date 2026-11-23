@@ -22,14 +22,14 @@ public:
                                 0.f,0.f,0.f,0.f,1.f,0.f,0.f});
         reset();
     }
-    void setIntegrationRate(double rate)noexcept{output_.setIntegrationRate(rate);supply_.setIntegrationRate(rate);speaker_.setIntegrationRate(rate);}
+    void setIntegrationRate(double rate)noexcept{loadHistCount_=0;output_.setIntegrationRate(rate);supply_.setIntegrationRate(rate);speaker_.setIntegrationRate(rate);}
     void reset()noexcept{
-        previousInput_=0;adaptive_={};
+        previousInput_=0;adaptive_={};loadHistCount_=0;
         if(powerOn_)supply_.reset({432,430,385,325,-48,432},.014);else supply_.reset();output_.reset();speaker_.reset();
         const auto warm=supply_.getRails();output_.initializeCapacitances(warm.plate,warm.screen,warm.bias);
-        secondary_=previousSecondary_=0;lastLoads_={.06,.005,.004,.006,0};previousLoads_=lastLoads_;feedbackSlope_=.2;failures_=0;iterations_=0;fallbackCount_=0;jointFallbacks_=0;converged_=true;
+        secondary_=previousSecondary_=0;lastLoads_={.06,.005,.004,.006,0};previousLoads_=lastLoads_;prevLoads2_=lastLoads_;prevLoads3_=lastLoads_;prevLoads4_=lastLoads_;feedbackSlope_=.2;failures_=0;iterations_=0;fallbackCount_=0;jointFallbacks_=0;converged_=true;
     }
-    void setSwitches(bool power,bool play,int ground)noexcept{powerOn_=power;supply_.setSwitches(power,play,ground);}
+    void setSwitches(bool power,bool play,int ground)noexcept{if(supply_.setSwitches(power,play,ground)||power!=powerOn_){loadHistCount_=0;powerOn_=power;}}
     float processSampleNested(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
         const auto committedLoads=lastLoads_;
         const poweramps::BassmanPowerSupply::Loads predictedLoads{
@@ -141,12 +141,19 @@ public:
         const auto committedLoads=lastLoads_;
         // Initial rail guess only; actual signed loads and all closure gates
         // below are unchanged, including after a variable-rate retry.
-        const poweramps::BassmanPowerSupply::Loads predictedLoads{
-            std::max(0.,2*lastLoads_.plate-previousLoads_.plate),
-            std::max(0.,2*lastLoads_.screen-previousLoads_.screen),
-            std::max(0.,2*lastLoads_.phaseInverter-previousLoads_.phaseInverter),
-            std::max(0.,2*lastLoads_.preamp-previousLoads_.preamp),
-            2*lastLoads_.bias-previousLoads_.bias};
+        const poweramps::BassmanPowerSupply::Loads predictedLoads=(loadHistCount_>=4)
+            ? poweramps::BassmanPowerSupply::Loads{
+                std::max(0.,preamps::BassmanV2PI::predictQuadPer2(lastLoads_.plate,prevLoads3_.plate,prevLoads4_.plate)),
+                std::max(0.,preamps::BassmanV2PI::predictQuadPer2(lastLoads_.screen,prevLoads3_.screen,prevLoads4_.screen)),
+                std::max(0.,preamps::BassmanV2PI::predictQuadPer2(lastLoads_.phaseInverter,prevLoads3_.phaseInverter,prevLoads4_.phaseInverter)),
+                std::max(0.,preamps::BassmanV2PI::predictQuadPer2(lastLoads_.preamp,prevLoads3_.preamp,prevLoads4_.preamp)),
+                preamps::BassmanV2PI::predictQuadPer2(lastLoads_.bias,prevLoads3_.bias,prevLoads4_.bias)}
+            : poweramps::BassmanPowerSupply::Loads{
+                std::max(0.,2*lastLoads_.plate-previousLoads_.plate),
+                std::max(0.,2*lastLoads_.screen-previousLoads_.screen),
+                std::max(0.,2*lastLoads_.phaseInverter-previousLoads_.phaseInverter),
+                std::max(0.,2*lastLoads_.preamp-previousLoads_.preamp),
+                2*lastLoads_.bias-previousLoads_.bias};
         auto rails=supply_.solveTrial(predictedLoads);double secondary=secondary_;converged_=false;
         struct Callback {
             poweramps::BassmanOutputStage& output;speaker::BassmanSpeakerLoad& load;Rails rails;
@@ -169,6 +176,8 @@ public:
             auto next=supply_.solveTrial(lastLoads_);currentResidual_=std::abs(output_.signedSecondaryResidual());
             voltageResidual_=std::max({std::abs(next.plate-rails.plate),std::abs(next.screen-rails.screen),std::abs(next.phaseInverter-rails.phaseInverter),std::abs(next.preamp-rails.preamp),std::abs(next.bias-rails.bias)});
             if(currentResidual_<1e-7&&voltageResidual_<1e-5&&preamp.couplingConverged()&&output_.converged()&&supply_.converged()&&speaker_.converged()){converged_=true;break;}
+            preamp.warmStartDynamicRails(next.preamp-rails.preamp,next.phaseInverter-rails.phaseInverter,
+                                         next.bias-rails.bias,next.plate-rails.plate,next.screen-rails.screen);
             rails=next;
         }
         if(!converged_){
@@ -178,6 +187,7 @@ public:
             ++failures_;lastLoads_=committedLoads;return float(secondary_);
         }
         preamp.commitCoupled();output_.commit();speaker_.commit();supply_.commit();
+        prevLoads4_=prevLoads3_;prevLoads3_=prevLoads2_;prevLoads2_=committedLoads;if(loadHistCount_<4)++loadHistCount_;
         previousSecondary_=secondary_;secondary_=output_.getResult().secondary;previousLoads_=committedLoads;return float(secondary_);
     }
     unsigned getJointFallbacks()const noexcept{return 0;}
@@ -258,7 +268,8 @@ private:
     poweramps::BassmanOutputStage output_;
     speaker::BassmanSpeakerLoad speaker_;
     poweramps::BassmanPowerSupply::Loads lastLoads_{.06,.005,.004,.006,0};
-    poweramps::BassmanPowerSupply::Loads previousLoads_{.06,.005,.004,.006,0};
+    poweramps::BassmanPowerSupply::Loads previousLoads_{.06,.005,.004,.006,0},prevLoads2_=lastLoads_,prevLoads3_=lastLoads_,prevLoads4_=lastLoads_;
+    int loadHistCount_=0;
     double secondary_=0,previousSecondary_=0,feedbackSlope_=.2,voltageResidual_=0,currentResidual_=0;unsigned failures_=0,fallbackCount_=0;int iterations_=0;bool converged_=true,powerOn_=true;
 };
 }
