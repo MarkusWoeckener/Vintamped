@@ -38,6 +38,7 @@ public:
         if(p==presence_)return;
         presence_=p;if(p==0)caps_[5]={};++controlEpoch_;build(false);
     }
+    void invalidateDynamicPrediction() noexcept { dynamicStreak_=0; dynamicUsedThisStep_=false; }
     bool matchesPresence(float v) const noexcept {
         return std::clamp(double(v),0.0,1.0)==presence_;
     }
@@ -45,6 +46,10 @@ public:
         std::array<double,8> x{};
         Nodes nodes{};
         std::array<double,15> dynamicState{},dynamicResidual{};
+        std::array<double,15> dynamicCommitted{},dynamicPrev1{},dynamicPrev2{};
+        double dynamicPredRate=0;
+        uint8_t dynamicStreak=0;
+        bool dynamicUsedThisStep=false;
         InputPort dynamicInput{};
         double dynamicPreamp=325,dynamicPI=385,dynamicBias=-48;
         double inputGrid=0,inputCurrent=0,inputGM=0,inputGS=0,inputLambda=1;
@@ -53,12 +58,16 @@ public:
         bool dynamicReady=false,jointHistoryReady=false,converged=false;
     };
     TrialState saveTrialState() const noexcept {
-        return {x_,nodes_,dynamicState_,dynamicResidual_,dynamicInput_,dynamicPreamp_,dynamicPI_,dynamicBias_,
+        return {x_,nodes_,dynamicState_,dynamicResidual_,
+                dynamicCommitted_,dynamicPrev1_,dynamicPrev2_,dynamicPredRate_,dynamicStreak_,dynamicUsedThisStep_,
+                dynamicInput_,dynamicPreamp_,dynamicPI_,dynamicBias_,
                 inputGrid_,inputCurrent_,inputGM_,inputGS_,inputLambda_,preampCurrent_,secondary_,piSupply_,bias_,
                 jointResidual_,residual_,iterations_,dynamicReady_,jointHistoryReady_,converged_};
     }
     void restoreTrialState(const TrialState& s) noexcept {
         x_=s.x;nodes_=s.nodes;dynamicState_=s.dynamicState;dynamicResidual_=s.dynamicResidual;
+        dynamicCommitted_=s.dynamicCommitted;dynamicPrev1_=s.dynamicPrev1;dynamicPrev2_=s.dynamicPrev2;
+        dynamicPredRate_=s.dynamicPredRate;dynamicStreak_=s.dynamicStreak;dynamicUsedThisStep_=s.dynamicUsedThisStep;
         dynamicInput_=s.dynamicInput;dynamicPreamp_=s.dynamicPreamp;dynamicPI_=s.dynamicPI;dynamicBias_=s.dynamicBias;
         inputGrid_=s.inputGrid;inputCurrent_=s.inputCurrent;inputGM_=s.inputGM;inputGS_=s.inputGS;inputLambda_=s.inputLambda;
         preampCurrent_=s.preampCurrent;secondary_=s.secondary;piSupply_=s.piSupply;bias_=s.bias;
@@ -71,6 +80,7 @@ public:
     float getPresence()const noexcept{return float(presence_);}
     void reset(double preamp=325,double piSupply=385,double bias=-48) noexcept {
         dynamicJacobianBuf_[0]={};dynamicJacobianBuf_[1]={};activeJac_=0;
+        dynamicCommitted_={};dynamicPrev1_={};dynamicPrev2_={};dynamicPredRate_=0;dynamicStreak_=0;dynamicUsedThisStep_=false;
         x_={1.17,181.8,182.4,42,42,44,255,245};caps_={};
         build(true);solve({},0,preamp,piSupply,bias,100);equilibrium_=nodes_;
         for(int i=0;i<8;++i)caps_[i]={voltage(i),0};
@@ -331,7 +341,25 @@ public:
             for(int i=0;i<Q;++i){jointRhs_[i]=jointB_[i];for(int k=0;k<passiveCount_;++k)jointRhs_[i]-=cross_[i][k]*jointIp_[k];}
             jointHistoryReady_=true;
         }
-        if(!dynamicReady_){for(int i=0;i<8;++i)dynamicState_[i]=x_[i];dynamicState_[8]=secondary;auto power=output.initial();for(int i=0;i<6;++i)dynamicState_[9+i]=power[i];dynamicReady_=true;}
+        if(!dynamicReady_){
+            DynamicState z0{};for(int i=0;i<8;++i)z0[i]=x_[i];z0[8]=secondary;
+            auto power=output.initial();for(int i=0;i<6;++i)z0[9+i]=power[i];
+            if(dynamicStreak_>=1&&rate_==dynamicPredRate_){
+                DynamicState pred{};bool ok=true;
+                for(int i=0;i<15;++i){
+                    pred[i]=dynamicStreak_>=2
+                        ?(3.0*dynamicCommitted_[i]-3.0*dynamicPrev1_[i]+dynamicPrev2_[i])
+                        :(2.0*dynamicCommitted_[i]-dynamicPrev1_[i]);
+                    const double bound=i==0?5.:i<8?((i==1||i==2||i>=6)?50.:15.):i==8?20.:((i-9)%3==0?100.:(i-9)%3==1?50.:25.);
+                    if(!std::isfinite(pred[i])||std::abs(pred[i]-dynamicCommitted_[i])>bound){ok=false;break;}
+                }
+                dynamicState_=(ok&&pred[9]>1.0&&pred[10]>1.0&&pred[12]>1.0&&pred[13]>1.0)?pred:z0;
+            }else{
+                dynamicState_=z0;
+            }
+            dynamicReady_=true;
+        }
+        dynamicUsedThisStep_=true;
         converged_=false;
         auto& activeJ=dynamicJacobianBuf_;
         evaluateDynamicStateSparse(dynamicState_,output,dynamicResidual_,activeJ[activeJac_]);
@@ -395,6 +423,11 @@ public:
     }
     void commit() noexcept {
         jointHistoryReady_=false;dynamicReady_=false;
+        if(dynamicUsedThisStep_){
+            dynamicPrev2_=dynamicPrev1_;dynamicPrev1_=dynamicCommitted_;dynamicCommitted_=dynamicState_;
+            dynamicPredRate_=rate_;dynamicStreak_=std::min<uint8_t>(2,uint8_t(dynamicStreak_+1));
+            dynamicUsedThisStep_=false;
+        }
         if(jointWasUsed_){jointPrevious_=jointCommitted_;jointCommitted_=x_;jointPredictionReady_=true;}
         for(int i=0;i<8;++i){
             if(i==5&&presence_==0){caps_[i]={};continue;}
@@ -440,6 +473,7 @@ private:
     int passiveCount_=0;
     Vec jointCommitted_{},jointPrevious_{};bool jointPredictionReady_=false,jointWasUsed_=false;
     DynamicState dynamicState_{},dynamicResidual_{};DynamicMatrix dynamicJacobianBuf_[2]{};int activeJac_=0;bool dynamicReady_=false;InputPort dynamicInput_{};double dynamicPreamp_=325,dynamicPI_=385,dynamicBias_=-48;
+    DynamicState dynamicCommitted_{},dynamicPrev1_{},dynamicPrev2_{};double dynamicPredRate_=0;uint8_t dynamicStreak_=0;bool dynamicUsedThisStep_=false;
     bool jointHistoryReady_=false;
     std::array<double,8> jointH_{};std::array<double,L> jointB_{};
     Vec jointIp_{},jointRhs_{},jointIpS_{},jointRhsS_{},jointFbX_{};
@@ -473,7 +507,7 @@ private:
         for(int i=Q-1;i>=0;--i){double v=b[i];for(int j=i+1;j<Q;++j)v-=a[i][j]*x[j];x[i]=v/a[i][i];}return true;
     }
     void build(bool dc)noexcept{
-        jointHistoryReady_=false;dynamicReady_=false;
+        jointHistoryReady_=false;dynamicReady_=false;dynamicStreak_=0;
         if(!dc){
             for(auto& e:buildCache_){
                 if(e.valid&&e.rate==rate_&&e.epoch==controlEpoch_){
