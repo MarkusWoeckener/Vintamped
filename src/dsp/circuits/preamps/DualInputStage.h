@@ -3,6 +3,7 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace dsp::circuits::preamps {
 // Two triodes with the actual single 820R/250u shared cathode, both 100k
@@ -23,13 +24,13 @@ public:
     }
     void setVolumes(float bright,float normal){
         if(bright==vol_[0]&&normal==vol_[1])return;
-        vol_={std::clamp(bright,0.f,1.f),std::clamp(normal,0.f,1.f)};build(false);
+        vol_={std::clamp(bright,0.f,1.f),std::clamp(normal,0.f,1.f)};++configEpoch_;build(false);
     }
     // 0 Bright high,1 Normal high,2 both high (external Y cable),3 Bright low,4 Normal low.
-    void setTremoloDepth(float d) {d=std::clamp(d,0.f,1.f);if(d!=depth_){depth_=d;build(false);}}
+    void setTremoloDepth(float d) {d=std::clamp(d,0.f,1.f);if(d!=depth_){depth_=d;++configEpoch_;build(false);}}
     void setTremoloBase(double base,bool enabled) noexcept {base_=base; tremolo_=enabled;
         if(enabled)collectorOffset_=1.98e-9+.99e-9*std::expm1(std::clamp(-base_/.027,-40.,40.));}
-    void setInput(int i){i=std::clamp(i,0,4);if(i==input_)return;input_=i;if(physicalInput_)build(false);}
+    void setInput(int i){i=std::clamp(i,0,4);if(i==input_)return;input_=i;if(physicalInput_){++configEpoch_;build(false);}}
     // Bassman only: raw input is the upstream Thevenin voltage. The two
     // original68k resistors, jack contacts and1M leaks share this input port.
     // Cin is a declared effective valve-capacitance approximation per grid.
@@ -39,10 +40,10 @@ public:
         capacitance=std::isfinite(capacitance)?std::max(0.,capacitance):0.;
         if(physicalInput_&&sourceResistance_==resistance&&inputCapacitance_==capacitance)return;
         const bool newCap=!physicalInput_||inputCapacitance_!=capacitance;
-        physicalInput_=true;sourceResistance_=resistance;inputCapacitance_=capacitance;build(false);
+        physicalInput_=true;sourceResistance_=resistance;inputCapacitance_=capacitance;++configEpoch_;build(false);
         if(newCap){for(int i=6;i<8;++i)hist_[i]=-capG_[i]*v_[ca_[i]];updateHistVlin();}
     }
-    void disablePhysicalInput(){if(!physicalInput_)return;physicalInput_=false;hist_[6]=hist_[7]=0;build(false);}
+    void disablePhysicalInput(){if(!physicalInput_)return;physicalInput_=false;hist_[6]=hist_[7]=0;++configEpoch_;build(false);}
     void setSourceResistance(double resistance){enablePhysicalInput(resistance,inputCapacitance_);}
     bool physicalInputEnabled()const{return physicalInput_;}
     double inputJackVoltage()const{return physicalInput_?v_[10]:0.;}
@@ -140,6 +141,18 @@ private:
     bool activeInput(int channel)const{return channel==0?(input_==0||input_==2||input_==3):(input_==1||input_==2||input_==4);}
     static constexpr int pn_[Q]={8,0,9,1,11},kn_[Q]={2,2,2,2,-1};
     void build(bool dc){
+        if(!dc){
+            for(auto& e:buildCache_){
+                if(e.valid&&e.rate==rate_&&e.epoch==configEpoch_){
+                    e.stamp=++cacheStamp_;
+                    capG_=e.capG;collectorLogG_=e.collectorLogG;
+                    for(int i=0;i<N;++i){for(int j=0;j<N;++j)inv_[i][j]=e.inv[i][j];for(int j=0;j<Q;++j)M_[i][j]=e.M[i][j];}
+                    for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)R_[i][j]=e.R[i][j];
+                    updateHistVlin();
+                    return;
+                }
+            }
+        }
         double a[N][2*N]{};
         auto branch=[&](int u,int v,double g){a[u][u]+=g;if(v>=0){a[v][v]+=g;a[u][v]-=g;a[v][u]-=g;}};
         branch(0,-1,1e-5);branch(1,-1,1e-5);branch(2,-1,1/820.0);
@@ -172,7 +185,17 @@ private:
         for(int i=0;i<N;++i)for(int j=0;j<Q;++j)M_[i][j]=inv_[i][pn_[j]]-(kn_[j]<0?0:inv_[i][kn_[j]]);
         for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)R_[i][j]=M_[pn_[i]][j]-(kn_[i]<0?0:M_[kn_[i]][j]);
         collectorLogG_=std::log(R_[4][4]*1.98e-9/.027);
-        if(!dc)updateHistVlin();
+        if(!dc){
+            std::size_t victim=0;
+            for(std::size_t idx=1;idx<buildCache_.size();++idx)
+                if(!buildCache_[idx].valid||(buildCache_[victim].valid&&buildCache_[idx].stamp<buildCache_[victim].stamp))victim=idx;
+            auto& dst=buildCache_[victim];
+            dst.rate=rate_;dst.epoch=configEpoch_;dst.stamp=++cacheStamp_;dst.valid=true;
+            dst.capG=capG_;dst.collectorLogG=collectorLogG_;
+            for(int i=0;i<N;++i){for(int j=0;j<N;++j)dst.inv[i][j]=inv_[i][j];for(int j=0;j<Q;++j)dst.M[i][j]=M_[i][j];}
+            for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)dst.R[i][j]=R_[i][j];
+            updateHistVlin();
+        }
     }
     void updateHistVlin() noexcept {
         double hb[N]{};
@@ -309,6 +332,12 @@ private:
     double supply_=325;
     bool physicalInput_=false;double sourceResistance_=0,inputCapacitance_=160e-12;
     double rate_=48000;int input_=0;std::array<float,2> vol_{.6f,0};
+    struct BuildCacheEntry {
+        double rate=0;uint64_t epoch=0,stamp=0;bool valid=false;
+        double inv[N][N]{},M[N][Q]{},R[Q][Q]{};
+        std::array<double,8> capG{};double collectorLogG=0;
+    };
+    std::array<BuildCacheEntry,4> buildCache_{};uint64_t configEpoch_=0,cacheStamp_=0;
     double inv_[N][N]{},M_[N][Q]{},R_[Q][Q]{};
     std::array<double,N> histVlin_{};
     std::array<double,8> capG_{},hist_{};std::array<double,Q>x_{};std::array<double,N>v_{};

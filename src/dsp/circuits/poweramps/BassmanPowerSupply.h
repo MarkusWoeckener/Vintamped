@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numbers>
 
@@ -35,7 +36,7 @@ public:
         p.anodeSourceResistance=std::max(0.,p.anodeSourceResistance);p.chokeHenries=std::max(1e-9,p.chokeHenries);
         p.chokeResistance=std::max(0.,p.chokeResistance);p.biasForwardDrop=std::max(0.,p.biasForwardDrop);
         p.biasResistance=std::max(0.,p.biasResistance);p.emission=std::clamp(p.emission,0.,1.);
-        parameters_=p;build();
+        parameters_=p;++parametersEpoch_;build();
     }
     const Parameters& getParameters()const noexcept{return parameters_;}
     void setSwitches(bool powerOn,bool standbyPlay,int groundPosition)noexcept{
@@ -126,9 +127,24 @@ private:
     double lastChassis_=0,trialChassis_=0,groundImpulse_=0;
     double cachedSinPhase_=std::numeric_limits<double>::quiet_NaN(),cachedSin_=0;
     double cachedCosPhase_=std::numeric_limits<double>::quiet_NaN(),cachedCos_=0;
+    struct BuildCacheEntry {
+        double rate=0;bool play=true;uint64_t epoch=0,stamp=0;bool valid=false;
+        std::array<double,7> gcap{};std::array<int,5> map{};int count=4;
+        double chokeG=0,biasInv00=0,biasInv01=0,biasInv11=0;
+        Mat inverse{};
+    };
+    std::array<BuildCacheEntry,4> buildCache_{};uint64_t parametersEpoch_=0,cacheStamp_=0;
     void build()noexcept;
 };
 inline void BassmanPowerSupply::build()noexcept{
+    for(auto& e:buildCache_){
+        if(e.valid&&e.rate==rate_&&e.play==play_&&e.epoch==parametersEpoch_){
+            e.stamp=++cacheStamp_;
+            gcap_=e.gcap;map_=e.map;count_=e.count;chokeG_=e.chokeG;
+            inverse_=e.inverse;biasInv00_=e.biasInv00;biasInv01_=e.biasInv01;biasInv11_=e.biasInv11;
+            return;
+        }
+    }
     for(int i=0;i<7;++i)gcap_[i]=2*rate_*capacitances[i];
     map_=play_?std::array<int,5>{0,0,1,2,3}:std::array<int,5>{0,1,2,3,4};count_=play_?4:5;
     Mat a{};for(int i=0;i<5;++i)a[map_[i]][map_[i]]+=gcap_[i];
@@ -141,6 +157,10 @@ inline void BassmanPowerSupply::build()noexcept{
         for(int i=0;i<5;++i)if(i!=k){double m=a[i][k];for(int j=0;j<5;++j){a[i][j]-=m*a[k][j];inverse_[i][j]-=m*inverse_[k][j];}}}
     const double aa=gcap_[5]+1./15000,dd=gcap_[6]+1./15000+1./56000,det=aa*dd-1./(15000.*15000.);
     biasInv00_=dd/det;biasInv01_=(1./15000)/det;biasInv11_=aa/det;
+    std::size_t victim=0;
+    for(std::size_t idx=1;idx<buildCache_.size();++idx)
+        if(!buildCache_[idx].valid||(buildCache_[victim].valid&&buildCache_[idx].stamp<buildCache_[victim].stamp))victim=idx;
+    buildCache_[victim]={rate_,play_,parametersEpoch_,++cacheStamp_,true,gcap_,map_,count_,chokeG_,biasInv00_,biasInv01_,biasInv11_,inverse_};
 }
 inline BassmanPowerSupply::Rails BassmanPowerSupply::solveTrial(Loads load,double chassisVoltage)noexcept{
     const double nextPhase=phase_+2*std::numbers::pi*parameters_.mainsHz/rate_;

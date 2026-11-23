@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <utility>
 
 namespace dsp::circuits::preamps {
@@ -35,7 +36,7 @@ public:
     void setPresence(float v) noexcept {
         const double p=std::clamp(double(v),0.0,1.0);
         if(p==presence_)return;
-        presence_=p;if(p==0)caps_[5]={};build(false);
+        presence_=p;if(p==0)caps_[5]={};++controlEpoch_;build(false);
     }
     bool matchesPresence(float v) const noexcept {
         return std::clamp(double(v),0.0,1.0)==presence_;
@@ -449,8 +450,16 @@ private:
     bool converged_=false;int iterations_=0;double residual_=0;
     double voltage(int i)const noexcept{return nodes_[capA[i]]-(capB[i]<0?0:nodes_[capB[i]]);}
     DrivePair drive()const noexcept{return {float(nodes_[17]-bias_),float(nodes_[16]-bias_),nodes_[17],nodes_[16]};}
+    struct BuildCacheEntry {
+        double rate=0;uint64_t epoch=0,stamp=0;bool valid=false;
+        std::array<int,L> map{};int passiveCount=0;
+        std::array<double,8> gcap{};
+        Mat reduced{},cross{},inverse{};
+        Vec jointIpS{},jointRhsS{},jointFbX{};
+    };
+    std::array<BuildCacheEntry,4> buildCache_{};uint64_t controlEpoch_=0,cacheStamp_=0;
     void setControl(double& target,float v)noexcept{
-        double p=std::clamp(double(v),0.,1.);if(p!=target){target=p;build(false);}
+        double p=std::clamp(double(v),0.,1.);if(p!=target){target=p;++controlEpoch_;build(false);}
     }
     int root(int i)const noexcept{while(parent_[i]!=i)i=parent_[i];return i;}
     void join(int a,int b)noexcept{a=root(a);b=root(b);if(a!=b)parent_[a]=b;}
@@ -465,6 +474,17 @@ private:
     }
     void build(bool dc)noexcept{
         jointHistoryReady_=false;dynamicReady_=false;
+        if(!dc){
+            for(auto& e:buildCache_){
+                if(e.valid&&e.rate==rate_&&e.epoch==controlEpoch_){
+                    e.stamp=++cacheStamp_;
+                    map_=e.map;passiveCount_=e.passiveCount;gcap_=e.gcap;
+                    reduced_=e.reduced;cross_=e.cross;inverse_=e.inverse;
+                    jointIpS_=e.jointIpS;jointRhsS_=e.jointRhsS;jointFbX_=e.jointFbX;
+                    return;
+                }
+            }
+        }
         for(int i=0;i<=L;++i)parent_[i]=i;
         // Exact zero-ohm pot endpoints, without epsilon resistors.
         if(treble_==0)join(10,11);if(treble_==1)join(9,10);
@@ -499,14 +519,23 @@ private:
             if(i>=passiveCount_)pp[i][i]=1;
         }
         for(int j=0;j<Q;++j){Vec b{},v{};b[j]=1;dense(pp,b,v);for(int i=0;i<Q;++i)inverse_[i][j]=v[i];}
+        Mat tmp{};
+        for(int j=0;j<Q;++j)for(int p=0;p<passiveCount_;++p){
+            double s=0;for(int q=0;q<passiveCount_;++q)s+=inverse_[p][q]*cross_[j][q];tmp[j][p]=s;
+        }
         for(int i=0;i<Q;++i)for(int j=0;j<Q;++j)
-            for(int p=0;p<passiveCount_;++p)for(int q=0;q<passiveCount_;++q)
-                reduced_[i][j]-=cross_[i][p]*inverse_[p][q]*cross_[j][q];
+            for(int p=0;p<passiveCount_;++p)reduced_[i][j]-=cross_[i][p]*tmp[j][p];
         jointIpS_={};jointRhsS_={};jointFbX_={};const int fb=map_[14]-Q;
         for(int i=0;i<passiveCount_;++i)jointIpS_[i]=inverse_[i][fb]/27000.;
         for(int i=0;i<Q;++i)for(int j=0;j<passiveCount_;++j){
             jointRhsS_[i]-=cross_[i][j]*jointIpS_[j];
             jointFbX_[i]-=inverse_[fb][j]*cross_[i][j];}
+        if(!dc){
+            std::size_t victim=0;
+            for(std::size_t idx=1;idx<buildCache_.size();++idx)
+                if(!buildCache_[idx].valid||(buildCache_[victim].valid&&buildCache_[idx].stamp<buildCache_[victim].stamp))victim=idx;
+            buildCache_[victim]={rate_,controlEpoch_,++cacheStamp_,true,map_,passiveCount_,gcap_,reduced_,cross_,inverse_,jointIpS_,jointRhsS_,jointFbX_};
+        }
     }
     Output output(double plate,double history,double bias,double gc)const noexcept{
         constexpr double g=1./220000.;const double a=gc+g,b=gc*plate-history+g*bias;
