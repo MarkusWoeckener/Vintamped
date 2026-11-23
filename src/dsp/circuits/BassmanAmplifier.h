@@ -75,11 +75,38 @@ public:
     };
     const AdaptiveStatistics& getAdaptiveStatistics()const noexcept{return adaptive_;}
     float processSample(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
-        const auto beforeAmp=*this;const auto beforePreamp=preamp;
-        const float initialInput=previousInput_;
-        const double normalRate=preamp.getIntegrationRate();
+        if(!preamp.getCoupledNetwork().matchesPresence(presence)) [[unlikely]] {
+            const auto beforeAmp=*this;const auto beforePreamp=preamp;
+            const float initialInput=previousInput_;
+            const double normalRate=preamp.getIntegrationRate();
+            float result=processSingleStep(input,presence,preamp);
+            if(converged_){previousInput_=input;return result;}
+            return retryAdaptive(beforeAmp,beforePreamp,initialInput,normalRate,input,presence,preamp);
+        }
+        const auto savedSupply=supply_.saveTrialState();
+        const auto savedOutput=output_.saveTrialState();
+        const auto savedSpeaker=speaker_.saveTrialState();
+        const auto savedPreamp=preamp.saveTrialState();
+        const auto savedLoads=lastLoads_;
+        const double savedCurrentRes=currentResidual_,savedVoltageRes=voltageResidual_;
+        const unsigned savedFailures=failures_;
+        const int savedIterations=iterations_;
+        const bool savedConverged=converged_;
         float result=processSingleStep(input,presence,preamp);
-        if(converged_){previousInput_=input;return result;}
+        if(converged_) [[likely]] {previousInput_=input;return result;}
+        supply_.restoreTrialState(savedSupply);
+        output_.restoreTrialState(savedOutput);
+        speaker_.restoreTrialState(savedSpeaker);
+        preamp.restoreTrialState(savedPreamp);
+        lastLoads_=savedLoads;
+        currentResidual_=savedCurrentRes;voltageResidual_=savedVoltageRes;
+        failures_=savedFailures;iterations_=savedIterations;converged_=savedConverged;
+        const auto beforeAmp=*this;const auto beforePreamp=preamp;
+        return retryAdaptive(beforeAmp,beforePreamp,previousInput_,preamp.getIntegrationRate(),input,presence,preamp);
+    }
+    float retryAdaptive(const BassmanAmplifier& beforeAmp,const preamps::BassmanPreamp& beforePreamp,
+                        float initialInput,double normalRate,float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
+        float result=float(secondary_);
         unsigned rejected=1,workSteps=1;
         // Each attempt covers exactly the SAME complete interval. A rejected
         // attempt discards every partial physical commit, including mains time.

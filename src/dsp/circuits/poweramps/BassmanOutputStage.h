@@ -180,6 +180,23 @@ public:
         converged_=out.finite&&residual_<1e-9;pending_=dynamicPending_=true;return out;
     }
     void commit() noexcept {if(dynamicPending_){capState_=capTrial_;dynamicPending_=false;}if(!pending_)return;emf_=trialE_;magCurrent_=trialM_;windingCurrent_=trialI_;leakVoltage_=trialLeak_;pending_=false;}
+    struct TrialState {
+        std::array<double,2> primaryCurrent{};
+        CapStates capTrial{};
+        Result result{};
+        double trialE=0,trialM=0,trialI=0,trialLeak=0,residual=0,secondaryResidual=0;
+        int iterations=0;
+        bool dynamicPending=false,converged=true,pending=false;
+    };
+    TrialState saveTrialState() const noexcept {
+        return {primaryCurrent_,capTrial_,result_,trialE_,trialM_,trialI_,trialLeak_,residual_,secondaryResidual_,iterations_,dynamicPending_,converged_,pending_};
+    }
+    void restoreTrialState(const TrialState& s) noexcept {
+        primaryCurrent_=s.primaryCurrent;capTrial_=s.capTrial;result_=s.result;
+        trialE_=s.trialE;trialM_=s.trialM;trialI_=s.trialI;trialLeak_=s.trialLeak;
+        residual_=s.residual;secondaryResidual_=s.secondaryResidual;iterations_=s.iterations;
+        dynamicPending_=s.dynamicPending;converged_=s.converged;pending_=s.pending;
+    }
     const Result& getResult()const noexcept{return result_;}
     bool converged()const noexcept{return converged_;}
     double getResidualAmps()const noexcept{return residual_;}

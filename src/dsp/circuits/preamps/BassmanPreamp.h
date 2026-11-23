@@ -211,6 +211,24 @@ public:
         return drive;
     }
     void commitCoupled() noexcept { inputStage_.commit();coupled_.commit(); }
+    struct TrialState {
+        DualInputStage::TrialState input{};
+        BassmanV2PI::TrialState coupled{};
+        double lastInputGridCurrent=0,portResidual=0,portVoltageResidual=0;
+        float vp2a=0,vk2b=0,ig2b=0;
+        int portIterations=0;
+        bool couplingConverged=true;
+    };
+    TrialState saveTrialState() const noexcept {
+        return {inputStage_.saveTrialState(),coupled_.saveTrialState(),lastInputGridCurrent_,
+                portResidual_,portVoltageResidual_,vp2a_,vk2b_,ig2b_,portIterations_,couplingConverged_};
+    }
+    void restoreTrialState(const TrialState& s) noexcept {
+        inputStage_.restoreTrialState(s.input);coupled_.restoreTrialState(s.coupled);
+        lastInputGridCurrent_=s.lastInputGridCurrent;portResidual_=s.portResidual;
+        portVoltageResidual_=s.portVoltageResidual;vp2a_=s.vp2a;vk2b_=s.vk2b;ig2b_=s.ig2b;
+        portIterations_=s.portIterations;couplingConverged_=s.couplingConverged;
+    }
     BassmanV2PI::DrivePair processCoupled(float input,float secondary,float presence) noexcept {
         const auto d=solveCoupledTrial(input,secondary,presence);commitCoupled();return d;
     }

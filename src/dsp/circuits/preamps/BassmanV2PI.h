@@ -37,6 +37,33 @@ public:
         if(p==presence_)return;
         presence_=p;if(p==0)caps_[5]={};build(false);
     }
+    bool matchesPresence(float v) const noexcept {
+        return std::clamp(double(v),0.0,1.0)==presence_;
+    }
+    struct TrialState {
+        std::array<double,8> x{};
+        Nodes nodes{};
+        std::array<double,15> dynamicState{},dynamicResidual{};
+        InputPort dynamicInput{};
+        double dynamicPreamp=325,dynamicPI=385,dynamicBias=-48;
+        double inputGrid=0,inputCurrent=0,inputGM=0,inputGS=0,inputLambda=1;
+        double preampCurrent=0,secondary=0,piSupply=385,bias=-48,jointResidual=0,residual=0;
+        int iterations=0;
+        bool dynamicReady=false,jointHistoryReady=false,converged=false;
+    };
+    TrialState saveTrialState() const noexcept {
+        return {x_,nodes_,dynamicState_,dynamicResidual_,dynamicInput_,dynamicPreamp_,dynamicPI_,dynamicBias_,
+                inputGrid_,inputCurrent_,inputGM_,inputGS_,inputLambda_,preampCurrent_,secondary_,piSupply_,bias_,
+                jointResidual_,residual_,iterations_,dynamicReady_,jointHistoryReady_,converged_};
+    }
+    void restoreTrialState(const TrialState& s) noexcept {
+        x_=s.x;nodes_=s.nodes;dynamicState_=s.dynamicState;dynamicResidual_=s.dynamicResidual;
+        dynamicInput_=s.dynamicInput;dynamicPreamp_=s.dynamicPreamp;dynamicPI_=s.dynamicPI;dynamicBias_=s.dynamicBias;
+        inputGrid_=s.inputGrid;inputCurrent_=s.inputCurrent;inputGM_=s.inputGM;inputGS_=s.inputGS;inputLambda_=s.inputLambda;
+        preampCurrent_=s.preampCurrent;secondary_=s.secondary;piSupply_=s.piSupply;bias_=s.bias;
+        jointResidual_=s.jointResidual;residual_=s.residual;iterations_=s.iterations;
+        dynamicReady_=s.dynamicReady;jointHistoryReady_=s.jointHistoryReady;converged_=s.converged;
+    }
     float getTreble()const noexcept{return float(treble_);}
     float getBass()const noexcept{return float(bass_);}
     float getMiddle()const noexcept{return float(mid_);}

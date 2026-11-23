@@ -68,6 +68,20 @@ public:
     void commit(){
         for(int i=0;i<capacitorCount();++i)hist_[i]=-2*capG_[i]*(v_[ca_[i]]-(cb_[i]<0?0:v_[cb_[i]]))-hist_[i];
     }
+    struct TrialState {
+        double supply=325,lastCollectorSlope=0;
+        std::array<double,5> x{};
+        std::array<double,12> v{};
+        unsigned failures=0;
+        bool lastConverged=true;
+    };
+    TrialState saveTrialState() const noexcept {
+        return {supply_,lastCollectorSlope_,x_,v_,failures_,lastConverged_};
+    }
+    void restoreTrialState(const TrialState& s) noexcept {
+        supply_=s.supply;lastCollectorSlope_=s.lastCollectorSlope;x_=s.x;v_=s.v;
+        failures_=s.failures;lastConverged_=s.lastConverged;
+    }
     double mixerVoltage()const{return v_[7];}
     // Exact incremental -dVmixer/dIexternal at this nonlinear operating point.
     // Includes both triodes, their shared cathode and all passive/capacitor ports.

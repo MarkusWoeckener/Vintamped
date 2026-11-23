@@ -65,6 +65,20 @@ public:
         groundCap_={phaseVoltage,phaseCurrent};trialGround_=groundCap_;lastChassis_=trialChassis_=groundImpulse_=0;lastResidual_=0;converged_=true;
     }
     Rails solveTrial(Loads load,double chassisVoltage=0)noexcept;
+    struct TrialState {
+        std::array<double,7> nodes{};
+        double trialChoke=0,rectifierCurrent=0,biasCurrent=0,lastResidual=0,trialChassis=0;
+        CapacitorState trialGround{};
+        bool converged=true;
+    };
+    TrialState saveTrialState()const noexcept{
+        return {nodes_,trialChoke_,rectifierCurrent_,biasCurrent_,lastResidual_,trialChassis_,trialGround_,converged_};
+    }
+    void restoreTrialState(const TrialState& s)noexcept{
+        nodes_=s.nodes;trialChoke_=s.trialChoke;rectifierCurrent_=s.rectifierCurrent;
+        biasCurrent_=s.biasCurrent;lastResidual_=s.lastResidual;trialChassis_=s.trialChassis;
+        trialGround_=s.trialGround;converged_=s.converged;
+    }
     void commit()noexcept{
         for(int i=0;i<7;++i)caps_[i]={nodes_[i],gcap_[i]*(nodes_[i]-caps_[i].voltage)-caps_[i].current};
         chokeCurrent_=trialChoke_;chokeVoltage_=nodes_[1]-nodes_[2];groundCap_=trialGround_;lastChassis_=trialChassis_;groundImpulse_=0;

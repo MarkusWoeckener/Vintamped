@@ -85,6 +85,23 @@ public:
         i_=trialI_;v_=trialV_;x_=trialX_;voltage_=trialVoltage_;temperature_=trialTemperature_;
         hasTrial_=false; updateCache();
     }
+    struct TrialState {
+        double trialI=0,trialV=0,trialX=0,trialVoltage=0,trialTemperature=0;
+        double residual=0,work=0,loss=0,energyChange=0;
+        Port trialPort{};
+        int iterations=0;
+        bool converged=true,hasTrial=false;
+    };
+    [[nodiscard]] TrialState saveTrialState() const noexcept {
+        return {trialI_,trialV_,trialX_,trialVoltage_,trialTemperature_,
+                residual_,work_,loss_,energyChange_,trialPort_,iterations_,converged_,hasTrial_};
+    }
+    void restoreTrialState(const TrialState& s) noexcept {
+        trialI_=s.trialI;trialV_=s.trialV;trialX_=s.trialX;trialVoltage_=s.trialVoltage;
+        trialTemperature_=s.trialTemperature;residual_=s.residual;work_=s.work;loss_=s.loss;
+        energyChange_=s.energyChange;trialPort_=s.trialPort;iterations_=s.iterations;
+        converged_=s.converged;hasTrial_=s.hasTrial;
+    }
     [[nodiscard]] double getCurrent() const noexcept { return 4.0*i_; }
     [[nodiscard]] double getBackEMF() const noexcept { return bl(x_)*v_; }
     [[nodiscard]] double getDisplacement() const noexcept { return x_; }
