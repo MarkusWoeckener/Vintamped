@@ -403,7 +403,16 @@ public:
             haveJacobian=true;
         }
         bool evaluatedState=true;
-        int chordSteps=0,totalChord=0,fullIters=0;
+        int chordSteps=0,totalChord=0,fullIters=0,humpEscapes=0,revCount=0;
+        double prevDeltaSec=0.0;
+        double meritHist[4]{};int meritCount=0,meritHead=0;
+        auto pushMerit=[&](double m) noexcept {
+            meritHist[meritHead]=m;meritHead=(meritHead+1)&3;if(meritCount<4)++meritCount;
+        };
+        auto refMerit=[&]() noexcept {
+            double r=meritHist[0];for(int i=1;i<meritCount;++i)if(meritHist[i]>r)r=meritHist[i];return r;
+        };
+        pushMerit(dynamicMerit(dynamicResidual_));
         for(iterations_=0;fullIters<limit&&iterations_<limit+16;++iterations_){
             if(dynamicAccepted(dynamicResidual_)){converged_=true;break;}
             double oldMerit=dynamicMerit(dynamicResidual_);
@@ -417,8 +426,11 @@ public:
                         dynamicState_=candidate;dynamicResidual_=ff;
                         converged_=true;evaluatedState=true;break;
                     }
-                    if(dynamicMerit(ff)<oldMerit*0.25){
+                    const double candMerit=dynamicMerit(ff);
+                    if(candMerit<oldMerit*0.25){
+                        prevDeltaSec=0.0;revCount=0;
                         dynamicState_=candidate;dynamicResidual_=ff;
+                        pushMerit(candMerit);
                         ++chordSteps;++totalChord;evaluatedState=true;continue;
                     }
                 }
@@ -436,6 +448,7 @@ public:
             if(!(factoredJacValid_&&factoredJac_.solve(right,delta)&&dynamicBackwardResidual(activeJ[activeJac_],right,delta,std::make_index_sequence<15>{}))){
                 if(!dynamicCondensedImpl<false>(activeJ[activeJac_],right,delta))break;
             }
+            const double ref=refMerit();
             bool accepted=false;
             DynamicState lastRejected{};
             // A bilinear device LUT is continuous but has one-sided Jacobians.
@@ -452,12 +465,88 @@ public:
                 for(int back=0;back<16;++back){
                     DynamicState candidate{},ff{};for(int i=0;i<15;++i)candidate[i]=dynamicState_[i]+scale*delta[i];
                     evaluateDynamicResidual(candidate,output,ff);evaluatedState=false;
-                    if(dynamicAccepted(ff)||dynamicMerit(ff)<oldMerit*(1-1e-4*scale)){
+                    const double candMerit=dynamicMerit(ff);
+                    if(dynamicAccepted(ff)||candMerit<ref*(1-1e-4*scale)){
+                        const double acceptedDsec=scale*delta[8];
+                        const double oldF8=dynamicResidual_[8];
+                        if(candMerit<oldMerit*0.25)revCount=0;
+                        else if(prevDeltaSec*acceptedDsec<0.0&&std::isfinite(oldF8)&&std::isfinite(ff[8])&&(oldF8*ff[8]>0.0))++revCount;
+                        prevDeltaSec=acceptedDsec;
                         dynamicState_=candidate;dynamicResidual_=ff;
+                        pushMerit(candMerit);
                         accepted=true;evaluatedState=true;haveJacobian=false;break;
                     }
                     if(directionAttempt==0&&back==15)lastRejected=candidate;
                     scale*=.5;
+                }
+            }
+            if(accepted&&dynamicAccepted(dynamicResidual_)){converged_=true;break;}
+            if((!accepted||revCount>=2)&&humpEscapes<3){
+                const double f8_0=dynamicResidual_[8];
+                if(std::isfinite(f8_0)&&f8_0!=0.0){
+                    // Matches BassmanOutputStage::halfTurnsRatio (sqrt(500)) without header coupling.
+                    constexpr double kPushPullTurnsRatio=22.360679774997896964;
+                    static constexpr double kRadii[4]={1.5,3.5,7.0,12.0};
+                    static constexpr double kFallback[3]={1.5,4.0,8.0};
+                    const double dir=(f8_0<0.0)?1.0:-1.0;
+                    const DynamicState base=dynamicState_;
+                    double prevR=0.0,prevF=f8_0;
+                    DynamicState chosen=base,chosenF=dynamicResidual_;
+                    DynamicState firstCand{},firstF{};
+                    bool flipped=false,haveFirst=false;
+                    for(double rad:kRadii){
+                        const double dSec=dir*rad;
+                        DynamicState cand=base;
+                        cand[8]+=dSec;cand[9]-=kPushPullTurnsRatio*dSec;cand[12]+=kPushPullTurnsRatio*dSec;
+                        DynamicState ff{};
+                        evaluateDynamicResidual(cand,output,ff);
+                        if(!std::isfinite(ff[8]))break;
+                        if(!haveFirst){firstCand=cand;firstF=ff;haveFirst=true;}
+                        if(dynamicAccepted(ff)){chosen=cand;chosenF=ff;flipped=true;break;}
+                        if(ff[8]*prevF<=0.0){
+                            double sLo=prevR,sHi=rad,fLo=prevF,fHi=ff[8];
+                            chosen=cand;chosenF=ff;
+                            double bestM=dynamicMerit(ff);
+                            for(int b=0;b<5;++b){
+                                double sMid=0.5*(sLo+sHi);
+                                const double den=fHi-fLo;
+                                if(std::isfinite(den)&&std::abs(den)>1e-30){
+                                    const double sSec=sLo-fLo*(sHi-sLo)/den;
+                                    const double mg=0.1*(sHi-sLo);
+                                    if(sSec>sLo+mg&&sSec<sHi-mg)sMid=sSec;
+                                }
+                                DynamicState bc=base;
+                                const double ds=dir*sMid;
+                                bc[8]+=ds;bc[9]-=kPushPullTurnsRatio*ds;bc[12]+=kPushPullTurnsRatio*ds;
+                                DynamicState bf{};
+                                evaluateDynamicResidual(bc,output,bf);
+                                if(!std::isfinite(bf[8]))break;
+                                const double m=dynamicMerit(bf);
+                                if(m<bestM){chosen=bc;chosenF=bf;bestM=m;}
+                                if(dynamicAccepted(bf)){chosen=bc;chosenF=bf;break;}
+                                if(bf[8]*fLo<=0.0){sHi=sMid;fHi=bf[8];}
+                                else{sLo=sMid;fLo=bf[8];}
+                            }
+                            flipped=true;break;
+                        }
+                        prevR=rad;prevF=ff[8];
+                    }
+                    if(!flipped){
+                        if(humpEscapes==0&&haveFirst){chosen=firstCand;chosenF=firstF;}
+                        else{
+                            const double dSec=dir*kFallback[humpEscapes];
+                            chosen=base;
+                            chosen[8]+=dSec;chosen[9]-=kPushPullTurnsRatio*dSec;chosen[12]+=kPushPullTurnsRatio*dSec;
+                            evaluateDynamicResidual(chosen,output,chosenF);
+                        }
+                    }
+                    if(std::isfinite(dynamicMerit(chosenF))){
+                        dynamicState_=chosen;dynamicResidual_=chosenF;
+                        accepted=true;evaluatedState=true;haveJacobian=false;++humpEscapes;
+                        revCount=0;prevDeltaSec=0.0;
+                        meritCount=0;meritHead=0;pushMerit(dynamicMerit(chosenF));
+                        if(dynamicAccepted(chosenF)){converged_=true;break;}
+                    }
                 }
             }
             if(!accepted)break;
