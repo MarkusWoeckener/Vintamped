@@ -5,7 +5,6 @@
 #include "dsp/speaker/BassmanSpeakerLoad.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 
 namespace dsp::circuits {
 // Complete Bassman electrical path. All stage/supply/speaker trials hold their
@@ -23,17 +22,14 @@ public:
                                 0.f,0.f,0.f,0.f,1.f,0.f,0.f});
         reset();
     }
-    void setIntegrationRate(double rate)noexcept{loadStreak_=0;output_.setIntegrationRate(rate);supply_.setIntegrationRate(rate);speaker_.setIntegrationRate(rate);}
+    void setIntegrationRate(double rate)noexcept{output_.setIntegrationRate(rate);supply_.setIntegrationRate(rate);speaker_.setIntegrationRate(rate);}
     void reset()noexcept{
         previousInput_=0;adaptive_={};
         if(powerOn_)supply_.reset({432,430,385,325,-48,432},.014);else supply_.reset();output_.reset();speaker_.reset();
         const auto warm=supply_.getRails();output_.initializeCapacitances(warm.plate,warm.screen,warm.bias);
-        secondary_=previousSecondary_=0;lastLoads_={.06,.005,.004,.006,0};previousLoads_=lastLoads_;prev2Loads_=lastLoads_;loadStreak_=0;switchDirty_=false;feedbackSlope_=.2;failures_=0;iterations_=0;fallbackCount_=0;jointFallbacks_=0;converged_=true;
+        secondary_=previousSecondary_=0;lastLoads_={.06,.005,.004,.006,0};previousLoads_=lastLoads_;feedbackSlope_=.2;failures_=0;iterations_=0;fallbackCount_=0;jointFallbacks_=0;converged_=true;
     }
-    void setSwitches(bool power,bool play,int ground)noexcept{
-        if(power!=powerOn_||play!=playOn_||ground!=groundPos_){loadStreak_=0;switchDirty_=true;powerOn_=power;playOn_=play;groundPos_=ground;}
-        supply_.setSwitches(power,play,ground);
-    }
+    void setSwitches(bool power,bool play,int ground)noexcept{powerOn_=power;supply_.setSwitches(power,play,ground);}
     float processSampleNested(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
         const auto committedLoads=lastLoads_;
         const poweramps::BassmanPowerSupply::Loads predictedLoads{
@@ -92,10 +88,6 @@ public:
         const auto savedSpeaker=speaker_.saveTrialState();
         const auto savedPreamp=preamp.saveTrialState();
         const auto savedLoads=lastLoads_;
-        const auto savedPrevLoads=previousLoads_;
-        const auto savedPrev2Loads=prev2Loads_;
-        const uint8_t savedLoadStreak=loadStreak_;
-        const bool savedSwitchDirty=switchDirty_;
         const double savedCurrentRes=currentResidual_,savedVoltageRes=voltageResidual_;
         const unsigned savedFailures=failures_;
         const int savedIterations=iterations_;
@@ -106,7 +98,7 @@ public:
         output_.restoreTrialState(savedOutput);
         speaker_.restoreTrialState(savedSpeaker);
         preamp.restoreTrialState(savedPreamp);
-        lastLoads_=savedLoads;previousLoads_=savedPrevLoads;prev2Loads_=savedPrev2Loads;loadStreak_=savedLoadStreak;switchDirty_=savedSwitchDirty;
+        lastLoads_=savedLoads;
         currentResidual_=savedCurrentRes;voltageResidual_=savedVoltageRes;
         failures_=savedFailures;iterations_=savedIterations;converged_=savedConverged;
         const auto beforeAmp=*this;const auto beforePreamp=preamp;
@@ -130,7 +122,6 @@ public:
             if(accepted){
                 // Retiming preserves endpoint voltage/current, charge and flux.
                 setIntegrationRate(normalRate);preamp.setCoupledIntegrationRate(normalRate);
-                preamp.invalidateDynamicPrediction();loadStreak_=0;
                 previousInput_=input;
                 ++adaptive_.recoveriesByFactor[divisions==4?0:divisions==16?1:2];
                 adaptive_.maxWorkSteps=std::max(adaptive_.maxWorkSteps,workSteps);
@@ -147,28 +138,15 @@ public:
         return float(secondary_);
     }
     float processSingleStep(float input,float presence,preamps::BassmanPreamp& preamp)noexcept{
-        if(switchDirty_){preamp.invalidateDynamicPrediction();switchDirty_=false;}
         const auto committedLoads=lastLoads_;
         // Initial rail guess only; actual signed loads and all closure gates
         // below are unchanged, including after a variable-rate retry.
-        poweramps::BassmanPowerSupply::Loads predictedLoads;
-        if(loadStreak_>=2){
-            predictedLoads={
-                std::max(0.,3*lastLoads_.plate-3*previousLoads_.plate+prev2Loads_.plate),
-                std::max(0.,3*lastLoads_.screen-3*previousLoads_.screen+prev2Loads_.screen),
-                std::max(0.,3*lastLoads_.phaseInverter-3*previousLoads_.phaseInverter+prev2Loads_.phaseInverter),
-                std::max(0.,3*lastLoads_.preamp-3*previousLoads_.preamp+prev2Loads_.preamp),
-                3*lastLoads_.bias-3*previousLoads_.bias+prev2Loads_.bias};
-        }else if(loadStreak_==1){
-            predictedLoads={
-                std::max(0.,2*lastLoads_.plate-previousLoads_.plate),
-                std::max(0.,2*lastLoads_.screen-previousLoads_.screen),
-                std::max(0.,2*lastLoads_.phaseInverter-previousLoads_.phaseInverter),
-                std::max(0.,2*lastLoads_.preamp-previousLoads_.preamp),
-                2*lastLoads_.bias-previousLoads_.bias};
-        }else{
-            predictedLoads=lastLoads_;
-        }
+        const poweramps::BassmanPowerSupply::Loads predictedLoads{
+            std::max(0.,2*lastLoads_.plate-previousLoads_.plate),
+            std::max(0.,2*lastLoads_.screen-previousLoads_.screen),
+            std::max(0.,2*lastLoads_.phaseInverter-previousLoads_.phaseInverter),
+            std::max(0.,2*lastLoads_.preamp-previousLoads_.preamp),
+            2*lastLoads_.bias-previousLoads_.bias};
         auto rails=supply_.solveTrial(predictedLoads);double secondary=secondary_;converged_=false;
         struct Callback {
             poweramps::BassmanOutputStage& output;speaker::BassmanSpeakerLoad& load;Rails rails;
@@ -200,7 +178,7 @@ public:
             ++failures_;lastLoads_=committedLoads;return float(secondary_);
         }
         preamp.commitCoupled();output_.commit();speaker_.commit();supply_.commit();
-        previousSecondary_=secondary_;secondary_=output_.getResult().secondary;prev2Loads_=previousLoads_;previousLoads_=committedLoads;loadStreak_=std::min<uint8_t>(2,uint8_t(loadStreak_+1));return float(secondary_);
+        previousSecondary_=secondary_;secondary_=output_.getResult().secondary;previousLoads_=committedLoads;return float(secondary_);
     }
     unsigned getJointFallbacks()const noexcept{return 0;}
     const poweramps::BassmanPowerSupply& getSupply()const noexcept{return supply_;}
@@ -281,7 +259,6 @@ private:
     speaker::BassmanSpeakerLoad speaker_;
     poweramps::BassmanPowerSupply::Loads lastLoads_{.06,.005,.004,.006,0};
     poweramps::BassmanPowerSupply::Loads previousLoads_{.06,.005,.004,.006,0};
-    poweramps::BassmanPowerSupply::Loads prev2Loads_{.06,.005,.004,.006,0};
-    double secondary_=0,previousSecondary_=0,feedbackSlope_=.2,voltageResidual_=0,currentResidual_=0;unsigned failures_=0,fallbackCount_=0;int iterations_=0;uint8_t loadStreak_=0;int groundPos_=1;bool converged_=true,powerOn_=true,playOn_=true,switchDirty_=false;
+    double secondary_=0,previousSecondary_=0,feedbackSlope_=.2,voltageResidual_=0,currentResidual_=0;unsigned failures_=0,fallbackCount_=0;int iterations_=0;bool converged_=true,powerOn_=true;
 };
 }

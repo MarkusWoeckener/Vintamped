@@ -211,7 +211,6 @@ public:
         return drive;
     }
     void commitCoupled() noexcept { inputStage_.commit();coupled_.commit(); }
-    void invalidateDynamicPrediction() noexcept { coupled_.invalidateDynamicPrediction(); }
     struct TrialState {
         DualInputStage::TrialState input{};
         BassmanV2PI::TrialState coupled{};
