@@ -46,7 +46,7 @@ jobs:
           retention-days: 30
 
   plugin:
-    name: Plugin-level tests (JUCE, MSVC /fp:strict)
+    name: Plugin tests and CPU benchmark (JUCE, MSVC /fp:strict)
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
@@ -68,10 +68,24 @@ jobs:
           -DFETCHCONTENT_BASE_DIR="${{ github.workspace }}/_deps-cache"
 
       - name: Build plugin-level test executables
-        run: cmake --build build --config Release --parallel --target ui_presets_tests buffer_stress_tests denormal_rt_tests
+        id: build
+        run: cmake --build build --config Release --parallel --target ui_presets_tests buffer_stress_tests denormal_rt_tests bench_cpu_models
 
       - name: Run plugin suite
         run: python tools/ci/run_tests.py --suite plugin --build-dir build/Release --log-dir ci-logs/plugin
+
+      # Offline per-model timing as a regression guard. Not a realtime
+      # qualification: no ASIO on the runner, shared CPU, unknown clock.
+      - name: CPU benchmark per model
+        id: bench
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          New-Item -ItemType Directory -Force ci-logs/plugin | Out-Null
+          build/Release/bench_cpu_models.exe ci-logs/plugin/bench.json 8 3
+
+      - name: Compare against baseline
+        if: (success() || failure()) && steps.bench.outcome == 'success'
+        run: python tools/ci/compare_bench.py --baseline tools/ci/cpu-baseline-windows.json --current ci-logs/plugin/bench.json
 
       - name: Upload logs
         if: always()

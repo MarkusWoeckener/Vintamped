@@ -432,6 +432,27 @@ if(BUILD_PLUGIN)
     )
     target_compile_features(acceptance_tests PRIVATE cxx_std_20)
 
+    # 19. Per-model CPU regression benchmark for CI (offline, no audio device)
+    add_executable(bench_cpu_models
+        tests/bench_cpu_models.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(bench_cpu_models PRIVATE
+        src
+        src/dsp
+    )
+    target_compile_options(bench_cpu_models PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off>
+        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
+    )
+    target_link_libraries(bench_cpu_models PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(bench_cpu_models PRIVATE cxx_std_20)
+
     # --------------------------------------------------------------------------
     # Automated Post-Build Deployment to Standard Plugin Destinations (Issue #30)
     # --------------------------------------------------------------------------
