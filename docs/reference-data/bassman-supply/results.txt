@@ -1,0 +1,20 @@
+Mullard six held-out points maximum absolute error 0.00967412 A
+PASS GZ34 held-out manufacturer curve within5% or5.5mA pixel uncertainty
+PASS explicit source resistance satisfies diode voltage/current relation
+Mullard 300VAC mean=321.941V expected=330V
+Mullard 350VAC mean=373.018V expected=380V
+Mullard 400VAC mean=424.121V expected=430V
+Mullard 450VAC mean=475.241V expected=480V
+Mullard 500VAC mean=550.07V expected=560V
+Mullard 550VAC mean=626.786V expected=640V
+PASS six independent Mullard capacitor-input operating points within5%
+Full MNA max voltage difference 1.95594e-07 V; KCL 2.46902e-12 A; voltage constraints 1.24487e-11 V
+PASS independent full MNA with both rectifiers, choke, bias, standby and power transitions
+PASS trial leaves all capacitor histories/phase unchanged; one commit matches direct sample
+Standby plate 434.966 -> 299.801 V; raw rectifier 459.618 V; bias -54.9952 V
+PASS standby opens cathode/reservoir boundary while heaters and bias remain powered
+Power-off upper-conductor ground-cap RMS current 0.0022054 A
+PASS Power removes transformer/heaters but Ground capacitor remains on pre-switch mains without fabricated audio feedthrough
+192000 supply samples runtime 16.4815 ms; failures 0
+PASS 50Hz/192kHz finite startup and passive-load evolution
+Failures 0

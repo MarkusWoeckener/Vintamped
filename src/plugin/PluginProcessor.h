@@ -61,6 +61,9 @@ private:
     std::atomic<float>* tremoloSpeedParam_=nullptr;
     std::atomic<float>* tremoloIntensityParam_=nullptr;
     std::atomic<float>* tremoloEnabledParam_=nullptr;
+    std::atomic<float>* bassmanPowerParam_=nullptr;
+    std::atomic<float>* bassmanStandbyPlayParam_=nullptr;
+    std::atomic<float>* bassmanGroundParam_=nullptr;
     std::atomic<float>* normalVolumeParam_ = nullptr;
     std::atomic<float>* inputChannelParam_ = nullptr;
     std::atomic<float>* gainParam_ = nullptr;

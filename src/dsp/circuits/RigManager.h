@@ -16,6 +16,7 @@
 
 #include "dsp/circuits/poweramps/PowerampKT66.h"
 #include "dsp/circuits/poweramps/Poweramp6L6.h"
+#include "dsp/circuits/BassmanAmplifier.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
@@ -135,6 +136,9 @@ private:
 class RigManager {
 public:
     static constexpr size_t kSubsampleInterval = 16;
+    void setBassmanPowerSwitches(bool power,bool play,int ground) noexcept {bassmanAmplifier_.setSwitches(power,play,ground);}
+    bool isCompleteBassman()const noexcept {return preampType_==PreampType::Bassman5F6A&&powerampType_==PowerampType::_6L6_45W;}
+    const BassmanAmplifier& getBassmanAmplifier()const noexcept{return bassmanAmplifier_;}
 
     [[nodiscard]] inline float getCouplingB0() const noexcept { return couplingB0_; }
     [[nodiscard]] inline float reviewCouplingB0() const noexcept { return getCouplingB0(); }
@@ -173,6 +177,7 @@ public:
         // 3. Poweramps
         powerampKT66_.prepare(ampRate);
         poweramp6L6_.prepare(ampRate);
+        bassmanAmplifier_.prepare(ampRate);
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
@@ -251,6 +256,7 @@ public:
 
         powerampKT66_.reset();
         poweramp6L6_.reset();
+        bassmanAmplifier_.reset();
         poweramp6V6_.reset();
         powerampEL34_.reset();
         powerampEL84_.reset();
@@ -258,6 +264,7 @@ public:
         springReverb_.reset();
         revConvolverL_.reset();
         revConvolverR_.reset();
+        reverbWetActive_ = false;
         subBlockPhase_ = 0;
         currentReverbMix_ = targetReverbMix_;
 
@@ -326,6 +333,9 @@ public:
     inline void setPedalType(PedalType pedal) noexcept {
         if (pedalType_ != pedal) {
             pedalType_ = pedal;
+            applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
+            applyPedalTone(smoothedPedalTone_.getCurrentValue());
+            applyPedalLevel(smoothedPedalLevel_.getCurrentValue());
             updateInputCoupling();
         }
     }
@@ -363,7 +373,7 @@ public:
     [[nodiscard]] inline float getLoadImpedance() const noexcept {
         switch (powerampType_) {
             case PowerampType::KT66_30W: return powerampKT66_.getLoadImpedance();
-            case PowerampType::_6L6_45W: return poweramp6L6_.getLoadImpedance();
+            case PowerampType::_6L6_45W: return isCompleteBassman()?0.f:poweramp6L6_.getLoadImpedance();
             case PowerampType::_6V6_22W: return poweramp6V6_.getLoadImpedance();
             case PowerampType::EL34_50W: return powerampEL34_.getLoadImpedance();
             case PowerampType::EL84_30W: return powerampEL84_.getLoadImpedance();
@@ -438,8 +448,8 @@ public:
                 break;
             }
             case CabType::Tweed4x10: {
-                // Modern P10Q manufacturer proxy. Full four-driver electrical coupling
-                // is tracked in the separate output/supply development candidate.
+                // Modern P10Q manufacturer proxy. Full Bassman uses four drivers
+                // inside its electrical solve; this load serves hybrid rigs only.
                 speaker_.setParameters({5.57f,.00052f,6.07f,.0197f,1.117239927f,6289.308176f,
                     0.f,0.f,0.f,0.f,1.f,0.f,0.f});
                 // Published SPL already contains the driver's broad resonances.
@@ -711,8 +721,7 @@ public:
 
         float vPoweramp=0.0f;
         if(preampType_==PreampType::Bassman5F6A && powerampType_==PowerampType::_6L6_45W){
-            const auto drive=preampBassman_.processCoupled(vGrid,poweramp6L6_.getSecondaryVoltage(),poweramp6L6_.getPresence());
-            vPoweramp=poweramp6L6_.processGridDrive(drive.drivePos,drive.driveNeg,backEMF);
+            vPoweramp=bassmanAmplifier_.processSample(vGrid,poweramp6L6_.getPresence(),preampBassman_);
         }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;
@@ -935,10 +944,10 @@ public:
             } else {
                 // Full physical acoustic chain:
                 // 1. Voice coil dynamics & non-linear electro-mechanical Back-EMF into poweramp
-                (void)speaker_.processSample(vPoweramp);
+                if(!isCompleteBassman())(void)speaker_.processSample(vPoweramp);
                 // Acoustic feedback runs at base sample rate; holding it for 16 samples
                 // produces fs/16 modulation sidebands in every cabinet-enabled rig.
-                backEMF_ = speaker_.getBackEMF() * gateGain;
+                backEMF_ = isCompleteBassman()?0.f:speaker_.getBackEMF() * gateGain;
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
@@ -959,14 +968,22 @@ public:
             const float outClean = subsonicFilterL_.processSample(rawOut);
 
             // 6. Continuous Studio Reverb (AKG BX20E1) post-cab at base rate
-            currentReverbMix_ += reverbMixRampCoeff_ * (targetReverbMix_ - currentReverbMix_);
-            const float rawWetL = revConvolverL_.processSample(outClean);
-            const float rawWetR = revConvolverR_.processSample(outClean);
-            const float wet = 0.5f * (rawWetL + rawWetR) * kReverbReturnGain;
-            const float dryGain = 1.0f - currentReverbMix_;
-            const float wetGain = currentReverbMix_;
+            float finalOut = outClean;
+            if (stepReverbActive()) {
+                float rawWetL = 0.0f, rawWetR = 0.0f;
+                if (revConvolverL_.canShareInputWith(revConvolverR_)) {
+                    revConvolverL_.processStereoSharedInput(revConvolverR_, outClean, rawWetL, rawWetR);
+                } else {
+                    rawWetL = revConvolverL_.processSample(outClean);
+                    rawWetR = revConvolverR_.processSample(outClean);
+                }
+                const float wet = 0.5f * (rawWetL + rawWetR) * kReverbReturnGain;
+                const float dryGain = 1.0f - currentReverbMix_;
+                const float wetGain = currentReverbMix_;
+                finalOut = dryGain * outClean + wetGain * wet;
+            }
             currentOutputGain_ += outputGainRamp_ * (targetOutputGain_ - currentOutputGain_);
-            buffer[i] = applySafetyLimiter(currentOutputGain_ * (dryGain * outClean + wetGain * wet));
+            buffer[i] = applySafetyLimiter(currentOutputGain_ * finalOut);
         }
     }
 
@@ -1026,10 +1043,10 @@ public:
                 rawOutR = rawOutL;
             } else {
                 // 1. Voice coil dynamics & electro-mechanical Back-EMF into poweramp
-                (void)speaker_.processSample(vPoweramp);
+                if(!isCompleteBassman())(void)speaker_.processSample(vPoweramp);
                 // Acoustic feedback runs at base sample rate; holding it for 16 samples
                 // produces fs/16 modulation sidebands in every cabinet-enabled rig.
-                backEMF_ = speaker_.getBackEMF() * gateGain;
+                backEMF_ = isCompleteBassman()?0.f:speaker_.getBackEMF() * gateGain;
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
@@ -1052,17 +1069,27 @@ public:
             const float outCleanR = subsonicFilterR_.processSample(rawOutR);
 
             // 6. Continuous Studio Reverb (AKG BX20E1) post-cab at base rate
-            currentReverbMix_ += reverbMixRampCoeff_ * (targetReverbMix_ - currentReverbMix_);
-            const float monoIn = 0.5f * (outCleanL + outCleanR);
-            const float rawWetL = revConvolverL_.processSample(monoIn);
-            const float rawWetR = revConvolverR_.processSample(monoIn);
-            const float wetL = rawWetL * kReverbReturnGain;
-            const float wetR = rawWetR * kReverbReturnGain;
-            const float dryGain = 1.0f - currentReverbMix_;
-            const float wetGain = currentReverbMix_;
+            float finalOutL = outCleanL;
+            float finalOutR = outCleanR;
+            if (stepReverbActive()) {
+                const float monoIn = 0.5f * (outCleanL + outCleanR);
+                float rawWetL = 0.0f, rawWetR = 0.0f;
+                if (revConvolverL_.canShareInputWith(revConvolverR_)) {
+                    revConvolverL_.processStereoSharedInput(revConvolverR_, monoIn, rawWetL, rawWetR);
+                } else {
+                    rawWetL = revConvolverL_.processSample(monoIn);
+                    rawWetR = revConvolverR_.processSample(monoIn);
+                }
+                const float wetL = rawWetL * kReverbReturnGain;
+                const float wetR = rawWetR * kReverbReturnGain;
+                const float dryGain = 1.0f - currentReverbMix_;
+                const float wetGain = currentReverbMix_;
+                finalOutL = dryGain * outCleanL + wetGain * wetL;
+                finalOutR = dryGain * outCleanR + wetGain * wetR;
+            }
             currentOutputGain_ += outputGainRamp_ * (targetOutputGain_ - currentOutputGain_);
-            outL[i] = applySafetyLimiter(currentOutputGain_ * (dryGain * outCleanL + wetGain * wetL));
-            outR[i] = applySafetyLimiter(currentOutputGain_ * (dryGain * outCleanR + wetGain * wetR));
+            outL[i] = applySafetyLimiter(currentOutputGain_ * finalOutL);
+            outR[i] = applySafetyLimiter(currentOutputGain_ * finalOutR);
         }
     }
 
@@ -1080,7 +1107,7 @@ public:
                 advanceAndApplySmoothing(kSubsampleInterval);
             }
             const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
-            const size_t chunkSize = std::min({samplesRemaining, roomInRaster, size_t{1}});
+            const size_t chunkSize = isCompleteBassman() ? std::min(samplesRemaining, roomInRaster) : std::min({samplesRemaining, roomInRaster, size_t{1}});
             processSubBlock(buffer + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
@@ -1102,7 +1129,7 @@ public:
                 advanceAndApplySmoothing(kSubsampleInterval);
             }
             const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
-            const size_t chunkSize = std::min({samplesRemaining, roomInRaster, size_t{1}});
+            const size_t chunkSize = isCompleteBassman() ? std::min(samplesRemaining, roomInRaster) : std::min({samplesRemaining, roomInRaster, size_t{1}});
             processSubBlockStereo(inMono + offset, outL + offset, outR + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
@@ -1260,6 +1287,7 @@ private:
     // Poweramps
     poweramps::PowerampKT66 powerampKT66_;
     poweramps::Poweramp6L6 poweramp6L6_;
+    BassmanAmplifier bassmanAmplifier_;
     poweramps::Poweramp6V6 poweramp6V6_;
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL84 powerampEL84_;
@@ -1285,8 +1313,24 @@ private:
     float targetReverbMix_ = 0.0f;
     float currentReverbMix_ = 0.0f;
     float reverbMixRampCoeff_ = 0.001f;
+    bool reverbWetActive_ = false;
     static constexpr float kReverbReturnGain = 0.075f;
     size_t subBlockPhase_ = 0;
+
+    [[nodiscard]] inline bool stepReverbActive() noexcept {
+        if (targetReverbMix_ <= 1.0e-6f && currentReverbMix_ <= 1.0e-6f) {
+            if (reverbWetActive_) [[unlikely]] {
+                revConvolverL_.reset();
+                revConvolverR_.reset();
+                reverbWetActive_ = false;
+            }
+            currentReverbMix_ = 0.0f;
+            return false;
+        }
+        currentReverbMix_ += reverbMixRampCoeff_ * (targetReverbMix_ - currentReverbMix_);
+        reverbWetActive_ = true;
+        return true;
+    }
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;
@@ -1305,7 +1349,7 @@ private:
         const bool internallyLoadedPedal=!pedalBypass_ &&
             (pedalType_==PedalType::FuzzFace || pedalType_==PedalType::SD1 ||
              pedalType_==PedalType::TS9 || pedalType_==PedalType::TrebleBooster);
-        if((preampType_==PreampType::Bassman5F6A && powerampType_==PowerampType::_6L6_45W) && !internallyLoadedPedal) {
+        if(isCompleteBassman() && !internallyLoadedPedal) {
             // Raw Thevenin source enters the original jack/grid network. Both
             // capacitor histories and nonlinear grid loading live in V1 now.
             preampBassman_.enablePhysicalInput(rOut);
@@ -1388,27 +1432,36 @@ private:
 
     // Internal circuit parameter applicators
     inline void applyPedalDrive(float val) noexcept {
-        pedalBluesbreaker_.setDrive(val);
-        pedalTS9_.setDrive(val);
-        pedalSD1_.setDrive(val);
-        pedalFuzzFace_.setFuzz(val);
-        pedalTrebleBooster_.setBoost(val);
+        switch (pedalType_) {
+            case PedalType::None:          return;
+            case PedalType::Bluesbreaker:  pedalBluesbreaker_.setDrive(val); break;
+            case PedalType::TS9:           pedalTS9_.setDrive(val); break;
+            case PedalType::SD1:           pedalSD1_.setDrive(val); break;
+            case PedalType::FuzzFace:      pedalFuzzFace_.setFuzz(val); break;
+            case PedalType::TrebleBooster: pedalTrebleBooster_.setBoost(val); break;
+        }
         updateInputCoupling();
     }
 
     inline void applyPedalTone(float val) noexcept {
-        pedalBluesbreaker_.setTone(val);
-        pedalTS9_.setTone(val);
-        pedalSD1_.setTone(val);
+        switch (pedalType_) {
+            case PedalType::Bluesbreaker:  pedalBluesbreaker_.setTone(val); break;
+            case PedalType::TS9:           pedalTS9_.setTone(val); break;
+            case PedalType::SD1:           pedalSD1_.setTone(val); break;
+            default:                       return;
+        }
         updateInputCoupling();
     }
 
     inline void applyPedalLevel(float val) noexcept {
-        pedalBluesbreaker_.setVolume(val);
-        pedalTS9_.setLevel(val);
-        pedalSD1_.setLevel(val);
-        pedalFuzzFace_.setVolume(val);
-        pedalTrebleBooster_.setLevel(val);
+        switch (pedalType_) {
+            case PedalType::None:          return;
+            case PedalType::Bluesbreaker:  pedalBluesbreaker_.setVolume(val); break;
+            case PedalType::TS9:           pedalTS9_.setLevel(val); break;
+            case PedalType::SD1:           pedalSD1_.setLevel(val); break;
+            case PedalType::FuzzFace:      pedalFuzzFace_.setVolume(val); break;
+            case PedalType::TrebleBooster: pedalTrebleBooster_.setLevel(val); break;
+        }
         updateInputCoupling();
     }
 

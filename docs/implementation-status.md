@@ -17,11 +17,20 @@ AB763 Deluxe: Referenz im bisherigen Audit. Ein Kanal; Tremolo und Normal-Kanal 
 
 Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
 
-## Tweed Bassman 5F6-A: 63% (5/8)
+## Tweed Bassman 5F6-A: Entwicklungskandidat 75% (6/8)
 
-Beide V1-Kanaele mit gemeinsamer Kathode, beiden Volumes/Mischern, High/Low und parallelen High-Eingaengen produktiv. Sechs Originalregler; kein Zusatz-Master. Power/Standby/Ground fehlen in dieser Version. 12AY7-Herstellerkennlinien seit0.9.15 und 12AX7 seit0.9.16 kalibriert. Seit0.9.17 V1/V2/Klangregelung/PI/Presence mit gegenseitigen Laststroemen gekoppelt. 5881/Schirmgitter/Trafo/Netzteil und elektrische Vierfach-Lautsprecherlast bleiben offen. Vollstaendige85-Positionen-Inventur als Baseline im Task vorhanden. Details docs/releases/0.9.11.md.
+Dieser Abschnitt beschreibt den nicht ausgelieferten Entwicklungszweig. Beide
+V1-Kanaele, originale Ein-/Ausgangsnetze, sechs Regler und Power/Standby/Ground
+sind implementiert. Alle 85 gedruckten Schaltplanpositionen sind zugeordnet;
+nominale Roehrenkennlinien sowie dokumentierte Trafo-/Lautsprecher-Proxys sind
+keine Originalgeraetmessung. Der vollstaendige 5881/GZ34-Pfad besteht die
+numerischen Faelle, verfehlt aber die Echtzeitgrenze bei 48kHz/128 Samples.
+Details und aktuelle Messung: `bassman-candidate-status.md`.
 
-Erledigt:1,2,3,4,7. Offen:5,6,8.
+Erledigt: 1,2,3,4,5,6. Offen: 7,8. Die ausgelieferte 0.9.18/0.9.19-Linie
+enthaelt diesen vollstaendigen Endroehren-/Netzteilpfad noch nicht. Ihre sechs
+Originalregler ersetzen nicht die fehlenden drei Originalschalter; ihre
+korrekte Lieferquote ist 63% (1,2,3,4,7), nicht die frueher angezeigten 75%.
 
 ## Bluesbreaker 1962 Tremolo: 75% (6/8)
 
@@ -97,9 +106,3 @@ multirate/base-feedback approximation and the still-open original 2x12 cabinet.
 ## Update 0.9.13 â€” original cabinet configuration, source correction
 
 Bluesbreaker remains75% (6/8). Tremolo driver corrected180k to680k from the pinned drawing. Four damaged scan labels remain open. Factory cabinet is now open2x12Alnico, using a documented modern-Blue proxy and nominal open-back radiation. No exact historical cabinet measurement or nonlinear-device validation is claimed. Source audit: docs/reference-data/bluesbreaker-source-audit.md; delivery: docs/releases/0.9.13.md.
-
-## Update0.9.18 — original Bassman input and documented P10Q response
-Original jack network now loads the declared source directly; new source-based P10Q response replaces arbitrary narrow Tweed resonators. Bassman remains75%; full5881/supply/switch path is a separate unreleased candidate pending realtime optimization. See releases/0.9.18.md.
-
-## Update 0.9.19 - korrigierte GE-Kennlinienraster und Statusangabe
-GE12AX7/GE12AY7 verwenden innen und an der Fortsetzung dieselben Double-Koordinaten. Kleine numerische Randspruenge sind beseitigt. Bassman wird korrekt mit63% (5/8) ausgewiesen: sechs Originalregler vorhanden, Power/Standby/Ground noch nicht geliefert. Die vorige75%-Angabe zaehlte die Originalbedienung voreilig als vollstaendig; keine Funktion wurde entfernt.

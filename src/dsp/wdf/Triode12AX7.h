@@ -126,10 +126,7 @@ public:
         : params_(make12AX7Params()),
           pTable_(&getSharedTable12AX7())
     {
-        const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
-        const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
-        invDVgk_ = 1.0f / dVgk;
-        invDVpk_ = 1.0f / dVpk;
+        initScales();
     }
 
     explicit Triode2DLUT(const TriodeKorenParameters& params)
@@ -159,10 +156,7 @@ public:
             pTable_ = custom.get();
         }
 
-        const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
-        const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
-        invDVgk_ = 1.0f / dVgk;
-        invDVpk_ = 1.0f / dVpk;
+        initScales();
     }
 
     /**
@@ -293,7 +287,7 @@ public:
     // Casting the unknowns/current to float can prevent residual convergence and
     // burn the iteration limit even though the stored tube surface is unchanged.
     inline void lookupIaAndDerivativesDouble(double vgk,double vpk,double& ia,double& gm,double& gp) const noexcept {
-        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK){
+        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
             if(vpk<=0){ia=gm=gp=0;return;}
             if(params_.useGE12AY7 || params_.useGE12AX7){lookupManufacturer(vgk,vpk,params_.useGE12AY7 ? ge12ay7::table : ge12ax7::table,ia,gm,gp);return;}
             const auto& p=params_;const double den=std::sqrt(p.Kvb+vpk*vpk);
@@ -306,21 +300,86 @@ public:
         }
         // GE continuation uses these exact double coordinates. The same scales
         // inside the table avoid a nanampere current jump at the outer edges.
-        const bool manufacturer=params_.useGE12AY7 || params_.useGE12AX7;
-        const double invG=manufacturer ? double(NUM_VGK-1)/(MAX_VGK-MIN_VGK) : double(invDVgk_);
-        const double invP=manufacturer ? double(NUM_VPK-1)/(MAX_VPK-MIN_VPK) : double(invDVpk_);
+        const double invG=invGDouble_,invP=invPDouble_;
         const double u=(vgk-MIN_VGK)*invG,v=(vpk-MIN_VPK)*invP;
-        const auto i=size_t(std::clamp(std::floor(u),0.,double(NUM_VGK-2)));
-        const auto j=size_t(std::clamp(std::floor(v),0.,double(NUM_VPK-2)));
+        int ii=int(u);if(ii<0)ii=0;else if(ii>int(NUM_VGK-2))ii=int(NUM_VGK-2);
+        int jj=int(v);if(jj<0)jj=0;else if(jj>int(NUM_VPK-2))jj=int(NUM_VPK-2);
+        const auto i=size_t(ii),j=size_t(jj);
         const double fx=u-i,fy=v-j;
         const auto& t=pTable_->table;
         const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
-        ia=(1-fx)*(1-fy)*p00+fx*(1-fy)*p10+(1-fx)*fy*p01+fx*fy*p11;
-        gm=((1-fy)*(p10-p00)+fy*(p11-p01))*invG;
-        gp=((1-fx)*(p01-p00)+fx*(p11-p10))*invP;
+        const double d0=p10-p00,d1=p11-p01,a0=p00+fx*d0,a1=p01+fx*d1;
+        ia=a0+fy*(a1-a0);
+        gm=(d0+fy*(d1-d0))*invG;
+        gp=(a1-a0)*invP;
+    }
+
+    inline void lookupIaAndDerivativesCrossDouble(double vgk,double vpk,double& ia,double& gm,double& gp,double& gmp) const noexcept {
+        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
+            gmp=0.0;
+            lookupIaAndDerivativesDouble(vgk,vpk,ia,gm,gp);
+            return;
+        }
+        const double invG=invGDouble_,invP=invPDouble_;
+        const double u=(vgk-MIN_VGK)*invG,v=(vpk-MIN_VPK)*invP;
+        int ii=int(u);if(ii<0)ii=0;else if(ii>int(NUM_VGK-2))ii=int(NUM_VGK-2);
+        int jj=int(v);if(jj<0)jj=0;else if(jj>int(NUM_VPK-2))jj=int(NUM_VPK-2);
+        const auto i=size_t(ii),j=size_t(jj);
+        const double fx=u-i,fy=v-j;
+        const auto& t=pTable_->table;
+        const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
+        const double d0=p10-p00,d1=p11-p01,a0=p00+fx*d0,a1=p01+fx*d1;
+        ia=a0+fy*(a1-a0);
+        gm=(d0+fy*(d1-d0))*invG;
+        gp=(a1-a0)*invP;
+        gmp=(d1-d0)*invGP_;
+    }
+
+    [[nodiscard]] inline double lookupIaDouble(double vgk,double vpk) const noexcept {
+        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
+            if(vpk<=0)return 0.;
+            if(params_.useGE12AY7||params_.useGE12AX7){return lookupManufacturerIa(vgk,vpk,params_.useGE12AY7?ge12ay7::table:ge12ax7::table);}
+            const auto& p=params_;const double den=std::sqrt(p.Kvb+vpk*vpk);
+            const double x=p.Kp*(1./p.mu+vgk/den);
+            const double soft=x>30?x:x<-30?std::exp(x):std::log1p(std::exp(x));
+            const double e=vpk*soft/p.Kp;
+            return 2.*std::pow(e,p.Ex)/p.Kg;
+        }
+        const double u=(vgk-MIN_VGK)*invGDouble_,v=(vpk-MIN_VPK)*invPDouble_;
+        int ii=int(u);if(ii<0)ii=0;else if(ii>int(NUM_VGK-2))ii=int(NUM_VGK-2);
+        int jj=int(v);if(jj<0)jj=0;else if(jj>int(NUM_VPK-2))jj=int(NUM_VPK-2);
+        const auto i=size_t(ii),j=size_t(jj);
+        const double fx=u-i,fy=v-j;
+        const auto& t=pTable_->table;
+        const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
+        const double a0=p00+fx*(p10-p00),a1=p01+fx*(p11-p01);
+        return a0+fy*(a1-a0);
     }
 
 private:
+    void initScales() noexcept {
+        const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
+        const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
+        invDVgk_ = 1.0f / dVgk;
+        invDVpk_ = 1.0f / dVpk;
+        const bool manufacturer = params_.useGE12AY7 || params_.useGE12AX7;
+        invGDouble_ = manufacturer ? double(NUM_VGK - 1) / (MAX_VGK - MIN_VGK) : double(invDVgk_);
+        invPDouble_ = manufacturer ? double(NUM_VPK - 1) / (MAX_VPK - MIN_VPK) : double(invDVpk_);
+        invGP_ = invGDouble_ * invPDouble_;
+    }
+    static double lookupManufacturerIa(double vg,double vp,
+        const std::array<std::array<float,NUM_VPK>,NUM_VGK>& t) noexcept {
+        if(vp<=0||vg<MIN_VGK)return 0.;
+        constexpr double ug=double(NUM_VGK-1)/(MAX_VGK-MIN_VGK);
+        constexpr double up=double(NUM_VPK-1)/(MAX_VPK-MIN_VPK);
+        const double u=(vg-MIN_VGK)*ug,v=vp*up;
+        const auto i=size_t(std::clamp(std::floor(u),0.,double(NUM_VGK-2)));
+        const auto j=size_t(std::clamp(std::floor(v),0.,double(NUM_VPK-2)));
+        const double x=u-i,y=v-j;
+        const double a=t[i][j],b=t[i+1][j],c=t[i][j+1],d=t[i+1][j+1];
+        const double ia=(1-x)*(1-y)*a+x*(1-y)*b+(1-x)*y*c+x*y*d;
+        return ia<=0?0.:ia;
+    }
     // Same calibrated surface for nominal lookups and out-of-range continuation.
     // Linear edge continuation is an explicit approximation outside the GE plot;
     // it never falls back to the uncalibrated Koren law.
@@ -345,6 +404,9 @@ private:
     const TableData* pTable_ = nullptr;
     float invDVgk_ = 1.0f;
     float invDVpk_ = 1.0f;
+    double invGDouble_ = 1.0;
+    double invPDouble_ = 1.0;
+    double invGP_ = 1.0;
 };
 
 /**

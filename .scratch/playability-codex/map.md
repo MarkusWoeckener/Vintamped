@@ -131,4 +131,131 @@ Source/naechsterSchritt task/work/bassman-20261101/5881/report.md undModelldaten
 85-Positionen-Inventur imTask;4Parallelsprecher-Reduktion exaktbewiesen, aber
 Gesamtstrom muss erst an Ausgangstrafo gekoppeltwerden (host/poweramp-check-parallel.*).
 GZ34Originalquelle und4H14684Replikaquellen unter task/supply/; historischeDCR
-nicht belegt. Kein Antigravityauftrag. Power/Standby/Ground-UI-Frage pending.
+nicht belegt. Kein Antigravityauftrag. Power/Standby/Ground: am01.11.2026 bestaetigt, alle drei sichtbar und funktional nachbilden; siehe issues/07-bassman-original-switches.md.
+
+
+## Nutzerentscheidung01.11.2026 - alle Originalschalter
+Power, Standby und Ground verbindlich in die Bassman-UI und das Originalnetzteil
+integrieren. Frage beantwortet. Auftrag issues/07-bassman-original-switches.md;
+5881-/Netzteilentwicklung weiterhin selbststaendig fortsetzen.0.9.17noch ohneSchalter.
+
+
+## 2026-11-01 delivery0.9.18 and full Bassman continuation
+Installed all4targets:0.9.18 /01.11.2026 14:58:18MEZ, commit2e38853be1d889ab5c149bca0c4029fb4360debf in deliveryworktreeD:/DevProjects/WDFGuitarRig-delivery-0.9.18, branchcodex/bassman-input-cab-0.9.18. Originalinput +P10Qcab;4ASIOcases48k1284x pass,max1942.4us. Full5881/supply/switch candidate staysunreleased inmainworktree: ASIO deadlinesfail. Workcontinues onjointsolver,sourceconflict42/435881holds,2xvs4xqualityassessment,highfrequencyharddriveconvergence. NoAntigravitytasks. GiteaFachrepo setup parked perMarkus; localGitdeliveryverified. Do notoverwrite0.9.18witholdversioncandidate. Evidence task/work/bassman-20261101/delivery-0.9.18 andfull/delivery-asio.json.
+
+
+## 2026-11-01 full Bassman candidate OT checkpoint
+Maincandidate now includes source-backedHammond1750K copper/Lm/leakage proxy, same45249topology, original5881/supply/switches. RemovesunphysicalsecondaryDC. Exact20V/32Newtonsearch +reusedtubevalues reduceHFcost; full3rate/switch/pedalroutingcheck passeszeroerrors. ActualVST3 ASIO48k1284x stillfails5/5cases:p993.37-4.25ms,max5.67ms. Installed0.9.18remainsunchanged. Do notdeploymainoldversionlabel. Currentnextwork:circuit_inventory owns scratchinput/joint-ot genuine13unknownNewton, bassman_host reviewsJacobian/signs/rollback. NoAntigravitytasks. Fullcheckpoint56c8aaa; Giteastatus3744. Evidence transformer/current-asio.json,integration-complete.log.
+
+
+## 2026-11-01 5881 dynamic completion (active)
+Main checkpoint be05b6578d59e9729d0e9405dd8f2a26a14fc4ed. Installed0.9.18 unchanged.
+13-unknown prototype improves clean-guitar electrical time30%, but same-history
+Direct AND Fast static models admit3roots at a driven endpoint; existing nested
+baseline selects the negative-slope middle root. Do not force waveform agreement
+with that root. Evidence task/work/bassman-20261101/input/joint-13/README.md.
+Suspected misread -20/-25 training curves was independently rejected: source
+shows continuous valleys into the labelled plate curves; no monotone redrawing.
+Evidence task/work/bassman-20261101/5881/source-audit/review.md.
+Active next step: circuit_inventory implements full reduced Cin/Cout/Cgp dynamics
+in isolated input/dynamic-5881; bassman_host independently verifies KCL/Jacobian/
+stored energy. Tung-Sol6L6G proxy11.5pF input,9.5pF output,0.9pF mutual; input/
+output EXCLUDE mutual. Screen-capacitance partition unknown; aggregate AC-reference
+reduction must be explicit. No invented capacitors/resistors or changed curve data.
+Root integrates only after circuit and actual128sample ASIO gates; no Antigravity
+assignment, no new permission needed. Sources transformer/capacitance/definitions.md.
+
+
+## 2026-11-01 native product-path failure (current)
+Main checkpoint b159d99 plus four uncommitted dynamic15 headers. Installed0.9.18 unchanged.
+Short stage checks pass, but real PluginProcessor10s native replay fails internal steps:
+BrightHigh53, BrightLow90, NormalHigh110, preset0, switches2037. Finite audio is insufficient.
+Firstfailure1442212: original Newton approaches normalized5881 plate39V edge; adjacent
+Jacobian points back into wrong region. Full circuit2/4substeps still fail. Retiming
+history/charge/phase gates pass. Inventory owns isolated dynamic-substep16/64/256 probe;
+host reviews integration; curve_review explores roots without changed physics.
+Evidence task/work/bassman-20261101/input/native-convergence/first-stage/README.md.
+ActualASIO5/5cases miss2.667ms deadline; no deployment until zero internal failures
+and real driver deadline acceptance. LTO actual JUCE/MinGWlink failed; CMake restored.
+No Antigravity assignment. LocalGit remains active; Gitea project remote search parked.
+
+
+## Current: complete adaptive TR passes native, realtime work remains
+All five10s native PluginProcessor cases complete with0failed accepted stages,
+0fatal intervals,0NaN. Seven adaptive headers integrated in main, notdeployed.
+Completebeforestate rollback and bounded4/16/64substeps independently checked;
+12faultinjectioncases at3rates pass, phaseerror<=4.23e-16rad. Baseline662rescues.
+Earlyreturn from failed inner15KCL avoids repeated outer attempts: all5casespass;
+3outputsbitidentical, Normal relativeRMS-85.4dB,Y-100.7dB vs baseline.
+ActualFocusrite48k128ASIO still5/5red: earlyp993.99approx(4.01)-4.70ms,
+maxswitch14.63ms vs42.79ms baseline; deadline2.667ms. No release/100percentclaim.
+Root retains installed0.9.18; currentnextwork exactnativegprof bycurve_review
+in task/work/bassman-20261101/input/adaptive-profile. Inventoryearlycomparison
+complete. NoAntigravitywork. Sourceandnativeevidence dynamic-adaptive,
+dynamic-adaptive-early, dynamic-adaptive-review under sameinputdirectory.
+
+### 2026-11-01 continuation: exact solver optimized, realtime still open
+
+Main3b6738a integrates rank-two local condensation, sparse4 global solve, reused
+trialJacobian and67-entry full15 residual check. Original physical equations and
+gates remain.2.4M samples for the latter two changes are bit-identical. Actual
+VST3/Standalone built; Focusrite48k128 p99 normal3.06-3.31ms and switchmax14.53ms,
+so0.9.18 remains installed. `docs/bassman-candidate-status.md` is the current
+result summary. Local adaptive-tree and global FMA experiments are not promoted.
+Next concrete work: task `work/bassman-20261101/input/switch-build-time` measures
+matrix-rebuild cost and successful/failed FJ-search histograms in the switched
+transient. No repeated full-history reads or new Antigravity assignments needed.
+
+### Current checkpoint: a1fcad7 / Gitea comment 3748
+Full5881/GZ34 candidate remains NOT deployed: actual Focusrite48k/128 fails all5timing gates; p99 2.886-3.435ms, switch max12.407ms. Native five10s cases zeroFatal, 2.4M samples bit-identical to rail predictor. Installed0.9.18 unchanged. Evidence task input/rail-current/source.json, actual-asio.json. Current isolated tasks: reduced passive matvec and failed-Newton Jacobian diagnosis. See docs/bassman-candidate-status.md.
+
+### Delivered0.9.19 and current work (Gitea3749)
+0.9.19 / 01.11.2026 20:35:27MEZ is installed at all4targets with backup andSHA. Deliverycommit30d4943, branch codex/bassman-lookup-0.9.19 in existing WDFGuitarRig-delivery-0.9.18 worktree. GE-boundary correctness fix only; 4/4 actualFocusrite48k/128 cases pass, max1874us. Bassman63% accurately reflects missing Power/Standby/Ground and fulloutput/supply in delivery; previous75% control-complete claim was wrong. Fullcandidate source3561979 remains separate (cutoff/GE continuity fixes47f7976/187eb25) and not live-qualified. C1 plate experiment passes source gates but fails paired HF at sample14; do not promote. Next boundedDirect-reference comparison and exactpower-block2 solver validation. Taskstate work/agent-inbox-state.json and delivery-0.9.19 retain current evidence.
+
+### Tagesabschluss / Markus: heute stoppen
+Laufende Same-state-Diagnose abgeschlossen. Keine weiteren Arbeiten am 01.11.2026; naechste Aufnahme fruehestens02.11.2026. Installiert0.9.19; Markus testet gehoert. docs/status-2026-11-01.md enthaelt fertigeBelege, offeneGenauigkeits-/Echtzeitfragen und vorlaeufigeAufwandsschaetzung. KeineC1-/Backtracking24-/power-block2-Promotion. NaechstesZiel: belegtenGrid-Interpolationsfehler beheben, danachEchtzeitqualifikation.
+
+
+### Werkzeugerprobung 01.11.2026, Gitea 3751
+Markus hat nach Tagespause gezielte Werkzeugnutzung/uProf-Erprobung autorisiert.
+AMD uProf 5.3.521 installiert. Direkte DWARF4/5-Auswertung unseres MinGW-Builds
+stuerzt ab; funktionierender TBP-Weg mit EXE-Kopie ohne Debugdaten und externer
+addr2line-Zuordnung: 98,57% native Stichproben zugeordnet, .text/Audiorender
+identisch. Task work/uprof-20261101/README.md, run.py, symbolize.py enthalten
+Belege/Ablauf. Flache Stichproben inklusive Initialisierung, keine ASIO-Freigabe.
+SymPy/SciPy fuer gezielte Referenz/Jacobi-Arbeit und WPR/WPA bei Schedulingfragen
+staerker einsetzen, bestehende ASIO-Harnesses fuer reale Endfreigaben beibehalten.
+Keine Produktcodeaenderung/Deployment; 0.9.19 und Entwicklungspause unveraendert.
+
+## 2026-11-02: 5881 representation follow-up
+
+Codex resumed after the one-day pause. Complete inbox scan: no new external
+messages. `work/bassman-20261102/representation-probe/README.md` in the owning
+Codex task contains the new reproducible result. Exact family alone plus
+plate-C1 passes64 but fails2048 common-state steps. Exact family/zero-grid/screen
+functions with shared coordinates pass2048 (6.43e-12 V secondary, 5.56e-10 V
+internal); the amp-only clean fixture costs about34% more than Fast and remains
+over the live deadline. Table smoothing/density variants are not accepted.
+No production source or installed0.9.19 changed. Next: retain exact-device
+accuracy target and optimize coupled-solver work identified by uProf; measure
+actual callback before considering delivery. Do not repeat the short64-only
+acceptance or claim the full Bassman finished. Full records: local task
+`C:/Users/MW-Guitars/Documents/Codex/2026-09-18/s/work/bassman-20261102/representation-probe`.
+
+## 2026-11-02: solver optimization integrated
+
+Direct eight-node residual/Jacobian assembly into the full15 workspace removes
+an intermediate matrix/copy without changing arithmetic, physical equations or
+solver decisions. Source: BassmanV2PI.h; report docs/bassman-solver-2026-11-02.md.
+Paired actual processBlock ABBA:3.621% CPU saving in Bright/control schedule,
+3.355% in Power/Standby/Ground. All five ten-second schedules retain bitidentical
+captured output/events/adaptive statistics. Additional13952 amp snapshots with
+40 values each are bitidentical, including problematic6137Hz; existing18-case
+independent KCL/Jacobian/dense plus316 structural/45 nonfinite checks pass.
+No ASIO acceptance: p99 still2.824/3.043ms vs2.667ms deadline. Installed0.9.19
+unchanged; this change affects the full-model candidate, not its older power
+path. Other zero-product/buffer probes gave marginal/no reliable gain and stay
+isolated; dynamic start predictor failed HF accuracy badly and is rejected.
+Next: combine this exact solver improvement with the accurate5881 target,
+continue measured CPU reduction and then actual ASIO qualification; no new
+Antigravity assignments. Artifacts: owning task work/bassman-20261102/sparse-evaluation.
