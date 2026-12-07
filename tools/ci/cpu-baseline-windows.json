@@ -1,0 +1,54 @@
+{
+  "_source": "CI run 47831853012 (windows-2022, MSVC /fp:strict), commit ff74a61 = 0.9.20 DSP code",
+  "config": {
+    "sample_rate": 48000,
+    "block": 128,
+    "oversampling": 4,
+    "seconds_per_run": 8,
+    "runs": 3,
+    "deadline_us": 2666.67
+  },
+  "calibration_ms": 125.78,
+  "models": {
+    "blackface_ab763": {
+      "name": "Blackface Deluxe AB763",
+      "mean_us": 306.7,
+      "p99_us": 385.4,
+      "max_us": 523.9,
+      "normalized_mean": 2.438,
+      "finite": true
+    },
+    "tweed_bassman_5f6a": {
+      "name": "Tweed Bassman 5F6-A",
+      "mean_us": 874.6,
+      "p99_us": 1414.9,
+      "max_us": 1670.7,
+      "normalized_mean": 6.954,
+      "finite": true
+    },
+    "bluesbreaker_1962": {
+      "name": "Bluesbreaker 1962",
+      "mean_us": 545.0,
+      "p99_us": 762.5,
+      "max_us": 973.3,
+      "normalized_mean": 4.333,
+      "finite": true
+    },
+    "ac30_top_boost": {
+      "name": "AC30 Top Boost",
+      "mean_us": 180.2,
+      "p99_us": 225.6,
+      "max_us": 367.2,
+      "normalized_mean": 1.432,
+      "finite": true
+    },
+    "jcm800_2203": {
+      "name": "JCM800 2203",
+      "mean_us": 572.6,
+      "p99_us": 676.5,
+      "max_us": 911.1,
+      "normalized_mean": 4.553,
+      "finite": true
+    }
+  }
+}
