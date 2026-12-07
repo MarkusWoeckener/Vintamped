@@ -14,6 +14,7 @@ The tests' own accuracy gates are never changed here.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -79,7 +80,11 @@ def main() -> int:
 
         failed = status != "pass"
         entry = known_red.get(name)
-        if failed and entry is not None and rc not in entry.get("exit_codes", [1]):
+        if failed and entry is not None and (
+                rc not in entry.get("exit_codes", [1]) or
+                ("log_match" in entry and not re.search(
+                    entry["log_match"],
+                    log_path.read_text(encoding="utf-8", errors="replace")))):
             status += " (not the recorded baseline failure)"
             entry = None
         if failed and entry is not None:
