@@ -43,3 +43,7 @@ JUCE/
 # Python caches anywhere
 __pycache__/
 *.pyc
+
+# CI output
+ci-logs/
+_deps-cache/

@@ -1,0 +1,133 @@
+{
+  "_comment": "CI test manifest. 'known_red' lists tests that already fail at the 0.9.20 baseline on the CI runner. They are reported but do not fail CI; any other failure does. Never loosen a test's own accuracy gate to get CI green: fix the model or keep the test red here with a reason.",
+  "suites": {
+    "accuracy": [
+      {
+        "name": "wdf_tests"
+      },
+      {
+        "name": "wdf_adaptors_tests"
+      },
+      {
+        "name": "wdf_nonlinear_tests"
+      },
+      {
+        "name": "speaker_tests"
+      },
+      {
+        "name": "convolver_tests"
+      },
+      {
+        "name": "pedals_tests"
+      },
+      {
+        "name": "preamps_tests"
+      },
+      {
+        "name": "poweramps_tests"
+      },
+      {
+        "name": "rigs_tests"
+      },
+      {
+        "name": "oversampling_tests"
+      },
+      {
+        "name": "smoothing_tests"
+      },
+      {
+        "name": "embedded_irs_tests"
+      },
+      {
+        "name": "reverb_tests"
+      },
+      {
+        "name": "audit_speaker_coupling"
+      },
+      {
+        "name": "spectral_purity_tests"
+      },
+      {
+        "name": "mixer_coupling_tests"
+      },
+      {
+        "name": "jtm45_pi_tests"
+      },
+      {
+        "name": "jcm800_pi_tests"
+      },
+      {
+        "name": "acoustic_feedback_tests"
+      },
+      {
+        "name": "rangemaster_network_tests"
+      },
+      {
+        "name": "bluesbreaker_tremolo_tests"
+      },
+      {
+        "name": "bluesbreaker_cabinet_tests",
+        "args": [
+          "{outdir}"
+        ],
+        "post": [
+          "{python}",
+          "tests/check_bluesbreaker_cabinet_response.py",
+          "{outdir}"
+        ]
+      },
+      {
+        "name": "triode_12ay7_tests"
+      },
+      {
+        "name": "triode_12ax7_tests"
+      },
+      {
+        "name": "bassman_pi_tests"
+      },
+      {
+        "name": "bassman_v2_pi_tests"
+      },
+      {
+        "name": "bassman_coupling_tests"
+      },
+      {
+        "name": "bassman_input_tests"
+      },
+      {
+        "name": "bassman_supply_tests"
+      },
+      {
+        "name": "tetrode_5881_tests"
+      },
+      {
+        "name": "tetrode_5881_fast_tests"
+      },
+      {
+        "name": "bassman_complete_tests"
+      },
+      {
+        "name": "bassman_transformer_tests"
+      }
+    ],
+    "plugin": [
+      {
+        "name": "ui_presets_tests"
+      },
+      {
+        "name": "buffer_stress_tests"
+      },
+      {
+        "name": "denormal_rt_tests"
+      }
+    ]
+  },
+  "known_red": {
+    "wdf_adaptors_tests": "Red at 0.9.20 baseline: generic FMV notch depth and treble/bass cut-vs-boost (>10 dB) gates.",
+    "wdf_nonlinear_tests": "Red at 0.9.20 baseline: generic 12AX7 Koren LUT error, harmonic ratio and overdrive bound gates.",
+    "poweramps_tests": "Red at 0.9.20 baseline: JCM800 4x EL34 silence sag invariance gate.",
+    "jcm800_pi_tests": "Red at 0.9.20 baseline: EL34 anode/screen operating points 0-4 outside tolerance (docs/implementation-status.md: old JCM800 model tests red).",
+    "tetrode_5881_tests": "Red at 0.9.20 baseline: manufacturer holdout 27 (Ia, Vg 0 V) outside limit; documented in docs/status-2026-11-01.md.",
+    "tetrode_5881_fast_tests": "Same documented 5881 manufacturer holdout as tetrode_5881_tests."
+  }
+}

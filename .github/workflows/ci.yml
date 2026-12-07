@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  accuracy:
+    name: Accuracy tests (MSVC /fp:strict)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy (cabinet response check)
+        run: python -m pip install --disable-pip-version-check numpy
+
+      - name: Configure (DSP tests only, no JUCE)
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_PLUGIN=OFF
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Run accuracy suite
+        run: python tools/ci/run_tests.py --suite accuracy --build-dir build/Release --log-dir ci-logs/accuracy
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accuracy-logs
+          path: ci-logs/accuracy
+          retention-days: 30
+
+  plugin:
+    name: Plugin-level tests (JUCE, MSVC /fp:strict)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache JUCE sources
+        uses: actions/cache@v4
+        with:
+          path: _deps-cache
+          key: juce-7.0.12-${{ runner.os }}
+
+      - name: Configure (with JUCE, no ASIO)
+        run: >
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_PLUGIN=ON
+          -DFETCHCONTENT_BASE_DIR="${{ github.workspace }}/_deps-cache"
+
+      - name: Build plugin-level test executables
+        run: cmake --build build --config Release --parallel --target ui_presets_tests buffer_stress_tests denormal_rt_tests
+
+      - name: Run plugin suite
+        run: python tools/ci/run_tests.py --suite plugin --build-dir build/Release --log-dir ci-logs/plugin
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-logs
+          path: ci-logs/plugin
+          retention-days: 30
