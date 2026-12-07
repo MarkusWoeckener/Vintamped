@@ -23,6 +23,9 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     tremoloSpeedParam_=apvts_.getRawParameterValue("tremolo_speed");
     tremoloIntensityParam_=apvts_.getRawParameterValue("tremolo_intensity");
     tremoloEnabledParam_=apvts_.getRawParameterValue("tremolo_enabled");
+    bassmanPowerParam_=apvts_.getRawParameterValue("bassman_power");
+    bassmanStandbyPlayParam_=apvts_.getRawParameterValue("bassman_standby_play");
+    bassmanGroundParam_=apvts_.getRawParameterValue("bassman_ground");
     normalVolumeParam_ = apvts_.getRawParameterValue("volume_normal");
     inputChannelParam_ = apvts_.getRawParameterValue("amp_input");
     gainParam_ = apvts_.getRawParameterValue("gain");
@@ -72,7 +75,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "poweramp_type", 1 },
         "Poweramp Type",
-        juce::StringArray{ "6V6 22W", "6L6 45W", "KT66 30W", "EL84 30W", "4x EL34 100W" },
+        juce::StringArray{ "6V6 22W", "5881 / 6L6", "KT66 30W", "EL84 30W", "4x EL34 100W" },
         0
     ));
 
@@ -227,6 +230,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"tremolo_speed",1}, "Tremolo Speed", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"tremolo_intensity",1}, "Tremolo Intensity", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"tremolo_enabled",1}, "Tremolo Footswitch", false));
+    // Append only: the original Bassman switches keep existing host indices intact.
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_power",1}, "Bassman Power", true));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_standby_play",1}, "Bassman Standby Play", true));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"bassman_ground",1}, "Bassman Ground", juce::StringArray{"AC SWITCH SIDE", "FUSE SIDE"}, 0));
     return { params.begin(), params.end() };
 }
 
@@ -380,6 +387,9 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
 
     for (auto& rig : rigManagers_) {
+        rig.setBassmanPowerSwitches(bassmanPowerParam_->load(std::memory_order_relaxed)>.5f,
+                                   bassmanStandbyPlayParam_->load(std::memory_order_relaxed)>.5f,
+                                   static_cast<int>(std::round(bassmanGroundParam_->load(std::memory_order_relaxed))));
         rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
         rig.setTremolo(tremoloSpeedParam_->load(),tremoloIntensityParam_->load(),tremoloEnabledParam_->load()>.5f);
         rig.setTargetNormalVolume(normalVolumeParam_->load(std::memory_order_relaxed));
@@ -434,6 +444,9 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
     setParam("tremolo_speed", .5f);
     setParam("tremolo_intensity", .5f);
     setParam("tremolo_enabled", 0.f);
+    setParam("bassman_power", 1.f);
+    setParam("bassman_standby_play", 1.f);
+    setParam("bassman_ground", 0.f);
     setParam("volume_normal", cfg.gain);
     setParam("amp_input", 0.0f);
     setParam("bass", cfg.bass);
@@ -466,7 +479,20 @@ void WDFGuitarRigAudioProcessor::getStateInformation(juce::MemoryBlock& destData
 void WDFGuitarRigAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
-        apvts_.replaceState(juce::ValueTree::fromXml(*xmlState));
+        auto state=juce::ValueTree::fromXml(*xmlState);
+        // Loading an older project into an already switched-off instance must
+        // restore the playable defaults too, not retain that instance's values.
+        for (const auto& entry : {std::pair{"bassman_power",1.f},
+                                 std::pair{"bassman_standby_play",1.f},
+                                 std::pair{"bassman_ground",0.f}}) {
+            if (!state.getChildWithProperty("id",entry.first).isValid()) {
+                juce::ValueTree parameter("PARAM");
+                parameter.setProperty("id",entry.first,nullptr);
+                parameter.setProperty("value",entry.second,nullptr);
+                state.appendChild(parameter,nullptr);
+            }
+        }
+        apvts_.replaceState(state);
         presetParametersToPreserve_.store(
             static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed))));
     }

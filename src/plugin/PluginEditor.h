@@ -179,6 +179,7 @@ private:
     void timerCallback() override;
     void showImplementationStatus();
     void syncRangemasterControl();
+    void syncBassmanSwitchLabels();
     juce::TextButton ampStatusButton_, pedalStatusButton_;
     juce::Label releaseLabel_;
     KnobControl rangemasterKnob_;
@@ -211,6 +212,9 @@ private:
     juce::ToggleButton tremoloButton_;
     std::unique_ptr<ButtonAttachment> tremoloAttachment_;
     ComboBoxControl inputChannelBox_;
+    juce::TextButton bassmanPowerButton_, bassmanStandbyButton_;
+    std::unique_ptr<ButtonAttachment> bassmanPowerAttachment_, bassmanStandbyAttachment_;
+    ComboBoxControl bassmanGroundBox_;
     KnobControl bassKnob_;
     KnobControl middleKnob_;
     KnobControl trebleKnob_;

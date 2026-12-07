@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(WDFGuitarRig VERSION 0.9.19 LANGUAGES CXX C)
+project(WDFGuitarRig VERSION 0.9.20 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -264,7 +264,7 @@ if(BUILD_PLUGIN)
     FetchContent_MakeAvailable(JUCE)
 
     # Release identity is embedded in every loaded editor, including test hosts.
-    set(WDF_RELEASE_TIME "01.11.2026 20:35:27 MEZ")
+    set(WDF_RELEASE_TIME "23.11.2026 23:17:03 MEZ")
     configure_file(src/plugin/ReleaseInfo.h.in generated/ReleaseInfo.h @ONLY)
     include_directories("${CMAKE_CURRENT_BINARY_DIR}/generated")
 
@@ -487,5 +487,18 @@ target_include_directories(bassman_v2_pi_tests PRIVATE src src/dsp)
 add_executable(bassman_coupling_tests tests/test_bassman_coupling.cpp)
 target_include_directories(bassman_coupling_tests PRIVATE src src/dsp)
 
+# Original Bassman input/supply and manufacturer5881 curve verification.
 add_executable(bassman_input_tests tests/test_bassman_input.cpp)
 target_include_directories(bassman_input_tests PRIVATE src src/dsp)
+add_executable(bassman_supply_tests tests/test_bassman_supply.cpp)
+target_include_directories(bassman_supply_tests PRIVATE src src/dsp)
+add_executable(tetrode_5881_tests tests/test_5881_curves.cpp)
+target_include_directories(tetrode_5881_tests PRIVATE src src/dsp)
+add_executable(tetrode_5881_fast_tests tests/test_5881_curves.cpp)
+target_include_directories(tetrode_5881_fast_tests PRIVATE src src/dsp)
+target_compile_definitions(tetrode_5881_fast_tests PRIVATE USE_FAST_5881=1)
+add_executable(bassman_complete_tests tests/test_bassman_complete.cpp)
+target_include_directories(bassman_complete_tests PRIVATE src src/dsp)
+
+add_executable(bassman_transformer_tests tests/test_bassman_transformer.cpp)
+target_include_directories(bassman_transformer_tests PRIVATE src src/dsp)

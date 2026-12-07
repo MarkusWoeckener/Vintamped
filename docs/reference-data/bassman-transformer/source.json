@@ -1,0 +1,20 @@
+{
+  "source": "https://www.hammfg.com/files/parts/pdf/1750K.pdf",
+  "manufacturer": "Hammond",
+  "part": "1750K",
+  "role": "Replacement-transformer parameter proxy for original45249; not a second circuit schematic or measurement of original specimen",
+  "pdf_sha256": "2336197d5a936ca3eb22a94481a1136c012600e42810c402352e4222202e84ae",
+  "values": {
+    "primary_full_ohms": 4000,
+    "secondary_ohms": 2,
+    "primary_full_dcr_ohms": 89.43,
+    "secondary_dcr_ohms": 0.18,
+    "primary_full_magnetizing_H": 12.5,
+    "primary_full_leakage_H": 0.00334
+  },
+  "limits": [
+    "DCR split between CT halves unknown; symmetrical split is explicit approximation",
+    "Leakage distributed placement unknown; aggregate secondary equivalent",
+    "No winding capacitance, saturation curve or core loss data; do not invent fitted values"
+  ]
+}
