@@ -11,3 +11,35 @@ bin/
 *.sln.docstates
 *.wav
 JUCE/
+
+# Build outputs in local scratch/benchmark work (.scratch).
+# Issues, specs and notes (*.md) and source/scripts stay trackable.
+.scratch/**/*.exe
+.scratch/**/*.obj
+.scratch/**/*.o
+.scratch/**/*.d
+.scratch/**/*.pdb
+.scratch/**/*.ilk
+.scratch/**/*.lib
+.scratch/**/*.exp
+.scratch/**/*.f32
+.scratch/**/*.bin
+.scratch/**/*.log
+.scratch/**/*.tar
+.scratch/**/*.zip
+.scratch/**/*.pyc
+.scratch/**/__pycache__/
+# AMD uProf session data
+.scratch/**/*.uprof
+.scratch/**/*.db
+.scratch/**/*.index
+.scratch/**/*.ti
+.scratch/**/*.ri
+.scratch/**/*.prd
+# Precompiled headers and linker maps
+.scratch/**/*.gch
+.scratch/**/*.map
+
+# Python caches anywhere
+__pycache__/
+*.pyc
