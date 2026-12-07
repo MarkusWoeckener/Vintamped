@@ -6,6 +6,9 @@ exits with code 0. Tests listed under "known_red" may fail without failing the
 run; every other failure, crash or timeout fails it. A known-red test that
 passes is reported so it can be removed from the list.
 
+Known-red entries only cover the exit codes of their recorded baseline
+failure (default 1); a crash, timeout or missing executable still fails.
+
 The tests' own accuracy gates are never changed here.
 """
 import argparse
@@ -53,6 +56,7 @@ def main() -> int:
         log_path = opts.log_dir / f"{name}.log"
         start = time.perf_counter()
         status = "pass"
+        rc = None
         try:
             cmd = [str(find_exe(opts.build_dir, name))] + expand(t.get("args", []), ctx)
             with open(log_path, "w", encoding="utf-8", errors="replace") as log:
@@ -66,13 +70,19 @@ def main() -> int:
             if rc != 0:
                 status = f"fail (exit {rc})"
         except subprocess.TimeoutExpired:
+            rc = None
             status = f"fail (timeout {opts.timeout}s)"
         except FileNotFoundError as e:
+            rc = None
             status = f"fail ({e})"
         secs = time.perf_counter() - start
 
         failed = status != "pass"
-        if failed and name in known_red:
+        entry = known_red.get(name)
+        if failed and entry is not None and rc not in entry.get("exit_codes", [1]):
+            status += " (not the recorded baseline failure)"
+            entry = None
+        if failed and entry is not None:
             verdict = "known red"
         elif failed:
             verdict = "FAIL"
@@ -93,7 +103,7 @@ def main() -> int:
     summary = [f"### Suite `{opts.suite}`", "", "| Test | Result | Detail | Time |",
                "|---|---|---|---|"]
     for name, verdict, status, secs in rows:
-        reason = f" ({known_red[name]})" if verdict == "known red" else ""
+        reason = f" ({known_red[name]['reason']})" if verdict == "known red" else ""
         summary.append(f"| `{name}` | {verdict} | {status}{reason} | {secs:.1f}s |")
     summary.append("")
     summary.append(f"Unexpected failures: {len(unexpected)}" +
