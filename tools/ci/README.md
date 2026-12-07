@@ -1,7 +1,9 @@
 # CI
 
 `.github/workflows/ci.yml` runs on every push and on pull requests to `main`,
-on a GitHub-hosted Windows runner with MSVC (`/arch:AVX2 /fp:strict`, Release).
+on a GitHub-hosted Windows runner with MSVC (`/arch:AVX2 /fp:strict`, Release
+optimisation **without** `/DNDEBUG`, because several tests enforce their gates
+with `assert()`).
 
 - **accuracy**: DSP-only test executables (`-DBUILD_PLUGIN=OFF`, no JUCE).
 - **plugin**: JUCE-linked tests `ui_presets_tests`, `buffer_stress_tests`,
@@ -15,8 +17,9 @@ timing gates that depend on the machine).
 ## Known-red tests
 
 `test_suites.json` → `known_red` lists tests that already fail at the 0.9.20
-baseline. They are shown in the job summary but do not fail CI. Every other
-failure, crash or timeout does. When a known-red test starts passing, the
+baseline, with the exit codes of that recorded failure. They are shown in the
+job summary but do not fail CI. Every other failure, a different exit code
+(e.g. a crash), a timeout or a missing executable does. When a known-red test starts passing, the
 summary says so; remove it from the list then.
 
 The tests' own accuracy limits are never loosened to make CI green.
