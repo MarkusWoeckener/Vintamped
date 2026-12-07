@@ -3,7 +3,7 @@
 ## Agent skills
 
 ### Issue tracker
-Issues and specs are tracked as local markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
+Issues are tracked as GitHub Issues; older specs remain under `.scratch/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 Canonical triage vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
