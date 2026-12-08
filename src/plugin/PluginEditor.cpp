@@ -2133,8 +2133,9 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         hideKnob(middleKnob_);
         hideKnob(presenceKnob_);
 
-        // --- 5-Slot Layout: Blackface '65 Deluxe Reverb ---
-        // Slots: [VOLUME / GAIN] [TREBLE] [BASS] [REVERB (AKG)] [MASTER]
+        // --- 4-Slot Layout: Blackface '65 Deluxe Reverb ---
+        // Slots: [VOLUME / GAIN] [TREBLE] [BASS] [REVERB (AKG)]. The AB763 has no
+        // master volume, so the MASTER knob is hidden (as for Bassman/JTM45).
         // Ineffective Dwell and Tank selector are hidden/deactivated for the single AKG BX20 model
         reverbTypeBox_.comboBox.setVisible(false);
         reverbTypeBox_.comboBox.setEnabled(false);
@@ -2145,14 +2146,14 @@ void WDFGuitarRigAudioProcessorEditor::resized()
 
         const float colSpacing = 14.0f * scale;
         const float totalColWidth = faceW - 24.0f * scale;
-        const float colW = (totalColWidth - 4.0f * colSpacing) / 5.0f;
+        const float colW = (totalColWidth - 3.0f * colSpacing) / 4.0f;
         const float startX = faceX + 12.0f * scale;
 
         showAndLayoutKnob(gainKnob_, startX, colW);
         showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing), colW);
         showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing) * 2.0f, colW);
         showAndLayoutKnob(reverbMixKnob_, startX + (colW + colSpacing) * 3.0f, colW);
-        showAndLayoutKnob(masterKnob_, startX + (colW + colSpacing) * 4.0f, colW);
+        hideKnob(masterKnob_);
     } else {
         // Amps without onboard spring reverb: hide reverb controls
         reverbTypeBox_.comboBox.setVisible(false);

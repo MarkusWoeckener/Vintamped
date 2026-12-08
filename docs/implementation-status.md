@@ -13,9 +13,9 @@ Gleich gewichtete Arbeitspakete, keine Bauteilquote, Klangtreue oder physikalisc
 
 ## Blackface Deluxe AB763: 63% (5/8)
 
-AB763 Deluxe: Referenz im bisherigen Audit. Ein Kanal; Tremolo und Normal-Kanal fehlen. AKG BX20 statt Originaltank. Produktiver Pfad: einzelne Vorstufen und generischer PI. Das vorhandene gekoppelte AB763-Netz ist noch nicht in RigManager integriert.
+AB763 Deluxe Reverb, Vibrato-Kanal. Seit #13/#14 laeuft der Produktpfad (Werkspreset und Modular Routing AB763 + 6V6) ueber das gekoppelte AB763-Vorstufennetz, eine bauteiltreue 12AT7-Phasenumkehrstufe mit 820R/47R-Gegenkopplung im selben Newton-Schritt und das AB763-Netzteil (GZ34, 32 uF, 4-H-Drossel, 10k/16uF-Siebkette, -35 V Bias); Sag entsteht aus der Schaltung. Alle Positionen und offenen Teile: `ab763-component-map.md`. Normal-Kanal, Tremolo und Originaltank fehlen; 6V6-Kennlinie, Ausgangstrafo und Lautsprecher bleiben generisch. Der neue Pfad ist im CI-CPU-Bench gemessen, die ASIO-Abnahme 48k/128 steht fuer ihn noch aus, daher ist Paket 7 wieder offen.
 
-Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
+Erledigt: 1, 2, 3, 4, 6. Offen: 5, 7, 8.
 
 ## Tweed Bassman 5F6-A: Entwicklungskandidat 75% (6/8)
 

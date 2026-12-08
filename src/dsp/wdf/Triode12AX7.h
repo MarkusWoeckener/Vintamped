@@ -608,7 +608,17 @@ public:
 
         for (int iter = 0; iter < 10; ++iter) {
             float Ia = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
-            lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia, dIa_dVgk, dIa_dVpk);
+            // Outside the table the float lookup differentiates the Koren law
+            // by three analytic evaluations; the double path returns the same
+            // law with analytic derivatives in one evaluation.
+            if (Vgk < Triode2DLUT::MIN_VGK || Vgk > Triode2DLUT::MAX_VGK ||
+                Vpk < Triode2DLUT::MIN_VPK || Vpk > Triode2DLUT::MAX_VPK) {
+                double ia = 0.0, gm = 0.0, gp = 0.0;
+                lut_.lookupIaAndDerivativesDouble(Vgk, Vpk, ia, gm, gp);
+                Ia = static_cast<float>(ia); dIa_dVgk = static_cast<float>(gm); dIa_dVpk = static_cast<float>(gp);
+            } else {
+                lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia, dIa_dVgk, dIa_dVpk);
+            }
 
             const float Ig = Triode2DLUT::computeGridCurrent(Vgk, params_.Rg0);
             const float dIg_dVgk = Triode2DLUT::computeGridConductance(Vgk, params_.Rg0);
@@ -638,7 +648,11 @@ public:
             Vgk += std::clamp(dVgk, -5.0f, 5.0f);
             Vpk += std::clamp(dVpk, -20.0f, 20.0f);
 
-            if (std::abs(dVgk) < 1.0e-8f && std::abs(dVpk) < 1.0e-7f) {
+            // Stop once both steps are at float resolution (4 ulp of the
+            // voltages); the former absolute 1e-8/1e-7 V limits lie below
+            // float resolution and made every call run all 10 iterations.
+            if (std::abs(dVgk) <= 4.8e-7f * std::max(1.0f, std::abs(Vgk)) &&
+                std::abs(dVpk) <= 4.8e-7f * std::max(1.0f, std::abs(Vpk))) {
                 break;
             }
         }
@@ -681,6 +695,13 @@ public:
         Vb_ = std::max(Vb, 10.0f);
         updateCircuit();
     }
+
+    /**
+     * @brief Per-sample plate supply (sag/ripple) without recomputing the
+     * quiescent reference used for the AC output. Only for Rdc <= 0 stages.
+     */
+    inline void setPlateSupplyDynamic(float Vb) noexcept { Vb_ = Vb; }
+    [[nodiscard]] inline float getPlateSupply() const noexcept { return Vb_; }
 
     void setPlateResistor(float Ra) noexcept {
         Ra_val_ = std::max(Ra, 100.0f);

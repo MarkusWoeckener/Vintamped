@@ -17,6 +17,7 @@
 #include "dsp/circuits/poweramps/PowerampKT66.h"
 #include "dsp/circuits/poweramps/Poweramp6L6.h"
 #include "dsp/circuits/BassmanAmplifier.h"
+#include "dsp/circuits/AB763Amplifier.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
 #include "dsp/circuits/poweramps/PowerampEL34_2204.h"
@@ -140,6 +141,10 @@ public:
     void setBassmanPowerSwitches(bool power,bool play,int ground) noexcept {bassmanAmplifier_.setSwitches(power,play,ground);}
     bool isCompleteBassman()const noexcept {return preampType_==PreampType::Bassman5F6A&&powerampType_==PowerampType::_6L6_45W;}
     const BassmanAmplifier& getBassmanAmplifier()const noexcept{return bassmanAmplifier_;}
+    // AB763 preamp + 6V6 output stage = complete AB763 Deluxe Reverb path (coupled preamp,
+    // 12AT7 PI, 6V6 pair, AB763 supply); every other combination keeps the modular stages.
+    bool isCompleteAB763()const noexcept {return preampType_==PreampType::BlackfaceAB763&&powerampType_==PowerampType::_6V6_22W;}
+    const AB763Amplifier& getAB763Amplifier()const noexcept{return ab763Amplifier_;}
 
     [[nodiscard]] inline float getCouplingB0() const noexcept { return couplingB0_; }
     [[nodiscard]] inline float reviewCouplingB0() const noexcept { return getCouplingB0(); }
@@ -179,6 +184,7 @@ public:
         powerampKT66_.prepare(ampRate);
         poweramp6L6_.prepare(ampRate);
         bassmanAmplifier_.prepare(ampRate);
+        ab763Amplifier_.prepare(ampRate);
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
         powerampEL34_2204_.prepare(ampRate);
@@ -259,6 +265,8 @@ public:
         powerampKT66_.reset();
         poweramp6L6_.reset();
         bassmanAmplifier_.reset();
+        // Settles the AB763 supply and re-solves the preamp/PI quiescent points at its rails.
+        ab763Amplifier_.reset(preampBlackface_);
         poweramp6V6_.reset();
         powerampEL34_.reset();
         powerampEL34_2204_.reset();
@@ -726,6 +734,9 @@ public:
         float vPoweramp=0.0f;
         if(preampType_==PreampType::Bassman5F6A && powerampType_==PowerampType::_6L6_45W){
             vPoweramp=bassmanAmplifier_.processSample(vGrid,poweramp6L6_.getPresence(),preampBassman_);
+        }else if(isCompleteAB763()){
+            vPoweramp=ab763Amplifier_.processSample(vGrid,backEMF,preampBlackface_);
+            ab763RailDriven_=true;
         }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;
@@ -737,6 +748,14 @@ public:
                 vPreamp = preampBassman_.processSample(vGrid);
                 break;
             case PreampType::BlackfaceAB763:
+                // Modular routing: the PI grid node is terminated by its own 1M to ground.
+                preampBlackface_.setPICoupled(false);
+                if (ab763RailDriven_) {
+                    // Leaving the complete path: the modular preamp runs on its
+                    // nominal node D again, not on the last sagged AB763 rail.
+                    preampBlackface_.setSupplyVoltage(preampBlackface_.getNominalSupplyVoltage());
+                    ab763RailDriven_ = false;
+                }
                 vPreamp = preampBlackface_.processSample(vGrid);
                 break;
             case PreampType::JCM800:
@@ -1290,6 +1309,7 @@ private:
     preamps::BluesbreakerPreamp preampBluesbreaker_;
     preamps::BassmanPreamp preampBassman_;
     preamps::BlackfacePreamp preampBlackface_;
+    bool ab763RailDriven_ = false;
     preamps::JCM800Preamp preampJCM800_;
     preamps::AC30Preamp preampAC30_;
 
@@ -1297,6 +1317,7 @@ private:
     poweramps::PowerampKT66 powerampKT66_;
     poweramps::Poweramp6L6 poweramp6L6_;
     BassmanAmplifier bassmanAmplifier_;
+    AB763Amplifier ab763Amplifier_;
     poweramps::Poweramp6V6 poweramp6V6_;
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL34_2204 powerampEL34_2204_;
@@ -1535,7 +1556,8 @@ private:
     }
 
     inline void applyMaster(float val) noexcept {
-        if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45) val = 1.0f; // No original master pot.
+        if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45 ||
+            preampType_ == PreampType::BlackfaceAB763) val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::JCM800) {
             preampJCM800_.setMasterVolume(val);
             // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface

@@ -221,6 +221,19 @@ if(NOT MSVC)
     target_compile_options(jcm800_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+# Fender AB763 Deluxe Reverb complete path: supply, 12AT7 PI, output loop, routing
+add_executable(ab763_tests
+    tests/test_ab763_complete.cpp
+)
+target_include_directories(ab763_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(ab763_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(ab763_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # Marshall JCM800 Model 2204 (50 W, 2x EL34) Output Stage Verification (#24)
 add_executable(jcm800_2204_tests
     tests/test_jcm800_2204.cpp
