@@ -232,7 +232,14 @@ void benchmarkWorstCaseModularChain() {
     };
 
     // FuzzFace -> JCM800 2203 (4x EL34) -> V30 Cab + 4x OS (no free amp combinations since #39)
+    juce::AudioBuffer<float> buffer(2, blockSize);
+    juce::MidiBuffer midi;
+
+    // Let the first block load the factory rig (it applies the preset's pedal/cab
+    // defaults), then override pedal, cab and model so they stay active while timing.
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::JCM800HighGain));
+    buffer.clear();
+    processor->processBlock(buffer, midi);
     setChoice("jcm800_model", 1.0f); // 2203
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::FuzzFace));
     setChoice("cab_type", static_cast<float>(dsp::circuits::CabType::Vintage30_4x12));
@@ -241,9 +248,6 @@ void benchmarkWorstCaseModularChain() {
         osParam->setValueNotifyingHost(1.0f);
     }
 
-    juce::AudioBuffer<float> buffer(2, blockSize);
-    juce::MidiBuffer midi;
-
     // Warmup
     for (int b = 0; b < 200; ++b) {
         for (int i = 0; i < blockSize; ++i) {
@@ -251,6 +255,13 @@ void benchmarkWorstCaseModularChain() {
             buffer.setSample(1, i, 0.0f);
         }
         processor->processBlock(buffer, midi);
+    }
+
+    if (apvts.getRawParameterValue("pedal_type")->load() != static_cast<float>(dsp::circuits::PedalType::FuzzFace) ||
+        apvts.getRawParameterValue("jcm800_model")->load() != 1.0f ||
+        apvts.getRawParameterValue("cab_type")->load() != static_cast<float>(dsp::circuits::CabType::Vintage30_4x12)) {
+        reportResult("Worst-Case Full Modular Chain Load", false, "rig selection was reset before timing");
+        return;
     }
 
     // Measure
