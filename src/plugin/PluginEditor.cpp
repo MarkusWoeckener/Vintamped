@@ -1064,8 +1064,8 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     cabBypassAttachment_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "cab_bypass", cabBypassButton_);
 
-    // Setup 4x Oversampling Toggle Button
-    oversamplingButton_.setButtonText("4x OVERSAMPLING");
+    // Setup Oversampling Toggle Button (4x at 44.1/48k, 2x at 88.2/96k)
+    oversamplingButton_.setButtonText("OVERSAMPLING");
     oversamplingButton_.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6e8eb));
     addAndMakeVisible(oversamplingButton_);
     oversamplingAttachment_ = std::make_unique<ButtonAttachment>(

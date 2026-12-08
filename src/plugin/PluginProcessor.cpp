@@ -191,10 +191,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         false
     ));
 
-    // 17. 4x Oversampling Enabled (Bool, def: true)
+    // 17. Oversampling Enabled (Bool, def: true): 4x up to 50 kHz, 2x above
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{ "oversampling_enabled", 1 },
-        "4x Oversampling",
+        "Oversampling",
         true
     ));
 
@@ -364,7 +364,8 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     // Dynamic Host Latency Compensation Update on Oversampling Toggle
     if (oversamplingEnabled != lastOversamplingEnabled_) {
         setLatencySamples(oversamplingEnabled
-            ? static_cast<int>(std::round(dsp::wdf::Oversampler4x::getLatencyInSamples()))
+            ? static_cast<int>(std::round(dsp::wdf::Oversampler4x::getLatencyInSamples(
+                  dsp::wdf::Oversampler4x::factorForRate(getSampleRate()))))
             : 0);
         lastOversamplingEnabled_ = oversamplingEnabled;
     }
