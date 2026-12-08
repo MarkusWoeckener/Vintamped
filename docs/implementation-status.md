@@ -1,6 +1,10 @@
-# Implementierungsstand0.9.11
+# Implementierungsstand 0.9.21
 
-Gleich gewichtete Arbeitspakete, keine Bauteilquote, Klangtreue oder physikalische Fehlerquote. Teilweise/offen zaehlt0. Acht Pakete je Modell; Anzeige rundet auf ganze Prozent. Die Zahl misst weder Aufwand noch Originaltreue. Rangemaster: alle neun R/C/Q-Positionen zugeordnet. Bei den Gesamtamps ist die vollstaendige Bauteilabdeckung noch nicht nachgewiesen.
+Stand: `main` am 2026-12-08 (nach PR #41). Gleich gewichtete Arbeitspakete, keine
+Bauteilquote, Klangtreue oder physikalische Fehlerquote. Teilweise/offen zaehlt 0.
+Acht Pakete je Modell; Anzeige rundet auf ganze Prozent. Die Zahl misst weder
+Aufwand noch Originaltreue. Dieselben Werte zeigt das Plugin
+(`src/plugin/ImplementationStatus.h`).
 
 1. Referenz und Variante festgelegt
 2. Eingangsnetz implementiert
@@ -8,101 +12,209 @@ Gleich gewichtete Arbeitspakete, keine Bauteilquote, Klangtreue oder physikalisc
 4. Klang-/Ausgangsnetz implementiert
 5. Originalbedienelemente vollstaendig
 6. Alle Bauteile einzeln zugeordnet
-7. Produktiver Echtzeitpfad48k/128 geprueft
+7. Produktiver Echtzeitpfad 48k/128 geprueft
 8. Gesamtmodell gegen Referenz und gehoert abgenommen
 
-## Blackface Deluxe AB763: 88% (7/8)
+Paket 7 gilt als erledigt, wenn Markus das Modell im Produktpfad ueber ASIO
+(Focusrite, 48 kHz/128 Samples) abgenommen hat; ein positiver Hoertest in Reaper
+zaehlt als ASIO-Abnahme (Markus, 2026-12-08). Paket 8 verlangt zusaetzlich den
+Abgleich mit einem Originalgeraet; ein Hoertest allein schliesst es nicht.
 
-AB763 Deluxe Reverb, beide Kanaele. Seit #13/#14 laeuft der Produktpfad (Werkspreset und Modular Routing AB763 + 6V6) ueber das gekoppelte AB763-Vorstufennetz, eine bauteiltreue 12AT7-Phasenumkehrstufe mit 820R/47R-Gegenkopplung im selben Newton-Schritt und das AB763-Netzteil (GZ34, 32 uF, 4-H-Drossel, 10k/16uF-Siebkette, -35 V Bias); Sag entsteht aus der Schaltung. Seit #30-#32 sind auch Normal-Kanal (V1a, eigene Treble/Bass/Volume, Eingang 1/2, Y-Kabel), Tremolo V5 (Phasenschieber-Oszillator, Treiber, Neon und LDR am Intensity-Poti, Fussschalter an -55 V) und der Original-Federhall (V3 12AT7 mit TR4 auf die 8-Ohm-Spule eines Accutronics 4AB3C1B, dispersives Zweifedermodell auf Datenblattwerte kalibriert, Ruecklauf V4a, Reverb-Poti, Hallpedal) im Produktpfad; damit sind alle Originalbedienelemente vorhanden (Paket 5). Der REVERB-Regler steuert beim AB763 den Originalhall, das AKG BX20 ist dort aus. Alle Positionen, Datenquellen und Annahmen: `ab763-component-map.md`. 6V6-Kennlinie, Ausgangstrafo und Lautsprecher bleiben generisch; Tank und Roach sind nicht gegen ein Originalteil gemessen. Paket 7 wurde am 2026-12-08 in Reaper ueber ASIO abgenommen (vor #30-#32; die Erweiterung kostet lokal etwa 10 % mehr CPU). Hoertest der Erweiterung und Abgleich gegen ein Originalgeraet stehen fuer Paket 8 aus. MASTER ist ausgeblendet, das Original hat keinen.
+| Modell | Stand | Erledigt | Offen |
+| :--- | :--- | :--- | :--- |
+| Blackface Deluxe AB763 | 88 % (7/8) | 1-7 | 8 |
+| Tweed Bassman 5F6-A | 88 % (7/8) | 1-7 | 8 |
+| Bluesbreaker 1962 Tremolo | 75 % (6/8) | 1-5, 7 | 6, 8 |
+| AC30 Top Boost | 75 % (6/8) | 1-4, 6, 7 | 5, 8 |
+| JCM800 2204 | 63 % (5/8) | 1-4, 7 | 5, 6, 8 |
+| Bluesbreaker BB-1 | 63 % (5/8) | 2-5, 7 | 1, 6, 8 |
+| Tube Screamer TS9 | 50 % (4/8) | 2-4, 7 | 1, 5, 6, 8 |
+| BOSS SD-1 | 75 % (6/8) | 1-5, 7 | 6, 8 |
+| Fuzz Face Ge | 63 % (5/8) | 2-5, 7 | 1, 6, 8 |
+| Rangemaster | 88 % (7/8) | 1-7 | 8 |
 
-Erledigt: 1, 2, 3, 4, 6, 7. Offen: 5, 8.
+Kein Modell hat Paket 8. Kein Amp ist gegen ein Originalgeraet gemessen.
 
-## Tweed Bassman 5F6-A: Entwicklungskandidat 75% (6/8)
+## Amp-Auswahl im Plugin
 
-Dieser Abschnitt beschreibt den nicht ausgelieferten Entwicklungszweig. Beide
-V1-Kanaele, originale Ein-/Ausgangsnetze, sechs Regler und Power/Standby/Ground
-sind implementiert. Alle 85 gedruckten Schaltplanpositionen sind zugeordnet;
-nominale Roehrenkennlinien sowie dokumentierte Trafo-/Lautsprecher-Proxys sind
-keine Originalgeraetmessung. Der vollstaendige 5881/GZ34-Pfad besteht die
-numerischen Faelle, verfehlt aber die Echtzeitgrenze bei 48kHz/128 Samples.
-Details und aktuelle Messung: `bassman-candidate-status.md`.
+Seit #39/PR #40 ist jeder Amp eine Originalschaltung mit festem Vor- und
+Endstufenpfad (`src/plugin/AmpModels.h`). Es gibt kein "Custom"-Rig und keine
+freien Preamp-/Poweramp-Dropdowns mehr. Amps mit mehreren Werksvarianten waehlen
+sie im eigenen Panel; derzeit nur der JCM800 (Schalter MODELL: 2204 = Referenz und
+Default, 2203). Pedal- und Box-Auswahl bleiben frei. Alte Sessions werden beim
+Laden migriert. Das Plugin zeigt in Kopf- und Fusszeile Version, Branch, Commit,
+lokale Aenderungen und Build-Zeit (PR #38).
 
-Erledigt: 1,2,3,4,5,6. Offen: 7,8. Die ausgelieferte 0.9.18/0.9.19-Linie
-enthaelt diesen vollstaendigen Endroehren-/Netzteilpfad noch nicht. Ihre sechs
-Originalregler ersetzen nicht die fehlenden drei Originalschalter; ihre
-korrekte Lieferquote ist 63% (1,2,3,4,7), nicht die frueher angezeigten 75%.
+## Blackface Deluxe AB763: 88 % (7/8)
 
-## Bluesbreaker 1962 Tremolo: 75% (6/8)
+AB763 Deluxe Reverb, beide Kanaele. Werkspreset '65 Blackface laeuft ueber das
+gekoppelte AB763-Vorstufennetz, eine bauteiltreue 12AT7-Phasenumkehrstufe mit
+820R/47R-Gegenkopplung im selben Newton-Schritt und das AB763-Netzteil (GZ34,
+32 uF, 4-H-Drossel, 10k/16uF-Siebkette, -35 V Bias); Sag entsteht aus der Schaltung
+(#13-#15, PR #26). Seit #30-#32 (PR #36) sind auch Normal-Kanal (V1a, eigene
+Treble/Bass/Volume, Eingang 1/2, Y-Kabel), Tremolo V5 (Phasenschieber-Oszillator,
+Treiber, Neon und LDR am Intensity-Poti, Fussschalter an -55 V) und der
+Original-Federhall (V3 12AT7 mit TR4 auf die 8-Ohm-Spule eines Accutronics
+4AB3C1B, dispersives Zweifedermodell auf Datenblattwerte kalibriert, Ruecklauf
+V4a, Reverb-Poti, Hallpedal) im Produktpfad. Damit sind alle Originalbedienelemente
+vorhanden. Der REVERB-Regler steuert beim AB763 den Originalhall, das AKG BX20 ist
+dort aus. Kein Master, wie im Original. Box: Jensen C12N aus Herstellerkurve (#21).
 
-Beide Eingangskanaele/Loudness, gemeinsame Kathode und Mixer produktiv; High/Low/Parallelwahl. Zusatz-Master entfernt. Tremolo auf Normal-Kanal samt Speed/Intensity/Fussschalter seit0.9.12 produktiv. 680k-Treiber seit0.9.13 abgeglichen; offene Alnico2x12 mit Celestion-Blue-Kurvenproxy. Originalgeraetabgleich und restliche Scanlesarten offen. Mixer-C-Wert im Originalscan schlecht lesbar, nominal500pF. Details docs/releases/0.9.11.md.
+Abnahmen durch Markus: ASIO/Reaper am 2026-12-08 fuer PR #26 (Paket 7), Hoertest
+der Erweiterung #30-#32 am 2026-12-08 (PR #36).
 
-Erledigt:1,2,3,4,5,7. Offen:6,8.
+Grenzen: 6V6-Kennlinie, Ausgangstrafo und Lautsprecherlast bleiben generisch;
+Tank und Roach sind nicht gegen ein Originalteil gemessen; Biasnetz ideal.
+Positionen, Quellen und Annahmen: `ab763-component-map.md`.
 
-## AC30 Top Boost: 75% (6/8)
+Erledigt: 1, 2, 3, 4, 5, 6, 7. Offen: 8.
 
-Referenz: JMI OS/065 issue 4 (11-9-64) plus Top Boost OS/010 issue 3 (15-2-65), Werte und Abweichungen in `docs/ac30-reference.md`. Top-Boost-Netz, Mischer, ECC83-Phasendreher, Cut und EL84-Gitterkopplung als ein Knotennetz; 4x EL84 nach Mullard-Tabellenwerten (`docs/reference-data/el84-mullard/`), Kathodenbias 50 R || 250 uF, GZ34-Netzteil mit Drossel und Siebkette, Sag nur aus diesen Bauteilen. Ruhespannungen innerhalb 10 % der gedruckten Werte, 34 W bei 5 % THD, 11,9 V Kathode bei Nennleistung (gedruckt 12,5 V bei 30 W). Kein Master, wie im Original; Bedienung Top Boost, Bass, Treble, Cut. Grenzen: idealer Ausgangsuebertrager mit angenommener Wicklungskapazitaet 200 pF, Normal-/Vib-Kanal fehlen. Hoerabnahme und ASIO-Messung durch Markus offen.
+## Tweed Bassman 5F6-A: 88 % (7/8)
 
-Erledigt: 1, 2, 3, 4, 6, 7. Offen: 5 (Normal-/Vib-Kanal fehlen), 8.
+Seit 0.9.20 laeuft der vollstaendige Pfad im Werkspreset: beide V1-Kanaele,
+originale Ein-/Ausgangsnetze, sechs Regler und Power/Standby/Ground, gekoppeltes
+5881-Paar, GZ34-Netzteil mit Drossel/Sieb-/Biasnetz, Ausgangsuebertrager an vier
+parallelen Lautsprechern. Alle 85 gedruckten Schaltplanpositionen sind
+zugeordnet. Markus hat 0.9.20 am 2026-11-23 nach der Echtzeitqualifikation des
+5F6-A-Pfads freigegeben (Commit `d2951fe`); damit ist Paket 7 erledigt.
 
-## JCM800 2204: 50% (4/8)
+Grenzen: nominale Tung-Sol-5881-Kennlinie (ein Holdout-Punkt ausserhalb der
+Grenze, `tetrode_5881_tests` bekannt rot), Hammond-1750K- und Jensen-P10Q-Proxys,
+keine Originalgeraetmessung. Entwicklungsgeschichte: `bassman-candidate-status.md`
+(Stand 2026-11, vor der Qualifikation).
 
-Referenz seit 2026-12-08 (Markus): Modell 2204, 50 W, zwei EL34 (#24). Endstufe `PowerampEL34_2204`: eine EL34 je Gegentaktseite, 3,2-kOhm-Uebertrager (800 Ohm je Roehre), 40 mA Ruhestrom (Gitterspannung -38,71 V mit der Mullard-Tabellen-Kennlinie aus #8), B+ 460 V / Schirmgitterschiene 455 V, Netzteil mit ~60 V Sag bei Vollaussteuerung (tau = R_Quelle * 100 uF). PI, NFB/Presence (100k vom 4-Ohm-Abgriff, 4,7k, 0,1 uF, 22k) und Vorstufe stammen aus der gemeinsamen 1981-Zeichnung fuer 50 W und 100 W. Alle Bauteile gegen die Marshall-Zeichnung "2204 STD Output Stage & PSU" (18-6-89) abgeglichen; Spannungen, Ruhestrom und Uebertragerimpedanz (dort nicht gedruckt) aus Sekundaerquellen (docs/jcm800-2204-output-stage.md). jcm800_2204_tests gruen. ASIO-Gate 48k/128 und Hoerabnahme durch Markus offen, daher Paket 7 offen. Der 2203 (vier EL34, 1,75k) bleibt als Endstufe waehlbar. Seit #29 saettigen beide Uebertrager flussabhaengig (Hammond 1750U/1750N: Lp, Nennleistung, < 1 % Klirr bei 70 Hz); der fruehere 420-V-Begrenzer, der den 2203 auf ~54 W deckelte, ist entfernt (2203 jetzt 112-120 W bei Vollaussteuerung). Hoerabnahme dazu offen. Low-Input-Umschaltung und vollstaendige Originalbedienung offen.
+Erledigt: 1, 2, 3, 4, 5, 6, 7. Offen: 8.
 
-Erledigt: 1, 2, 3, 4. Offen: 5, 6, 7, 8.
+## Bluesbreaker 1962 Tremolo: 75 % (6/8)
 
-## Bluesbreaker BB-1: 63% (5/8)
-
-Zwei verknuepfte Gain-Stufen, Dioden, Tone/Lastnetz modelliert;162 Teilnetzpruefungen. Op-Amp als idealer Verstaerker mit begrenzter Aussteuerung, vereinfachte Ausgangsimpedanz. Vollstaendige Referenzrevision/Bauteilzuordnung offen.
-
-Erledigt: 2, 3, 4, 5, 7. Offen: 1, 6, 8.
-
-## Tube Screamer TS9: 50% (4/8)
-
-288 passive Stock/Clean-Teilnetzfaelle geprueft.22nF im Modell gegen27nF in Orman-Trace noch abzugleichen. Ideale Buffer/vereinfachter Op-Amp, Clean-Mod zusaetzlich zum Original. Keine Gesamtgenauigkeitsquote.
-
-Erledigt: 2, 3, 4, 7. Offen: 1, 5, 6, 8.
-
-## BOSS SD-1: 75% (6/8)
-
-Roland Service Notes03.03.1981 Blatt2. Kopplung, asymmetrische Dioden, Tone und Lastnetz vorhanden.144 passive Referenzfaelle; Buffer/Op-Amp idealisiert, Bias-/Schaltstufen nicht vollstaendig bauteilweise nachgewiesen.
+Beide Eingangskanaele/Loudness, gemeinsame Kathode und Mixer produktiv;
+High/Low/Parallelwahl. Zusatz-Master entfernt. Tremolo auf dem Normal-Kanal samt
+Speed/Intensity/Fussschalter seit 0.9.12, 680k-Treiber seit 0.9.13 abgeglichen;
+offene Alnico-2x12 mit Celestion-Blue-Kurvenproxy. Originalgeraetabgleich und
+vier schlecht lesbare Scanwerte offen (Mixer-C nominal 500 pF). Details:
+`releases/0.9.12.md`, `releases/0.9.13.md`,
+`reference-data/bluesbreaker-source-audit.md`.
 
 Erledigt: 1, 2, 3, 4, 5, 7. Offen: 6, 8.
 
-## Fuzz Face Ge: 63% (5/8)
+## AC30 Top Boost: 75 % (6/8)
 
-Gekoppelte Q1/Q2-KCL, Fuzz, Volume und belasteter Ausgang vorhanden.54 passive Faelle und18 lokale KCL-Punkte. Feste8.2k-Quellimpedanz statt vollstaendig dynamischem Pickup; Germaniumparameter ohne Exemplar-/Temperaturstreuung.
+Referenz: JMI OS/065 issue 4 (11-9-64) plus Top Boost OS/010 issue 3 (15-2-65),
+Werte und Abweichungen in `ac30-reference.md` (#16-#18, PR #27). Top-Boost-Netz,
+Mischer, ECC83-Phasendreher, Cut und EL84-Gitterkopplung als ein Knotennetz;
+4x EL84 nach Mullard-Tabellenwerten (`reference-data/el84-mullard/`),
+Kathodenbias 50 R || 250 uF, GZ34-Netzteil mit Drossel und Siebkette, Sag nur aus
+diesen Bauteilen. Ruhespannungen innerhalb 10 % der gedruckten Werte, 34 W bei
+5 % THD, 11,9 V Kathode bei Nennleistung (gedruckt 12,5 V bei 30 W). Kein Master,
+wie im Original; Bedienung Volume, Treble, Bass, Cut. Box: Celestion Blue aus
+Herstellerkurve (#21). Endstufe und PI gegen ngspice mit denselben Gesetzen
+gegengeprueft (`reference-data/ac30-spice/`).
+
+Markus hat den AC30 am 2026-12-08 in Reaper abgehoert und abgenommen (Paket 7).
+
+Grenzen: idealer Ausgangsuebertrager mit angenommener Wicklungskapazitaet
+200 pF (nicht aus den AC30-Unterlagen), generisches EL84-Gitterstromgesetz,
+Normal-/Vib-Kanal fehlen.
+
+Erledigt: 1, 2, 3, 4, 6, 7. Offen: 5 (Normal-/Vib-Kanal), 8.
+
+## JCM800 2204: 63 % (5/8)
+
+Referenz seit 2026-12-08 (Markus): Modell 2204, 50 W, zwei EL34 (#24, PR #25).
+Endstufe `PowerampEL34_2204`: eine EL34 je Gegentaktseite, 3,2-kOhm-Uebertrager,
+40 mA Ruhestrom (Gitterspannung -38,71 V mit der Mullard-Tabellen-Kennlinie aus
+#8), B+ 460 V / Schirmgitterschiene 455 V, Netzteil mit ~60 V Sag bei
+Vollaussteuerung. PI, NFB/Presence und Vorstufe aus der gemeinsamen 1981-Zeichnung
+fuer 50 W und 100 W; Bauteile gegen Marshall "2204 STD Output Stage & PSU"
+(18-6-89) abgeglichen, Spannungen, Ruhestrom und Uebertragerimpedanz aus
+Sekundaerquellen (`jcm800-2204-output-stage.md`). Der 2203 (vier EL34, 1,75k)
+ist ueber den Schalter MODELL im JCM800-Panel waehlbar.
+
+Seit #29 (PR #34) saettigen beide Uebertrager flussabhaengig (Hammond
+1750U/1750N: Lp, Nennleistung, < 1 % Klirr bei 70 Hz); der fruehere 420-V-Begrenzer
+ist entfernt (2203 jetzt 102-120 W bei Vollaussteuerung). Die Stoerspitzen bei
+2-2,4 kHz im High-Gain (#6) sind beseitigt. Box: Celestion Vintage 30 aus
+Herstellerkurve (#20).
+
+Markus hat den 2204 am 2026-12-08 in Reaper abgenommen (Commit `350dc4f`,
+Paket 7) und die Kernsaettigung (PR #34) abgehoert.
+
+Grenzen: Netzteil-Sag des 2203 (~4 %) ohne Quelle; Low-Input-Umschaltung fehlt;
+Bauteilzuordnung der Vorstufe nicht einzeln dokumentiert.
+
+Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
+
+## Bluesbreaker BB-1: 63 % (5/8)
+
+Zwei verknuepfte Gain-Stufen, Dioden, Tone/Lastnetz modelliert; 162
+Teilnetzpruefungen. Op-Amp als idealer Verstaerker mit begrenzter Aussteuerung,
+vereinfachte Ausgangsimpedanz. Vollstaendige Referenzrevision/Bauteilzuordnung
+offen.
 
 Erledigt: 2, 3, 4, 5, 7. Offen: 1, 6, 8.
 
-## Rangemaster: 88% (7/8)
+## Tube Screamer TS9: 50 % (4/8)
 
-Alle neun R/C/Q-Positionen der festen GGG2003-Referenz zugeordnet; gekoppelter Transistor-/BOOST-/Ausgangs-/Lastsolver produktiv. C3 liegt explizit an idealer Batterie. Nominale Germaniumparameter, Potikennlinie und ideale Versorgung bleiben deklarierte Naeherungen. Erledigt:1,2,3,4,5,6,7. Offen:8 (Originalgeraet-/Hoerabnahme). Details docs/releases/0.9.10.md.
+288 passive Stock/Clean-Teilnetzfaelle geprueft. 22 nF im Modell gegen 27 nF in
+Orman-Trace noch abzugleichen. Ideale Buffer/vereinfachter Op-Amp, Clean-Mod
+zusaetzlich zum Original. Keine Gesamtgenauigkeitsquote.
+
+Erledigt: 2, 3, 4, 7. Offen: 1, 5, 6, 8.
+
+## BOSS SD-1: 75 % (6/8)
+
+Roland Service Notes 03.03.1981 Blatt 2. Kopplung, asymmetrische Dioden, Tone und
+Lastnetz vorhanden. 144 passive Referenzfaelle; Buffer/Op-Amp idealisiert,
+Bias-/Schaltstufen nicht vollstaendig bauteilweise nachgewiesen.
+
+Erledigt: 1, 2, 3, 4, 5, 7. Offen: 6, 8.
+
+## Fuzz Face Ge: 63 % (5/8)
+
+Gekoppelte Q1/Q2-KCL, Fuzz, Volume und belasteter Ausgang vorhanden. 54 passive
+Faelle und 18 lokale KCL-Punkte. Feste 8,2k-Quellimpedanz statt vollstaendig
+dynamischem Pickup; Germaniumparameter ohne Exemplar-/Temperaturstreuung.
+
+Erledigt: 2, 3, 4, 5, 7. Offen: 1, 6, 8.
+
+## Rangemaster: 88 % (7/8)
+
+Alle neun R/C/Q-Positionen der festen GGG-Referenz (JD Sleep, 2003-04-19)
+zugeordnet; gekoppelter Transistor-/BOOST-/Ausgangs-/Lastsolver produktiv. C3
+liegt explizit an idealer Batterie. Nominale Germaniumparameter, Potikennlinie
+und ideale Versorgung bleiben deklarierte Naeherungen. Details:
+`releases/0.9.10.md`.
+
+Erledigt: 1, 2, 3, 4, 5, 6, 7. Offen: 8.
+
+## Boxen
+
+Alle Werksboxen sind Proxys aus Herstellerkurven, keine gemessenen oder
+lizenzierten IRs (Entscheidung #19): Jensen P10Q (Bassman 4x10), Celestion Blue
+(Bluesbreaker 2x12, AC30), Jensen C12N (Deluxe), Celestion G12M Greenback und
+Vintage 30 (PR #33). 8-Ohm-Frequenzkurve, Minimalphase, mono, beim `prepare` in
+Host-Rate erzeugt. Keine Mikrofon-, Gehaeuse- oder Raummessung; offene Rueckwand
+nicht nachgebildet. Quellen: `reference-data/*-cabinet/`. Die Celestion-Grafiken
+selbst bleiben aus Lizenzgruenden ausserhalb des Repos; URL und SHA-256 stehen in
+`source.json` (`reference-data/celestion-charts.md`, PR #41).
+
+## Oversampling und Echtzeit
+
+Bei 44,1/48 kHz laeuft der Amp-Kern mit 4x, bei 88,2/96 kHz seit PR #35 mit 2x,
+also in beiden Faellen mit 176,4/192 kHz. Latenz 3,44 Samples (4x) bzw. 2,29
+Samples (2x); der 4x-Decimator ist seit PR #23 ein echter Halbband-Tiefpass
+(> 70 dB Sperrdaempfung ab 30 kHz). Markus hat den 96-kHz-Betrieb am 2026-12-08
+abgehoert. Auf Stereospuren laeuft ein Rig fuer den Gitarreneingang (PR #27).
+
+CPU-Richtwerte: `tools/ci/cpu-baseline-windows.json` (GitHub-Runner, kein ASIO).
+Die Messung auf Markus' Rechner ueber ASIO bleibt der Massstab.
 
 ## Beleggrenzen
 
-Quellstand: src/dsp/circuits; historische Teilbelege task/work/verification-2300/circuit-coverage.md und dort genannte Berichte. Aktuelle Amps: verification-3718/asio-stream-results.json. Pedale: verification-3731/pedal-stream-results.json (5/5 bestanden, null gemessene DSP-Deadline-Ueberschreitungen, groesster Callback1284.9us bei2666.7us Frist). Vorhandene Teilnetzfehler im Bereich0.00027–0.11% beschreiben nur die jeweils verglichenen mathematischen Teilmodelle, nicht die Abweichung vom Originalgeraet. Vierfaches Oversampling,16-Sample-Reglerglättung, fittierte Roehren-/Transistormodelle, vereinfachte Trafos/Versorgung und Cabinet-IRs sind methodische Naeherungen. Physikalische Gesamtfehlergrenzen sind nicht ermittelt.
-
-## Rangemaster 0.9.10 — complete nominal schematic network
-
-Pinned source: JD Sleep/GGG Rangemaster PNP Positive Ground 2003-04-19 (task/work/verification-3731/rangemaster-reference.pdf). R1 470k rail/base, R2 68k base/ground, R3 10k log collector/rail with output wiper, R4 3.9k emitter/ground, C1 5nF input/base, C2 10nF wiper/output, C3 47uF rail/ground, C4 47uF emitter/ground, Q1 PNP. All nine R/C/Q positions accounted for without relocation. J1/J2 are input/output boundaries, Sw1 ideal bypass. B1 ideal -9V battery is an explicit boundary approximation.
-
-C3 is directly across ideal B1: voltage is clamped and current zero at constant voltage. Its companion is explicit; no invented battery series resistor. Q1 uses reciprocal Ebers-Moll currents: alphaF*IsF=alphaR*IsR, IsF20nA, IsR2uA, betaF85, Vt27.1425mV. These inherited nominal germanium parameters are NOT measured OC44 device data. Both junctions feed base, emitter and collector KCL together; the old one-way collector clamp and erroneous fixed base-leakage injection are replaced. C2, physical pot and connected amp Rleak/Rstopper/Cin are solved in the same network; RigManager no longer double-counts the passive load. Trapezoidal integration, double precision, damped Newton, 1pA node-residual target, bounded64 iterations (normal convergence early).
-
-Boundaries: ideal battery/source, ideal bypass/jacks, inherited polynomial log-pot approximation, fixed transistor parameters without temperature/unit spread, no transistor junction charge/Early-effect calibration. Exact accuracy against real hardware remains unknown. Technical nominal-network completion is not human hearing acceptance; UI88% keeps final hearing/reference-hardware package open.
-
-Independent six-node numerical finite-difference solution vs reduced product solver: 2000 samples,0.8V/997Hz, BOOST0.8,10k load +34k stopper +120pF; max node deviation0.228microV, reference max KCL0.199pA.48 stress cases:4rates44.1/48/96/192k,3loads1k/10k/1M,4wiper positions,2V/997Hz, all converged, finite, C3 current0. Output mute at fixed zero wiper. Instant wiper jumps correctly preserve C2 charge rather than erase it; UI parameter smoothing remains enabled.
-
-Model reference: https://ngspice.sourceforge.io/docs/ngspice-manual.pdf (BJT/Ebers-Moll). This is a mathematical network comparison, not SPICE device calibration. Raw evidence: task/work/verification-3733 and work/check_rm_reference.py.
-
-
-## Update 0.9.12 — Bluesbreaker combo selected
-Markus confirmed the combo including tremolo. Speed, Intensity and footswitch now
-control the reference-routed Normal-channel network; eight amp knobs. 6/8 work
-packages (75%), with full component mapping and original-reference acceptance open.
-See [release 0.9.12](releases/0.9.12.md) for nominal device curves, scan uncertainties,
-multirate/base-feedback approximation and the still-open original 2x12 cabinet.
-
-
-## Update 0.9.13 — original cabinet configuration, source correction
-
-Bluesbreaker remains75% (6/8). Tremolo driver corrected180k to680k from the pinned drawing. Four damaged scan labels remain open. Factory cabinet is now open2x12Alnico, using a documented modern-Blue proxy and nominal open-back radiation. No exact historical cabinet measurement or nonlinear-device validation is claimed. Source audit: docs/reference-data/bluesbreaker-source-audit.md; delivery: docs/releases/0.9.13.md.
+Vorhandene Teilnetzfehler beschreiben nur die jeweils verglichenen mathematischen
+Teilmodelle, nicht die Abweichung vom Originalgeraet. Oversampling,
+16-Sample-Reglerglaettung, fittierte Roehren-/Transistormodelle, vereinfachte
+Trafos/Versorgung und Box-Proxys sind methodische Naeherungen. Physikalische
+Gesamtfehlergrenzen sind nicht ermittelt. Bekannt rote Tests stehen mit Grund in
+`tools/ci/test_suites.json` (`known_red`). Aeltere Einzelbelege (task/work/...)
+liegen ausserhalb des Repos.
