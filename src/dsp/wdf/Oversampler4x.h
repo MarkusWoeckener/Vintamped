@@ -19,6 +19,13 @@ namespace dsp::wdf {
  * 
  * Decimator stopband: > 70 dB from 30 kHz up (measured at 192 kHz input),
  * passband flat to 20 kHz; up + down group delay 3.44 samples @ 1x.
+ *
+ * The factor follows the host rate so that the amp core always runs at
+ * 176.4 / 192 kHz or more: 4x up to 50 kHz (44.1 / 48 kHz hosts), 2x above
+ * (88.2 / 96 kHz hosts run Stage 1 only, internal rate = 48 kHz x 4).
+ * 4x at 96 kHz doubled the CPU load per second of audio for a model that is
+ * already discretised at 192 kHz at 48 kHz host rate (decision Markus
+ * 2026-12-08).
  */
 class Oversampler4x {
 public:
@@ -33,9 +40,17 @@ public:
         reset();
     }
 
-    void prepare(double /*sampleRate*/, size_t maxBlockSize) {
+    void prepare(double sampleRate, size_t maxBlockSize) {
+        factor_ = factorForRate(sampleRate);
         prepare(maxBlockSize);
     }
+
+    /// Oversampling factor used for a host sample rate: 4 up to 50 kHz, else 2.
+    [[nodiscard]] static constexpr int factorForRate(double sampleRate) noexcept {
+        return sampleRate > 50000.0 ? 2 : 4;
+    }
+
+    [[nodiscard]] int getFactor() const noexcept { return factor_; }
 
     void reset() noexcept {
         upS1_A0_.fill(0.0f);
@@ -51,12 +66,15 @@ public:
         downS1_prevOdd_ = 0.0f;
     }
 
-    [[nodiscard]] static constexpr float getLatencyInSamples() noexcept {
+    [[nodiscard]] static constexpr float getLatencyInSamples(int factor = 4) noexcept {
         // Low-frequency group delay of the up + down chain at the 1x base
-        // rate, measured (100 Hz - 1 kHz): 3.44 samples. The former 5.25 was
-        // never measured; the plugin reports round() of this for PDC.
-        return 3.44f;
+        // rate, measured (100 Hz - 1 kHz): 3.44 samples at 4x. The former 5.25
+        // was never measured; the plugin reports round() of this for PDC.
+        // 2x (Stage 1 only): 2.29 samples, measured the same way.
+        return factor == 2 ? 2.29f : 3.44f;
     }
+
+    [[nodiscard]] float getLatency() const noexcept { return getLatencyInSamples(factor_); }
 
     /**
      * @brief Upsample 1x base rate audio to 4x oversampled rate.
@@ -69,7 +87,8 @@ public:
         assert(numSamples <= maxBlockSize_);
 
         // --- Stage 1: 1x -> 2x ---
-        float* buf2x = buffer2x_.data();
+        // At 2x the Stage 1 output is the oversampled signal.
+        float* buf2x = factor_ == 2 ? out4x : buffer2x_.data();
         for (size_t i = 0; i < numSamples; ++i) {
             const float x = in[i];
             const float y0 = processAllpassCascade(x, kCoeffsA0, upS1_A0_);
@@ -78,6 +97,8 @@ public:
             buf2x[2 * i]     = y0;
             buf2x[2 * i + 1] = y1;
         }
+
+        if (factor_ == 2) return;
 
         // --- Stage 2: 2x -> 4x ---
         const size_t numSamples2x = numSamples * 2;
@@ -110,9 +131,11 @@ public:
         // droop at 20 kHz) and folded the amp's 4x harmonics back into the
         // audio band (JCM800 High Gain spikes at 2-2.7 kHz, issue #6).
 
-        // --- Stage 2 Downsampling: 4x -> 2x ---
-        float* buf2x = buffer2x_.data();
+        // --- Stage 2 Downsampling: 4x -> 2x (skipped at 2x) ---
+        const float* buf2x = in4x;
         const size_t numSamples2x = numSamples * 2;
+        if (factor_ == 4) {
+        float* stage2Out = buffer2x_.data();
         for (size_t i = 0; i < numSamples2x; ++i) {
             const float x0 = in4x[2 * i];
             const float x1 = downS2_prevOdd_;
@@ -121,7 +144,9 @@ public:
             const float y0 = processAllpassCascade(x0, kCoeffsA0, downS2_A0_);
             const float y1 = processAllpassCascade(x1, kCoeffsA1, downS2_A1_);
 
-            buf2x[i] = 0.5f * (y0 + y1);
+            stage2Out[i] = 0.5f * (y0 + y1);
+        }
+        buf2x = stage2Out;
         }
 
         // --- Stage 1 Downsampling: 2x -> 1x ---
@@ -166,6 +191,7 @@ private:
     }
 
     size_t maxBlockSize_ = 64;
+    int factor_ = 4;
 
     std::vector<float> buffer2x_;
     std::vector<float> buffer4x_;

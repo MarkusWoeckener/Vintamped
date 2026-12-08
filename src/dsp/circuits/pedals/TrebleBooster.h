@@ -86,9 +86,13 @@ private:
     }
     void solve(double input,bool dc) noexcept {
         network(dc);
+        // The accepted line-search trial already holds F and J at the new
+        // v_: reuse it instead of evaluating the same point again (same
+        // values, half the exp() calls).
+        double cur[3][4];residual_=equations(v_,input,dc,cur);
         for(int n=0;n<64;++n){
-            double a[3][4];residual_=equations(v_,input,dc,a);
             if(residual_<1e-12)return;
+            double a[3][4];for(int r=0;r<3;++r)for(int c=0;c<4;++c)a[r][c]=cur[r][c];
             for(int c=0;c<3;++c){
                 int p=c;for(int j=c+1;j<3;++j)if(std::abs(a[j][c])>std::abs(a[p][c]))p=j;
                 if(p!=c)for(int j=c;j<4;++j)std::swap(a[p][j],a[c][j]);
@@ -99,7 +103,7 @@ private:
             for(int tries=0;tries<14;++tries){
                 auto next=v_;for(int j=0;j<3;++j)next[j]-=step*d[j];
                 double b[3][4];double err=equations(next,input,dc,b);
-                if(err<residual_){v_=next;break;}step*=.5;
+                if(err<residual_){v_=next;residual_=err;for(int r=0;r<3;++r)for(int c=0;c<4;++c)cur[r][c]=b[r][c];break;}step*=.5;
             }
         }
         double a[3][4];residual_=equations(v_,input,dc,a);if(residual_>=1e-12)++failures_;

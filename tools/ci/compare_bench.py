@@ -45,9 +45,13 @@ def main() -> int:
     base_events = (base or {}).get("events", {})
     cfg = cur["config"]
 
-    lines = [f"### CPU benchmark (block {cfg['block']}, {cfg['oversampling']}x oversampling, offline, CI runner)", "",
+    # Oversampling per rate since the 96 kHz 2x change; older files carry one global factor.
+    def os_factor(r):
+        return r.get("oversampling", cfg.get("oversampling", 4))
+
+    lines = [f"### CPU benchmark (block {cfg['block']}, oversampling on, offline, CI runner)", "",
              f"Calibration: {cur['calibration_ms']:.1f} ms. Deadlines: "
-             + ", ".join(f"{tag} {r['deadline_us']:.0f} us" for tag, r in cfg["rates"].items())
+             + ", ".join(f"{tag} {r['deadline_us']:.0f} us ({os_factor(r)}x)" for tag, r in cfg["rates"].items())
              + ". Deadline figures are information only: no ASIO, shared runner. "
              f"Gate: normalised mean +{opts.tolerance * 100:.0f}% against the baseline.", ""]
     failures = []

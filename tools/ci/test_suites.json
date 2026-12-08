@@ -69,6 +69,9 @@
         "name": "jcm800_2204_tests"
       },
       {
+        "name": "jcm800_ot_core_tests"
+      },
+      {
         "name": "acoustic_feedback_tests"
       },
       {

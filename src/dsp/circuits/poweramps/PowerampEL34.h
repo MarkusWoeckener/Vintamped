@@ -3,6 +3,7 @@
 #include "PowerampBase.h"
 #include "PhaseInverterJCM800.h"
 #include "NFBNetworkJCM800.h"
+#include "OutputTransformerFluxCore.h"
 #include <algorithm>
 #include <cmath>
 
@@ -16,7 +17,11 @@ namespace dsp::circuits::poweramps {
  *  - 4x EL34 Power Pentodes in Class AB push-pull (2 tubes in parallel per branch).
  *  - Silicon Diode Rectifier: Stiff power supply with low sag (~4%), punchy transient attack.
  *  - NFB loop with Presence (~5 kHz) and Resonance / Deep (~80 Hz) controls.
- *  - Dagnall C1998 / Drake 784-139 style Output Transformer (1.75k to 8 Ohm) with aggressive British bite.
+ *  - Dagnall C1998 / Drake 784-139 style Output Transformer (1.75k to 8 Ohm) with flux-dependent
+ *    core saturation (#29): primary inductance 8.85 H and 100 W rating with < 1 % distortion at
+ *    70 Hz from the Hammond 1750U datasheet (drop-in replacement for the JMP/JCM800 100 W OT,
+ *    100 W 50 Hz - 12 kHz). The former frequency-independent 420 V primary limiter capped the
+ *    stage at ~54 W and is gone. See OutputTransformerFluxCore.h.
  * 
  * Controls:
  *  - Master Volume [0.0 .. 1.0]
@@ -45,10 +50,6 @@ public:
         sag_.setNominalVoltage(460.0f);
         sag_.setMaxSagRatio(0.04f); // 4% stiff diode rectifier sag
         sag_.setTimeConstants(0.005f, 0.050f); // 5ms attack, 50ms release
-        transformer_.setPrimaryImpedance(1750.0f); // 100W 4x EL34 Dagnall/Drake primary (Zaa = 1750 Ohm)
-        transformer_.setSecondaryImpedance(8.0f);
-        transformer_.setSaturationVoltage(420.0f);
-        transformer_.setNominalSupplyVoltage(460.0f);
         // Authentic 2203 NFB & Presence network per Drawing 2 (nominal ~0.02622 at DC)
         nfb_.setPresence(0.5f);
         nfb_.setResonance(0.0f); // Authentic stock 2203 has no Resonance / Depth control
@@ -158,8 +159,8 @@ public:
         const float currentDemand = std::max(0.0f, (totalCurrent - kQuiescentTotal) / 0.400f);
         sag_.update(currentDemand);
 
-        // 7. Output Transformer with core saturation
-        const float vThev = transformer_.processSample(ip1, ip2, vSupply);
+        // 7. Output Transformer with flux-dependent core saturation (#29)
+        const float vThev = transformer_.processSample(ip1, ip2);
 
         // 8. Dynamic voice-coil impedance loading (Thévenin terminal voltage)
         // High impedance at resonance reduces coil current, lifting terminal voltage
@@ -172,11 +173,23 @@ public:
     static constexpr float kLoadImpedance = 0.40f;
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
+    // --- Output transformer (#29) ---
+    static constexpr float kPrimaryImpedance = 1750.0f;     // Zaa, 100 W Dagnall/Drake primary
+    static constexpr double kPrimaryInductance = 8.85;      // H, Hammond 1750U @ 1 kHz, 1 V OC
+    static constexpr double kRatedPower = 100.0;            // W, Hammond 1750U
+    static constexpr double kRatedDistortionFrequency = 70.0; // Hz, "distortion < 1 % @ 70 Hz"
+    static constexpr double kRatedCoreDistortion = 0.01;
+    [[nodiscard]] static double coreKneeFluxLinkage() noexcept {
+        return OutputTransformerFluxCore::kneeFromRating(kRatedPower, kRatedDistortionFrequency,
+                                                         kPrimaryImpedance, kPrimaryInductance,
+                                                         kRatedCoreDistortion);
+    }
+
     // Diagnostics / sub-component access
     [[nodiscard]] const PhaseInverterJCM800& getPhaseInverter() const noexcept { return phaseInverter_; }
     [[nodiscard]] PhaseInverterJCM800& getPhaseInverter() noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
-    [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
+    [[nodiscard]] const OutputTransformerFluxCore& getTransformer() const noexcept { return transformer_; }
     [[nodiscard]] const NFBNetworkJCM800& getNFB() const noexcept { return nfb_; }
     [[nodiscard]] NFBNetworkJCM800& getNFB() noexcept { return nfb_; }
     [[nodiscard]] inline float getPhaseInverterSupplyVoltage() const noexcept {
@@ -441,7 +454,7 @@ private:
 
     PhaseInverterJCM800 phaseInverter_;
     PowerSupplySag sag_{460.0f, 0.04f, 0.005f, 0.050f};
-    OutputTransformer transformer_{1750.0f, 8.0f, 420.0f};
+    OutputTransformerFluxCore transformer_{kPrimaryImpedance, 8.0f, kPrimaryInductance, coreKneeFluxLinkage()};
     NFBNetworkJCM800 nfb_;
 };
 

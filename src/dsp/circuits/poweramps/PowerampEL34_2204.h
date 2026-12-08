@@ -4,6 +4,7 @@
 #include "PowerampEL34.h"
 #include "PhaseInverterJCM800.h"
 #include "NFBNetworkJCM800.h"
+#include "OutputTransformerFluxCore.h"
 #include <algorithm>
 #include <cmath>
 
@@ -39,7 +40,8 @@ namespace dsp::circuits::poweramps {
  *        resistors, 100k NFB from the 4 Ohm tap, 22k presence pot, 4.7k,
  *        0.1 uF presence cap, 220k grid leaks.
  *  [HM]  Hammond 1750N (drop-in replacement for JMP/JCM800 50 W OT):
- *        3,200 Ohm CT primary, 4/8/16 Ohm secondary, 50 W.
+ *        3,200 Ohm CT primary, 4/8/16 Ohm secondary, 50 W 70 Hz - 15 kHz,
+ *        primary inductance 18.3 H (1 kHz, 1 V OC), distortion < 1 % @ 70 Hz.
  *
  * Differences to the 2203 model:
  *  - One EL34 per push-pull side (stopper 5.6k and grid diode not paralleled).
@@ -52,8 +54,9 @@ namespace dsp::circuits::poweramps {
  *    tau = R_source * C_reservoir (R_source = 60 V / full-power current rise,
  *    C = 100 uF [AB]). The 2203 model keeps its own 4 % stiff-supply sag.
  *
- * Output transformer: the 2203's frequency-independent 420 V limiter is not
- * used (see kCoreSaturationVoltage). Not sourced, carried over unchanged from
+ * Output transformer: flux-dependent core saturation (#29,
+ * OutputTransformerFluxCore) with Lp = 18.3 H and the knee placed at 1 %
+ * core THD for 50 W at 70 Hz [HM]. Not sourced, carried over unchanged from
  * the 2203 model: 16 kHz leakage roll-off and the voice-coil loading factor
  * kLoadImpedance.
  *
@@ -80,23 +83,25 @@ public:
     // PowerSupplySag saturates its normalised demand at 1; normalising to twice
     // the full-power rise keeps the source-resistance law linear up to 2x.
     static constexpr float kSagHeadroom = 2.0f;
-    // The 2203 model's frequency-independent 420 V primary limiter would cap
-    // the 2204 at ~23 W, less than half its 50 W rating; the Hammond 1750N is
-    // rated 50 W from 70 Hz to 15 kHz, so the core is not the in-band limit
-    // at rated power. Output power is left to the tube stage (47-55 W at full
-    // drive, cf. 50 W rating and ~57 W estimate [AB]). The value below keeps
-    // the shared OutputTransformer but makes its limiter inactive.
-    static constexpr float kCoreSaturationVoltage = 1.0e5f;
+    // Output transformer core (#29): saturation depends on flux, i.e. on
+    // voltage / frequency. The Hammond 1750N is rated 50 W from 70 Hz to
+    // 15 kHz with < 1 % distortion at 70 Hz [HM]; in band the tube stage sets
+    // the output power (cf. 50 W rating and ~57 W estimate [AB]).
+    static constexpr double kPrimaryInductance = 18.3;     // H [HM], 1 kHz 1 V OC
+    static constexpr double kRatedPower = 50.0;            // W [HM]
+    static constexpr double kRatedDistortionFrequency = 70.0; // Hz [HM]
+    static constexpr double kRatedCoreDistortion = 0.01;
+    [[nodiscard]] static double coreKneeFluxLinkage() noexcept {
+        return OutputTransformerFluxCore::kneeFromRating(kRatedPower, kRatedDistortionFrequency,
+                                                         kPrimaryImpedance, kPrimaryInductance,
+                                                         kRatedCoreDistortion);
+    }
 
     PowerampEL34_2204() noexcept {
         phaseInverter_.configureOutputTubes(kTubesPerSide, kVBias);
         sag_.setNominalVoltage(kNominalBPlus);
         sag_.setMaxSagRatio(kSagHeadroom * kFullPowerSagVolts / kNominalBPlus);
         sag_.setTimeConstants(kSagTau, kSagTau);
-        transformer_.setPrimaryImpedance(kPrimaryImpedance);
-        transformer_.setSecondaryImpedance(8.0f);
-        transformer_.setSaturationVoltage(kCoreSaturationVoltage);
-        transformer_.setNominalSupplyVoltage(kNominalBPlus);
         nfb_.setPresence(0.5f);
         nfb_.setResonance(0.0f); // stock 2204 has no resonance/depth control
     }
@@ -181,7 +186,7 @@ public:
         const float currentDemand = std::max(0.0f, (totalCurrent - kIdleTotalCurrent) / (kSagHeadroom * kFullPowerCurrentRise));
         sag_.update(currentDemand);
 
-        const float vThev = transformer_.processSample(b1.iAnodeBranch, b2.iAnodeBranch, vSupply);
+        const float vThev = transformer_.processSample(b1.iAnodeBranch, b2.iAnodeBranch);
         const float vSec = vThev + kLoadImpedance * backEMF;
         prevSecOut_ = vSec;
         return vSec;
@@ -206,7 +211,7 @@ public:
     // Diagnostics / sub-component access
     [[nodiscard]] const PhaseInverterJCM800& getPhaseInverter() const noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
-    [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
+    [[nodiscard]] const OutputTransformerFluxCore& getTransformer() const noexcept { return transformer_; }
     [[nodiscard]] const NFBNetworkJCM800& getNFB() const noexcept { return nfb_; }
     [[nodiscard]] NFBNetworkJCM800& getNFB() noexcept { return nfb_; }
     [[nodiscard]] inline float getVnfb() const noexcept { return prevVnfb_; }
@@ -238,7 +243,7 @@ private:
 
     PhaseInverterJCM800 phaseInverter_;
     PowerSupplySag sag_{kNominalBPlus, kSagHeadroom * kFullPowerSagVolts / kNominalBPlus, kSagTau, kSagTau};
-    OutputTransformer transformer_{kPrimaryImpedance, 8.0f, kCoreSaturationVoltage};
+    OutputTransformerFluxCore transformer_{kPrimaryImpedance, 8.0f, kPrimaryInductance, coreKneeFluxLinkage()};
     NFBNetworkJCM800 nfb_;
 };
 

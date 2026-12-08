@@ -1,7 +1,8 @@
 // Per-model CPU regression benchmark for CI (offline, no audio device).
 //
 // Runs the real plugin processor, mono in / stereo out, 128-sample blocks,
-// global 4x oversampling, at 48 kHz and 96 kHz, and writes block timings as
+// oversampling on (4x at 48 kHz, 2x at 96 kHz: the amp core runs at 192 kHz
+// either way), at 48 kHz and 96 kHz, and writes block timings as
 // JSON. Three kinds of scenario are measured per sample rate:
 //
 //   amp    every factory rig preset, no pedal (steady state)
@@ -76,7 +77,6 @@ constexpr std::array<Pedal, 5> kPedals = {{
 constexpr size_t kChainAmp = 1;  // Tweed Bassman 5F6-A
 
 constexpr int kBlock = 128;
-constexpr int kOversampling = 4;
 
 double deadlineUs(double sampleRate) { return 1e6 * kBlock / sampleRate; }
 
@@ -343,7 +343,8 @@ int main(int argc, char* argv[]) {
     bool firstSteady = true, firstEvents = true;
     for (size_t r = 0; r < rates.size(); ++r)
         ratesJson << (r ? ", " : "") << "\"" << rateTag(rates[r]) << "\": {\"sample_rate\": " << rates[r]
-                  << ", \"deadline_us\": " << std::setprecision(6) << deadlineUs(rates[r]) << "}";
+                  << ", \"deadline_us\": " << std::setprecision(6) << deadlineUs(rates[r])
+                  << ", \"oversampling\": " << dsp::wdf::Oversampler4x::factorForRate(rates[r]) << "}";
 
     bool allFinite = true;
     std::vector<float> input;
@@ -408,7 +409,7 @@ int main(int argc, char* argv[]) {
 
     std::ofstream out(outPath);
     out << std::setprecision(6) << "{\n  \"config\": {\"block\": " << kBlock
-        << ", \"oversampling\": " << kOversampling << ", \"seconds_per_run\": " << seconds
+        << ", \"seconds_per_run\": " << seconds
         << ", \"runs\": " << runs << ", \"event_spacing_s\": " << kEventSpacingSec
         << ", \"event_window_s\": " << kEventWindowSec << ", \"rates\": {" << ratesJson.str() << "}},\n"
         << "  \"calibration_ms\": " << calib << ",\n"
