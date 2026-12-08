@@ -141,6 +141,73 @@ void test_downsampler_halfband_response() {
     std::cout << "[PASS] Downsampler halfband response" << std::endl;
 }
 
+// 88.2 / 96 kHz hosts run Stage 1 only (2x): the amp core then sees the same
+// internal rate as a 44.1 / 48 kHz host at 4x. The 2x decimator is the Stage 1
+// halfband at 192 kHz: flat to 40 kHz, > 65 dB rejection from 60 kHz up
+// (everything that would fold into 0-36 kHz), and the reported latency is the
+// measured low-frequency group delay of up + down.
+void test_2x_mode_at_96k() {
+    std::cout << "--- Testing 2x Mode at 96 kHz ---" << std::endl;
+    static_assert(dsp::wdf::Oversampler4x::factorForRate(44100.0) == 4);
+    static_assert(dsp::wdf::Oversampler4x::factorForRate(48000.0) == 4);
+    static_assert(dsp::wdf::Oversampler4x::factorForRate(88200.0) == 2);
+    static_assert(dsp::wdf::Oversampler4x::factorForRate(96000.0) == 2);
+
+    dsp::circuits::RigManager rig;
+    rig.prepare(96000.0, 64);
+    rig.setOversamplingEnabled(true);
+    assert(std::abs(rig.getLatencyInSamples() - 2.29f) < 1e-6f);
+
+    constexpr double fs = 96000.0, fs2 = 192000.0;
+    constexpr int N = 48000;
+    auto down = [&](double f) {
+        dsp::wdf::Oversampler4x os;
+        os.prepare(fs, 64);
+        assert(os.getFactor() == 2);
+        std::vector<float> in2(static_cast<size_t>(N) * 2), out(N);
+        for (size_t i = 0; i < in2.size(); ++i) in2[i] = static_cast<float>(std::sin(2.0 * std::numbers::pi * f * i / fs2));
+        for (int b = 0; b < N; b += 64) os.downsample(in2.data() + 2 * b, out.data() + b, 64);
+        double fa = std::fmod(f, fs);
+        if (fa > fs / 2) fa = fs - fa;
+        double re = 0.0, im = 0.0;
+        for (int i = N / 2; i < N; ++i) {
+            re += out[i] * std::cos(2.0 * std::numbers::pi * fa * i / fs);
+            im += out[i] * std::sin(2.0 * std::numbers::pi * fa * i / fs);
+        }
+        return 20.0 * std::log10(2.0 * std::sqrt(re * re + im * im) / (N / 2) + 1e-12);
+    };
+    for (double f : {1000.0, 10000.0, 20000.0, 40000.0}) {
+        const double db = down(f);
+        std::cout << "  passband " << f << " Hz: " << db << " dB" << std::endl;
+        assert(std::abs(db) < 0.5);
+    }
+    for (double f : {60000.0, 70000.0, 80000.0, 90000.0}) {
+        const double db = down(f);
+        std::cout << "  stopband " << f << " Hz: " << db << " dB" << std::endl;
+        assert(db < -65.0);
+    }
+
+    // Low-frequency group delay of up + down at 96 kHz.
+    dsp::wdf::Oversampler4x os;
+    os.prepare(fs, 64);
+    constexpr double f = 300.0;
+    std::vector<float> in(N), out(N), buf(64 * 4);
+    for (int i = 0; i < N; ++i) in[i] = static_cast<float>(std::sin(2.0 * std::numbers::pi * f * i / fs));
+    for (int b = 0; b < N; b += 64) {
+        os.upsample(in.data() + b, buf.data(), 64);
+        os.downsample(buf.data(), out.data() + b, 64);
+    }
+    double re = 0, im = 0, ri = 0, ii = 0;
+    for (int i = N / 2; i < N; ++i) {
+        const double c = std::cos(2.0 * std::numbers::pi * f * i / fs), s = std::sin(2.0 * std::numbers::pi * f * i / fs);
+        re += out[i] * c; im += out[i] * s; ri += in[i] * c; ii += in[i] * s;
+    }
+    const double delay = -(std::atan2(re, im) - std::atan2(ri, ii)) / (2.0 * std::numbers::pi * f / fs);
+    std::cout << "  group delay @300 Hz: " << delay << " samples" << std::endl;
+    assert(std::abs(delay - os.getLatency()) < 0.02);
+    std::cout << "[PASS] 2x mode at 96 kHz" << std::endl;
+}
+
 int main() {
     std::cout << "==================================================" << std::endl;
     std::cout << "  WDF Guitar Rig - 4x Oversampling Test Suite" << std::endl;
@@ -150,6 +217,7 @@ int main() {
     test_oversampling_aliasing_suppression();
     test_oversampling_dynamic_toggle();
     test_downsampler_halfband_response();
+    test_2x_mode_at_96k();
 
     std::cout << "==================================================" << std::endl;
     std::cout << "  ALL OVERSAMPLING TESTS PASSED (100% SUCCESS)" << std::endl;

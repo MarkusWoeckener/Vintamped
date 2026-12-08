@@ -164,7 +164,7 @@ public:
         maxBlockSize_ = std::max(maxBlockSize, size_t(1));
         outputGainRamp_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.020)));
         currentOutputGain_ = targetOutputGain_;
-        const double ampRate = oversamplingEnabled_ ? (sampleRate_ * 4.0) : sampleRate_;
+        const double ampRate = oversamplingEnabled_ ? (sampleRate_ * dsp::wdf::Oversampler4x::factorForRate(sampleRate_)) : sampleRate_;
 
         // 1. Pedals
         pedalBluesbreaker_.prepare(ampRate);
@@ -650,7 +650,7 @@ public:
     }
 
     [[nodiscard]] inline float getLatencyInSamples() const noexcept {
-        return oversamplingEnabled_ ? dsp::wdf::Oversampler4x::getLatencyInSamples() : 0.0f;
+        return oversamplingEnabled_ ? dsp::wdf::Oversampler4x::getLatencyInSamples(dsp::wdf::Oversampler4x::factorForRate(sampleRate_)) : 0.0f;
     }
 
     // --- Physical Pedal-to-Amp Coupling Specs ---
@@ -929,7 +929,7 @@ public:
         if (oversamplingEnabled_) {
             auto& buf4x = oversampler_.getOversampledBuffer(numSamples);
             oversampler_.upsample(buffer, buf4x.data(), numSamples);
-            const size_t numSamples4x = numSamples * 4;
+            const size_t numSamples4x = numSamples * static_cast<size_t>(oversampler_.getFactor());
             for (size_t i = 0; i < numSamples4x; ++i) {
                 buf4x[i] = processAmpSample(buf4x[i], backEMF_);
             }
@@ -1031,7 +1031,7 @@ public:
         if (oversamplingEnabled_) {
             auto& buf4x = oversampler_.getOversampledBuffer(numSamples);
             oversampler_.upsample(inMono, buf4x.data(), numSamples);
-            const size_t numSamples4x = numSamples * 4;
+            const size_t numSamples4x = numSamples * static_cast<size_t>(oversampler_.getFactor());
             for (size_t i = 0; i < numSamples4x; ++i) {
                 buf4x[i] = processAmpSample(buf4x[i], backEMF_);
             }
@@ -1417,7 +1417,7 @@ private:
         const float rThev = spec.rStopper + rParallel;
         const double tau = static_cast<double>(rThev) * static_cast<double>(spec.cIn);
 
-        const double rate = (ampRate_ > 1000.0) ? ampRate_ : (oversamplingEnabled_ ? (sampleRate_ * 4.0) : sampleRate_);
+        const double rate = (ampRate_ > 1000.0) ? ampRate_ : (oversamplingEnabled_ ? (sampleRate_ * dsp::wdf::Oversampler4x::factorForRate(sampleRate_)) : sampleRate_);
         const double K = 2.0 * rate;
         const double a0 = 1.0 + K * tau;
         const double invA0 = 1.0 / a0;

@@ -33,7 +33,8 @@ python tools/ci/run_tests.py --suite accuracy --build-dir build/Release
 ## CPU benchmark per model
 
 `tests/bench_cpu_models.cpp` runs the real plugin processor, mono in / stereo
-out, 128-sample blocks, 4x oversampling, at **48 kHz and 96 kHz**, with a
+out, 128-sample blocks, oversampling on (4x at 48 kHz, 2x at 96 kHz, so the
+amp core runs at 192 kHz in both cases), at **48 kHz and 96 kHz**, with a
 deterministic strummed-chord signal (normal level, hard attack, silence). Per
 sample rate it measures:
 
