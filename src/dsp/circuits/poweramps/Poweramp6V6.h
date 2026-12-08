@@ -124,26 +124,37 @@ private:
      *  - Zero std::tanh heuristics, unconditionally stable.
      */
     [[nodiscard]] static inline float compute6V6Current(float vDrive, float vSupply) noexcept {
+        constexpr float V_bias = -35.0f;
+        float vgk = vDrive + V_bias;
+        if (vgk > 0.0f) {
+            // Physical grid conduction loading
+            vgk = vgk / (1.0f + vgk * 0.15f);
+        }
+        return compute6V6CurrentAtGrid(vgk, vSupply, vSupply);
+    }
+
+public:
+    /**
+     * @brief Same 6V6GT law for an explicitly solved grid-cathode voltage.
+     * @param vgk Internal grid-cathode voltage (grid conduction handled by the caller's network).
+     * @param vScreen Screen-grid voltage.
+     * @param vPlateSupply Plate supply at the OT centre tap (load-line origin).
+     */
+    [[nodiscard]] static inline float compute6V6CurrentAtGrid(float vgk, float vScreen, float vPlateSupply) noexcept {
         constexpr float mu = 10.0f;
         constexpr float Kp = 45.0f;
         constexpr float invMu = 1.0f / mu;
         constexpr float invKp = 1.0f / Kp;
         constexpr float Ex = 1.45f;
         constexpr float invKg1 = 1.0f / 1150.0f;
-        constexpr float V_bias = -35.0f;
         constexpr float V_knee = 45.0f;
         constexpr float V_knee_sq = V_knee * V_knee;
         constexpr float Za = 1650.0f; // Half-primary dynamic plate load in push-pull class-B / full drive (6.6k / 4)
         constexpr float Za_V_knee_sq = Za * V_knee_sq;
         constexpr float I_q0 = 0.024f; // ~24 mA quiescent current per tube
 
-        float vgk = vDrive + V_bias;
-        if (vgk > 0.0f) {
-            // Physical grid conduction loading
-            vgk = vgk / (1.0f + vgk * 0.15f);
-        }
-
-        const float vg2 = vSupply; // Screen grid voltage tracks B+ sag
+        const float vg2 = vScreen; // Screen grid voltage tracks B+ sag
+        const float vSupply = vPlateSupply;
         const float arg = Kp * (invMu + (vgk / vg2));
 
         if (arg < -8.0f) {
@@ -177,6 +188,61 @@ private:
         return Ip;
     }
 
+    /**
+     * @brief Double-precision, fully converged evaluation of the same 6V6GT law.
+     *
+     * The float variant above stops its load-line Newton after at most two
+     * steps or at a 20 uA residual, which makes the current a discontinuous
+     * function of the grid voltage. Inside a closed feedback solve that
+     * discontinuity turns into a small relaxation oscillation, so the AB763
+     * path uses this continuous version (same constants, same equations).
+     */
+    [[nodiscard]] static inline double compute6V6CurrentAtGridExact(double vgk, double vScreen, double vPlateSupply) noexcept {
+        double ip = 0.0, slope = 0.0;
+        compute6V6CurrentAtGridExact(vgk, vScreen, vPlateSupply, ip, slope);
+        return ip;
+    }
+    /**
+     * @brief As above, also returning dIp/dVgk (analytic, for coupled Newton solves).
+     */
+    static inline void compute6V6CurrentAtGridExact(double vgk, double vScreen, double vPlateSupply,
+                                                    double& ip, double& dIpdVgk) noexcept {
+        constexpr double mu = 10.0, Kp = 45.0, Ex = 1.45, Kg1 = 1150.0;
+        constexpr double V_knee_sq = 45.0 * 45.0, Za = 1650.0, I_q0 = 0.024;
+        ip = 0.0; dIpdVgk = 0.0;
+        const double arg = Kp * (1.0 / mu + vgk / vScreen);
+        if (arg < -30.0) return;   // below 1e-13 A, continuous to the tolerance
+        const double ea = std::exp(-std::abs(arg));
+        const double softplus = std::max(arg, 0.0) + std::log1p(ea);
+        const double sigmoid = arg >= 0.0 ? 1.0 / (1.0 + ea) : ea / (1.0 + ea);
+        const double E1 = (vScreen / Kp) * softplus;
+        if (E1 <= 0.0) return;
+        const double E1pow = std::pow(E1, Ex - 1.0);
+        const double Ik = E1pow * E1 / Kg1;
+        const double dIkdVgk = Ex * E1pow / Kg1 * sigmoid;
+        // No current floor/threshold here: both would make Ip jump near cutoff.
+        double Ip = std::min(Ik, 0.140);
+        double fk = 1.0, dF = 1.0;
+        bool clamped = false;
+        for (int iter = 0; iter < 30; ++iter) {
+            const double raw = vPlateSupply - (Ip - I_q0) * Za;
+            const bool floor = raw < 1.0;
+            const double vpk = floor ? 1.0 : raw;
+            const double denom_sq = vpk * vpk + V_knee_sq;
+            const double denom = std::sqrt(denom_sq);
+            fk = vpk / denom;
+            const double F = Ip - Ik * fk;
+            dF = 1.0 + (floor ? 0.0 : Ik * Za * V_knee_sq / (denom * denom_sq));
+            const double step = F / dF;
+            clamped = (Ip - step) < 0.0;
+            Ip = clamped ? 0.0 : Ip - step;
+            if (std::abs(step) < 1.0e-13) break;
+        }
+        ip = Ip;
+        dIpdVgk = clamped ? 0.0 : fk / dF * dIkdVgk;
+    }
+
+private:
     double sampleRate_ = 48000.0;
     float master_ = 1.0f;
     float prevSecOut_ = 0.0f;

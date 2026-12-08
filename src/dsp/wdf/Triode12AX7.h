@@ -471,7 +471,14 @@ public:
 
         // Pre-charge cathode and AC coupling states to exact DC operating point equilibrium
         cathodeC_.incident(vk_);
-        hpS1_ = -hpB0_ * vp_;
+        // The coupling high-pass runs on (vp - vpRef_) rather than on the raw
+        // ~150-300 V plate voltage. For a constant vpRef_ this is the same
+        // linear filter (a high-pass removes the offset), but the recursion no
+        // longer carries a large DC term: in float, a pole this close to z = 1
+        // (more so at 4x rate) otherwise accumulates the rounding of the plate
+        // DC (~1.5e-5 V per sample) into ~1e-4 V of low-frequency noise.
+        vpRef_ = vp_;
+        hpS1_ = 0.0f;
         lastPlateAC_ = 0.0f;
     }
 
@@ -511,7 +518,15 @@ public:
             const float F1 = Vgk + (Rg + Rk) * Ig + Rk * Ia - (ag - ak);
             const float F2 = Vpk + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
 
-            if (std::abs(F1) < 1.0e-4f && std::abs(F2) < 1.0e-3f) {
+            // Never accept the warm start unchanged: always take at least one
+            // Newton correction. With the loose residual tolerance below, a
+            // pure residual test at iter 0 lets the solution stick to the
+            // previous sample whenever the per-sample change is small (high
+            // oversampled rates, quiet input). The resulting dead-band error
+            // (up to ~1e-4 V at the grid, amplified by the stage gain) is
+            // history dependent and shows up as broadband non-harmonic noise
+            // (JCM800 High Gain spikes at 2-2.7 kHz, issue #6).
+            if (iter > 0 && std::abs(F1) < 1.0e-4f && std::abs(F2) < 1.0e-3f) {
                 break;
             }
 
@@ -552,8 +567,9 @@ public:
 
         // 4. Output AC coupling filter (Direct Form II Transposed 1-pole highpass)
         // H(s) = s * RL * Cout / (1 + s * (Ra_parallel_rp + RL) * Cout)
-        const float vOut = hpB0_ * vp_ + hpS1_;
-        hpS1_ = -hpB0_ * vp_ - hpA1_ * vOut;
+        const float vpAC = vp_ - vpRef_;
+        const float vOut = hpB0_ * vpAC + hpS1_;
+        hpS1_ = -hpB0_ * vpAC - hpA1_ * vOut;
         lastPlateAC_ = vOut;
 
         return vOut;
@@ -652,8 +668,9 @@ public:
         const float bk = 2.0f * vk_ - ak;
         cathodeAdaptor_.incident(bk);
 
-        const float vOut = hpB0_ * vp_ + hpS1_;
-        hpS1_ = -hpB0_ * vp_ - hpA1_ * vOut;
+        const float vpAC = vp_ - vpRef_;
+        const float vOut = hpB0_ * vpAC + hpS1_;
+        hpS1_ = -hpB0_ * vpAC - hpA1_ * vOut;
         lastPlateAC_ = vOut;
         return vOut;
     }
@@ -664,6 +681,13 @@ public:
         Vb_ = std::max(Vb, 10.0f);
         updateCircuit();
     }
+
+    /**
+     * @brief Per-sample plate supply (sag/ripple) without recomputing the
+     * quiescent reference used for the AC output. Only for Rdc <= 0 stages.
+     */
+    inline void setPlateSupplyDynamic(float Vb) noexcept { Vb_ = Vb; }
+    [[nodiscard]] inline float getPlateSupply() const noexcept { return Vb_; }
 
     void setPlateResistor(float Ra) noexcept {
         Ra_val_ = std::max(Ra, 100.0f);
@@ -784,6 +808,7 @@ private:
     float hpB0_ = 1.0f;
     float hpA1_ = 0.0f;
     float hpS1_ = 0.0f;
+    float vpRef_ = 0.0f;   // fixed plate reference of the coupling high-pass, set in reset()
 
     // Dynamic operating state
     float vgk_ = -1.5f;

@@ -279,6 +279,34 @@ public:
         return lpState_;
     }
 
+    /**
+     * @brief Trial evaluation of processSample() without advancing the HF lowpass state.
+     */
+    [[nodiscard]] inline float peekSample(float ip1, float ip2, float vSupply) const noexcept {
+        const float iDiff = ip1 - ip2;
+        const float vPrimRaw = 0.5f * iDiff * zPrimary_;
+        const float dynamicVsat = std::max(vSat_ * (vSupply * invVNominalSupply_), 20.0f);
+        const float xPrim = vPrimRaw / dynamicVsat;
+        const float vPrimSat = vPrimRaw / std::sqrt(1.0f + xPrim * xPrim);
+        const float vSec = vPrimSat * invTurnsRatio_;
+        return lpState_ + lpCoeff_ * (vSec - lpState_);
+    }
+
+    /**
+     * @brief Coefficients of processSample() for an external simultaneous solve:
+     * out = lp + c * (sat(halfPrimary * (ip1 - ip2), vSatDynamic) * invTurns - lp).
+     */
+    struct LoopParameters { double lp, c, halfPrimary, vSatDynamic, invTurns; };
+    [[nodiscard]] inline LoopParameters getLoopParameters(float vSupply) const noexcept {
+        return {lpState_, lpCoeff_, 0.5 * static_cast<double>(zPrimary_),
+                std::max(static_cast<double>(vSat_) * (static_cast<double>(vSupply) * invVNominalSupply_), 20.0),
+                static_cast<double>(invTurnsRatio_)};
+    }
+    /**
+     * @brief Commit the lowpass state reached by such an external solve.
+     */
+    inline void commitLowpassState(double out) noexcept { lpState_ = static_cast<float>(out); }
+
     [[nodiscard]] inline float getTurnsRatio() const noexcept { return turnsRatio_; }
 
 private:
