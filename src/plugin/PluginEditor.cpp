@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include "ReleaseInfo.h"
+#include "BuildInfo.h"
 #include "ImplementationStatus.h"
 
 // =============================================================================
@@ -956,6 +957,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     outputLevelAttachment_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "output_db", outputLevelSlider_);
 
     releaseLabel_.setText(getReleaseIdentity(), juce::dontSendNotification);
+    releaseLabel_.setMinimumHorizontalScale(0.6f);  // long branch names must stay fully readable
     releaseLabel_.setColour(juce::Label::textColourId, juce::Colours::white);
     releaseLabel_.setColour(juce::Label::backgroundColourId, juce::Colours::black);
     addAndMakeVisible(releaseLabel_);
@@ -1240,7 +1242,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("v" WDF_RELEASE_VERSION, static_cast<int>(w - 120.0f * scale), 0, static_cast<int>(100.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
+    g.drawText(getBuildBadge(), static_cast<int>(w - 150.0f * scale), 0, static_cast<int>(130.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
     // =========================================================================
     // Photorealistic Amp Headunit & Stompbox Hardware Renderers (Issue 33)
@@ -2172,20 +2174,21 @@ void WDFGuitarRigAudioProcessorEditor::resized()
             KnobControl* controls[] = {&presenceKnob_, &bassKnob_, &middleKnob_, &trebleKnob_, &gainKnob_, &normalVolumeKnob_, &tremoloSpeedKnob_, &tremoloIntensityKnob_};
             for (int i=0;i<count;++i) showAndLayoutKnob(*controls[i], start+i*(width+gap), width);
         } else if (preamp == dsp::circuits::PreampType::AC30TopBoost) {
-            // --- 5-Slot Layout: AC30 Top Boost ---
-            // Slots: [TOP BOOST (Gain)] [BASS] [TREBLE] [CUT (Tone Cut)] [MASTER]
+            // --- 4-Slot Layout: AC30 Top Boost (OS/065 + OS/010 controls) ---
+            // Slots: [VOLUME (Brilliant, VR2)] [BASS] [TREBLE] [CUT]
+            // The AC30/6 has no master volume, so none is shown.
             hideKnob(presenceKnob_);
+            hideKnob(masterKnob_);
 
             const float colSpacing = 12.0f * scale;
             const float totalColWidth = faceW - 32.0f * scale;
-            const float colW = (totalColWidth - 4.0f * colSpacing) / 5.0f;
+            const float colW = (totalColWidth - 3.0f * colSpacing) / 4.0f;
             const float startX = faceX + 16.0f * scale;
 
             showAndLayoutKnob(gainKnob_, startX, colW);
             showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing), colW);
             showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing) * 2.0f, colW);
             showAndLayoutKnob(middleKnob_, startX + (colW + colSpacing) * 3.0f, colW);
-            showAndLayoutKnob(masterKnob_, startX + (colW + colSpacing) * 4.0f, colW);
         } else {
             // --- 6-Slot Layout: Tweed '59, JTM45 '62, JCM800 '81, Modular Custom ---
             // Slots: [GAIN / PRE-AMP] [BASS] [MIDDLE] [TREBLE] [PRESENCE] [MASTER]
@@ -2385,7 +2388,7 @@ juce::String WDFGuitarRigAudioProcessorEditor::getGainKnobLabel() const {
         case dsp::circuits::PreampType::Tweed5F6A: return "BRIGHT VOL";
         case dsp::circuits::PreampType::BlackfaceAB763: return "VOLUME";
         case dsp::circuits::PreampType::JCM800_2203: return "PRE-AMP";
-        case dsp::circuits::PreampType::AC30TopBoost: return "TOP BOOST";
+        case dsp::circuits::PreampType::AC30TopBoost: return "VOLUME"; // VR2 Brilliant volume (OS/065)
         case dsp::circuits::PreampType::JTM45: return "LOUDNESS I";
         default: return "GAIN";
     }
@@ -2970,8 +2973,16 @@ KnobStyle WDFGuitarRigAudioProcessorEditor::getPedalKnobStyle() const noexcept {
 }
 
 
+juce::String WDFGuitarRigAudioProcessorEditor::getBuildBadge() const {
+    // Short form for the header: version, commit, '*' = built with local changes.
+    return juce::String("v" WDF_RELEASE_VERSION " | ") + juce::String::fromUTF8(wdf::build::gitCommit())
+        + (wdf::build::gitDirty() ? "*" : "");
+}
 juce::String WDFGuitarRigAudioProcessorEditor::getReleaseIdentity() const {
-    return "Geladen: WDF " WDF_RELEASE_VERSION " | Release: " WDF_RELEASE_TIME;
+    return juce::String("Geladen: WDF " WDF_RELEASE_VERSION " | Stand: ")
+        + juce::String::fromUTF8(wdf::build::gitBranch()) + " @ " + juce::String::fromUTF8(wdf::build::gitCommit())
+        + (wdf::build::gitDirty() ? " + lokale Aenderungen" : "")
+        + " | Build: " + juce::String::fromUTF8(wdf::build::buildTime());
 }
 void WDFGuitarRigAudioProcessorEditor::syncRangemasterControl() {
     if(!rangemasterKnob_.slider.isMouseButtonDown()) {

@@ -1,6 +1,7 @@
 #pragma once
 #include "dsp/convolver/BluesbreakerCabinet.h"
 #include "dsp/convolver/BassmanCabinet.h"
+#include "dsp/convolver/DriverProxyCabinet.h"
 
 #include "dsp/circuits/pedals/MarshallBluesbreaker.h"
 #include "dsp/circuits/pedals/TubeScreamerTS9.h"
@@ -190,6 +191,7 @@ public:
         powerampEL34_2204_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
         preampAC30_.setLinkedPoweramp(&powerampEL84_);
+        applyAC30Linking();
 
         // 3.5. Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
         springReverb_.prepare(ampRate, maxBlockSize_);
@@ -208,6 +210,8 @@ public:
         // 4. Speaker, Breakup, Cabinet Convolver (Stereo L & R)
         bluesbreakerCabLength_=convolver::BluesbreakerCabinet::generate(sampleRate_,bluesbreakerCabIR_.data());
         bassmanCabLength_=convolver::BassmanCabinet::generate(sampleRate_,bassmanCabIR_.data());
+        for(std::size_t i=0;i<kDriverProxyCabs.size();++i)
+            driverProxyCabLength_[i]=convolver::DriverProxyCabinet::generate(kDriverProxyCabs[i],sampleRate_,driverProxyCabIR_[i].data());
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
         cabConvolverL_.prepare(maxBlockSize_, 8192);
@@ -450,13 +454,9 @@ public:
             }
             case CabType::Greenback4x12: {
                 speaker_.setParameters({ 6.5f, 0.00045f, 11.0f, 0.025f, 1.4f, 5500.0f, 15000.0f, 20000.0f, 3.0e10f, 100.0f, 2.0f, 1.8f, 0.00393f });
-                coneBreakup_.setMode(0, { 1300.0f, 5.5f, 0.35f });
-                coneBreakup_.setMode(1, { 2100.0f, 7.0f, 0.45f });
-                coneBreakup_.setMode(2, { 2900.0f, 8.0f, 0.40f });
-                coneBreakup_.setMode(3, { 3800.0f, 6.0f, 0.30f });
-                coneBreakup_.setMode(4, { 4500.0f, 4.5f, 0.20f });
-                coneBreakup_.setDrive(2.2f);
-                coneBreakup_.setAmount(0.50f);
+                // Manufacturer driver curve already holds the cone resonances/breakup
+                // region; the former arbitrary modal peaks would count them twice.
+                coneBreakup_.setAmount(0.f);
                 break;
             }
             case CabType::Tweed4x10: {
@@ -470,42 +470,34 @@ public:
             }
             case CabType::Deluxe1x12: {
                 speaker_.setParameters({ 7.0f, 0.00050f, 10.5f, 0.028f, 1.6f, 5200.0f, 14000.0f, 19000.0f, 2.8e10f, 95.0f, 2.0f, 1.9f, 0.00393f });
-                coneBreakup_.setMode(0, { 1400.0f, 5.5f, 0.30f });
-                coneBreakup_.setMode(1, { 2300.0f, 6.0f, 0.35f });
-                coneBreakup_.setMode(2, { 3200.0f, 7.0f, 0.35f });
-                coneBreakup_.setMode(3, { 4100.0f, 5.0f, 0.25f });
-                coneBreakup_.setMode(4, { 4900.0f, 4.0f, 0.20f });
-                coneBreakup_.setDrive(1.5f);
-                coneBreakup_.setAmount(0.35f);
+                // Manufacturer driver curve already holds the cone resonances/breakup
+                // region; the former arbitrary modal peaks would count them twice.
+                coneBreakup_.setAmount(0.f);
                 break;
             }
             case CabType::Vintage30_4x12: {
                 speaker_.setParameters({ 6.5f, 0.00055f, 12.5f, 0.030f, 1.8f, 6200.0f, 15000.0f, 20000.0f, 3.0e10f, 100.0f, 2.0f, 1.8f, 0.00393f });
-                coneBreakup_.setMode(0, { 1350.0f, 6.0f, 0.40f });
-                coneBreakup_.setMode(1, { 2400.0f, 7.5f, 0.50f });
-                coneBreakup_.setMode(2, { 3300.0f, 8.5f, 0.45f });
-                coneBreakup_.setMode(3, { 4200.0f, 6.5f, 0.35f });
-                coneBreakup_.setMode(4, { 4800.0f, 4.5f, 0.25f });
-                coneBreakup_.setDrive(2.5f);
-                coneBreakup_.setAmount(0.55f);
+                // Manufacturer driver curve already holds the cone resonances/breakup
+                // region; the former arbitrary modal peaks would count them twice.
+                coneBreakup_.setAmount(0.f);
                 break;
             }
             case CabType::BlueAlnico2x12: {
                 speaker_.setParameters({ 6.2f, 0.00040f, 10.0f, 0.022f, 1.3f, 5800.0f, 14500.0f, 21000.0f, 3.2e10f, 105.0f, 2.0f, 1.7f, 0.00393f });
-                coneBreakup_.setMode(0, { 1500.0f, 5.5f, 0.35f });
-                coneBreakup_.setMode(1, { 2400.0f, 7.0f, 0.45f });
-                coneBreakup_.setMode(2, { 3500.0f, 8.0f, 0.45f });
-                coneBreakup_.setMode(3, { 4600.0f, 6.0f, 0.35f });
-                coneBreakup_.setMode(4, { 5400.0f, 4.5f, 0.20f });
-                coneBreakup_.setDrive(2.0f);
-                coneBreakup_.setAmount(0.45f);
+                // Manufacturer driver curve already holds the cone resonances/breakup
+                // region; the former arbitrary modal peaks would count them twice.
+                coneBreakup_.setAmount(0.f);
                 break;
             }
         }
+        // AC30 output stage solves its own secondary current into this voice coil.
+        powerampEL84_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
+                                     static_cast<double>(speaker_.getParameters().Le0));
         generateAndLoadCabinetIR(cab);
     }
 
     void generateAndLoadCabinetIR(CabType cab) noexcept {
+        builtinCab_=true; // every factory cabinet is one mono proxy response
         if(cab==CabType::Tweed4x10) {
             cabConvolverL_.loadImpulseResponse(bassmanCabIR_.data(),bassmanCabLength_,false);
             cabConvolverR_.loadImpulseResponse(bassmanCabIR_.data(),bassmanCabLength_,false);
@@ -516,14 +508,18 @@ public:
             cabConvolverR_.loadImpulseResponse(bluesbreakerCabIR_.data(),bluesbreakerCabLength_,false);
             return; // one mono combo; no invented dual-microphone delay
         }
-        constexpr size_t kIrLen = 512;
-        float irL[kIrLen] = { 0.0f };
-        float irR[kIrLen] = { 0.0f };
+        for(std::size_t i=0;i<kDriverProxyCabs.size();++i) if(kDriverProxyCabs[i]==cab) {
+            cabConvolverL_.loadImpulseResponse(driverProxyCabIR_[i].data(),driverProxyCabLength_[i],false);
+            cabConvolverR_.loadImpulseResponse(driverProxyCabIR_[i].data(),driverProxyCabLength_[i],false);
+            return;
+        }
+    }
 
-        convolver::EmbeddedCabinetIRs::generateStereoIR(cab, sampleRate_, irL, irR, kIrLen);
-
-        cabConvolverL_.loadImpulseResponse(irL, kIrLen);
-        cabConvolverR_.loadImpulseResponse(irR, kIrLen);
+    // Fixed line-level gain of the loaded factory cabinet (custom IRs: 1).
+    [[nodiscard]] float builtinCabGain() const noexcept {
+        if(!builtinCab_)return 1.f;
+        if(cabType_==CabType::BluesbreakerAlnico2x12)return 4.5116396f;
+        return convolver::DriverProxyCabinet::outputGain(cabType_);
     }
 
     [[nodiscard]] inline RigPreset getRigPreset() const noexcept { return currentPreset_; }
@@ -981,12 +977,10 @@ public:
 
                 // 3. Cabinet impulse response convolution (authentic speaker & cabinet acoustics)
                 const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
-                if(cabType_ != CabType::BluesbreakerAlnico2x12 && cabType_ != CabType::Tweed4x10) (void)cabConvolverR_.processSample(pBreakup);
+                if(!builtinCab_) (void)cabConvolverR_.processSample(pBreakup);
 
-                // Preserve the legacy Greenback left-channel 1kHz line reference at48k.
-                // Fixed gain, independent of host rate; no absolute SPL claim.
-                const float kOutputCalibration = 0.15f *
-                    (cabType_ == CabType::BluesbreakerAlnico2x12 ? 4.5116396f : 1.f);
+                // Per-cabinet fixed line-level gain (see builtinCabGain); no absolute SPL claim.
+                const float kOutputCalibration = 0.15f * builtinCabGain();
                 rawOut = pOut * kOutputCalibration * fadeGain_;
             }
 
@@ -1080,12 +1074,10 @@ public:
 
                 // 3. Cabinet impulse response convolution (authentic stereo speaker soundstage)
                 const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;
-                const float pOutR = (cabType_ == CabType::BluesbreakerAlnico2x12 || cabType_ == CabType::Tweed4x10) ? pOutL : cabConvolverR_.processSample(pBreakup) * gateGain;
+                const float pOutR = builtinCab_ ? pOutL : cabConvolverR_.processSample(pBreakup) * gateGain;
 
-                // Preserve the legacy Greenback left-channel 1kHz line reference at48k.
-                // Fixed gain, independent of host rate; no absolute SPL claim.
-                const float kOutputCalibration = 0.15f *
-                    (cabType_ == CabType::BluesbreakerAlnico2x12 ? 4.5116396f : 1.f);
+                // Per-cabinet fixed line-level gain (see builtinCabGain); no absolute SPL claim.
+                const float kOutputCalibration = 0.15f * builtinCabGain();
                 rawOutL = pOutL * kOutputCalibration * fadeGain_;
                 rawOutR = pOutR * kOutputCalibration * fadeGain_;
             }
@@ -1261,11 +1253,13 @@ public:
     [[nodiscard]] inline const convolver::PartitionedConvolver& getRevConvolverR() const noexcept { return revConvolverR_; }
 
     inline void loadCabinetIR(const float* irData, size_t irLength) noexcept {
+        builtinCab_ = false;
         cabConvolverL_.loadImpulseResponse(irData, irLength);
         cabConvolverR_.loadImpulseResponse(irData, irLength);
     }
 
     inline void loadStereoCabinetIR(const float* irL, const float* irR, size_t irLength) noexcept {
+        builtinCab_ = false;
         if (irL != nullptr) cabConvolverL_.loadImpulseResponse(irL, irLength);
         if (irR != nullptr) cabConvolverR_.loadImpulseResponse(irR, irLength);
     }
@@ -1273,12 +1267,14 @@ public:
     inline bool loadWavIR(const std::string& wavFilePath) {
         auto wavData = convolver::WavLoader::loadWav(wavFilePath);
         if (!wavData) return false;
+        builtinCab_ = false;
         cabConvolverL_.loadImpulseResponse(wavData->samplesLeft.data(), wavData->samplesLeft.size());
         cabConvolverR_.loadImpulseResponse(wavData->samplesRight.data(), wavData->samplesRight.size());
         return true;
     }
 
     inline void loadDeltaImpulse() noexcept {
+        builtinCab_ = false;
         cabConvolverL_.loadDeltaImpulse();
         cabConvolverR_.loadDeltaImpulse();
     }
@@ -1331,6 +1327,10 @@ private:
     size_t bluesbreakerCabLength_=0;
     std::array<float,convolver::BassmanCabinet::capacity> bassmanCabIR_{};
     size_t bassmanCabLength_=0;
+    static constexpr std::array<CabType,4> kDriverProxyCabs{CabType::Deluxe1x12,CabType::Greenback4x12,CabType::BlueAlnico2x12,CabType::Vintage30_4x12};
+    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,4> driverProxyCabIR_{};
+    std::array<size_t,4> driverProxyCabLength_{};
+    bool builtinCab_=false;
     speaker::KlippelModel speaker_;
     speaker::ConeBreakup coneBreakup_;
     convolver::PartitionedConvolver cabConvolverL_;
@@ -1524,7 +1524,8 @@ private:
             case PreampType::Bassman5F6A:     preampBassman_.setMiddle(val); break;
             case PreampType::BlackfaceAB763:  preampBlackface_.setMiddle(val); break;
             case PreampType::JCM800:          preampJCM800_.setMiddle(val); break;
-            case PreampType::AC30TopBoost:    break;
+            // The AC30 has no Middle; this slot is its Cut control (VR3, clockwise = more cut).
+            case PreampType::AC30TopBoost:    preampAC30_.setCut(val); break;
         }
     }
 
@@ -1545,7 +1546,10 @@ private:
             case PowerampType::_6V6_22W:  break;
             case PowerampType::EL34_100W:  powerampEL34_.setPresence(val); break;
             case PowerampType::EL34_50W:   powerampEL34_2204_.setPresence(val); break;
-            case PowerampType::EL84_30W:  powerampEL84_.setCut(1.0f - val); break;
+            case PowerampType::EL84_30W:
+                // With the AC30 preamp the Cut sits on the Middle slot (applyMiddle).
+                if (preampType_ != PreampType::AC30TopBoost) powerampEL84_.setCut(1.0f - val);
+                break;
         }
     }
 
@@ -1557,7 +1561,8 @@ private:
 
     inline void applyMaster(float val) noexcept {
         if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45 ||
-            preampType_ == PreampType::BlackfaceAB763) val = 1.0f; // No original master pot.
+            preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::AC30TopBoost)
+            val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::JCM800) {
             preampJCM800_.setMasterVolume(val);
             // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface
@@ -1580,7 +1585,18 @@ private:
         }
     }
 
+    /// The Top Boost network, R9 mixer and Cut are one nodal circuit with the AC30
+    /// phase inverter. They are only solved there when both halves of the AC30 run.
+    inline void applyAC30Linking() noexcept {
+        const bool linked = preampType_ == PreampType::AC30TopBoost
+                         && powerampType_ == PowerampType::EL84_30W;
+        if (linked != preampAC30_.drivesAC30Poweramp()) {
+            preampAC30_.setDrivesAC30Poweramp(linked); // PI rebuilds its matrices; no settle in the audio path
+        }
+    }
+
     inline void applyAllCurrentParams() noexcept {
+        applyAC30Linking();
         applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
         applyPedalTone(smoothedPedalTone_.getCurrentValue());
         applyPedalLevel(smoothedPedalLevel_.getCurrentValue());

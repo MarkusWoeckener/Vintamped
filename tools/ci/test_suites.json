@@ -57,6 +57,9 @@
         "name": "jcm800_pi_tests"
       },
       {
+        "name": "ac30_output_tests"
+      },
+      {
         "name": "ab763_tests"
       },
       {
@@ -84,6 +87,9 @@
           "tests/check_bluesbreaker_cabinet_response.py",
           "{outdir}"
         ]
+      },
+      {
+        "name": "driver_proxy_cabinet_tests"
       },
       {
         "name": "triode_12ay7_tests"

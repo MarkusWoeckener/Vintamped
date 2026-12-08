@@ -1,4 +1,5 @@
 #include "ReleaseInfo.h"
+#include "BuildInfo.h"
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/circuits/RigManager.h"
 #include "plugin/PluginProcessor.h"
@@ -323,10 +324,10 @@ void testContextualLabelsAndStyling() {
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
     // 2. Test Preamp Contextual Labels
-    // AC30 Top Boost: TOP BOOST / BASS / CUT / TREBLE
+    // AC30 Top Boost: VOLUME / BASS / CUT / TREBLE (original panel, no master)
     setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
     reportResult("AC30 Cut & Top Boost Contextual Labels",
-                 editor->getGainKnobLabel() == "TOP BOOST" &&
+                 editor->getGainKnobLabel() == "VOLUME" &&   // OS/010: Brilliant/Top Boost channel "Volume" (VR2)
                  editor->getMiddleKnobLabel() == "CUT",
                  "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
 
@@ -445,7 +446,7 @@ void testRangemasterOriginalControlAndRelease() {
     for(auto* c:editor->getChildren()) if(auto* slider=dynamic_cast<juce::Slider*>(c))
         if(slider->isVisible() && slider->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag && slider->getX()<editor->getWidth()*0.27f) ++visiblePedalKnobs;
     reportResult("Switching back restores both Fuzz Face knobs",!boost.isVisible() && visiblePedalKnobs==2);
-    reportResult("Loaded editor exposes version and release time",editor->getReleaseIdentity().contains(WDF_RELEASE_VERSION) && editor->getReleaseIdentity().contains(WDF_RELEASE_TIME) && editor->getReleaseIdentity().contains("MEZ"));
+    reportResult("Loaded editor exposes version, git state and build time",editor->getReleaseIdentity().contains(WDF_RELEASE_VERSION) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::gitBranch())) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::gitCommit())) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::buildTime())) && editor->getBuildBadge().contains(juce::String::fromUTF8(wdf::build::gitCommit())));
     const auto report=editor->getImplementationReport();
     reportResult("Progress exposes scope and open components for all ten models",report.contains("Keine Bauteilquote") && report.contains("[OFFEN] Alle Bauteile") && report.contains("Rangemaster") && report.contains("JCM800"));
 }

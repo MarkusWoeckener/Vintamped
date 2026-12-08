@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
@@ -90,6 +91,8 @@ private:
     // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
     static constexpr size_t kMaxChannels = 2;
     std::array<dsp::circuits::RigManager, kMaxChannels> rigManagers_;
+    /// Mono guitar input for a stereo track (allocated in prepareToPlay, used in chunks).
+    std::vector<float> monoInput_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WDFGuitarRigAudioProcessor)
 };
