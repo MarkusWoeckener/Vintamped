@@ -221,6 +221,18 @@ if(NOT MSVC)
     target_compile_options(jcm800_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+add_executable(ac30_output_tests
+    tests/test_ac30_output.cpp
+)
+target_include_directories(ac30_output_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(ac30_output_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(ac30_output_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # Fender AB763 Deluxe Reverb complete path: supply, 12AT7 PI, output loop, routing
 add_executable(ab763_tests
     tests/test_ab763_complete.cpp
@@ -532,6 +544,11 @@ add_executable(bluesbreaker_tremolo_tests tests/test_bluesbreaker_tremolo.cpp)
 add_executable(bluesbreaker_cabinet_tests tests/test_bluesbreaker_cabinet.cpp)
 target_include_directories(bluesbreaker_cabinet_tests PRIVATE src src/dsp)
 target_compile_features(bluesbreaker_cabinet_tests PRIVATE cxx_std_20)
+
+add_executable(driver_proxy_cabinet_tests tests/test_driver_proxy_cabinets.cpp)
+target_include_directories(driver_proxy_cabinet_tests PRIVATE src src/dsp)
+target_compile_features(driver_proxy_cabinet_tests PRIVATE cxx_std_20)
+target_compile_definitions(driver_proxy_cabinet_tests PRIVATE WDF_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/reference-data")
 
 add_executable(triode_12ay7_tests tests/test_12ay7_curves.cpp)
 target_include_directories(triode_12ay7_tests PRIVATE src src/dsp)

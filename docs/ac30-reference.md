@@ -1,0 +1,119 @@
+# AC30 reference (issues #16, #17, #18)
+
+## Reference revision
+
+| Part of the circuit | Drawing | Date |
+|---|---|---|
+| Normal/Brilliant preamp, mixer, phase inverter, output stage, supply | JMI OS/065 issue 4, "VOX AC30/36 amplifier circuit NORMAL" | 11-9-64 |
+| Top Boost unit (V2, Treble/Bass network) | JMI OS/010 issue 3 | 15-2-65 |
+
+Both drawings were read from the scans on voxac30.org.uk (opened in a browser and
+read off screenshots; the scans are not stored here). Modification notes printed
+on OS/065 issue 4 and applied: R24 was 80 R, now 50 R; the 290 V node was 265 V;
+R5/R6 were 100k, now 220k; R74 deleted. On OS/010: "0.022 cap was .03".
+
+Not original and marked as such in the code:
+
+- **No master**: the AC30/6 has none, so the plugin has none for the AC30
+  (knob hidden, `RigManager` holds the EL84 input attenuator at 1.0). Original
+  controls: Top Boost = Brilliant volume (VR2), Bass, Treble, Cut (on the Middle
+  slot, clockwise = more cut). `PowerampEL84::setMaster()` only remains for hybrid
+  rigs with a foreign preamp.
+- The blue-pen "neg feedback 1M + 0.1 uF" on the OS/065 scan is a later
+  handwritten addition and is not modelled (the AC30 has no global feedback).
+
+## Component values in the model
+
+### Preamp (`src/dsp/circuits/preamps/AC30Preamp.h`)
+
+| Position | Value | Model |
+|---|---|---|
+| R1/R2 (Brilliant input stopper) | 68k | TriodeStage Rg |
+| R3 grid leak | 1M | RigManager input spec |
+| R5 anode (V1 Brilliant) | 220k from the 290 V node | TriodeStage Ra, Vb 290 |
+| R4 / C1 shared cathode | 1k5 / 25 uF | 3k / 12.5 uF seen by one triode (the other idles at the same current) |
+| C3 / VR2 | 500 pF / 500k log (Brilliant volume = Gain) | TriodeStage Cout/RL |
+| 100 pF across VR2 top-wiper | 100 pF (OS/010) | bright-cap filter |
+| V2a anode / cathode | 100k from 290 V TB node / 1k5 + 25 uF | V2 pair solve |
+| V2b cathode follower | 56k | V2 pair solve, output resistance from its operating point |
+
+### Top Boost network, mixer, phase inverter, Cut (`AC30PhaseInverter.h`)
+
+One nodal network with six nonlinear ports, see the netlist in the header.
+Values: 50 pF, Treble 1M log, Bass 1M log, 100k, 2x 22 nF, 10k, R9 220k, R7 220k,
+C5 47 nF, R8/R17 1M, R16 1k2, R15 47k, R18/R19 100k, C6/C9 0.15 uF, R20/R21 220k,
+VR3 250k log + C10 4.7 nF, R22/R23/R27/R28 1k5 per EL84.
+Normal volume and Vib/Trem volume sit at zero (Normal and Vib channels are not
+modelled).
+
+### Output stage (`PowerampEL84.h`)
+
+4x EL84 (Mullard law, `EL84Mullard.h`, data in `reference-data/el84-mullard/`),
+R25/R26/R29/R30 100 R screen resistors, common cathode R24 50 R || C11 250 uF,
+OT 4k anode-to-anode, 8 R tap.
+
+### HT supply (`AC30PowerSupply.h`)
+
+| Position | Value | Source |
+|---|---|---|
+| Mains transformer secondary | 280-0-280 V, 160 mA | OS/065 |
+| Rectifier | GZ34 | OS/065; law from the Mullard GZ34 sheet |
+| C39 reservoir (OT centre tap) | 16 uF | OS/065 |
+| CH1 | 20 H, 500 R | OS/065 gives 10-20 H 100 mA; DC resistance from the Radiospares label (voxac30.org.uk) |
+| C40 (320 V node: screens, R10/R11, Top Boost feed) | 16 uF | OS/065 |
+| R11 / C8 (PI node) | 22k / 8 uF | OS/065 |
+| R10 / C4 (V1 node, 290 V) | 22k / 8 uF | OS/065 |
+| Top Boost feed | 10k / 32 uF | OS/010 |
+
+Sag, rail ripple and bias shift come only from these parts; there is no sag curve.
+
+## Measured against the reference (tests/test_ac30_output.cpp)
+
+| Quantity | Printed | Model |
+|---|---|---|
+| 320 V node | 320 V | 319.6 V |
+| V1 node | 290 V | 297.4 V |
+| Top Boost node | 290 V | 277.5 V |
+| PI anodes | 230 V | 226.8 V |
+| PI cathodes | 56.5 V | 62.0 V (+9.7 %) |
+| PI tail | 55 V | 60.4 V (+9.9 %) |
+| EL84 cathode, quiescent | 10 V | 10.5 V |
+| EL84 cathode at 30 W | 12.5 V | 11.9 V at 34 W (5 % THD) |
+| V1 cathode / anode | 1.6 / 170 V | 1.50 / 180 V |
+| V2a anode, V2b cathode | 180 / 180 V | 185.8 / 185.4 V |
+| Rated output | 30 W | 34 W at 5 % THD |
+
+The printed values are valve-voltmeter readings without a stated tolerance; the
+tests use +-10 %. The PI cathode/tail sit at the edge of that: the nominal GE
+12AX7 table draws about 10 % more tail current at this operating point than the
+valve that was measured in 1964.
+
+The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
+5 kHz) matches an independent complex nodal calculation of the same netlist within
+0.02 dB / 0.05 deg; a crossed anode coupling (mutation) shows up as 180 deg.
+
+## Model boundaries
+
+- Output transformer ideal (no leakage, magnetising inductance, loss or saturation
+  data exist for the Woden/Albion parts). Mains transformer ideal (no winding
+  resistance data).
+- **Not from the AC30 documents:** 200 pF anode-to-anode shunt capacitance
+  (EL84 outputs plus OT winding), referred to the secondary. When one side cuts off,
+  the voice-coil inductance needs a current path; without one the ideal model has
+  no bounded solution and produces flyback of several kV. 200 pF is a typical
+  guitar-OT value; its resonance with the voice coil lies above 20 kHz.
+- **Not from the AC30 documents:** 50k anode-to-anode core-loss resistance
+  (about 100 R at the 8 R tap). It damps the ringing of that capacitance with the
+  voice coil while both sides are cut off (blocking at high volume); without it
+  the output showed spikes up to 1.7x the normal peak. With it the AC30 source
+  impedance at the 8 R tap is about 47 R (valves 88 R || 100 R).
+- Voice-coil load in the output solve: Re/Le of the selected cabinet (backward
+  Euler companion), in series with the speaker back-EMF. The AC30 source impedance
+  at the 8 R tap is about 47 R (valves ~88 R in parallel with the 100 R core
+  loss), so 88 % of the back-EMF appears at the terminals.
+- EL84 control-grid current uses the project's generic square law (not on the
+  Mullard sheets).
+- Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the V1 coupling
+  load is not fed back into the V1 solve.
+- Pot taper: the project's audio-log approximation (w^3).
+- Normal channel, Vib/Trem channel and the vibrato oscillator are not modelled.

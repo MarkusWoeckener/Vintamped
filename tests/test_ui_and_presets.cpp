@@ -323,10 +323,10 @@ void testContextualLabelsAndStyling() {
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
     // 2. Test Preamp Contextual Labels
-    // AC30 Top Boost: TOP BOOST / BASS / CUT / TREBLE
+    // AC30 Top Boost: VOLUME / BASS / CUT / TREBLE (original panel, no master)
     setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
     reportResult("AC30 Cut & Top Boost Contextual Labels",
-                 editor->getGainKnobLabel() == "TOP BOOST" &&
+                 editor->getGainKnobLabel() == "VOLUME" &&   // OS/010: Brilliant/Top Boost channel "Volume" (VR2)
                  editor->getMiddleKnobLabel() == "CUT",
                  "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
 

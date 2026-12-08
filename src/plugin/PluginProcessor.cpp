@@ -259,6 +259,7 @@ void WDFGuitarRigAudioProcessor::prepareToPlay(double sampleRate, int samplesPer
         rigManagers_[ch].prepare(validSampleRate, validBlockSize);
     }
 
+    monoInput_.assign(std::max<size_t>(validBlockSize, 4096), 0.0f);
     setLatencySamples(static_cast<int>(std::round(rigManagers_[0].getLatencyInSamples())));
 }
 
@@ -414,26 +415,35 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
                      master, cabBypass, cabType,
                      reverbMix, reverbDwell, reverbType);
 
-    if (totalNumInputChannels == 1 && totalNumOutputChannels >= 2) {
-        // High-Performance Mono-in -> Stereo-out Spatial Routing
-        mainRig.processBlockStereo(buffer.getReadPointer(0),
-                                   buffer.getWritePointer(0),
-                                   buffer.getWritePointer(1),
-                                   static_cast<size_t>(numSamples));
-    } else {
-        const int channelsToProcess = std::min(totalNumInputChannels, static_cast<int>(kMaxChannels));
-        for (int ch = 0; ch < channelsToProcess; ++ch) {
-            auto& rig = rigManagers_[static_cast<size_t>(ch)];
-            if (ch > 0) {
-                applyParamsToRig(rig, oversamplingEnabled, pedalType, pedalBypass,
-                                 pedalDrive, pedalTone, pedalLevel, pedalTS9Mod,
-                                 gain, bass, middle, treble, presence, sagAmount,
-                                 master, cabBypass, cabType,
-                                 reverbMix, reverbDwell, reverbType);
-            }
-            float* channelData = buffer.getWritePointer(ch);
-            rig.processBlock(channelData, static_cast<size_t>(numSamples));
+    // A guitar amp has one input. A stereo track (e.g. a mono guitar input on a
+    // REAPER track) used to run one full rig per channel on the same signal, which
+    // doubles the CPU load and overran the realtime deadline with the AC30.
+    // One rig now processes the guitar signal (left channel, or L + R when the
+    // channels differ) and feeds both outputs (same path as mono-in).
+    if (totalNumOutputChannels >= 2 && !monoInput_.empty()) {
+        const float* inL = buffer.getReadPointer(0);
+        const float* inR = totalNumInputChannels >= 2 ? buffer.getReadPointer(1) : nullptr;
+        const size_t n = static_cast<size_t>(numSamples);
+        // Identical channels: the left one. Otherwise L + R, which is the left one when
+        // the right is silent and vice versa, so a side that falls silent for a block
+        // causes no level step.
+        bool same = true;
+        if (inR != nullptr) {
+            for (size_t i = 0; i < n && same; ++i) same = (inL[i] == inR[i]);
         }
+        float* outL = buffer.getWritePointer(0);
+        float* outR = buffer.getWritePointer(1);
+        for (size_t off = 0; off < n; off += monoInput_.size()) {
+            const size_t len = std::min(monoInput_.size(), n - off);
+            for (size_t i = 0; i < len; ++i) {
+                const size_t k = off + i;
+                monoInput_[i] = same ? inL[k] : inL[k] + inR[k];
+            }
+            mainRig.processBlockStereo(monoInput_.data(), outL + off, outR + off, len);
+        }
+    } else {
+        // single output channel: process the guitar input in place
+        mainRig.processBlock(buffer.getWritePointer(0), static_cast<size_t>(numSamples));
     }
 
     // Clear any remaining silent output channels (> 2)
