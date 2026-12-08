@@ -11,11 +11,11 @@ Gleich gewichtete Arbeitspakete, keine Bauteilquote, Klangtreue oder physikalisc
 7. Produktiver Echtzeitpfad48k/128 geprueft
 8. Gesamtmodell gegen Referenz und gehoert abgenommen
 
-## Blackface Deluxe AB763: 63% (5/8)
+## Blackface Deluxe AB763: 75% (6/8)
 
-AB763 Deluxe: Referenz im bisherigen Audit. Ein Kanal; Tremolo und Normal-Kanal fehlen. AKG BX20 statt Originaltank. Produktiver Pfad: einzelne Vorstufen und generischer PI. Das vorhandene gekoppelte AB763-Netz ist noch nicht in RigManager integriert.
+AB763 Deluxe Reverb, Vibrato-Kanal. Seit #13/#14 laeuft der Produktpfad (Werkspreset und Modular Routing AB763 + 6V6) ueber das gekoppelte AB763-Vorstufennetz, eine bauteiltreue 12AT7-Phasenumkehrstufe mit 820R/47R-Gegenkopplung im selben Newton-Schritt und das AB763-Netzteil (GZ34, 32 uF, 4-H-Drossel, 10k/16uF-Siebkette, -35 V Bias); Sag entsteht aus der Schaltung. Alle Positionen und offenen Teile: `ab763-component-map.md`. Normal-Kanal, Tremolo und Originaltank fehlen; 6V6-Kennlinie, Ausgangstrafo und Lautsprecher bleiben generisch. Der neue Pfad ist im CI-CPU-Bench gemessen (48k/128, 4x: Mittel 826 us, max 1465 us) und von Markus am 2026-12-08 in Reaper ueber ASIO abgenommen (Paket 7). Hoertest bestanden; ein Abgleich gegen ein Originalgeraet steht fuer Paket 8 noch aus. MASTER ist ausgeblendet, das Original hat keinen.
 
-Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
+Erledigt: 1, 2, 3, 4, 6, 7. Offen: 5, 8.
 
 ## Tweed Bassman 5F6-A: Entwicklungskandidat 75% (6/8)
 
@@ -44,11 +44,11 @@ Referenz: JMI OS/065 issue 4 (11-9-64) plus Top Boost OS/010 issue 3 (15-2-65), 
 
 Erledigt: 1, 2, 3, 4, 6, 7. Offen: 5 (Normal-/Vib-Kanal fehlen), 8.
 
-## JCM800 2203: 63% (5/8)
+## JCM800 2204: 50% (4/8)
 
-1981-2203-Referenz, vier EL34 (100W-Schaltung). PI, C18, Gitterstroeme, NFB/Presence bearbeitet. EL34-Kennlinie auf den Mullard-Tabellenwert (100 mA bei -13,5 V) verankert, jcm800_pi und poweramps gruen (2026-12-08). Endstufe bildet den 2203 (100 W) ab; ein 2204 (50 W, 2x EL34) ist als eigenes Ticket geplant. Low-Input-Umschaltung und vollstaendige Originalbedienung offen.
+Referenz seit 2026-12-08 (Markus): Modell 2204, 50 W, zwei EL34 (#24). Endstufe `PowerampEL34_2204`: eine EL34 je Gegentaktseite, 3,2-kOhm-Uebertrager (800 Ohm je Roehre), 40 mA Ruhestrom (Gitterspannung -38,71 V mit der Mullard-Tabellen-Kennlinie aus #8), B+ 460 V / Schirmgitterschiene 455 V, Netzteil mit ~60 V Sag bei Vollaussteuerung (tau = R_Quelle * 100 uF). PI, NFB/Presence (100k vom 4-Ohm-Abgriff, 4,7k, 0,1 uF, 22k) und Vorstufe stammen aus der gemeinsamen 1981-Zeichnung fuer 50 W und 100 W. Alle Bauteile gegen die Marshall-Zeichnung "2204 STD Output Stage & PSU" (18-6-89) abgeglichen; Spannungen, Ruhestrom und Uebertragerimpedanz (dort nicht gedruckt) aus Sekundaerquellen (docs/jcm800-2204-output-stage.md). jcm800_2204_tests gruen. ASIO-Gate 48k/128 und Hoerabnahme durch Markus offen, daher Paket 7 offen. Der 2203 (vier EL34, 1,75k) bleibt als Endstufe waehlbar und ist unveraendert. Low-Input-Umschaltung und vollstaendige Originalbedienung offen.
 
-Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
+Erledigt: 1, 2, 3, 4. Offen: 5, 6, 7, 8.
 
 ## Bluesbreaker BB-1: 63% (5/8)
 
