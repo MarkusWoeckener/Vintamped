@@ -2172,7 +2172,7 @@ void WDFGuitarRigAudioProcessorEditor::resized()
             for (int i=0;i<count;++i) showAndLayoutKnob(*controls[i], start+i*(width+gap), width);
         } else if (preamp == dsp::circuits::PreampType::AC30TopBoost) {
             // --- 4-Slot Layout: AC30 Top Boost (OS/065 + OS/010 controls) ---
-            // Slots: [TOP BOOST (Brilliant volume)] [BASS] [TREBLE] [CUT]
+            // Slots: [VOLUME (Brilliant, VR2)] [BASS] [TREBLE] [CUT]
             // The AC30/6 has no master volume, so none is shown.
             hideKnob(presenceKnob_);
             hideKnob(masterKnob_);
@@ -2384,7 +2384,7 @@ juce::String WDFGuitarRigAudioProcessorEditor::getGainKnobLabel() const {
         case dsp::circuits::PreampType::Tweed5F6A: return "BRIGHT VOL";
         case dsp::circuits::PreampType::BlackfaceAB763: return "VOLUME";
         case dsp::circuits::PreampType::JCM800_2203: return "PRE-AMP";
-        case dsp::circuits::PreampType::AC30TopBoost: return "TOP BOOST";
+        case dsp::circuits::PreampType::AC30TopBoost: return "VOLUME"; // VR2 Brilliant volume (OS/065)
         case dsp::circuits::PreampType::JTM45: return "LOUDNESS I";
         default: return "GAIN";
     }
