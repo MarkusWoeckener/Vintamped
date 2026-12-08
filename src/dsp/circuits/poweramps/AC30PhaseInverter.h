@@ -107,7 +107,7 @@ private:
         for (int p = 0; p < P; ++p) i[p] = 2.0 * ports_[p] - portsPrev_[p];
         portsPrev_ = ports_;
         std::array<double, N> v{};
-        solve(b, vkEl84, i, v, 8);
+        solve(b, vkEl84, i, v, kMaxIterations);
         for (int c = 0; c < NC; ++c) {
             const double vc = nodeV(v, capA_[c]) - nodeV(v, capB_[c]);
             capI_[c] = gc_[c] * (vc - capV_[c]) - capI_[c];
@@ -122,11 +122,14 @@ public:
     [[nodiscard]] const Output& last() const noexcept { return last_; }
     [[nodiscard]] double node(int n) const noexcept { return v_[n]; }
     [[nodiscard]] int lastIterations() const noexcept { return iterations_; }
+    /// false if the last sample hit the iteration cap (hard edges need up to ~20 steps)
+    [[nodiscard]] bool lastConverged() const noexcept { return converged_; }
 
     // Mutation hook for tests: swap the two anode loads' connections to the grid lines.
     void setMutateCrossedCouplingForTest(bool m) noexcept { mutateCross_ = m; build(); }
 
 private:
+    static constexpr int kMaxIterations = 60;
     static constexpr double kGa = 1.0 / 100000.0;   // R18, R19
     static constexpr double kStopper = 1500.0;      // R22/R27, R23/R28 (per valve)
 
@@ -228,6 +231,7 @@ private:
         double c0[P] = {v0[G1] - v0[K], v0[P1] - v0[K], v0[G2] - v0[K], v0[P2] - v0[K], v0[U1], v0[U2]};
         // unknown: port currents i;  F(i) = i - f(c0 + Kc i) = 0
         iterations_ = 0;
+        converged_ = false;
         for (int it = 0; it < maxIt; ++it) {
             ++iterations_;
             double c[P];
@@ -248,13 +252,13 @@ private:
                     J[r][k] = (r == k ? 1.0 : 0.0) - s;
                 }
             }
-            if (norm < 1.0e-12) break;
+            if (norm < 1.0e-12) { converged_ = true; break; }
             double dx[P];
             solveP(J, F, dx);
             double step = 0.0;
             for (int r = 0; r < P; ++r) { i[r] -= dx[r]; step = std::max(step, std::abs(dx[r])); }
             // remaining error after a step of 1e-10 A is ~1e-20 A (quadratic convergence)
-            if (step < 1.0e-10) break;
+            if (step < 1.0e-10) { converged_ = true; break; }
         }
         for (int r = 0; r < N; ++r) { double s = v0[r]; for (int k = 0; k < P; ++k) s += Rn_[r][k] * i[k]; v[r] = s; }
     }
@@ -296,6 +300,7 @@ private:
     std::array<double, P> portsPrev_{};
     Output last_{};
     int iterations_ = 0;
+    bool converged_ = true;
 };
 
 } // namespace dsp::circuits::poweramps

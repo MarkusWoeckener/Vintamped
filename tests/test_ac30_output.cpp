@@ -358,8 +358,8 @@ void testRatedOutput() {
 // ---------------------------------------------------------------------------
 void testHardEdges() {
     std::cout << "\n--- Output-stage solver on hard edges ---\n";
-    bool finite = true;
-    int worstIt = 0;
+    bool finite = true, piConverged = true;
+    int worstIt = 0, worstPiIt = 0;
     for (double rate : {192000.0, 384000.0}) {
         for (int linked = 0; linked < 2; ++linked) {
             for (double a : {1.0, 10.0, 100.0}) {
@@ -374,12 +374,16 @@ void testHardEdges() {
                     const float y = pa->processSample(static_cast<float>(x), static_cast<float>(2.0 * std::sin(0.5 * ph)));
                     finite = finite && std::isfinite(y);
                     worstIt = std::max(worstIt, pa->getLastOutputIterations());
+                    worstPiIt = std::max(worstPiIt, pa->getPhaseInverter().lastIterations());
+                    piConverged = piConverged && pa->getPhaseInverter().lastConverged();
                 }
             }
         }
     }
     report("Output stage stays finite and converges below the 30-iteration cap", finite && worstIt < 30,
            "max Newton iterations " + std::to_string(worstIt));
+    report("Phase-inverter network converges on every sample (no capped Newton)", piConverged,
+           "max PI iterations " + std::to_string(worstPiIt));
 }
 
 } // namespace
