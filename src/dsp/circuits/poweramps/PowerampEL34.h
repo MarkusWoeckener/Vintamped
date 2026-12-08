@@ -4,6 +4,7 @@
 #include "PhaseInverterJCM800.h"
 #include "NFBNetworkJCM800.h"
 #include "OutputTransformerFluxCore.h"
+#include "JCM800PowerSupply.h"
 #include <algorithm>
 #include <cmath>
 
@@ -15,7 +16,11 @@ namespace dsp::circuits::poweramps {
  * Physical topology:
  *  - Long-Tailed Pair (LTP) 12AX7 Phase Inverter.
  *  - 4x EL34 Power Pentodes in Class AB push-pull (2 tubes in parallel per branch).
- *  - Silicon Diode Rectifier: Stiff power supply with low sag (~4%), punchy transient attack.
+ *  - HT supply (#43): JCM800PowerSupply, the drawn circuit (T4145 / Hammond 290HX
+ *    mains transformer with winding resistance, 4x 1N4007 bridge, C23 100 uF, T3 choke
+ *    5 H / 115 R, C22 100 uF, R29 10k / C21 50 uF node X, R8 10k / C21 50 uF). Sag,
+ *    mains ripple and the screen/PI rail movement come from these parts; the former
+ *    unsourced 4 % sag envelope is gone.
  *  - NFB loop with Presence (~5 kHz) and Resonance / Deep (~80 Hz) controls.
  *  - Dagnall C1998 / Drake 784-139 style Output Transformer (1.75k to 8 Ohm) with flux-dependent
  *    core saturation (#29): primary inductance 8.85 H and 100 W rating with < 1 % distortion at
@@ -47,9 +52,6 @@ struct EL34BranchResult {
 class PowerampEL34 {
 public:
     PowerampEL34() noexcept {
-        sag_.setNominalVoltage(460.0f);
-        sag_.setMaxSagRatio(0.04f); // 4% stiff diode rectifier sag
-        sag_.setTimeConstants(0.005f, 0.050f); // 5ms attack, 50ms release
         // Authentic 2203 NFB & Presence network per Drawing 2 (nominal ~0.02622 at DC)
         nfb_.setPresence(0.5f);
         nfb_.setResonance(0.0f); // Authentic stock 2203 has no Resonance / Depth control
@@ -58,26 +60,35 @@ public:
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         phaseInverter_.prepare(sampleRate_);
-        sag_.prepare(sampleRate_);
+        // The HT supply (mains ripple, sag) runs at about 48 kHz; its rails are
+        // interpolated linearly for the oversampled tube solve (one supply step delay).
+        supplyDiv_ = std::max(1, static_cast<int>(std::lround(sampleRate_ / 48000.0)));
         transformer_.prepare(sampleRate_);
         nfb_.prepare(sampleRate_);
         reset();
     }
 
     void reset() noexcept {
+        // DC operating point of supply + PI + output valves (computed once, see
+        // idleOperatingPoint()). The PI quiescent point follows the real node-X voltage.
+        const IdlePoint& dc = idleOperatingPoint();
+        vBias_ = dc.vBias;
+        phaseInverter_.configureOutputTubes(2, vBias_);
+        phaseInverter_.computeOperatingPoint(static_cast<float>(dc.xAverage));
         phaseInverter_.reset();
-        sag_.reset();
         transformer_.reset();
         nfb_.reset();
+        supply_ = dc.supply;
+        supply_.prepare(sampleRate_ / supplyDiv_);
+        rails_ = railsPrev_ = railsNext_ = dc.supply.getRails();
+        loadAcc_ = {};
+        supplyPhase_ = 0;
         prevSecOut_ = 0.0f;
         prevPIReturnCurrent_ = 0.0f;
         prevVnfb_ = 0.0f;
-        warmVAk1_ = 420.83f;
-        warmVSk1_ = 448.33f;
-        warmVAk2_ = 420.83f;
-        warmVSk2_ = 448.33f;
-        lastBranch1_ = {};
-        lastBranch2_ = {};
+        warmVAk1_ = warmVAk2_ = dc.branch.vAk;
+        warmVSk1_ = warmVSk2_ = dc.branch.vSk;
+        lastBranch1_ = lastBranch2_ = dc.branch;
         cache1_ = {};
         cache2_ = {};
     }
@@ -105,8 +116,17 @@ public:
     [[nodiscard]] inline float getMaster() const noexcept { return master_; }
     [[nodiscard]] inline float getPresence() const noexcept { return presence_; }
     [[nodiscard]] inline float getResonance() const noexcept { return resonance_; }
-    [[nodiscard]] inline float getSupplyVoltage() const noexcept { return sag_.getSupplyVoltage(); }
-    [[nodiscard]] inline float getSagVoltage() const noexcept { return sag_.getSagVoltage(); }
+    /// Anode supply (C23 node, OT centre tap), instantaneous incl. mains ripple.
+    [[nodiscard]] inline float getSupplyVoltage() const noexcept { return static_cast<float>(rails_.raw); }
+    /// Drop of the anode supply below its idle average.
+    [[nodiscard]] inline float getSagVoltage() const noexcept {
+        return static_cast<float>(idleOperatingPoint().rawAverage - rails_.raw);
+    }
+    [[nodiscard]] inline float getScreenNodeVoltage() const noexcept { return static_cast<float>(rails_.screen); }
+    [[nodiscard]] const JCM800PowerSupply::Rails& getRails() const noexcept { return rails_; }
+    [[nodiscard]] const JCM800PowerSupply& getSupply() const noexcept { return supply_; }
+    /// Grid bias in use (bias pot set for kIdleAnodeCurrent at the idle rails).
+    [[nodiscard]] inline float getBiasVoltage() const noexcept { return vBias_; }
 
     /**
      * @brief Process a single audio sample (Vin from preamp/master).
@@ -123,14 +143,10 @@ public:
         const float vNfb = nfb_.processSample(prevSecOut_, prevPIReturnCurrent_, backEMF);
         prevVnfb_ = vNfb;
 
-        // 3. Instantaneous B+ voltage from stiff power supply model
-        const float vSupply = sag_.getSupplyVoltage();
-
-        // In 2203, Phase Inverter node X is fed through 10k dropper from B+ (nominal 400V from 460V)
-        const float vSupplyPI = vSupply * (400.0f / 460.0f);
-
-        // Screen rail is fed through choke T1 from main B+ (nominal 455V from 460V)
-        const float vScreenRail = vSupply * (455.0f / 460.0f);
+        // 3. Rails of the HT supply (#43): C23 anode node, C22 screen node, node X (PI)
+        const float vSupply = static_cast<float>(rails_.raw);
+        const float vSupplyPI = static_cast<float>(rails_.x);
+        const float vScreenRail = static_cast<float>(rails_.screen);
 
         // 4. JCM800 2203 12AX7 Long-Tailed Pair Phase Inverter
         const auto drive = phaseInverter_.processSample(vInputMaster, vNfb, vSupplyPI);
@@ -139,8 +155,10 @@ public:
         prevPIReturnCurrent_ = mutateNoPIReturnForTest_ ? 0.0f : phaseInverter_.getReturnCurrentToNodeF(vNfb);
 
         // 6. 100W EL34 Push-Pull Anode and Screen Currents (4x EL34, 2 tubes per branch)
-        const auto b1 = solveBranch(drive.drivePos, vSupply, vScreenRail, warmVAk1_, warmVSk1_, mutateNoScreenFeedbackForTest_, &cache1_);
-        const auto b2 = solveBranch(drive.driveNeg, vSupply, vScreenRail, warmVAk2_, warmVSk2_, mutateNoScreenFeedbackForTest_, &cache2_);
+        const auto b1 = solveBranchLoaded(drive.drivePos, vSupply, vScreenRail, warmVAk1_, warmVSk1_,
+                                          kRLTube, vBias_, 2, mutateNoScreenFeedbackForTest_, &cache1_);
+        const auto b2 = solveBranchLoaded(drive.driveNeg, vSupply, vScreenRail, warmVAk2_, warmVSk2_,
+                                          kRLTube, vBias_, 2, mutateNoScreenFeedbackForTest_, &cache2_);
 
         warmVAk1_ = b1.vAk;
         warmVSk1_ = b1.vSk;
@@ -153,11 +171,11 @@ public:
         const float ip1 = b1.iAnodeBranch;
         const float ip2 = b2.iAnodeBranch;
 
-        // Current demand for stiff power supply: includes anode and screen currents (205.76mA quiescent total for 4 tubes)
-        constexpr float kQuiescentTotal = 4.0f * (0.04477f + 0.00667f);
-        const float totalCurrent = b1.iAnodeBranch + b2.iAnodeBranch + b1.iScreenBranch + b2.iScreenBranch;
-        const float currentDemand = std::max(0.0f, (totalCurrent - kQuiescentTotal) / 0.400f);
-        sag_.update(currentDemand);
+        // HT supply loads: anode currents on C23, screen currents on C22, PI + V2 on X, V1 on C21b
+        stepSupply({static_cast<double>(b1.iAnodeBranch) + b2.iAnodeBranch,
+                    static_cast<double>(b1.iScreenBranch) + b2.iScreenBranch,
+                    phaseInverterSupplyCurrent(vSupplyPI) + kPreampXCurrent,
+                    kPreampV1Current});
 
         // 7. Output Transformer with flux-dependent core saturation (#29)
         const float vThev = transformer_.processSample(ip1, ip2);
@@ -171,6 +189,85 @@ public:
     }
 
     static constexpr float kLoadImpedance = 0.40f;
+
+    // --- HT supply loads of the preamp (#43) ---
+    // DC currents of the JCM800Preamp model's operating point (its stages run on a
+    // fixed 350 V rail): V2a (R12 100k, 207.2 V plate) 1.43 mA + V2b cathode
+    // follower (R13 100k, 207.5 V cathode) 2.08 mA on node X; V1a (266.9 V) 0.83 mA
+    // + V1b (317.0 V) 0.33 mA on the C21b node. Constant loads (< 4 % of the idle
+    // supply current); the preamp rails themselves are not coupled to the supply.
+    static constexpr double kPreampXCurrent = 3.50e-3;
+    static constexpr double kPreampV1Current = 1.16e-3;
+
+    /// Current drawn by the V3 long-tailed pair from node X (plate resistors R18 82k, R21 100k).
+    [[nodiscard]] double phaseInverterSupplyCurrent(float vX) const noexcept {
+        return (static_cast<double>(vX) - phaseInverter_.getVp1()) / 82000.0
+             + (static_cast<double>(vX) - phaseInverter_.getVp2()) / 100000.0;
+    }
+
+    /// Idle anode current per EL34. The bias is adjustable (RV1 22k on the drawing), so
+    /// the idle current, not a voltage, defines it. 44.77 mA is the idle current the
+    /// 2203 model had before #43 (Vg1 = -38 V at the former fixed 460 V / 455 V rails);
+    /// it is kept so that #43 changes the supply only. With the drawn supply the rails
+    /// are higher (~477 V), so the bias pot is re-set to this current.
+    static constexpr double kIdleAnodeCurrent = 0.04477;
+
+    struct IdlePoint {
+        float vBias = kVBias;       // Vg1 giving kIdleAnodeCurrent at the idle rails
+        JCM800PowerSupply supply;   // periodic steady state at 48 kHz, end of a settle run
+        EL34BranchResult branch;    // one push-pull side at idle
+        double rawAverage = 0.0;    // C23 node, averaged over one mains period
+        double screenAverage = 0.0;
+        double xAverage = 0.0;
+    };
+
+    /**
+     * @brief Idle operating point of supply, PI and output valves, iterated to
+     *        consistency. Depends only on circuit constants, so it is computed once
+     *        per process (about 30 ms, not real-time) and copied by reset().
+     */
+    [[nodiscard]] static const IdlePoint& idleOperatingPoint() noexcept {
+        static const IdlePoint point = [] {
+            IdlePoint p;
+            p.supply.prepare(48000.0);
+            PhaseInverterJCM800 pi;
+            double raw = 477.0, screen = 473.0, x = 398.0;
+            for (int round = 0; round < 5; ++round) {
+                pi.computeOperatingPoint(static_cast<float>(x));
+                const double iPi = (x - pi.getVp1DC()) / 82000.0 + (x - pi.getVp2DC()) / 100000.0;
+                // bias pot set for the idle current at the current rails (secant on Vg1)
+                auto idleAt = [&](float vb) {
+                    return solveBranchLoaded(0.0f, static_cast<float>(raw), static_cast<float>(screen),
+                                             static_cast<float>(raw) - 40.0f, static_cast<float>(screen) - 5.0f,
+                                             kRLTube, vb, 2);
+                };
+                float b0 = p.vBias, b1 = p.vBias - 1.0f;
+                double e0 = idleAt(b0).iAnodeSingle - kIdleAnodeCurrent;
+                for (int k = 0; k < 30; ++k) {
+                    const double e1 = idleAt(b1).iAnodeSingle - kIdleAnodeCurrent;
+                    if (std::abs(e1) < 1.0e-9 || e1 == e0) { break; }
+                    const float b2 = b1 - static_cast<float>(e1 * (b1 - b0) / (e1 - e0));
+                    b0 = b1; e0 = e1; b1 = b2;
+                }
+                p.vBias = b1;
+                p.branch = idleAt(p.vBias);
+                const JCM800PowerSupply::Loads loads{2.0 * p.branch.iAnodeBranch, 2.0 * p.branch.iScreenBranch,
+                                                     iPi + kPreampXCurrent, kPreampV1Current};
+                p.supply.settle(loads, round == 0 ? 1.5 : 0.5);
+                // average over one mains period (960 steps at 48 kHz, 50 Hz)
+                double sr = 0.0, ss = 0.0, sx = 0.0;
+                constexpr int kPeriod = 960;
+                for (int i = 0; i < kPeriod; ++i) {
+                    const auto r = p.supply.process(loads);
+                    sr += r.raw; ss += r.screen; sx += r.x;
+                }
+                raw = sr / kPeriod; screen = ss / kPeriod; x = sx / kPeriod;
+            }
+            p.rawAverage = raw; p.screenAverage = screen; p.xAverage = x;
+            return p;
+        }();
+        return point;
+    }
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // --- Output transformer (#29) ---
@@ -188,7 +285,6 @@ public:
     // Diagnostics / sub-component access
     [[nodiscard]] const PhaseInverterJCM800& getPhaseInverter() const noexcept { return phaseInverter_; }
     [[nodiscard]] PhaseInverterJCM800& getPhaseInverter() noexcept { return phaseInverter_; }
-    [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
     [[nodiscard]] const OutputTransformerFluxCore& getTransformer() const noexcept { return transformer_; }
     [[nodiscard]] const NFBNetworkJCM800& getNFB() const noexcept { return nfb_; }
     [[nodiscard]] NFBNetworkJCM800& getNFB() noexcept { return nfb_; }
@@ -443,6 +539,7 @@ private:
     bool mutateNoPIReturnForTest_ = false;
     bool mutateNoScreenFeedbackForTest_ = false;
 
+    float vBias_ = kVBias;      // set by reset() from idleOperatingPoint()
     float warmVAk1_ = 420.83f;
     float warmVSk1_ = 448.33f;
     float warmVAk2_ = 420.83f;
@@ -453,7 +550,31 @@ private:
     EL34BranchCache cache2_{};
 
     PhaseInverterJCM800 phaseInverter_;
-    PowerSupplySag sag_{460.0f, 0.04f, 0.005f, 0.050f};
+    JCM800PowerSupply supply_;
+    JCM800PowerSupply::Rails rails_{}, railsPrev_{}, railsNext_{};
+    JCM800PowerSupply::Loads loadAcc_{};
+    int supplyDiv_ = 1;
+    int supplyPhase_ = 0;
+
+    void stepSupply(const JCM800PowerSupply::Loads& l) noexcept {
+        loadAcc_.plate += l.plate; loadAcc_.screen += l.screen; loadAcc_.x += l.x; loadAcc_.v1 += l.v1;
+        if (++supplyPhase_ >= supplyDiv_) {
+            const double k = 1.0 / supplyDiv_;
+            const JCM800PowerSupply::Loads avg{loadAcc_.plate * k, loadAcc_.screen * k, loadAcc_.x * k, loadAcc_.v1 * k};
+            railsPrev_ = railsNext_;
+            railsNext_ = supply_.process(avg);
+            loadAcc_ = {};
+            supplyPhase_ = 0;
+        }
+        const double f = static_cast<double>(supplyPhase_ + 1) / supplyDiv_;
+        auto lerp = [f](double a, double b) { return a + f * (b - a); };
+        rails_.raw = lerp(railsPrev_.raw, railsNext_.raw);
+        rails_.screen = lerp(railsPrev_.screen, railsNext_.screen);
+        rails_.x = lerp(railsPrev_.x, railsNext_.x);
+        rails_.v1 = lerp(railsPrev_.v1, railsNext_.v1);
+        rails_.chokeCurrent = railsNext_.chokeCurrent;
+        rails_.rectifierCurrent = railsNext_.rectifierCurrent;
+    }
     OutputTransformerFluxCore transformer_{kPrimaryImpedance, 8.0f, kPrimaryInductance, coreKneeFluxLinkage()};
     NFBNetworkJCM800 nfb_;
 };

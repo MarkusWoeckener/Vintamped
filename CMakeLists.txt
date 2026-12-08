@@ -285,6 +285,19 @@ if(NOT MSVC)
     target_compile_options(jcm800_ot_core_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+# JCM800 2203 HT supply from the drawing (#43)
+add_executable(jcm800_supply_tests
+    tests/test_jcm800_supply.cpp
+)
+target_include_directories(jcm800_supply_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(jcm800_supply_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(jcm800_supply_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

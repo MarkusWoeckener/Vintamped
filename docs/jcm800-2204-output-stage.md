@@ -63,4 +63,4 @@ Modell: Die Röhren speisen einen Differenzstrom in Zaa; parallel dazu liegt der
 - Der 2203 liefert bei Vollaussteuerung im Mittenbereich jetzt 112–120 W statt 46–52 W.
 - Der Kern sperrt Gleichanteile. Unsymmetrische Röhrenströme erscheinen nicht mehr als Gleichspannung am Lautsprecher. Deshalb misst der 2204-Test bei 440 Hz 48,1 W statt 50,0 W: Die 1,9 W waren Gleichanteil.
 - Bei tiefen Tönen und voller Aussteuerung sättigt der Kern (2203 bei 41 Hz: ~62 W, bei 82 Hz: ~100 W; 2204 bei 82 Hz: ~42 W).
-- Der 2203 liefert mit seinem steifen Netzteil (4 % Sag, nicht belegt) bis 120 W. Das Netzteil des 2203 ist ein offener Punkt.
+- Der 2203 lief bis #43 auf einem unbelegten 4-%-Sag-Netzteil (bis 120 W). Seit #43 ist sein Netzteil nach der Marshall-Zeichnung aufgebaut, siehe `docs/jcm800-2203-power-supply.md` (116 W bei Vollaussteuerung, Marshall-Angabe 115 W).
