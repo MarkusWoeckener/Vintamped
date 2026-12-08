@@ -95,9 +95,11 @@ PI loest sein Eingangsgitter mit dem Thevenin-Ersatz des Netzes
 
 ## Offen (nicht oder nur ersatzweise modelliert)
 
-- **MASTER-Regler des Plugins**: im Original nicht vorhanden. Im Komplettpfad
-  ein idealer Abschwaecher (Verhaeltnis m) zwischen Knoten Z und PI-Gitter;
-  m = 1 ist die Originalschaltung. Das Werkspreset steht auf 0.8.
+- **Bedienelemente**: Volume, Treble, Bass und Reverb (Reverb steuert den
+  Plugin-Hall, nicht den Originaltank) sind vorhanden; Speed, Intensity und
+  Vibrato-Fussschalter fehlen mit dem Tremolo. Einen Master hat der AB763
+  nicht: der MASTER-Regler des Plugins ist fuer diese Vorstufe ausgeblendet
+  und wirkungslos (wie bei Bassman und JTM45).
 
 - **Normal-Kanal**: V1a (Eingang) und Klangregelung/Volume des Normal-Kanals
   fehlen als Signalpfad. V1a geht nur mit seinem Ruhestrom in Knoten D ein;

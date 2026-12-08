@@ -1545,7 +1545,8 @@ private:
     }
 
     inline void applyMaster(float val) noexcept {
-        if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45) val = 1.0f; // No original master pot.
+        if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45 ||
+            preampType_ == PreampType::BlackfaceAB763) val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::JCM800) {
             preampJCM800_.setMasterVolume(val);
             // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface
@@ -1554,13 +1555,12 @@ private:
             poweramp6L6_.setMaster(1.0f);
             poweramp6V6_.setMaster(1.0f);
             powerampEL84_.setMaster(1.0f);
-            ab763Amplifier_.setMaster(1.0f);
         } else {
             preampJCM800_.setMasterVolume(1.0f);
             switch (powerampType_) {
                 case PowerampType::KT66_30W:  powerampKT66_.setMaster(val); break;
                 case PowerampType::_6L6_45W:  poweramp6L6_.setMaster(val); break;
-                case PowerampType::_6V6_22W:  poweramp6V6_.setMaster(val); ab763Amplifier_.setMaster(val); break;
+                case PowerampType::_6V6_22W:  poweramp6V6_.setMaster(val); break;
                 case PowerampType::EL34_100W:  powerampEL34_.setMaster(val); break;
                 case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
             }

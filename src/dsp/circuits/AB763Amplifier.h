@@ -105,12 +105,8 @@ public:
         preamp.setPICoupled(true);
         preamp.setSupplyVoltage(rails.preamp);
         (void)preamp.processSample(input);
-        // Plugin MASTER (not on the original amp): an ideal attenuator of ratio
-        // m between node Z and the PI grid (voltage m*V, resistance m^2*R, grid
-        // current reflected as m*I). m = 1 is the original circuit.
-        const double m = master_;
-        const double es = m * preamp.getPIGridSourceVoltage();
-        const double rs = std::max(m * m * preamp.getPIGridSourceResistance(), 1.0);
+        const double es = preamp.getPIGridSourceVoltage();
+        const double rs = preamp.getPIGridSourceResistance();
 
         // 3. PI, 6V6 pair and OT with the 820R speaker feedback in one Newton solve.
         poweramps::PhaseInverterAB763::OutputLoop loop;
@@ -131,15 +127,11 @@ public:
         transformer_.commitLowpassState(r.secondary - loop.emf);
         secondary_ = r.secondary;
         ipA_ = r.plateCurrentA; ipB_ = r.plateCurrentB;
-        preamp.commitPIGridCurrent(m * pi_.getSourceInjection());
+        preamp.commitPIGridCurrent(pi_.getSourceInjection());
         lastLoads_ = {ipA_ + ipB_, kScreenRatio * (ipA_ + ipB_) + preamp.getDriverSupplyCurrent(),
                       r.supplyCurrent, preamp.getSupplyCurrent()};
         return static_cast<float>(secondary_);
     }
-
-    /** Plugin MASTER, 0..1 (see processSample); 1 = original AB763 without master. */
-    void setMaster(double m) noexcept { master_ = std::clamp(m, 0.0, 1.0); }
-    double getMaster() const noexcept { return master_; }
 
     const poweramps::AB763PowerSupply& getSupply() const noexcept { return supply_; }
     poweramps::AB763PowerSupply& getSupplyMutable() noexcept { return supply_; }
@@ -161,7 +153,6 @@ private:
     poweramps::OutputTransformer transformer_{6600.0f, 8.0f, 320.0f};
     Loads lastLoads_{};
     Rails idleRails_{};
-    double master_ = 1.0;
     double secondary_ = 0.0;
     double ipA_ = 0.024, ipB_ = 0.024, quiescentPlate_ = 0.024;
     bool converged_ = true;

@@ -350,23 +350,26 @@ void testRouting() {
     check(finite && peak > 1e-3, "Blackface preset renders finite, non-silent audio at 48k/128 with 4x OS", "peak " + fmt(peak, 4));
     check(rig->getAB763Amplifier().getFailures() == 0, "No unconverged samples in the RigManager run",
           std::to_string(rig->getAB763Amplifier().getFailures()));
-    // Plugin MASTER acts on the complete path (ideal attenuator before the PI).
+    // The AB763 has no master volume: the plugin MASTER must not change it.
     auto energy = [&](float master) {
-        rig->setRigPreset(RigPreset::Blackface65);
-        rig->setMaster(master);
+        auto fresh = std::make_unique<RigManager>();
+        fresh->setOversamplingEnabled(true);
+        fresh->prepare(48000.0, 128);
+        fresh->setRigPreset(RigPreset::Blackface65);
+        fresh->setMaster(master);
         std::vector<float> in(128), l(128), r(128);
         double e = 0;
         long n = 0;
         for (int b = 0; b < 400; ++b) {
             for (auto& v : in) { v = static_cast<float>(0.3 * std::sin(2 * kPi * 196.0 * n / 48000.0)); ++n; }
-            rig->processBlockStereo(in.data(), l.data(), r.data(), 128);
+            fresh->processBlockStereo(in.data(), l.data(), r.data(), 128);
             if (b >= 300) for (float v : l) e += static_cast<double>(v) * v;
         }
         return e;
     };
-    const double eFull = energy(1.0f), eLow = energy(0.25f), eZero = energy(0.0f);
-    check(eLow < 0.5 * eFull && eZero < 1e-3 * eFull, "MASTER control attenuates the complete AB763 path",
-          "energy m=1 " + fmt(eFull, 4) + ", m=0.25 " + fmt(eLow, 4) + ", m=0 " + fmt(eZero, 6));
+    const double eFull = energy(1.0f), eZero = energy(0.0f);
+    check(eFull == eZero, "Plugin MASTER has no effect (AB763 has no master volume)",
+          "energy m=1 " + fmt(eFull, 4) + ", m=0 " + fmt(eZero, 4));
 
     // Drive into sag, then leave the complete path: node D of the modular
     // preamp must return to its nominal value, not keep the sagged rail.
