@@ -2439,7 +2439,6 @@ juce::String WDFGuitarRigAudioProcessorEditor::getPowerampSectionTitle() const {
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return "4. POWERAMP: EL84 (CLASS-A)";
         case dsp::circuits::PowerampType::EL34_50W: return "4. POWERAMP: 2x EL34 (2204, 50W P-P)";
         case dsp::circuits::PowerampType::EL34_100W:
-        case dsp::circuits::PowerampType::EL34_50W:
         default: return "4. POWERAMP: 4x EL34 (2203, 100W P-P)";
     }
 }
