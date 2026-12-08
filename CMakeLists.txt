@@ -532,6 +532,11 @@ add_executable(bluesbreaker_cabinet_tests tests/test_bluesbreaker_cabinet.cpp)
 target_include_directories(bluesbreaker_cabinet_tests PRIVATE src src/dsp)
 target_compile_features(bluesbreaker_cabinet_tests PRIVATE cxx_std_20)
 
+add_executable(driver_proxy_cabinet_tests tests/test_driver_proxy_cabinets.cpp)
+target_include_directories(driver_proxy_cabinet_tests PRIVATE src src/dsp)
+target_compile_features(driver_proxy_cabinet_tests PRIVATE cxx_std_20)
+target_compile_definitions(driver_proxy_cabinet_tests PRIVATE WDF_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/reference-data")
+
 add_executable(triode_12ay7_tests tests/test_12ay7_curves.cpp)
 target_include_directories(triode_12ay7_tests PRIVATE src src/dsp)
 

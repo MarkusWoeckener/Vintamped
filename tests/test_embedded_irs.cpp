@@ -92,7 +92,8 @@ void testMonoInStereoOutConvolution() {
 
     rig.processBlockStereo(inputMono.data(), outL.data(), outR.data(), numSamples);
 
-    // Verify both channels are active and non-identical (stereo spatial depth)
+    // Factory cabinets are single manufacturer-curve proxies: one mono response on
+    // both channels (no invented second microphone or stereo delay).
     double energyL = 0.0, energyR = 0.0;
     double diffEnergy = 0.0;
 
@@ -106,10 +107,24 @@ void testMonoInStereoOutConvolution() {
     }
 
     const bool energyValid = (energyL > 1.0e-5 && energyR > 1.0e-5);
-    const bool stereoSpreadValid = (diffEnergy > 1.0e-4);
+    const bool factoryMono = (diffEnergy == 0.0);
 
-    reportResult("Mono-In to Stereo-Out Spatial Soundstage", energyValid && stereoSpreadValid,
-                 "Left RMS > 0, Right RMS > 0, Stereo Width Decorrelation Delta = " + std::to_string(diffEnergy));
+    reportResult("Mono-In to Stereo-Out, factory cabinet mono", energyValid && factoryMono,
+                 "Left/right energy > 0, L-R delta = " + std::to_string(diffEnergy));
+
+    // A user-loaded stereo IR still reaches both convolvers separately.
+    std::vector<float> irL(256, 0.0f), irR(256, 0.0f);
+    irL[0] = 1.0f;
+    irR[12] = 0.9f;
+    rig.loadStereoCabinetIR(irL.data(), irR.data(), irL.size());
+    rig.processBlockStereo(inputMono.data(), outL.data(), outR.data(), numSamples);
+    double customDiff = 0.0, customEnergyR = 0.0;
+    for (size_t i = 512; i < numSamples; ++i) {
+        customDiff += std::abs(outL[i] - outR[i]);
+        customEnergyR += outR[i] * outR[i];
+    }
+    reportResult("Custom stereo IR keeps separate channels", customDiff > 1.0e-4 && customEnergyR > 1.0e-5,
+                 "L-R delta = " + std::to_string(customDiff));
 }
 
 // =============================================================================

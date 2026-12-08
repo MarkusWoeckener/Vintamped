@@ -1,0 +1,39 @@
+{
+  "driver": "Vintage-30",
+  "product_page": "https://celestion.com/product/Vintage-30/",
+  "chart_image": "https://celestion.com/wp-content/uploads/2019/09/T3903-Vintage-30-copy.jpg",
+  "chart_image_bytes": 24446,
+  "chart_image_sha256": "398c6cb56ccb490b6f98abfd3e5664a7f4ee263e97323a3eb755e8d53f5425f5",
+  "retrieved": "2026-12-08",
+  "chart_heading_on_page": "8Ω Frequency Response",
+  "chart_axis_label_in_image": "(dB) Sound pressure",
+  "image_size_px": [
+    886,
+    367
+  ],
+  "axis_calibration": {
+    "x_pixel_hz": [
+      [
+        64,
+        20
+      ],
+      [
+        821,
+        20000
+      ]
+    ],
+    "y_pixel_db": [
+      [
+        30,
+        110
+      ],
+      [
+        332,
+        50
+      ]
+    ],
+    "note": "Gridlines found by column/row counts of grey pixels: 13 rows at y=30..332 (110..50 dB, 5 dB steps), decade lines at x=64/316/569/821 (20/200/2k/20k Hz)."
+  },
+  "trace_method": "mean y of pixels with red-max(green,blue)>60 per column, continuity-limited to 14 px; y window 26..336",
+  "csv_name": "celestion-v30-8ohm-response.csv"
+}
