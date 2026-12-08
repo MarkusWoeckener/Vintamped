@@ -198,7 +198,7 @@ Ruhepunkt: 27.4 mA Anode, 2.15 mA Schirmgitter je Roehre bei -35 V, 11.3 W Anode
 Die Leistung misst `processPowerSection` (PI-Eingang aus einer sauberen Quelle, alle
 Stufen ab dem PI einschliesslich Netzteil und Bias). Die Vorstufe ist ausgenommen, weil
 ihre bilineare 12AX7-Tabelle bei kleinen Pegeln einen von der Versorgungsspannung
-abhaengigen k2-Anteil erzeugt (bis 5 % bei Knoten D = 278 V, siehe eigenes Ticket).
+abhaengigen k2-Anteil erzeugt (bis 5 % bei Knoten D = 278 V, Issue #48).
 
 Brumm im Leerlauf (Vorhersage): 34 mV bei 60 Hz am 8-Ohm-Abgriff (etwa -55 dB unter der
 Nennausgangsspannung). Ursache ist die Einweg-Biasversorgung mit nur einem 25-uF-Elko: die
