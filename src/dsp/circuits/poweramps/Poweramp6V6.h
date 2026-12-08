@@ -319,7 +319,9 @@ public:
             const double step = F / dF;
             clamped = (Ip - step) < 0.0;
             Ip = clamped ? 0.0 : Ip - step;
-            if (std::abs(step) < 1.0e-13) break;
+            // Quadratic convergence: after a step below 1e-9 A the remaining
+            // error is of order 1e-17 A, so stop without a confirming iteration.
+            if (std::abs(step) < 1.0e-9) break;
         }
         ip = Ip;
         dIpdVgk = clamped ? 0.0 : fk / dF * dIkdVgk;

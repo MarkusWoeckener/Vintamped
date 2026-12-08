@@ -608,7 +608,17 @@ public:
 
         for (int iter = 0; iter < 10; ++iter) {
             float Ia = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
-            lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia, dIa_dVgk, dIa_dVpk);
+            // Outside the table the float lookup differentiates the Koren law
+            // by three analytic evaluations; the double path returns the same
+            // law with analytic derivatives in one evaluation.
+            if (Vgk < Triode2DLUT::MIN_VGK || Vgk > Triode2DLUT::MAX_VGK ||
+                Vpk < Triode2DLUT::MIN_VPK || Vpk > Triode2DLUT::MAX_VPK) {
+                double ia = 0.0, gm = 0.0, gp = 0.0;
+                lut_.lookupIaAndDerivativesDouble(Vgk, Vpk, ia, gm, gp);
+                Ia = static_cast<float>(ia); dIa_dVgk = static_cast<float>(gm); dIa_dVpk = static_cast<float>(gp);
+            } else {
+                lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia, dIa_dVgk, dIa_dVpk);
+            }
 
             const float Ig = Triode2DLUT::computeGridCurrent(Vgk, params_.Rg0);
             const float dIg_dVgk = Triode2DLUT::computeGridConductance(Vgk, params_.Rg0);

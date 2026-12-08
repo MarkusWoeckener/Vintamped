@@ -100,6 +100,14 @@ public:
             if (std::abs(f) < 1.0e-10) { converged_ = true; rectifier_ = d1.current + d2.current; break; }
             double next = a - f / df;
             if (!(next > lo && next < hi)) next = 0.5 * (lo + hi);
+            // Neither anode conducts at a nor at next: f is affine there, so
+            // the Newton step is exact and needs no further evaluation.
+            else if (d1.current == 0.0 && d2.current == 0.0 && ac - next <= 0.0 && -ac - next <= 0.0) {
+                a = next;
+                converged_ = true;
+                rectifier_ = 0.0;
+                break;
+            }
             a = next;
         }
         trial_ = {a, base[0] + slope[0] * a, base[1] + slope[1] * a, base[2] + slope[2] * a};
