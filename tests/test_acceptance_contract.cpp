@@ -3,6 +3,7 @@
 #include "dsp/convolver/EmbeddedReverbIRs.h"
 #include "dsp/convolver/PartitionedConvolver.h"
 #include "plugin/PluginProcessor.h"
+#include "plugin/AmpModels.h"
 #include "plugin/PluginEditor.h"
 
 #include <algorithm>
@@ -410,8 +411,10 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
         // Verify active selection
         const auto cfg = dsp::circuits::getPresetConfig(testedPreset);
         const float activeRig = processor.getAPVTS().getRawParameterValue("rig_preset")->load();
-        const float activePreamp = processor.getAPVTS().getRawParameterValue("preamp_type")->load();
-        const float activePoweramp = processor.getAPVTS().getRawParameterValue("poweramp_type")->load();
+        // Preamp and power amp follow from the amp (issue #39); the JCM800 default model is the 2204.
+        const float activePreamp = static_cast<float>(plugin_amp::preampFor(plugin_amp::ampFromIndex(static_cast<int>(activeRig))));
+        const float activePoweramp = static_cast<float>(plugin_amp::powerampFor(plugin_amp::ampFromIndex(static_cast<int>(activeRig)),
+            static_cast<int>(processor.getAPVTS().getRawParameterValue("jcm800_model")->load())));
         const float activePedal = processor.getAPVTS().getRawParameterValue("pedal_type")->load();
         const float activeBypass = processor.getAPVTS().getRawParameterValue("pedal_bypass")->load();
 

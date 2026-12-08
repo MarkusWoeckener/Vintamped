@@ -47,14 +47,15 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
+    static void migrateLegacyAmpSelection(juce::ValueTree& state);
+
     juce::AudioProcessorValueTreeState apvts_;
 
     // Cached atomic parameter pointers for real-time safe audio thread access
     std::atomic<float>* rigPresetParam_ = nullptr;
     std::atomic<float>* pedalTypeParam_ = nullptr;
     std::atomic<float>* pedalBypassParam_ = nullptr;
-    std::atomic<float>* preampTypeParam_ = nullptr;
-    std::atomic<float>* powerampTypeParam_ = nullptr;
+    std::atomic<float>* jcm800ModelParam_ = nullptr;
     std::atomic<float>* pedalDriveParam_ = nullptr;
     std::atomic<float>* pedalToneParam_ = nullptr;
     std::atomic<float>* pedalLevelParam_ = nullptr;

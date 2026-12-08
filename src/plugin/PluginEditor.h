@@ -197,8 +197,6 @@ private:
     // Rig Preset & Circuit Model Selectors
     ComboBoxControl rigPresetBox_;
     ComboBoxControl pedalTypeBox_;
-    ComboBoxControl preampTypeBox_;
-    ComboBoxControl powerampTypeBox_;
     ComboBoxControl cabTypeBox_;
 
     // Pedal Controls
@@ -216,6 +214,7 @@ private:
     juce::ToggleButton tremoloButton_;
     std::unique_ptr<ButtonAttachment> tremoloAttachment_;
     ComboBoxControl inputChannelBox_;
+    ComboBoxControl jcm800ModelBox_;   // JCM800 panel: original model 2204 / 2203 (issue #39)
     juce::TextButton bassmanPowerButton_, bassmanStandbyButton_;
     std::unique_ptr<ButtonAttachment> bassmanPowerAttachment_, bassmanStandbyAttachment_;
     ComboBoxControl bassmanGroundBox_;

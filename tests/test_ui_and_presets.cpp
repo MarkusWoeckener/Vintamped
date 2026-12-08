@@ -3,6 +3,7 @@
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/circuits/RigManager.h"
 #include "plugin/PluginProcessor.h"
+#include "plugin/AmpModels.h"
 #include "plugin/PluginEditor.h"
 
 #include <iostream>
@@ -124,54 +125,143 @@ void testSmartPresetDefaults() {
 }
 
 // =============================================================================
-// Test 2: Custom Rig Modular Routing Independent Selection
+// Test 2: Amp selection without free combinations, JCM800 model switch (issue #39)
 // =============================================================================
-void testCustomRigModularRouting() {
-    std::cout << "\n--- Test 2: Custom Rig Modular Routing ---\n";
-
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
-    auto& apvts = processor->getAPVTS();
-
-    auto setChoice = [&apvts](const char* id, float val) {
-        if (auto* param = apvts.getParameter(id)) {
-            param->setValueNotifyingHost(param->convertTo0to1(val));
-        }
-    };
-
-    // Select Custom mode
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Custom));
-
-    // Set custom hybrid routing: SD-1 -> AC30 Preamp -> 6L6 Poweramp -> Tweed Cab
-    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::SD1));
-    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
-    setChoice("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::_6L6_45W));
-    setChoice("cab_type", static_cast<float>(dsp::circuits::CabType::Tweed4x10));
-
-    // Process a block and verify audio generation (Mono-in -> Stereo-out)
-    processor->setPlayConfigDetails(1, 2, 48000.0, 256);
-    processor->prepareToPlay(48000.0, 256);
-
+float renderPeak(WDFGuitarRigAudioProcessor& processor, int blocks = 40) {
+    processor.setPlayConfigDetails(1, 2, 48000.0, 256);
+    processor.prepareToPlay(48000.0, 256);
     juce::AudioBuffer<float> buffer(2, 256);
     juce::MidiBuffer midi;
-
-    for (int b = 0; b < 10; ++b) {
+    float peak = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
         for (int i = 0; i < 256; ++i) {
-            buffer.setSample(0, i, 0.2f * std::sin(2.0 * 3.14159 * 440.0 * (b * 256 + i) / 48000.0));
+            buffer.setSample(0, i, 0.2f * float(std::sin(2.0 * 3.14159265358979 * 220.0 * (b * 256 + i) / 48000.0)));
+            buffer.setSample(1, i, 0.0f);
+        }
+        processor.processBlock(buffer, midi);
+        if (b >= blocks / 2) peak = std::max(peak, buffer.getMagnitude(0, 0, 256));
+    }
+    processor.releaseResources();
+    return peak;
+}
+
+std::vector<float> renderJCM800(int model) {
+    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto set = [&](const char* id, float v) { auto* x = processor->getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+    set("rig_preset", float(dsp::circuits::RigPreset::JCM800HighGain));
+    set("jcm800_model", float(model));
+    set("master", 0.9f);
+    processor->setPlayConfigDetails(1, 2, 48000.0, 256);
+    processor->prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> buffer(2, 256);
+    juce::MidiBuffer midi;
+    std::vector<float> out;
+    for (int b = 0; b < 40; ++b) {
+        for (int i = 0; i < 256; ++i) {
+            buffer.setSample(0, i, 0.5f * float(std::sin(2.0 * 3.14159265358979 * 110.0 * (b * 256 + i) / 48000.0)));
             buffer.setSample(1, i, 0.0f);
         }
         processor->processBlock(buffer, midi);
+        if (b >= 20) out.insert(out.end(), buffer.getReadPointer(0), buffer.getReadPointer(0) + 256);
     }
     processor->releaseResources();
+    return out;
+}
 
-    float maxSampleL = 0.0f, maxSampleR = 0.0f;
-    for (int i = 0; i < 256; ++i) {
-        maxSampleL = std::max(maxSampleL, std::abs(buffer.getSample(0, i)));
-        maxSampleR = std::max(maxSampleR, std::abs(buffer.getSample(1, i)));
+void testAmpSelectionWithoutCustom() {
+    std::cout << "\n--- Test 2: Amp Selection & JCM800 Model Switch ---\n";
+
+    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto& apvts = processor->getAPVTS();
+    auto* rig = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("rig_preset"));
+    reportResult("Rig selector lists the 5 original amps, no Custom",
+                 rig != nullptr && rig->choices.size() == 5 && !rig->choices.contains("Custom"));
+    reportResult("No separate preamp / power amp selectors",
+                 apvts.getParameter("preamp_type") == nullptr && apvts.getParameter("poweramp_type") == nullptr);
+    auto* model = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("jcm800_model"));
+    reportResult("JCM800 model switch defaults to the 2204 reference",
+                 model != nullptr && model->choices.size() == 2 && model->getIndex() == plugin_amp::kJCM800_2204);
+
+    reportResult("JCM800 model switch maps to the original output stages",
+                 plugin_amp::powerampFor(dsp::circuits::RigPreset::JCM800HighGain, plugin_amp::kJCM800_2204) == dsp::circuits::PowerampType::EL34_50W &&
+                 plugin_amp::powerampFor(dsp::circuits::RigPreset::JCM800HighGain, plugin_amp::kJCM800_2203) == dsp::circuits::PowerampType::EL34_100W &&
+                 plugin_amp::powerampFor(dsp::circuits::RigPreset::AC30Chime, plugin_amp::kJCM800_2203) == dsp::circuits::PowerampType::EL84_30W_ClassA);
+
+    // The switch must reach the audio path (the old poweramp dropdown did not in a factory rig).
+    const auto a = renderJCM800(plugin_amp::kJCM800_2204);
+    const auto b = renderJCM800(plugin_amp::kJCM800_2203);
+    const auto again = renderJCM800(plugin_amp::kJCM800_2204);
+    double diff = 0.0, ref = 0.0, repeat = 0.0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        diff += double(a[i] - b[i]) * double(a[i] - b[i]);
+        ref += double(a[i]) * double(a[i]);
+        repeat = std::max(repeat, double(std::abs(a[i] - again[i])));
+    }
+    const double relDb = 10.0 * std::log10(std::max(diff, 1e-30) / std::max(ref, 1e-30));
+    reportResult("JCM800 2204 and 2203 sound different", ref > 0.0 && relDb > -40.0 && repeat == 0.0,
+                 "difference " + std::to_string(relDb) + " dB re 2204");
+
+    // A factory selection keeps the model switch (it is part of the amp, not a knob default).
+    auto set = [&](const char* id, float v) { auto* x = apvts.getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+    set("jcm800_model", 1.0f);
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::JCM800HighGain);
+    reportResult("Factory defaults keep the JCM800 model", apvts.getRawParameterValue("jcm800_model")->load() == 1.0f);
+    set("rig_preset", float(dsp::circuits::RigPreset::AC30Chime));
+    reportResult("Other amps process audio with the switch set", renderPeak(*processor) > 1.0e-5f);
+}
+
+// States saved before issue #39 (rig preset "Custom", preamp_type, poweramp_type).
+void testLegacyStateMigration() {
+    std::cout << "\n--- Test 2b: Legacy Custom / Poweramp State Migration ---\n";
+    struct Case { float rig, preamp, poweramp; int expectRig, expectModel; const char* name; };
+    const Case cases[] = {
+        {5.f, 4.f, 4.f, 4, 1, "Custom JCM800 + 4x EL34 -> JCM800 2203"},
+        {5.f, 4.f, 5.f, 4, 0, "Custom JCM800 + 2x EL34 -> JCM800 2204"},
+        {5.f, 3.f, 1.f, 3, 0, "Custom AC30 preamp + 6L6 -> AC30"},
+        {5.f, 0.f, 4.f, 0, 0, "Custom AB763 preamp + EL34 -> Blackface"},
+        {4.f, 4.f, 4.f, 4, 0, "Factory JCM800 (ignored 2203 dropdown) -> 2204 as it sounded"},
+        {1.f, 1.f, 1.f, 1, 0, "Factory Tweed stays Tweed"},
+    };
+    for (const auto& c : cases) {
+        juce::XmlElement xml("Parameters");
+        auto add = [&xml](const char* id, float v) { auto* e = xml.createNewChildElement("PARAM"); e->setAttribute("id", id); e->setAttribute("value", v); };
+        add("rig_preset", c.rig);
+        add("preamp_type", c.preamp);
+        add("poweramp_type", c.poweramp);
+        add("gain", 0.37f);
+        juce::MemoryBlock legacy;
+        juce::AudioProcessor::copyXmlToBinary(xml, legacy);
+
+        auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+        processor->setStateInformation(legacy.getData(), int(legacy.getSize()));
+        auto& apvts = processor->getAPVTS();
+        const bool selection = apvts.getRawParameterValue("rig_preset")->load() == float(c.expectRig) &&
+                               apvts.getRawParameterValue("jcm800_model")->load() == float(c.expectModel);
+        const float peak = renderPeak(*processor);
+        const bool keptKnob = std::abs(apvts.getRawParameterValue("gain")->load() - 0.37f) < 1e-6f;
+        juce::MemoryBlock resaved;
+        processor->getStateInformation(resaved);
+        const auto xmlOut = juce::AudioProcessor::getXmlFromBinary(resaved.getData(), int(resaved.getSize()));
+        const bool cleaned = xmlOut != nullptr && xmlOut->toString().contains("jcm800_model") &&
+                             !xmlOut->toString().contains("preamp_type") && !xmlOut->toString().contains("poweramp_type");
+        reportResult(c.name, selection && keptKnob && cleaned && peak > 1.0e-5f,
+                     "rig=" + std::to_string(apvts.getRawParameterValue("rig_preset")->load()) +
+                     " model=" + std::to_string(apvts.getRawParameterValue("jcm800_model")->load()) +
+                     " gain kept=" + std::to_string(keptKnob) + " cleaned=" + std::to_string(cleaned));
     }
 
-    const bool audioValid = (maxSampleL > 1.0e-5f && maxSampleR > 1.0e-5f);
-    reportResult("Custom Hybrid Routing Audio Processing", audioValid,
-                 "SD-1 -> AC30 -> 6L6 -> Tweed 4x10 processed cleanly (MaxL=" + std::to_string(maxSampleL) + ", MaxR=" + std::to_string(maxSampleR) + ")");
+    // A new-format state keeps its own model switch.
+    auto source = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto set = [&](const char* id, float v) { auto* x = source->getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+    set("rig_preset", float(dsp::circuits::RigPreset::JCM800HighGain));
+    set("jcm800_model", 1.0f);
+    juce::MemoryBlock saved;
+    source->getStateInformation(saved);
+    auto restored = std::make_unique<WDFGuitarRigAudioProcessor>();
+    restored->setStateInformation(saved.getData(), int(saved.getSize()));
+    reportResult("JCM800 2203 survives save / restore",
+                 restored->getAPVTS().getRawParameterValue("rig_preset")->load() == 4.0f &&
+                 restored->getAPVTS().getRawParameterValue("jcm800_model")->load() == 1.0f);
 }
 
 // =============================================================================
@@ -325,21 +415,21 @@ void testContextualLabelsAndStyling() {
 
     // 2. Test Preamp Contextual Labels
     // AC30 Top Boost: VOLUME / BASS / CUT / TREBLE (original panel, no master)
-    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::AC30Chime));
     reportResult("AC30 Cut & Top Boost Contextual Labels",
                  editor->getGainKnobLabel() == "VOLUME" &&   // OS/010: Brilliant/Top Boost channel "Volume" (VR2)
                  editor->getMiddleKnobLabel() == "CUT",
                  "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
 
     // Blackface: VOLUME / BASS / MIDDLE / TREBLE
-    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::BlackfaceAB763));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Blackface65));
     reportResult("Blackface Volume & Tone Contextual Labels",
                  editor->getGainKnobLabel() == "VOLUME" &&
                  editor->getMiddleKnobLabel() == "MIDDLE",
                  "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
 
     // JCM800: PRE-AMP / BASS / MIDDLE / TREBLE
-    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::JCM800_2203));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::JCM800HighGain));
     reportResult("JCM800 Pre-Amp Contextual Labels",
                  editor->getGainKnobLabel() == "PRE-AMP" &&
                  editor->getMiddleKnobLabel() == "MIDDLE",
@@ -354,7 +444,7 @@ void testContextualLabelsAndStyling() {
     const auto sd1Accent = editor->getPedalSectionAccent();
     reportResult("SD-1 Warm Yellow Accent Color", sd1Accent == juce::Colour(0xffe5a912));
 
-    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::AC30Chime));
     const auto ac30Accent = editor->getPreampSectionAccent();
     reportResult("AC30 Oxblood Maroon Accent Color", ac30Accent == juce::Colour(0xff8a2327));
 
@@ -416,6 +506,18 @@ void testContextualLabelsAndStyling() {
                  editor->getAmpBgTop() == juce::Colour(0xffb89642) &&
                  editor->getAmpLabelColour() == juce::Colour(0xff161308) &&
                  editor->getAmpKnobCap() == juce::Colour(0xffd4af37));
+
+    // Issue #39: the JCM800 panel names the selected original model.
+    setChoice("jcm800_model", 0.0f);
+    reportResult("JCM800 2204 subtitle and power stage",
+                 editor->getAmpSectionSubtitle() == "2204 50W / 2x EL34" &&
+                 editor->getCurrentPowerampType() == dsp::circuits::PowerampType::EL34_50W,
+                 editor->getAmpSectionSubtitle().toStdString());
+    setChoice("jcm800_model", 1.0f);
+    reportResult("JCM800 2203 subtitle and power stage",
+                 editor->getAmpSectionSubtitle() == "2203 100W / 4x EL34" &&
+                 editor->getCurrentPowerampType() == dsp::circuits::PowerampType::EL34_100W,
+                 editor->getAmpSectionSubtitle().toStdString());
 }
 
 
@@ -492,9 +594,10 @@ int main() {
         testSmartPresetDefaults();
         std::cout << "testSmartPresetDefaults() done." << std::endl;
 
-        std::cout << "Running testCustomRigModularRouting()..." << std::endl;
-        testCustomRigModularRouting();
-        std::cout << "testCustomRigModularRouting() done." << std::endl;
+        std::cout << "Running testAmpSelectionWithoutCustom()..." << std::endl;
+        testAmpSelectionWithoutCustom();
+        testLegacyStateMigration();
+        std::cout << "testAmpSelectionWithoutCustom() done." << std::endl;
 
         std::cout << "Running testAPVTSStateSaveRestore()..." << std::endl;
         testAPVTSStateSaveRestore();

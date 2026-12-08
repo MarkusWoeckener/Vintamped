@@ -211,7 +211,7 @@ void benchmarkFactoryRigs4xOversampling() {
 // =============================================================================
 void benchmarkWorstCaseModularChain() {
     std::cout << "\n================================================================================\n";
-    std::cout << "BENCHMARK 3: Worst-Case Full Modular Signal Chain (Custom Rig + 4x OS)\n";
+    std::cout << "BENCHMARK 3: Worst-Case Full Signal Chain (Fuzz + JCM800 2203 + 4x OS)\n";
     std::cout << "================================================================================\n";
 
     constexpr double sampleRate = 48000.0;
@@ -231,11 +231,10 @@ void benchmarkWorstCaseModularChain() {
         }
     };
 
-    // Custom Modular: FuzzFace -> AC30 Preamp -> EL34 Poweramp -> V30 Cab + 4x OS
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Custom));
+    // FuzzFace -> JCM800 2203 (4x EL34) -> V30 Cab + 4x OS (no free amp combinations since #39)
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::JCM800HighGain));
+    setChoice("jcm800_model", 1.0f); // 2203
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::FuzzFace));
-    setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
-    setChoice("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::EL34_100W));
     setChoice("cab_type", static_cast<float>(dsp::circuits::CabType::Vintage30_4x12));
 
     if (auto* osParam = apvts.getParameter("oversampling_enabled")) {
@@ -271,7 +270,7 @@ void benchmarkWorstCaseModularChain() {
     const double cpuLoadPct = (computeTimeMs / audioDurationMs) * 100.0;
     const double perBlockUs = (computeTimeMs / static_cast<double>(numBlocks)) * 1000.0;
 
-    std::cout << "Full Modular Rig Configuration: SD-1 -> AC30 -> EL34 -> V30 Cab -> 4x Oversampling\n";
+    std::cout << "Full Rig Configuration: FuzzFace -> JCM800 2203 -> V30 Cab -> 4x Oversampling\n";
     std::cout << "  - Total 10s Compute Time:    " << computeTimeMs << " ms\n";
     std::cout << "  - Per 128-Sample Block:      " << perBlockUs << " us (Budget: 2666.7 us @ 48kHz)\n";
     std::cout << "  - Real-Time Speedup Factor:  " << realtimeFactor << "x\n";
