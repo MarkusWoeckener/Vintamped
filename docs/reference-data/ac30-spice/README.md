@@ -25,3 +25,40 @@ So the crossover gap at high drive (bias shift of the shared cathode from 11 V
 to 16-21 V plus grid blocking on the 0.15 uF / 220k coupling) is what this
 circuit does with these laws, not a solver artefact. Still open: the EL84
 control-grid current law is generic (not on the Mullard sheets).
+
+## Sensitivity to the non-sourced constants (issue #44)
+
+`sensitivity.py` builds `sens_model.cpp` against copies of `src/` with one constant
+changed and compares the output with the unchanged model (192 kHz, 110 Hz sine
+through R9, real supply, last 0.5 s of 1 s). It runs two loads: a resistive 8 R,
+and the Blue Alnico voice coil that RigManager passes to this stage (6.2 R +
+0.40 mH; the speaker back-EMF of the full rig is not part of this run). "Null" is
+the RMS of the difference over the RMS of the model output, over the full band
+and below 5 kHz (what a 12" guitar speaker passes). Summary 2026-12-08 (full
+table: run the script):
+
+| Variant | Null full band, 8 R / voice coil | Null below 5 kHz, voice coil | Notes |
+|---|---|---|---|
+| kGridK x0.25 | -39.7..-44.5 / -36.5..-40.7 dB | -37.7..-40.7 dB | cathode +0.1..+0.2 V |
+| kGridK x4 | -45.7..-50.0 / -42.1..-46.2 dB | -43.3..-46.2 dB | cathode -0.1 V |
+| Caa 50 pF | -54.6..-67.4 / -26.8..-68.0 dB | -54.3..-68 dB | |
+| Caa 800 pF | -42.9..-55.3 / -17.0..-56.1 dB | -41.3..-56 dB | |
+| Rcore 25k | about -29 / -24.9..-28.5 dB | about -28 dB | level -4 % |
+| Rcore 100k | about -35 / -27.7..-34.3 dB | about -34 dB | level +2 % |
+
+Results:
+
+- Control-grid current law: not critical. The grid is fed from the phase inverter
+  (tens of kOhm) through 1k5 stoppers, so the source limits the grid current.
+- 200 pF shunt: with a resistive load it does not matter. With the voice-coil
+  inductance it sets the cut-off flyback at heavy drive: at 100 V drive the output
+  peak is 54.8 V (24.5 V resistive), and 50..800 pF change it by up to 10 % (full
+  band null down to -17 dB). That energy sits above the speaker band: below 5 kHz
+  the null stays at -41 dB or lower. So it shapes the waveform spikes, hardly
+  what a speaker plays.
+- 50k core-loss resistance: the unsourced value that matters most, in band too
+  (level and speaker damping, about -28 dB for 25k).
+
+No EL84 datasheet found (Mullard 454-1..4, Philips 1955/57, Tesla 1959, all on
+frank.pocnet.net) has positive-grid curves; the only figure is the Philips limit
+-Vg1 (Ig1 = +0.3 uA) max 1.3 V.

@@ -102,17 +102,39 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   the voice-coil inductance needs a current path; without one the ideal model has
   no bounded solution and produces flyback of several kV. 200 pF is a typical
   guitar-OT value; its resonance with the voice coil lies above 20 kHz.
+  Only the valve share is sourced: Ca 6.5 pF per EL84 (Philips), two per side in
+  series a-a = 6.5 pF; the Woden/Albion winding capacitance is not documented.
+  Sensitivity (issue #44): with a resistive load 50..800 pF change the output by
+  -43 dB or less (null). With the voice-coil inductance it sets the cut-off
+  flyback at heavy drive (peaks change by up to 10 %, full-band null down to
+  -17 dB at 100 V drive), but below 5 kHz the null stays at -41 dB or lower.
 - **Not from the AC30 documents:** 50k anode-to-anode core-loss resistance
   (about 100 R at the 8 R tap). It damps the ringing of that capacitance with the
   voice coil while both sides are cut off (blocking at high volume); without it
   the output showed spikes up to 1.7x the normal peak. With it the AC30 source
   impedance at the 8 R tap is about 47 R (valves 88 R || 100 R).
+  Sensitivity (issue #44): this is the unsourced value that matters most. 25k
+  lowers the output peak by about 4 % (null -29 dB), 100k raises it by about 2 %
+  (null -35 dB), and it sets the damping of the speaker.
 - Voice-coil load in the output solve: Re/Le of the selected cabinet (backward
   Euler companion), in series with the speaker back-EMF. The AC30 source impedance
   at the 8 R tap is about 47 R (valves ~88 R in parallel with the 100 R core
   loss), so 88 % of the back-EMF appears at the terminals.
-- EL84 control-grid current uses the project's generic square law (not on the
-  Mullard sheets).
+- EL84 control-grid current uses the project's generic square law. Issue #44
+  checked Mullard 454-1..4, Philips EL84 (1955/57) and Tesla EL84 (1959): none
+  publishes positive-grid curves, so there is nothing to fit. The only datasheet
+  figure is -Vg1 (Ig1 = +0.3 uA) max 1.3 V (Philips limiting values), which the
+  law meets. In the AC30 the source impedance of the phase inverter plus the 1k5
+  stoppers limits the grid current, not the law: kGridK x0.25 / x4 changes the
+  output by -37 / -42 dB or less (null, resistive and voice-coil load) and the
+  cathode bias by 0.2 V or less (`docs/reference-data/ac30-spice/sensitivity.py`).
+- The EL84 law is also checked under drive against the Philips push-pull tables
+  (2x EL84, 8k a-a, 250 V and 300 V; `tests/test_ac30_output.cpp`). Class AB with
+  Rk 130 R (cathode bias, as in the AC30): anode current per valve within 6 %,
+  output power within 6.7 %, quiescent screen current within 2.6 %; under full drive
+  the screen current is up to 27 % high. Class B with fixed bias exposes a real
+  deviation near cutoff: quiescent anode current 32-44 % high and output power
+  19-23 % high (issue #46, needs a refit and a listening test).
 - Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the V1 coupling
   load is not fed back into the V1 solve.
 - Pot taper: the project's audio-log approximation (w^3).
