@@ -1,6 +1,6 @@
 # Implementierungsstand 0.9.21
 
-Stand: `main` am 2026-12-08 (nach PR #40). Gleich gewichtete Arbeitspakete, keine
+Stand: `main` am 2026-12-08 (nach PR #41). Gleich gewichtete Arbeitspakete, keine
 Bauteilquote, Klangtreue oder physikalische Fehlerquote. Teilweise/offen zaehlt 0.
 Acht Pakete je Modell; Anzeige rundet auf ganze Prozent. Die Zahl misst weder
 Aufwand noch Originaltreue. Dieselben Werte zeigt das Plugin
@@ -194,8 +194,9 @@ lizenzierten IRs (Entscheidung #19): Jensen P10Q (Bassman 4x10), Celestion Blue
 (Bluesbreaker 2x12, AC30), Jensen C12N (Deluxe), Celestion G12M Greenback und
 Vintage 30 (PR #33). 8-Ohm-Frequenzkurve, Minimalphase, mono, beim `prepare` in
 Host-Rate erzeugt. Keine Mikrofon-, Gehaeuse- oder Raummessung; offene Rueckwand
-nicht nachgebildet. Quellen: `reference-data/*-cabinet/`. Die Rohgrafiken der
-Celestion-Charts liegen noch nicht im Repo (URL und SHA-256 in `source.json`).
+nicht nachgebildet. Quellen: `reference-data/*-cabinet/`. Die Celestion-Grafiken
+selbst bleiben aus Lizenzgruenden ausserhalb des Repos; URL und SHA-256 stehen in
+`source.json` (`reference-data/celestion-charts.md`, PR #41).
 
 ## Oversampling und Echtzeit
 
