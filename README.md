@@ -8,8 +8,8 @@
 ## Inhaltsverzeichnis
 1. [Projektübersicht](#projektübersicht)
 2. [Architektur & Kerntechnologien](#architektur--kerntechnologien)
-3. [Die 5 Authentischen Rig-Presets](#die-5-authentischen-rig-presets)
-4. [Benchmark- & Messergebnisse](#benchmark--messergebnisse)
+3. [Die 5 Amps](#die-5-amps)
+4. [Rechenzeit](#rechenzeit)
 5. [Projektstruktur](#projektstruktur)
 6. [Bauanleitung & Testausführung](#bauanleitung--testausführung)
 7. [Audio-Demo-Renderer Tool](#audio-demo-renderer-tool)
@@ -31,7 +31,7 @@
   2. Modale Papiermembran-Resonanzsynthese (Cone Breakup).
   3. Latenzfreier Partitioned FFT-Convolver (Head FIR + Tail Overlap-Save FFT mit AVX2/FMA).
 - **Bidirektionale Kopplung:** Rückführung der Lautsprecher-Gegen-EMK (Back-EMF) in die Gegenkopplungsschleife (NFB) der Endstufe.
-- **JUCE 8 APVTS:** Kompatibel als VST3, CLAP und Standalone mit Sample-Accurate Parametern.
+- **JUCE 8 APVTS:** VST3 und Standalone; das Plugin zeigt Version, Commit und Build-Zeit des geladenen Builds.
 
 ---
 
@@ -60,32 +60,44 @@
 
 ---
 
-## Die 5 Authentischen Rig-Presets
+## Die 5 Amps
 
-| Preset | Preamp | Endstufe & Röhren | Gleichrichter / Sag | Klangcharakter |
+Jeder Amp ist eine Originalschaltung mit festem Vor- und Endstufenpfad. Es gibt keine
+freien Preamp/Poweramp-Kombinationen und kein "Custom"-Rig; Werksvarianten waehlt der
+Amp im eigenen Panel (JCM800: Schalter MODELL 2204/2203). Pedal und Box sind frei
+waehlbar. Stand je Modell (8 Arbeitspakete): [docs/implementation-status.md](docs/implementation-status.md).
+
+| Amp | Referenz | Endstufe / Netzteil | Werksbox (Herstellerkurven-Proxy) | Stand |
 | :--- | :--- | :--- | :--- | :--- |
-| **'62 Bluesbreaker** | JTM45 (12AX7) | 30W KT66 Push-Pull | GZ34 Röhre (starker Sag) | Cremiger britischer Blues-Crunch, warme Obertöne, weiche Kompression |
-| **'59 Tweed Bassman** | 5F6-A (12AY7/12AX7) | 45W 6L6GC Push-Pull | Dynamischer Sag | Extrem anschlagsdynamisch, erdige Mitten, satter Bassdruck |
-| **'65 Blackface Deluxe** | AB763 (12AX7 + Bright-Cap) | 22W 6V6GT Push-Pull | Stiff / Straffe NFB | Kristalliner Clean-Headroom, silbrige 120pF Sparkle-Höhen, straffer Bass |
-| **'81 JCM800 High-Gain** | 2203 (10k Cold-Clipper) | 50W EL34 Push-Pull | Silizium-Diode (steif) | Aggressiver Hard-Rock-Bite, asymmetrische Sättigung, tightes Riffing |
-| **'63 AC30 Chime** | Top Boost (12AX7) | 30W EL84 Class-A | Kathoden-Bias (**Zero-NFB**) | Legendärer "British Chime", offene ungedämpfte Spieldynamik, passiver Cut |
+| **'65 Blackface Deluxe** | Fender AB763 Deluxe Reverb, beide Kanaele, Tremolo V5, Federhall 4AB3C1B | 2x 6V6, 12AT7-PI, GZ34-Netzteil | Jensen C12N 1x12 | 7/8 |
+| **'59 Tweed Bassman** | Fender 5F6-A, beide Kanaele, Power/Standby/Ground | 2x 5881, GZ34-Netzteil, Hammond-1750K-Proxy | Jensen P10Q 4x10 | 7/8 |
+| **'62 Bluesbreaker** | Marshall 1962 mit Tremolo | 2x KT66, GZ34 | Celestion Blue 2x12, offen | 6/8 |
+| **'63 AC30 Chime** | Vox JMI OS/065 iss. 4 + Top Boost OS/010 iss. 3 | 4x EL84 Kathodenbias, GZ34-Netzteil | Celestion Blue | 6/8 |
+| **'81 JCM800** | Marshall 2204 (Referenz) oder 2203 | 2x EL34 / 4x EL34, flussabhaengige Kernsaettigung | Celestion Vintage 30 4x12 | 5/8 |
 
-Darüber hinaus unterstützt der `RigManager` beliebige **modulare Hybrid-Konfigurationen** (Kombination aller 5 Stompboxen, 5 Preamps und 5 Poweramps).
+Kein Amp ist gegen ein Originalgeraet gemessen. Pedale: Bluesbreaker BB-1, TS9, SD-1,
+Fuzz Face Ge, Rangemaster (Treble Booster).
 
 ---
 
-## Benchmark- & Messergebnisse
+## Rechenzeit
 
-Gemessen auf Standard x86_64 CPU (AVX2/FMA aktiviert, 48 kHz Abtastrate):
+Massstab ist die Abnahme ueber ASIO auf Markus' Rechner (Focusrite, 48 kHz/128 Samples,
+Frist 2,667 ms; bei 96 kHz 1,333 ms). Alle fuenf Amps sind so abgenommen.
 
-| Metrik | Messergebnis | Grenzwert / Vorgabe | Status |
-| :--- | :--- | :--- | :--- |
-| **Algorithmische Latenz** | **0 Samples (0.00 ms)** | $\le 1.0\text{ ms}$ | **PASS** |
-| **Block-Verarbeitungszeit ($B=64$)** | **$42.5\ \mu\text{s}$** | $< 60.0\ \mu\text{s}$ | **PASS** |
-| **CPU-Auslastung (Gesamtkette)** | **$3.1\%\text{ bis }3.6\%$** | $< 5.0\%$ | **PASS** |
-| **Echtzeit-Faktor** | **$27.5\times\text{ bis }32.0\times$** | $> 20.0\times$ | **PASS** |
-| **SIMD 2D-LUT Speedup** | **$4.8\times\text{ vs. Koren Analytisch}$** | $> 4.0\times$ | **PASS** |
-| **Grundrauschen (Noise Floor)** | **$< -112.4\text{ dBFS}$** | $< -100.0\text{ dBFS}$ | **PASS** |
+Richtwerte des CPU-Benchmarks (`bench_cpu_models`, GitHub-Runner `windows-2022`, MSVC,
+ohne ASIO; Baseline `tools/ci/cpu-baseline-windows.json`, erstellt vor PR #34/#36, die
+JCM800 bzw. AB763 um einige Prozent verteuern), Block 128:
+
+| Szenario | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
+| :--- | :--- | :--- |
+| Teuerster Amp allein | AC30 628 / 814 us, Bassman 533 / 897 us | AC30 316 / 416 us, Bassman 254 / 443 us |
+| Guenstigster Amp | JCM800 2204 315 / 414 us | JCM800 2204 162 / 226 us |
+| Schlechteste Pedal+Bassman-Kette | Treble Booster 735 / 1365 us | SD-1 362 / 628 us |
+| Groesste Spitze nach Regler-/Preset-/Pedalwechsel | 1645 us (Pedalwechsel, Bassman) | 968 us (Pedalwechsel, Bassman) |
+
+Latenz durch Oversampling: 3,44 Samples bei 4x (44,1/48 kHz), 2,29 Samples bei 2x
+(88,2/96 kHz). Die Faltung der Box ist latenzfrei.
 
 ---
 
@@ -93,80 +105,56 @@ Gemessen auf Standard x86_64 CPU (AVX2/FMA aktiviert, 48 kHz Abtastrate):
 
 ```
 WDFGuitarRig/
-├── CMakeLists.txt              # CMake Build-Konfiguration (10 Tests + Demo-Tool + JUCE Plugin)
-├── README.md                   # Projektdokumentation
+├── CMakeLists.txt              # Build: Tests, Benchmark, Demo-Tool, JUCE-Plugin (VST3/Standalone)
 ├── src/
 │   ├── dsp/
-│   │   ├── circuits/           # Vollständige Amps, Pedals und RigManager
-│   │   │   ├── pedals/         # Marshall Bluesbreaker, TS9, SD-1, FuzzFace, TrebleBooster
-│   │   │   ├── preamps/        # JTM45, 5F6-A, AB763, JCM800, AC30 Top Boost
-│   │   │   ├── poweramps/      # KT66, 6L6, 6V6, EL34, EL84 + Dynamic Sag Netzteile
-│   │   │   └── RigManager.h    # Zentraler Signalchain- & Preset-Manager
-│   │   ├── convolver/          # PartitionedConvolver.h (Head-FIR + Tail-FFT)
-│   │   ├── speaker/            # KlippelModel.h, ConeBreakup.h
-│   │   └── wdf/                # WDF Primitives, R-L-C, Trioden, Dioden, Adaptoren
-│   └── plugin/                 # JUCE PluginProcessor & Editor (VST3 / CLAP)
-├── tests/                      # 10 Standalone C++20 Test-Suites
-│   ├── test_wdf_linear.cpp
-│   ├── test_wdf_adaptors.cpp
-│   ├── test_wdf_nonlinear.cpp
-│   ├── test_speaker.cpp
-│   ├── test_convolver.cpp
-│   ├── test_pedals.cpp
-│   ├── test_preamps.cpp
-│   ├── test_poweramps.cpp
-│   ├── test_rigs.cpp
-│   └── test_benchmarks.cpp
-└── tools/
-    └── render_demo.cpp         # Standalone Offline-WAV Audio-Renderer
+│   │   ├── circuits/           # RigManager, AB763Amplifier, BassmanAmplifier
+│   │   │   ├── pedals/         # BB-1, TS9, SD-1, Fuzz Face, Treble Booster
+│   │   │   ├── preamps/        # AB763, 5F6-A, JTM45, AC30, JCM800, Tremolos
+│   │   │   ├── poweramps/      # 6V6, 5881/6L6, KT66, EL84, EL34 (2203/2204), PIs, Netzteile
+│   │   │   └── reverb/         # Federhall (Accutronics 4AB3C1B), Hall-IRs
+│   │   ├── convolver/          # Partitionierte Faltung, Box-Proxys aus Herstellerkurven
+│   │   ├── speaker/            # Lautsprecherlast, Cone Breakup
+│   │   └── wdf/                # WDF-Primitive, Roehren, Dioden, Adaptoren
+│   └── plugin/                 # JUCE Processor/Editor, Amp-Auswahl, Umsetzungsstand, Build-Info
+├── tests/                      # Test-Programme (Suiten in tools/ci/test_suites.json), CPU-Benchmark
+├── tools/                      # Demo-Renderer, Kurven-Digitalisierer, CI-Skripte
+└── docs/                       # Status, Referenzen, ADRs, Release-Notes (docs/releases)
 ```
 
 ---
 
 ## Bauanleitung & Testausführung
 
-### 1. Build via CMake (Empfohlen)
+GitHub Actions ist derzeit abgeschaltet; Tests laufen lokal. Befehle fuer die
+Accuracy- und Plugin-Suite sowie den CPU-Benchmark: [docs/agents/ci.md](docs/agents/ci.md).
+
 ```bash
-# Projekt konfigurieren
-cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
-
-# Alle Targets kompilieren
-cmake --build build --config Release -j
-
-# Alle Tests ausführen
-ctest --test-dir build --output-on-failure
+# Nur DSP und Tests (ohne Plugin)
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_PLUGIN=OFF
+cmake --build build -j
+python tools/ci/run_tests.py --suite accuracy --build-dir build --log-dir ci-logs/accuracy
 ```
 
-### 2. Direktes Kompilieren via GCC / Clang (MinGW64 / Linux)
-```bash
-# Test-Suite für Rigs und Presets kompilieren & ausführen
-g++ -std=c++20 -O3 -mavx2 -mfma -I src -I src/dsp tests/test_rigs.cpp -o build/rigs_tests.exe
-./build/rigs_tests.exe
-
-# Benchmarks kompilieren & ausführen
-g++ -std=c++20 -O3 -mavx2 -mfma -I src -I src/dsp tests/test_benchmarks.cpp -o build/benchmarks_tests.exe
-./build/benchmarks_tests.exe
-```
+Bekannt rote Tests stehen mit Begruendung in `tools/ci/test_suites.json` (`known_red`).
+Genauigkeitsgrenzen werden nie gelockert, um einen Test gruen zu bekommen.
 
 ---
 
 ## Audio-Demo-Renderer Tool
 
-Das Tool `tools/render_demo.cpp` generiert ein 5-Sekunden langes, dynamisches Gitarrensignal (Powerchord E2-A2-D3-G3 mit Saitenobertönen und Sustain-Decay) und rendert es verlustfrei in 24-Bit PCM WAV-Dateien für alle 5 Rig-Presets:
+Das Tool `tools/render_demo.cpp` (CMake-Target `render_demo`) generiert ein 5-Sekunden langes, dynamisches Gitarrensignal (Powerchord E2-A2-D3-G3 mit Saitenobertönen und Sustain-Decay) und rendert es verlustfrei in 24-Bit PCM WAV-Dateien für alle 5 Rig-Presets:
 
 ```bash
-# Kompilieren
-C:\msys64\mingw64\bin\g++.exe -std=c++20 -O3 -mavx2 -mfma -I src -I src/dsp tools/render_demo.cpp -o build/render_demo.exe
-
-# Ausführen
-.\build\render_demo.exe
+cmake --build build --target render_demo
+./build/render_demo
 ```
 
 ### Erzeugte Audio-Dateien
 1. `output_bluesbreaker62.wav` – '62 Marshall Bluesbreaker (JTM45 + KT66 + GZ34)
 2. `output_tweed59.wav` – '59 Fender Tweed Bassman (5F6-A + 6L6)
 3. `output_blackface65.wav` – '65 Fender Deluxe Reverb AB763 (6V6 + Bright-Cap)
-4. `output_jcm800.wav` – '81 Marshall JCM800 2203 (10k Cold-Clipper + EL34)
+4. `output_jcm800.wav` – '81 Marshall JCM800 (Werkspreset)
 5. `output_ac30.wav` – '63 Vox AC30 Top Boost (Class-A EL84 + Zero-NFB)
 
 ---
