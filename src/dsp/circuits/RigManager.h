@@ -190,6 +190,7 @@ public:
         powerampEL34_2204_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
         preampAC30_.setLinkedPoweramp(&powerampEL84_);
+        applyAC30Linking();
 
         // 3.5. Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
         springReverb_.prepare(ampRate, maxBlockSize_);
@@ -502,6 +503,9 @@ public:
                 break;
             }
         }
+        // AC30 output stage solves its own secondary current into this voice coil.
+        powerampEL84_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
+                                     static_cast<double>(speaker_.getParameters().Le0));
         generateAndLoadCabinetIR(cab);
     }
 
@@ -1524,7 +1528,8 @@ private:
             case PreampType::Bassman5F6A:     preampBassman_.setMiddle(val); break;
             case PreampType::BlackfaceAB763:  preampBlackface_.setMiddle(val); break;
             case PreampType::JCM800:          preampJCM800_.setMiddle(val); break;
-            case PreampType::AC30TopBoost:    break;
+            // The AC30 has no Middle; this slot is its Cut control (VR3, clockwise = more cut).
+            case PreampType::AC30TopBoost:    preampAC30_.setCut(val); break;
         }
     }
 
@@ -1545,7 +1550,10 @@ private:
             case PowerampType::_6V6_22W:  break;
             case PowerampType::EL34_100W:  powerampEL34_.setPresence(val); break;
             case PowerampType::EL34_50W:   powerampEL34_2204_.setPresence(val); break;
-            case PowerampType::EL84_30W:  powerampEL84_.setCut(1.0f - val); break;
+            case PowerampType::EL84_30W:
+                // With the AC30 preamp the Cut sits on the Middle slot (applyMiddle).
+                if (preampType_ != PreampType::AC30TopBoost) powerampEL84_.setCut(1.0f - val);
+                break;
         }
     }
 
@@ -1557,7 +1565,8 @@ private:
 
     inline void applyMaster(float val) noexcept {
         if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45 ||
-            preampType_ == PreampType::BlackfaceAB763) val = 1.0f; // No original master pot.
+            preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::AC30TopBoost)
+            val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::JCM800) {
             preampJCM800_.setMasterVolume(val);
             // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface
@@ -1580,7 +1589,18 @@ private:
         }
     }
 
+    /// The Top Boost network, R9 mixer and Cut are one nodal circuit with the AC30
+    /// phase inverter. They are only solved there when both halves of the AC30 run.
+    inline void applyAC30Linking() noexcept {
+        const bool linked = preampType_ == PreampType::AC30TopBoost
+                         && powerampType_ == PowerampType::EL84_30W;
+        if (linked != preampAC30_.drivesAC30Poweramp()) {
+            preampAC30_.setDrivesAC30Poweramp(linked); // PI rebuilds its matrices; no settle in the audio path
+        }
+    }
+
     inline void applyAllCurrentParams() noexcept {
+        applyAC30Linking();
         applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
         applyPedalTone(smoothedPedalTone_.getCurrentValue());
         applyPedalLevel(smoothedPedalLevel_.getCurrentValue());

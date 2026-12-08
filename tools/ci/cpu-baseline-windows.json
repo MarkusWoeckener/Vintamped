@@ -1,5 +1,5 @@
 {
-  "_source": "CI run 48005285143 (windows-2022, MSVC /fp:strict), commit 9beb939; DSP code identical to main 58456bb; jcm800_2204 entries from CI run of commit 7b1a9d5 (PR #25, job 147334607808), the JCM800 preset now uses the 2204; blackface_ab763 entries (steady and events) from CI run 48023063472, commit af3fede (PR #26: complete AB763 path replaces the single preamps + generic PI, issues #13/#14)",
+  "_source": "CI run 48005285143 (windows-2022, MSVC /fp:strict), commit 9beb939; DSP code identical to main 58456bb; jcm800_2204 entries from CI run of commit 7b1a9d5 (PR #25, job 147334607808), the JCM800 preset now uses the 2204; blackface_ab763 entries (steady and events) from CI run 48023063472, commit af3fede (PR #26: complete AB763 path replaces the single preamps + generic PI, issues #13/#14); AC30 entries (steady+events, 48k/96k) from CI run 48023586418 on PR #27 head d43d4f7 (new AC30 output section, intended cost increase)",
   "config": {
     "block": 128,
     "oversampling": 4,
@@ -58,10 +58,10 @@
       "kind": "amp",
       "sample_rate": 48000,
       "deadline_us": 2666.67,
-      "mean_us": 179.796,
-      "p99_us": 221.4,
-      "max_us": 351.7,
-      "normalized_mean": 1.42,
+      "mean_us": 923.261,
+      "p99_us": 1161,
+      "max_us": 1528.8,
+      "normalized_mean": 7.345,
       "finite": true
     },
     "48k/amp/jcm800_2204": {
@@ -168,10 +168,10 @@
       "kind": "amp",
       "sample_rate": 96000,
       "deadline_us": 1333.33,
-      "mean_us": 175.392,
-      "p99_us": 215.3,
-      "max_us": 373.4,
-      "normalized_mean": 1.38522,
+      "mean_us": 873.731,
+      "p99_us": 1120.8,
+      "max_us": 1439,
+      "normalized_mean": 6.95096,
       "finite": true
     },
     "96k/amp/jcm800_2204": {
@@ -313,12 +313,12 @@
       "sample_rate": 48000,
       "deadline_us": 2666.67,
       "max_us": {
-        "gain_jump": 240.7,
-        "tonestack_jump": 263.2,
-        "master_jump": 218.5,
-        "sag_jump": 228.2,
-        "preset_switch": 999.6,
-        "pedal_switch": 396.6
+        "gain_jump": 1304.9,
+        "tonestack_jump": 1320.4,
+        "master_jump": 1436.4,
+        "sag_jump": 1611.1,
+        "preset_switch": 1416.6,
+        "pedal_switch": 1474.5
       },
       "count": {
         "gain_jump": 5,
@@ -423,12 +423,12 @@
       "sample_rate": 96000,
       "deadline_us": 1333.33,
       "max_us": {
-        "gain_jump": 245.8,
-        "tonestack_jump": 227,
-        "master_jump": 260.4,
-        "sag_jump": 228.3,
-        "preset_switch": 980,
-        "pedal_switch": 432.2
+        "gain_jump": 1350.8,
+        "tonestack_jump": 1235.6,
+        "master_jump": 1097.1,
+        "sag_jump": 1317.6,
+        "preset_switch": 1269.1,
+        "pedal_switch": 1344.5
       },
       "count": {
         "gain_jump": 5,
