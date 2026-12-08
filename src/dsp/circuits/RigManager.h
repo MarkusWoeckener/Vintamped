@@ -277,7 +277,7 @@ public:
         revConvolverR_.reset();
         reverbWetActive_ = false;
         subBlockPhase_ = 0;
-        currentReverbMix_ = targetReverbMix_;
+        currentReverbMix_ = preampType_ == PreampType::BlackfaceAB763 ? 0.0f : targetReverbMix_;
 
         speaker_.reset();
         coneBreakup_.reset();
@@ -399,6 +399,7 @@ public:
         targetReverbMix_ = std::clamp(mix, 0.0f, 1.0f);
         smoothedReverbMix_.setCurrentAndTargetValue(targetReverbMix_);
         springReverb_.setMix(targetReverbMix_);
+        preampBlackface_.setReverb(targetReverbMix_);
     }
 
     inline void setTargetReverbMix(float mix) noexcept {
@@ -408,7 +409,8 @@ public:
 
     inline void setReverbMixInstant(float mix) noexcept {
         targetReverbMix_ = std::clamp(mix, 0.0f, 1.0f);
-        currentReverbMix_ = targetReverbMix_;
+        preampBlackface_.setReverb(targetReverbMix_);
+        currentReverbMix_ = preampType_ == PreampType::BlackfaceAB763 ? 0.0f : targetReverbMix_;
         smoothedReverbMix_.setCurrentAndTargetValue(targetReverbMix_);
     }
 
@@ -558,14 +560,18 @@ public:
         smoothedGain_.setCurrentAndTargetValue(val);
         applyGain(val);
     }
-    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBluesbreaker_.setTremolo(speed,intensity,enabled); }
+    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBluesbreaker_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); }
+    // AB763 Normal channel tone controls (issue #30); the Normal volume shares setNormalVolume().
+    inline void setNormalTreble(float val) noexcept { preampBlackface_.setNormalTreble(val); }
+    inline void setNormalBass(float val) noexcept { preampBlackface_.setNormalBass(val); }
+    inline void setReverbFootswitch(bool reverbOn) noexcept { preampBlackface_.setReverbFootswitch(reverbOn); }
     inline void setNormalVolume(float val) noexcept { smoothedNormalVolume_.setCurrentAndTargetValue(val); applyNormalVolume(val); }
     inline void setTargetNormalVolume(float val) noexcept { smoothedNormalVolume_.setTargetValue(val); }
     inline void setInputChannel(int channel) noexcept {
         channel=std::clamp(channel,0,4);
         if(channel==inputChannel_) return;
         inputChannel_=channel;
-        preampBassman_.setInputChannel(channel); preampBluesbreaker_.setInputChannel(channel);
+        preampBassman_.setInputChannel(channel); preampBluesbreaker_.setInputChannel(channel); preampBlackface_.setInputChannel(channel);
         updateInputCoupling();
     }
     inline void setTargetGain(float val) noexcept { smoothedGain_.setTargetValue(val); }
@@ -663,7 +669,8 @@ public:
             case PreampType::Bassman5F6A:
                 return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 160.0e-12f };
             case PreampType::BlackfaceAB763:
-                return { 1000000.0f, 34000.0f, 200.0e-12f };
+                // Input 1: 1M; Input 2: 68k/68k divider (136k); Y cable into both Input 1: 500k.
+                return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 200.0e-12f };
             case PreampType::JCM800:
                 return { 1000000.0f, 68000.0f, 210.0e-12f };
             case PreampType::AC30TopBoost:
@@ -754,6 +761,7 @@ public:
                     // Leaving the complete path: the modular preamp runs on its
                     // nominal node D again, not on the last sagged AB763 rail.
                     preampBlackface_.setSupplyVoltage(preampBlackface_.getNominalSupplyVoltage());
+                    preampBlackface_.setSupplyVoltageB(415.0);
                     ab763RailDriven_ = false;
                 }
                 vPreamp = preampBlackface_.processSample(vGrid);
@@ -902,6 +910,8 @@ public:
             if (preampType_ != PreampType::BlackfaceAB763) {
                 springReverb_.setMix(targetReverbMix_);
             }
+            // AB763: the REVERB knob is the amp's own 100k reverb pot (issue #32).
+            preampBlackface_.setReverb(targetReverbMix_);
         }
         if (smoothedReverbDwell_.isSmoothing()) {
             smoothedReverbDwell_.skip(numSamples);
@@ -1349,7 +1359,9 @@ private:
     size_t subBlockPhase_ = 0;
 
     [[nodiscard]] inline bool stepReverbActive() noexcept {
-        if (targetReverbMix_ <= 1.0e-6f && currentReverbMix_ <= 1.0e-6f) {
+        // The AB763 has its own spring reverb in the amp path: no studio reverb after the cab.
+        const float target = preampType_ == PreampType::BlackfaceAB763 ? 0.0f : targetReverbMix_;
+        if (target <= 1.0e-6f && currentReverbMix_ <= 1.0e-6f) {
             if (reverbWetActive_) [[unlikely]] {
                 revConvolverL_.reset();
                 revConvolverR_.reset();
@@ -1358,7 +1370,7 @@ private:
             currentReverbMix_ = 0.0f;
             return false;
         }
-        currentReverbMix_ += reverbMixRampCoeff_ * (targetReverbMix_ - currentReverbMix_);
+        currentReverbMix_ += reverbMixRampCoeff_ * (target - currentReverbMix_);
         reverbWetActive_ = true;
         return true;
     }
@@ -1496,7 +1508,7 @@ private:
         updateInputCoupling();
     }
 
-    inline void applyNormalVolume(float val) noexcept { preampBassman_.setNormalVolume(val); preampBluesbreaker_.setNormalVolume(val); }
+    inline void applyNormalVolume(float val) noexcept { preampBassman_.setNormalVolume(val); preampBluesbreaker_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); }
 
     inline void applyGain(float val) noexcept {
         switch (preampType_) {

@@ -3,6 +3,8 @@
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
 #include "dsp/circuits/preamps/AB763CoupledSystem.h"
+#include "dsp/circuits/preamps/AB763Tremolo.h"
+#include "dsp/circuits/reverb/SpringTank4AB3C1B.h"
 #include <algorithm>
 #include <cmath>
 #include <array>
@@ -125,26 +127,23 @@ private:
 };
 
 /**
- * @brief Fender AB763 Deluxe Reverb Vibrato-channel preamp up to the phase-inverter grid.
+ * @brief Fender AB763 Deluxe Reverb preamp, both channels, up to the phase-inverter grid.
  *
- * Productive component-faithful path (issue #13, map: docs/ab763-component-map.md):
- *  - V2a input stage: Ra = 100k, Rk = 1.5k || Ck = 25uF, input 1 grid stoppers 2x68k parallel (34k),
- *    1M grid leak (in the RigManager input coupling), plate supply node D.
- *  - AB763 tone stack: 100k slope, 250pF treble, 0.1uF bass, 0.047uF mid, 6.8k mid resistor.
- *  - Vibrato volume pot 1M with 47pF bright capacitor.
- *  - AB763CoupledSystem: V2b and V1b sharing the 820R || 25uF cathode, 0.02uF into the
- *    3.3M || 10pF dry branch and the 500pF reverb send (12AT7 driver V3 loads it), V4a/V4b
- *    sharing 820R || 25uF, reverb pot + 470k wet branch, V4b 220k grid leak, 0.1uF out,
- *    channel mixing 220k/220k with the 50k tremolo intensity load and the Normal-channel
- *    0.047uF/220k branch, 0.001uF into the 1M PI grid. Exact simultaneous 9x9 solve.
+ * Component-faithful path (issues #13, #30-#32; map: docs/ab763-component-map.md):
+ *  - Inputs: Input 1 = two 68k in parallel (34k) and 1M; Input 2 = 68k/68k divider (V/2, 136k).
+ *    Channel select follows the plugin's input-jack choice: Vibrato, Normal or both (Y cable).
+ *  - V1a (Normal) and V2a (Vibrato): Ra = 100k, Rk = 1.5k || 25uF, plate supply node D.
+ *  - AB763 tone stack per channel: 100k slope, 250pF treble, 0.1uF bass, 0.047uF / 6.8k mid,
+ *    Treble and Bass 250k-A. Volume 1M-A per channel; 47pF bright cap only on the Vibrato
+ *    volume (the Normal channel of the Deluxe Reverb has none).
+ *  - AB763CoupledSystem: V1b/V2b sharing 820R || 25uF, 0.02uF into the 3.3M || 10pF dry branch
+ *    and the 500pF reverb send to the 12AT7 driver V3 + TR4, V4a/V4b sharing 820R || 25uF,
+ *    100k REVERB pot + 470k wet branch, V4b 220k grid leak, 0.1uF out, 50k INTENSITY at node X,
+ *    channel mixing 220k/220k, Normal 0.047uF, 0.001uF into the PI grid. Exact 9x9 solve.
+ *  - Reverb: TR4 drives the Accutronics 4AB3C1B input coil; the tank output coil drives V4a.
+ *  - Tremolo: V5 oscillator/driver with neon + LDR shunting node X through the INTENSITY pot.
  *
- * The original spring tank is not in the productive path: the reverb pot of the coupled
- * net stays at zero (wiper grounded, the 470k wet resistor loads the V4b grid) and the
- * tank recovery input is silent. The plugin's reverb remains the post-cabinet AKG BX20.
- * The Normal channel input (V1a) is not modelled as a signal path; its idle current is
- * counted as a supply load. Tremolo is not modelled.
- *
- * Zero-heap in audio path, noexcept.
+ * Zero-heap in audio path after prepare(), noexcept.
  */
 class BlackfacePreamp {
 public:
@@ -159,18 +158,39 @@ public:
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         v2aStage_.prepare(sampleRate_);
+        v1aStage_.prepare(sampleRate_);
         toneStack_.prepare(sampleRate_);
+        toneStackNormal_.prepare(sampleRate_);
         updateVolumeFilter();
+        updateNormalVolume();
         coupled_.prepare(sampleRate_);
-        coupled_.setReverbPot(0.0f);
+        coupled_.setReverbPot(reverb_);
+        tremolo_.prepare(sampleRate_);
+        tankDecimation_ = sampleRate_ >= 176400.0 ? 4 : sampleRate_ >= 88200.0 ? 2 : 1;
+        tank_.prepare(sampleRate_ / tankDecimation_);
+        {   // Anti-alias low-pass on the tank drive before decimation (2nd-order Butterworth, 6 kHz).
+            const double w = std::tan(3.141592653589793 * 6000.0 / sampleRate_);
+            const double n = 1.0 / (1.0 + 1.4142135623730951 * w + w * w);
+            aa_b0_ = w * w * n; aa_a1_ = 2.0 * (w * w - 1.0) * n; aa_a2_ = (1.0 - 1.4142135623730951 * w + w * w) * n;
+        }
         reset();
     }
 
     void reset() noexcept {
         v2aStage_.reset(nominalSupply_);
+        v1aStage_.reset(nominalSupply_);
         toneStack_.reset();
+        toneStackNormal_.reset();
         vol_s1_ = 0.0f;
         coupled_.setNominalSupplyVoltage(nominalSupply_);
+        coupled_.setDriverSupplyVoltage(nominalSupplyB_);
+        tremolo_.setSupplyVoltage(nominalSupplyB_);
+        tremolo_.reset();
+        xG_ = xTarget_ = tremolo_.getNodeXConductance(); xStep_ = 0.0;
+        coupled_.setNodeXConductance(xG_);
+        tank_.reset();
+        aa_s1_ = aa_s2_ = ai_s1_ = ai_s2_ = 0.0; tankAccum_ = 0.0; tankCount_ = 0;
+        tankPrev_ = tankCurr_ = 0.0f;
     }
 
     /**
@@ -187,8 +207,16 @@ public:
      */
     inline void setSupplyVoltage(double vd) noexcept {
         v2aStage_.setSupply(vd);
+        v1aStage_.setSupply(vd);
         coupled_.setSupplyVoltage(vd);
     }
+    /** Node B (reverb driver V3 through TR4, tremolo V5) for the next sample. */
+    inline void setSupplyVoltageB(double vb) noexcept {
+        coupled_.setDriverSupplyVoltage(vb);
+        tremolo_.setSupplyVoltage(vb);
+    }
+    /** Quiescent node B used by reset() (chart: 415 V). */
+    void setNominalSupplyVoltageB(double vb) noexcept { nominalSupplyB_ = vb; }
 
     /**
      * @brief Let a phase-inverter model close the PI input-grid node (see
@@ -200,15 +228,17 @@ public:
     void commitPIGridCurrent(double injection) noexcept { coupled_.commitOutputNetwork(injection); }
 
     /**
-     * @brief Current drawn from node D: V2a, V1b, V2b, V4a, V4b and the idle Normal-channel V1a.
+     * @brief Current drawn from node D: V1a, V2a, V1b, V2b, V4a, V4b.
      */
     [[nodiscard]] double getSupplyCurrent() const noexcept {
-        return v2aStage_.getAnodeCurrent() + coupled_.getSupplyCurrent() + v2aStage_.getDCAnodeCurrent();
+        return v2aStage_.getAnodeCurrent() + coupled_.getSupplyCurrent() + v1aStage_.getAnodeCurrent();
     }
     /**
-     * @brief Reverb driver V3 current drawn from node B through the reverb transformer.
+     * @brief Current drawn from node B: reverb driver V3 through TR4 and tremolo V5.
      */
-    [[nodiscard]] double getDriverSupplyCurrent() const noexcept { return coupled_.getDefaultDriverSupplyCurrent(); }
+    [[nodiscard]] double getDriverSupplyCurrent() const noexcept {
+        return coupled_.getDefaultDriverSupplyCurrent() + tremolo_.getSupplyCurrent();
+    }
 
     // --- Controls ---
 
@@ -224,6 +254,37 @@ public:
         brightSwitch_ = bright;
         updateVolumeFilter();
     }
+
+    // Normal channel (issue #30)
+    inline void setNormalVolume(float volume) noexcept { normalVolume_ = std::clamp(volume, 0.0f, 1.0f); updateNormalVolume(); }
+    inline void setNormalTreble(float treble) noexcept { toneStackNormal_.setTreble(treble); }
+    inline void setNormalBass(float bass) noexcept { toneStackNormal_.setBass(bass); }
+    [[nodiscard]] float getNormalVolume() const noexcept { return normalVolume_; }
+    /** 0 Vibrato In 1, 1 Normal In 1, 2 both In 1 (Y cable), 3 Vibrato In 2, 4 Normal In 2. */
+    void setInputChannel(int channel) noexcept { inputChannel_ = std::clamp(channel, 0, 4); }
+    [[nodiscard]] int getInputChannel() const noexcept { return inputChannel_; }
+
+    // Reverb (issue #32): 100k REVERB pot of the coupled network.
+    void setReverb(float level) noexcept {
+        reverb_ = std::clamp(level, 0.0f, 1.0f);
+        coupled_.setReverbPot(reverb_);
+    }
+    [[nodiscard]] float getReverb() const noexcept { return reverb_; }
+    /** REVERB pedal (open = on). Closed, it grounds the V4a grid (tank output). */
+    void setReverbFootswitch(bool reverbOn) noexcept { reverbPedalOn_ = reverbOn; }
+    [[nodiscard]] bool getReverbFootswitch() const noexcept { return reverbPedalOn_; }
+
+    // Tremolo (issue #31)
+    void setTremolo(float speed, float intensity, bool footswitchClosed) noexcept {
+        tremolo_.setSpeed(speed);
+        tremolo_.setIntensity(intensity);
+        tremolo_.setFootswitch(footswitchClosed);
+        xTarget_ = tremolo_.getNodeXConductance();   // reached by the per-sample ramp
+        xStep_ = (xTarget_ - xG_) / tremolo_.getDecimation();
+    }
+    [[nodiscard]] const AB763Tremolo& getTremolo() const noexcept { return tremolo_; }
+    [[nodiscard]] const reverb::SpringTank4AB3C1B& getTank() const noexcept { return tank_; }
+    [[nodiscard]] double getTankOutputVoltage() const noexcept { return tankOut_; }
 
     inline void setTreble(float treble) noexcept { toneStack_.setTreble(treble); }
     inline void setBass(float bass) noexcept { toneStack_.setBass(bass); }
@@ -243,18 +304,62 @@ public:
      * @return AC voltage at the phase-inverter input grid (node Z of the coupled net, Volts).
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. V2a input stage; the tone stack hangs directly on its plate
-        const float v2aAcOut = static_cast<float>(v2aStage_.process(vIn));
+        // 0. Input jacks: Input 2 is the 68k/68k divider; the Y cable feeds both channels.
+        const float vJack = inputChannel_ >= 3 ? 0.5f * vIn : vIn;
+        const bool vib = inputChannel_ == 0 || inputChannel_ == 2 || inputChannel_ == 3;
+        const bool norm = inputChannel_ == 1 || inputChannel_ == 2 || inputChannel_ == 4;
 
-        // 2. AB763 passive tone stack
+        // 1. Vibrato: V2a, tone stack on its plate, volume with 47pF bright cap -> V2b grid
+        const float v2aAcOut = static_cast<float>(v2aStage_.process(vib ? vJack : 0.0f));
         const float vTone = toneStack_.processSample(v2aAcOut);
-
-        // 3. Volume pot with 47pF bright cap -> V2b grid
         const float vVol = vol_b0_ * vTone + vol_s1_;
         vol_s1_ = vol_b1_ * vTone - vol_a1_ * vVol;
 
-        // 4. Coupled V1b/V2b/V4a/V4b core, mixer and PI input network
-        const auto out = coupled_.processSample(0.0f, vVol, 0.0f);
+        // 2. Normal: V1a, tone stack, volume (no bright cap) -> V1b grid
+        const float v1aAcOut = static_cast<float>(v1aStage_.process(norm ? vJack : 0.0f));
+        const float vNorm = normalGain_ * toneStackNormal_.processSample(v1aAcOut);
+
+        // 3. Tremolo: LDR at the INTENSITY wiper shunts node X
+        // (stepped at the tremolo sub-rate, ramped linearly per sample: no zero-order-hold steps)
+        if (tremolo_.tick()) {
+            xTarget_ = tremolo_.getNodeXConductance();
+            xStep_ = (xTarget_ - xG_) / tremolo_.getDecimation();
+        }
+        if (xG_ != xTarget_) {
+            xG_ += xStep_;
+            if ((xStep_ > 0.0 && xG_ > xTarget_) || (xStep_ < 0.0 && xG_ < xTarget_)) xG_ = xTarget_;
+            coupled_.setNodeXConductance(xG_);
+        }
+
+        // 4. Tank output coil -> V4a grid (interpolated from the tank rate)
+        float vTank = tankCurr_;
+        if (tankDecimation_ > 1) {
+            // Linear interpolation, then the 6 kHz low-pass to smooth its kinks (images).
+            const float frac = static_cast<float>(tankCount_) / static_cast<float>(tankDecimation_);
+            const double lin = tankPrev_ + frac * (tankCurr_ - tankPrev_);
+            const double y = aa_b0_ * lin + ai_s1_;
+            ai_s1_ = 2.0 * aa_b0_ * lin - aa_a1_ * y + ai_s2_;
+            ai_s2_ = aa_b0_ * lin - aa_a2_ * y;
+            vTank = static_cast<float>(y);
+        }
+        if (!reverbPedalOn_) vTank = 0.0f;   // pedal closed: V4a grid grounded, tank keeps ringing
+        tankOut_ = vTank;
+
+        // 5. Coupled V1b/V2b/V4a/V4b core, V3 driver + TR4, mixer and PI input network
+        const auto out = coupled_.processSample(vNorm, vVol, vTank);
+
+        // 6. TR4 secondary current into the tank input coil
+        const double i = coupled_.getTankDriveCurrent();
+        const double aa = aa_b0_ * i + aa_s1_;
+        aa_s1_ = 2.0 * aa_b0_ * i - aa_a1_ * aa + aa_s2_;
+        aa_s2_ = aa_b0_ * i - aa_a2_ * aa;
+        tankAccum_ += aa;
+        if (++tankCount_ >= tankDecimation_) {
+            tankCount_ = 0;
+            tankPrev_ = tankCurr_;
+            tankCurr_ = tank_.process(static_cast<float>(tankAccum_ / tankDecimation_));
+            tankAccum_ = 0.0;
+        }
         return out.vPI;
     }
 
@@ -283,8 +388,22 @@ private:
         }
     }
 
+    void updateNormalVolume() noexcept { normalGain_ = normalVolume_ * normalVolume_; }
+
     double sampleRate_ = 48000.0;
     double nominalSupply_ = kChartSupplyD;
+    double nominalSupplyB_ = 415.0;
+    float normalVolume_ = 0.0f, normalGain_ = 0.0f, reverb_ = 0.0f;
+    int inputChannel_ = 0;
+    bool reverbPedalOn_ = true;
+    AB763TriodeStage v1aStage_{100000.0, 1500.0, 25.0e-6, 34000.0};
+    ToneStack toneStackNormal_{ToneStackType::Blackface};
+    AB763Tremolo tremolo_;
+    reverb::SpringTank4AB3C1B tank_;
+    int tankDecimation_ = 1, tankCount_ = 0;
+    double tankAccum_ = 0.0, aa_b0_ = 1.0, aa_a1_ = 0.0, aa_a2_ = 0.0, aa_s1_ = 0.0, aa_s2_ = 0.0, ai_s1_ = 0.0, ai_s2_ = 0.0;
+    double xG_ = 2.0e-5, xTarget_ = 2.0e-5, xStep_ = 0.0;
+    float tankPrev_ = 0.0f, tankCurr_ = 0.0f, tankOut_ = 0.0f;
     float volume_ = 0.5f;
     bool brightSwitch_ = true;
 
