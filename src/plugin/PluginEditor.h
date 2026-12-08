@@ -209,6 +209,9 @@ private:
     // Preamp Controls
     KnobControl gainKnob_;
     KnobControl normalVolumeKnob_;
+    KnobControl normalTrebleKnob_, normalBassKnob_;   // AB763 Normal channel
+    juce::ToggleButton reverbPedalButton_;              // AB763 reverb pedal (open = on)
+    std::unique_ptr<ButtonAttachment> reverbPedalAttachment_;
     KnobControl tremoloSpeedKnob_, tremoloIntensityKnob_;
     juce::ToggleButton tremoloButton_;
     std::unique_ptr<ButtonAttachment> tremoloAttachment_;

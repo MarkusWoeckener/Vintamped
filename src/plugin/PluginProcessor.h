@@ -67,6 +67,9 @@ private:
     std::atomic<float>* bassmanGroundParam_=nullptr;
     std::atomic<float>* normalVolumeParam_ = nullptr;
     std::atomic<float>* inputChannelParam_ = nullptr;
+    std::atomic<float>* normalTrebleParam_ = nullptr;
+    std::atomic<float>* normalBassParam_ = nullptr;
+    std::atomic<float>* reverbPedalParam_ = nullptr;
     std::atomic<float>* gainParam_ = nullptr;
     std::atomic<float>* bassParam_ = nullptr;
     std::atomic<float>* middleParam_ = nullptr;
