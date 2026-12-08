@@ -408,22 +408,18 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     // A guitar amp has one input. A stereo track (e.g. a mono guitar input on a
     // REAPER track) used to run one full rig per channel on the same signal, which
     // doubles the CPU load and overran the realtime deadline with the AC30.
-    // One rig now processes the guitar signal: the left channel when the right one
-    // is silent or identical, the right one when only it carries signal, otherwise
-    // the mono sum. The rig output feeds both outputs (same path as mono-in).
+    // One rig now processes the guitar signal (left channel, or L + R when the
+    // channels differ) and feeds both outputs (same path as mono-in).
     if (totalNumOutputChannels >= 2 && !monoInput_.empty()) {
         const float* inL = buffer.getReadPointer(0);
         const float* inR = totalNumInputChannels >= 2 ? buffer.getReadPointer(1) : nullptr;
         const size_t n = static_cast<size_t>(numSamples);
-        int source = 0; // 0 = left, 1 = right, 2 = sum
+        // Identical channels: the left one. Otherwise L + R, which is the left one when
+        // the right is silent and vice versa, so a side that falls silent for a block
+        // causes no level step.
+        bool same = true;
         if (inR != nullptr) {
-            bool same = true, rightSilent = true, leftSilent = true;
-            for (size_t i = 0; i < n; ++i) {
-                same = same && (inL[i] == inR[i]);
-                rightSilent = rightSilent && (inR[i] == 0.0f);
-                leftSilent = leftSilent && (inL[i] == 0.0f);
-            }
-            source = (same || rightSilent) ? 0 : (leftSilent ? 1 : 2);
+            for (size_t i = 0; i < n && same; ++i) same = (inL[i] == inR[i]);
         }
         float* outL = buffer.getWritePointer(0);
         float* outR = buffer.getWritePointer(1);
@@ -431,7 +427,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
             const size_t len = std::min(monoInput_.size(), n - off);
             for (size_t i = 0; i < len; ++i) {
                 const size_t k = off + i;
-                monoInput_[i] = source == 0 ? inL[k] : source == 1 ? inR[k] : 0.5f * (inL[k] + inR[k]);
+                monoInput_[i] = same ? inL[k] : inL[k] + inR[k];
             }
             mainRig.processBlockStereo(monoInput_.data(), outL + off, outR + off, len);
         }
