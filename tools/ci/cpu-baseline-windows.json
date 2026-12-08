@@ -49,6 +49,15 @@
       "max_us": 911.1,
       "normalized_mean": 4.553,
       "finite": true
+    },
+    "jcm800_2204": {
+      "name": "JCM800 2204",
+      "mean_us": 492.9,
+      "p99_us": 599.0,
+      "max_us": 705.7,
+      "normalized_mean": 4.043,
+      "finite": true,
+      "_source": "CI run 48012050681 (windows-2022, MSVC /fp:strict), commit f5a5d87, PR #25; added when the 2204 output stage was introduced"
     }
   }
 }
