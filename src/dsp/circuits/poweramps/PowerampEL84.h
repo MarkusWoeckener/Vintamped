@@ -47,6 +47,11 @@ public:
     /// produces flyback of several kV. 200 pF a-a is a typical guitar-OT value and puts
     /// the resonance with the voice-coil inductance above 20 kHz.
     static constexpr double kPrimaryCaa = 200.0e-12;
+    /// Anode-to-anode core-loss resistance. NOT from the AC30 documents either: it is
+    /// what damps the ringing of kPrimaryCaa with the voice-coil inductance while both
+    /// sides are cut off (without it the tank rings with Q ~ 10 at ~25 kHz). 50k a-a
+    /// is a typical small guitar OT value (about 100 R at the 8 R tap).
+    static constexpr double kPrimaryRcore = 50.0e3;
 
     PowerampEL84() noexcept { updateRatio(); prepare(48000.0); }
 
@@ -208,6 +213,7 @@ private:
         // primary shunt capacitance, referred to the secondary (trapezoidal)
         const double gSh = 2.0 * shuntC_ * sampleRate_;
         const double jSh = gSh * vs_ + iShunt_;
+        const double gCore = (kTap / kZaa) / kPrimaryRcore; // core loss, referred to the secondary
         // grid pins move with the cathode only through the PI solve (previous cathode voltage);
         // keep their absolute values for this sample.
         const double g1 = o.gridPin1, g2 = o.gridPin2;
@@ -219,13 +225,13 @@ private:
             const double va1 = vct - a_ * vs, va2 = vct + a_ * vs;
             t1 = EL84Mullard::evaluate(g1 - vk, s1 - vk, va1 - vk);
             t2 = EL84Mullard::evaluate(g2 - vk, s2 - vk, va2 - vk);
-            F[0] = a_ * 2.0 * (t1.ia - t2.ia) - (gq * (vs - emf) + hq) - (gSh * vs - jSh);
+            F[0] = a_ * 2.0 * (t1.ia - t2.ia) - (gq * (vs - emf) + hq) - (gSh * vs - jSh) - gCore * vs;
             F[1] = 2.0 * (t1.ia + t1.ig2 + t2.ia + t2.ig2) + igSum - (vk / kRk + gC * vk - Jk);
             F[2] = s1 - (vScreen - kRscreen * t1.ig2);
             F[3] = s2 - (vScreen - kRscreen * t2.ig2);
             const double s1k = t1.dIa_dVg + t1.dIa_dVs + t1.dIa_dVa, s2k = t2.dIa_dVg + t2.dIa_dVs + t2.dIa_dVa;
             const double q1k = t1.dIs_dVg + t1.dIs_dVs + t1.dIs_dVa, q2k = t2.dIs_dVg + t2.dIs_dVs + t2.dIs_dVa;
-            J[0][0] = 2.0 * a_ * (-a_ * t1.dIa_dVa - a_ * t2.dIa_dVa) - gq - gSh;
+            J[0][0] = 2.0 * a_ * (-a_ * t1.dIa_dVa - a_ * t2.dIa_dVa) - gq - gSh - gCore;
             J[0][1] = -2.0 * a_ * (s1k - s2k);
             J[0][2] = 2.0 * a_ * t1.dIa_dVs;
             J[0][3] = -2.0 * a_ * t2.dIa_dVs;

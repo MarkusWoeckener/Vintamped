@@ -102,6 +102,10 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   the voice-coil inductance needs a current path; without one the ideal model has
   no bounded solution and produces flyback of several kV. 200 pF is a typical
   guitar-OT value; its resonance with the voice coil lies above 20 kHz.
+- **Not from the AC30 documents:** 50k anode-to-anode core-loss resistance
+  (about 100 R at the 8 R tap). It damps the ringing of that capacitance with the
+  voice coil while both sides are cut off (blocking at high volume); without it
+  the output showed spikes up to 1.7x the normal peak.
 - Voice-coil load in the output solve: Re/Le of the selected cabinet (backward
   Euler companion), in series with the speaker back-EMF. The AC30 source impedance
   at the 8 R tap is about 85-90 R (pentodes, no feedback), so 94 % of the back-EMF
