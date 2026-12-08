@@ -26,7 +26,7 @@
 * **Flat APVTS Parameter Scheme:** Eindeutige, flache Parameter-IDs (`rig_preset`, `pedal_type`, `preamp_type`, `poweramp_type`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`, `gain`, `bass`, `middle`, `treble`, `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`) für DAW-Kompatibilität.
 
 ### Modellvarianten
-* **JCM800 2204 / 2203:** Der JCM800 verwendet als Referenz den **2204** (50 W, zwei EL34, `PowerampType::EL34_50W`, `PowerampEL34_2204`); das Werkspreset „81 JCM800“ nutzt ihn. Der **2203** (100 W, vier EL34, `PowerampType::EL34_100W`, `PowerampEL34`) bleibt als Endstufe wählbar. Vorstufe, Phasendreher und NFB/Presence sind laut gemeinsamer 1981-Zeichnung für beide Modelle gleich. Quellen: docs/jcm800-2204-output-stage.md.
+* **JCM800 2204 / 2203:** Der JCM800 verwendet als Referenz den **2204** (50 W, zwei EL34, `PowerampType::EL34_50W`, `PowerampEL34_2204`); das Werkspreset „81 JCM800“ nutzt ihn. Der **2203** (100 W, vier EL34, `PowerampType::EL34_100W`, `PowerampEL34`) bleibt als Endstufe wählbar. Vorstufe, Phasendreher und NFB/Presence sind laut den Marshall-Zeichnungen (Vorstufe 1981 „50W & 100W“, Endstufen „2203 STD“ und „2204 STD“) für beide Modelle gleich. Quellen: docs/jcm800-2204-output-stage.md.
 
 ### Speaker & Akustik
 * **Klippel Non-linear Speaker:** Physikalische Simulation von Auslenkung $x$, Membran-Nichtlinearität $K_{ms}(x)$ und Gegeninduktion (Back-EMF) zurück in den Amp.

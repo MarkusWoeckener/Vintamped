@@ -16,14 +16,19 @@ namespace dsp::circuits::poweramps {
  * 2203 100 W stage (PowerampEL34) is kept unchanged.
  *
  * Sources (component values; see docs/jcm800-2204-output-stage.md):
- *  [M81] Marshall Amplification Ltd., JCM800 Lead Series power amp & PSU,
- *        1981 drawing for "2x or 4x EL34" (2203 and 2204 share one drawing),
- *        and the preamp drawing "JCM800 Lead Series 50W & 100W Preamp"
- *        (Drawing 1, 24-4-81). Topology, PI, NFB and presence network are
- *        therefore taken from the existing 2203 model (Drawing 2), which uses
- *        the same parts: R22 = 100k from the 4 Ohm tap, R23 = 4.7k,
- *        C17 = 0.1 uF, VR6 = 22k presence, C14/C16 = 22 nF, R24/R25 = 220k,
- *        5.6k grid stoppers and 1k 5 W screen resistors per tube.
+ *  [M89] Marshall, "2204 STD Output Stage & PSU", issue 1 19-5-88 CPV,
+ *        issue 2 18-6-89 CPV (drtube.com/schematics/marshall/2204pwrm.gif),
+ *        read 2026-12-08: V3 ECC83 LTP with R18 82k / R21 100k plates,
+ *        R16 470, R20 10k tail, R17/R19 1M, C9 .022u, C15 .1u; C14/C16 .022u,
+ *        C18 47p, R24/R25 220k grid leaks, R31/R32 5k6 stoppers, V4/V5 EL34
+ *        (one per side), R33/R34 1k 5W screens; R22 100k from the 4 Ohm (Ye)
+ *        tap, R23 4k7, C17 .1u, VR6 22k presence; R29 10k PI dropper;
+ *        C22 and C23 50+50u either side of T3 choke; 4x 1N4007 rectifier;
+ *        output TX 789-139; bias R26 56k / R27 15k / RV1 22k lin (adjustable,
+ *        so the idle current, not a printed voltage, defines the bias).
+ *        These are the same values as the 2203 drawing the existing PI/NFB
+ *        model was built from. The drawing prints no DC voltages and no OT
+ *        impedance.
  *  [AB]  ampbooks.com, "Marshall JCM800 Model 2204 Power Amp": 345-0-345 V
  *        PT, ~460 V plate B+, ~455 V after the choke, 1k screen resistors,
  *        3.2k plate-to-plate OT (800 Ohm per tube in class B), idle ~40 mA,
