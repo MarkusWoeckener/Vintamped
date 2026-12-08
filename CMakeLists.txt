@@ -302,9 +302,25 @@ if(BUILD_PLUGIN)
     FetchContent_MakeAvailable(JUCE)
 
     # Release identity is embedded in every loaded editor, including test hosts.
-    set(WDF_RELEASE_TIME "23.11.2026 23:17:03 MEZ")
     configure_file(src/plugin/ReleaseInfo.h.in generated/ReleaseInfo.h @ONLY)
     include_directories("${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+    # Build identity (git branch, commit, local changes, build time) shown in the
+    # editor. Refreshed on every build, rewritten only when the source state changes.
+    set(WDF_BUILD_INFO_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/BuildInfo.cpp")
+    add_custom_target(wdf_build_info_stamp
+        COMMAND "${CMAKE_COMMAND}"
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DOUTPUT=${WDF_BUILD_INFO_CPP}
+            -DSTATE=${CMAKE_CURRENT_BINARY_DIR}/generated/BuildInfo.state
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/WriteBuildInfo.cmake"
+        BYPRODUCTS "${WDF_BUILD_INFO_CPP}"
+        COMMENT "WDF build identity"
+        VERBATIM
+    )
+    add_library(wdf_build_info STATIC "${WDF_BUILD_INFO_CPP}" src/plugin/BuildInfo.h)
+    target_include_directories(wdf_build_info PUBLIC src/plugin)
+    add_dependencies(wdf_build_info wdf_build_info_stamp)
 
     # Plugin Target
     juce_add_plugin(WDFGuitarRig
@@ -357,6 +373,7 @@ if(BUILD_PLUGIN)
     )
 
     target_link_libraries(WDFGuitarRig PRIVATE
+        wdf_build_info
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -383,6 +400,7 @@ if(BUILD_PLUGIN)
         src/dsp
     )
     target_link_libraries(ui_presets_tests PRIVATE
+        wdf_build_info
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -400,6 +418,7 @@ if(BUILD_PLUGIN)
         src/dsp
     )
     target_link_libraries(buffer_stress_tests PRIVATE
+        wdf_build_info
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -421,6 +440,7 @@ if(BUILD_PLUGIN)
         $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
     )
     target_link_libraries(cpu_throughput_tests PRIVATE
+        wdf_build_info
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -442,6 +462,7 @@ if(BUILD_PLUGIN)
         $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
     )
     target_link_libraries(denormal_rt_tests PRIVATE
+        wdf_build_info
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -464,6 +485,7 @@ if(BUILD_PLUGIN)
         target_compile_options(acceptance_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
     endif()
     target_link_libraries(acceptance_tests PRIVATE
+        wdf_build_info
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -485,6 +507,7 @@ if(BUILD_PLUGIN)
         $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
     )
     target_link_libraries(bench_cpu_models PRIVATE
+        wdf_build_info
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
