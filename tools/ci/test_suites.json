@@ -132,27 +132,11 @@
     "wdf_nonlinear_tests": {
       "reason": "Red at 0.9.20 baseline: generic 12AX7 Koren LUT error, harmonic ratio and overdrive bound gates."
     },
-    "poweramps_tests": {
-      "reason": "Red at 0.9.20 baseline: JCM800 4x EL34 silence sag invariance gate."
-    },
-    "jcm800_pi_tests": {
-      "reason": "Red at 0.9.20 baseline: EL34 anode/screen operating points 0-4 outside tolerance (docs/implementation-status.md: old JCM800 model tests red)."
-    },
     "tetrode_5881_tests": {
       "reason": "Red at 0.9.20 baseline: manufacturer holdout 27 (Ia, Vg 0 V) outside limit; documented in docs/status-2026-11-01.md."
     },
     "tetrode_5881_fast_tests": {
       "reason": "Same documented 5881 manufacturer holdout as tetrode_5881_tests."
-    },
-    "spectral_purity_tests": {
-      "reason": "Red at 0.9.20 baseline once assertions are enabled: JCM800 High Gain shows parasitic spikes above -75 dB around 2-2.4 kHz (assert in tests/diagnose_noise.cpp). The gate is an assert, so earlier NDEBUG builds hid it.",
-      "exit_codes": [
-        3,
-        3221226505,
-        -6,
-        134
-      ],
-      "log_match": "[Aa]ssertion.*parasiticCount == 0"
     }
   }
 }

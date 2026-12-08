@@ -355,7 +355,9 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
 
     // Dynamic Host Latency Compensation Update on Oversampling Toggle
     if (oversamplingEnabled != lastOversamplingEnabled_) {
-        setLatencySamples(oversamplingEnabled ? 5 : 0);
+        setLatencySamples(oversamplingEnabled
+            ? static_cast<int>(std::round(dsp::wdf::Oversampler4x::getLatencyInSamples()))
+            : 0);
         lastOversamplingEnabled_ = oversamplingEnabled;
     }
 

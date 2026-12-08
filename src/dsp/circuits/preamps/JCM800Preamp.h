@@ -348,7 +348,10 @@ private:
             const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
             const float F3 = vk2b - Rk2b * (ia2b + ig2b);
 
-            if (std::abs(F1) < 1.0e-3f && std::abs(F2) < 1.0e-2f && std::abs(F3) < 1.0e-2f) break;
+            // At least one Newton correction per sample (see TriodeStage):
+            // accepting the warm start on the loose residual test makes the
+            // V2a/V2b solution stick and adds history-dependent noise.
+            if (iter > 0 && std::abs(F1) < 1.0e-3f && std::abs(F2) < 1.0e-2f && std::abs(F3) < 1.0e-2f) break;
 
             const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
             const float J12 = -Rk2a * gp2a;

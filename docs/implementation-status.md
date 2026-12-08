@@ -46,7 +46,7 @@ Erledigt: 1, 2, 3, 4, 6, 7. Offen: 5 (Normal-/Vib-Kanal, Master nicht original),
 
 ## JCM800 2203: 63% (5/8)
 
-1981-2203-Referenz, vier EL34 (100W-Schaltung). PI, C18, Gitterstroeme, NFB/Presence bearbeitet. Generische/fittierte Roehrenkennlinien; drei alte Modelltests rot. Low-Input-Umschaltung und vollstaendige Originalbedienung offen.
+1981-2203-Referenz, vier EL34 (100W-Schaltung). PI, C18, Gitterstroeme, NFB/Presence bearbeitet. EL34-Kennlinie auf den Mullard-Tabellenwert (100 mA bei -13,5 V) verankert, jcm800_pi und poweramps gruen (2026-12-08). Endstufe bildet den 2203 (100 W) ab; ein 2204 (50 W, 2x EL34) ist als eigenes Ticket geplant. Low-Input-Umschaltung und vollstaendige Originalbedienung offen.
 
 Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
 
