@@ -261,6 +261,11 @@ void testCompleteAmp() {
     preamps::BlackfacePreamp pre;
     pre.prepare(kRate);
     pre.setVolume(0.6f);
+    // Reverb pedal closed (V4a grid grounded): with it open the 4AB3C1B tail of the
+    // full-drive burst bleeds through the shared V4a/V4b cathode even at REVERB 0 and its
+    // 4 kHz spring content shows up in the second difference below. The period-2 check
+    // with the tank running is in test_ab763_channels.cpp (Nyquist bin).
+    pre.setReverbFootswitch(false);
     AB763Amplifier amp;
     amp.prepare(kRate);
     amp.reset(pre);

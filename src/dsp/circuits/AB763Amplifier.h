@@ -29,8 +29,8 @@ namespace dsp::circuits {
  * the output transformer and the speaker load are the existing generic
  * Poweramp6V6 models; the 6V6 screen current is the RCA 6V6GT class AB1
  * zero-signal ratio (4 mA screen / 70 mA plate for the pair); the bias rail is
- * an ideal -35 V source; tremolo, the Normal-channel signal path and the
- * original spring tank are not modelled.
+ * an ideal -35 V source. Node B also feeds the reverb driver V3 (TR4 into the
+ * 4AB3C1B tank) and the tremolo V5 inside the preamp model.
  */
 class AB763Amplifier {
 public:
@@ -64,6 +64,7 @@ public:
         Loads loads{};
         double phase = 0.0;
         for (int pass = 0; pass < 4; ++pass) {
+            preamp.setNominalSupplyVoltageB(rails.screen);
             preamp.setNominalSupplyVoltage(rails.preamp);
             pi_.reset(rails.phaseInverter, rails.bias);
             double ip = 0.024;
@@ -81,6 +82,7 @@ public:
             quiescentPlate_ = ip;
         }
         // Final stage equilibria at the settled rails; the supply keeps its state.
+        preamp.setNominalSupplyVoltageB(rails.screen);
         preamp.setNominalSupplyVoltage(rails.preamp);
         pi_.reset(rails.phaseInverter, rails.bias);
         transformer_.reset();
@@ -104,6 +106,7 @@ public:
         // 2. Preamp up to the PI grid, fed by node D.
         preamp.setPICoupled(true);
         preamp.setSupplyVoltage(rails.preamp);
+        preamp.setSupplyVoltageB(rails.screen);
         (void)preamp.processSample(input);
         const double es = preamp.getPIGridSourceVoltage();
         const double rs = preamp.getPIGridSourceResistance();

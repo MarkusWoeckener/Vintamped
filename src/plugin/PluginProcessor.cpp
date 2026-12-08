@@ -28,6 +28,9 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     bassmanGroundParam_=apvts_.getRawParameterValue("bassman_ground");
     normalVolumeParam_ = apvts_.getRawParameterValue("volume_normal");
     inputChannelParam_ = apvts_.getRawParameterValue("amp_input");
+    normalTrebleParam_ = apvts_.getRawParameterValue("treble_normal");
+    normalBassParam_ = apvts_.getRawParameterValue("bass_normal");
+    reverbPedalParam_ = apvts_.getRawParameterValue("reverb_footswitch");
     gainParam_ = apvts_.getRawParameterValue("gain");
     bassParam_ = apvts_.getRawParameterValue("bass");
     middleParam_ = apvts_.getRawParameterValue("middle");
@@ -234,6 +237,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_power",1}, "Bassman Power", true));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_standby_play",1}, "Bassman Standby Play", true));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"bassman_ground",1}, "Bassman Ground", juce::StringArray{"AC SWITCH SIDE", "FUSE SIDE"}, 0));
+    // Append only: AB763 Normal channel tone controls and the original reverb pedal (#30, #32).
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"treble_normal",1}, "Normal Treble", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"bass_normal",1}, "Normal Bass", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"reverb_footswitch",1}, "Reverb Footswitch", true));
     return { params.begin(), params.end() };
 }
 
@@ -398,6 +405,9 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         rig.setTremolo(tremoloSpeedParam_->load(),tremoloIntensityParam_->load(),tremoloEnabledParam_->load()>.5f);
         rig.setTargetNormalVolume(normalVolumeParam_->load(std::memory_order_relaxed));
         rig.setInputChannel(static_cast<int>(std::round(inputChannelParam_->load(std::memory_order_relaxed))));
+        rig.setNormalTreble(normalTrebleParam_->load(std::memory_order_relaxed));
+        rig.setNormalBass(normalBassParam_->load(std::memory_order_relaxed));
+        rig.setReverbFootswitch(reverbPedalParam_->load(std::memory_order_relaxed)>.5f);
     }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
@@ -462,6 +472,9 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
     setParam("bassman_ground", 0.f);
     setParam("volume_normal", cfg.gain);
     setParam("amp_input", 0.0f);
+    setParam("treble_normal", cfg.treble);
+    setParam("bass_normal", cfg.bass);
+    setParam("reverb_footswitch", 1.f);
     setParam("bass", cfg.bass);
     setParam("middle", cfg.middle);
     setParam("treble", cfg.treble);

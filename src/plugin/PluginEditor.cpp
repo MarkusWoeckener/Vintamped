@@ -1012,6 +1012,13 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     addAndMakeVisible(tremoloButton_);
     tremoloAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"tremolo_enabled",tremoloButton_);
     setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOL");
+    setupKnob(normalTrebleKnob_, "treble_normal", "NORMAL TREBLE");
+    setupKnob(normalBassKnob_, "bass_normal", "NORMAL BASS");
+    reverbPedalButton_.setButtonText("REVERB / FOOTSWITCH");
+    reverbPedalButton_.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
+    reverbPedalButton_.setTooltip("Original-Hallpedal des Deluxe Reverb: aus = V4a-Gitter an Masse, der Tank klingt weiter.");
+    addAndMakeVisible(reverbPedalButton_);
+    reverbPedalAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"reverb_footswitch",reverbPedalButton_);
     setupComboBox(inputChannelBox_, "amp_input", "EINGANG / KABEL", {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"});
     for(auto* button : {&bassmanPowerButton_, &bassmanStandbyButton_}) {
         button->setClickingTogglesState(true);
@@ -2106,11 +2113,22 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     hideKnob(sagKnob_);
     hideKnob(normalVolumeKnob_);
     hideKnob(tremoloSpeedKnob_);hideKnob(tremoloIntensityKnob_);
-    tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::JTM45);
+    hideKnob(normalTrebleKnob_);hideKnob(normalBassKnob_);
+    const bool ab763 = preamp == dsp::circuits::PreampType::BlackfaceAB763;
+    tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::JTM45 || ab763);
+    tremoloButton_.setTooltip(ab763 ? "Original-Vibratopedal des Deluxe Reverb (geschlossen = an): V5-Oszillator, Neon/LDR im Vibrato-Kanal."
+                                    : "Original-Tremolo auf Kanal II (Normal); Speed und Intensity auf der Frontplatte.");
     tremoloButton_.setBounds(int(faceX+420*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
+    reverbPedalButton_.setVisible(ab763);
+    reverbPedalButton_.setBounds(int(faceX+690*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
     const bool dual = preamp == dsp::circuits::PreampType::Tweed5F6A || preamp == dsp::circuits::PreampType::JTM45;
-    inputChannelBox_.comboBox.setVisible(dual);
-    inputChannelBox_.label.setVisible(dual);
+    {   // The AB763 uses the same five jack choices with its own channel names.
+        static const char* const generic[] = {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"};
+        static const char* const deluxe[] = {"Vibrato Input 1", "Normal Input 1", "Input 1 beide (Y)", "Vibrato Input 2", "Normal Input 2"};
+        for (int i = 0; i < 5; ++i) inputChannelBox_.comboBox.changeItemText(i + 1, ab763 ? deluxe[i] : generic[i]);
+    }
+    inputChannelBox_.comboBox.setVisible(dual || ab763);
+    inputChannelBox_.label.setVisible(dual || ab763);
     inputChannelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
     inputChannelBox_.label.setBounds(int(faceX), int(faceY + faceH + 12*scale), int(175*scale), int(28*scale));
     inputChannelBox_.comboBox.setBounds(int(faceX + 180*scale), int(faceY + faceH + 12*scale), int(225*scale), int(28*scale));
@@ -2135,10 +2153,10 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         hideKnob(middleKnob_);
         hideKnob(presenceKnob_);
 
-        // --- 4-Slot Layout: Blackface '65 Deluxe Reverb ---
-        // Slots: [VOLUME / GAIN] [TREBLE] [BASS] [REVERB (AKG)]. The AB763 has no
-        // master volume, so the MASTER knob is hidden (as for Bassman/JTM45).
-        // Ineffective Dwell and Tank selector are hidden/deactivated for the single AKG BX20 model
+        // --- 9-Slot Layout: Blackface '65 Deluxe Reverb, original front panel ---
+        // Normal: [VOLUME] [TREBLE] [BASS]  Vibrato: [VOLUME] [TREBLE] [BASS] [REVERB] [SPEED] [INTENSITY].
+        // REVERB is the amp's own reverb pot (4AB3C1B tank). No master, no dwell control,
+        // no tank selector on the original.
         reverbTypeBox_.comboBox.setVisible(false);
         reverbTypeBox_.comboBox.setEnabled(false);
         reverbTypeBox_.label.setVisible(false);
@@ -2146,15 +2164,14 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         reverbTypeBox_.label.setBounds(0, 0, 0, 0);
         hideKnob(reverbDwellKnob_);
 
-        const float colSpacing = 14.0f * scale;
-        const float totalColWidth = faceW - 24.0f * scale;
-        const float colW = (totalColWidth - 3.0f * colSpacing) / 4.0f;
-        const float startX = faceX + 12.0f * scale;
-
-        showAndLayoutKnob(gainKnob_, startX, colW);
-        showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing), colW);
-        showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing) * 2.0f, colW);
-        showAndLayoutKnob(reverbMixKnob_, startX + (colW + colSpacing) * 3.0f, colW);
+        const float colSpacing = 8.0f * scale;
+        const float totalColWidth = faceW - 20.0f * scale;
+        const float colW = (totalColWidth - 8.0f * colSpacing) / 9.0f;
+        const float startX = faceX + 10.0f * scale;
+        KnobControl* controls[] = {&normalVolumeKnob_, &normalTrebleKnob_, &normalBassKnob_,
+                                   &gainKnob_, &trebleKnob_, &bassKnob_, &reverbMixKnob_,
+                                   &tremoloSpeedKnob_, &tremoloIntensityKnob_};
+        for (int i = 0; i < 9; ++i) showAndLayoutKnob(*controls[i], startX + i * (colW + colSpacing), colW);
         hideKnob(masterKnob_);
     } else {
         // Amps without onboard spring reverb: hide reverb controls
@@ -2252,6 +2269,7 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
 
     gainKnob_.label.setText(getGainKnobLabel(), juce::dontSendNotification);
     normalVolumeKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::JTM45 ? "LOUDNESS II" : "NORMAL VOL", juce::dontSendNotification);
+    reverbMixKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::BlackfaceAB763 ? "REVERB" : "REVERB (AKG)", juce::dontSendNotification);
     bassKnob_.label.setText(getBassKnobLabel(), juce::dontSendNotification);
     middleKnob_.label.setText(getMiddleKnobLabel(), juce::dontSendNotification);
     trebleKnob_.label.setText(getTrebleKnobLabel(), juce::dontSendNotification);
@@ -2281,6 +2299,7 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
 
     styleAmpKnob(gainKnob_);
     styleAmpKnob(normalVolumeKnob_);
+    styleAmpKnob(normalTrebleKnob_);styleAmpKnob(normalBassKnob_);
     styleAmpKnob(tremoloSpeedKnob_);styleAmpKnob(tremoloIntensityKnob_);
     styleAmpKnob(bassKnob_);
     styleAmpKnob(middleKnob_);

@@ -127,18 +127,27 @@ public:
             }
         }
 
+        for (int i = 0; i < 4; ++i)
+            for (int j = 0; j < 4; ++j) H0_[i][j] = H_out_[i][j];
+        nodeXG_ = g_trem_;
+
         setReverbPot(reverbPot_);
         findDCEquilibrium();
 
+        // TR4 (125A20B, N = 53.385) feeding the 4AB3C1B input coil (issue #32): the primary sees
+        // its 1.5k copper resistance, the 25 H magnetizing inductance and, in parallel, the
+        // reflected input coil (0.81 Ohm, 1.27 mH; 8 Ohm at 1 kHz) as a series R-L branch.
         const double dt = 1.0 / sampleRate_;
         constexpr double Lm = 25.0;
+        constexpr double N2 = kTR4Turns * kTR4Turns;
         default_R_dc_ = 1500.0;
-        default_R_ref_ = 53.385 * 53.385 * 8.0;
         default_gm_ = dt / (2.0 * Lm);
-        default_G_ac_ = (1.0 / default_R_ref_) + default_gm_;
+        coilR_ = N2 * kCoilR;
+        coilZL_ = 2.0 * N2 * kCoilL / dt;
+        coilG_ = 1.0 / (coilR_ + coilZL_);
+        default_G_ac_ = default_gm_ + coilG_;
         default_R_ac_ = 1.0 / default_G_ac_;
         default_R_th_ = default_R_dc_ + default_R_ac_;
-        default_Vb_ = 410.0;
 
         defaultDriverStage_.prepare(sampleRate_);
         reset();
@@ -200,11 +209,15 @@ public:
         havePrevious_ = false;
         outX_ = outY_ = outN1_ = outZ_ = outDVpb_ = outDVp1_ = 0.0;
         vOutSend_ = 0.0f;
+        // Driver quiescent point at the present node B (otherwise the first samples settle
+        // from the stage's construction value and kick the tank).
+        defaultDriverStage_.setSupplyVoltage(static_cast<float>(default_Vb_));
         defaultDriverStage_.reset();
 
         const float ia0 = defaultDriverStage_.getDCAnodeCurrent();
         default_im_ = ia0;
         default_Ihist_m_ = ia0;
+        coilI_ = 0.0; coilVL_ = 0.0; coilJ_ = 0.0;
         updateDefaultDriverTheveninSource();
     }
 
@@ -541,7 +554,10 @@ public:
     }
 
     inline void updateDefaultDriverTheveninSource() noexcept {
-        defaultDriverStage_.setDynamicPlateLoad(static_cast<float>(default_Vb_ + default_R_ac_ * default_Ihist_m_), static_cast<float>(default_R_th_));
+        // Primary winding: i = G vW + J (magnetizing + reflected coil companions);
+        // with vW = Vb - Rdc i - vp the plate sees Vth = Vb + J/G behind Rdc + 1/G.
+        const double J = default_Ihist_m_ + coilJ_;
+        defaultDriverStage_.setDynamicPlateLoad(static_cast<float>(default_Vb_ + default_R_ac_ * J), static_cast<float>(default_R_th_));
     }
 
     inline void commitDefaultDriverTransformerStep() noexcept {
@@ -550,7 +566,32 @@ public:
         const double vL = (default_Vb_ - default_R_dc_ * ia) - vp;
         default_im_ = default_gm_ * vL + default_Ihist_m_;
         default_Ihist_m_ = default_im_ + default_gm_ * vL;
+        // Reflected input-coil branch (trapezoidal series R-L).
+        coilI_ = coilG_ * vL + coilJ_;
+        coilVL_ = vL - coilR_ * coilI_;
+        coilJ_ = coilG_ * (coilZL_ * coilI_ + coilVL_);
         updateDefaultDriverTheveninSource();
+    }
+
+    /** Current in the tank input coil (TR4 secondary), A. */
+    [[nodiscard]] double getTankDriveCurrent() const noexcept { return coilI_ * kTR4Turns; }
+    /** Node B for the reverb driver plate (through TR4) for the next sample. */
+    void setDriverSupplyVoltage(double vb) noexcept { default_Vb_ = vb; }
+
+    /**
+     * Tremolo (issue #31): conductance from node X to ground. The network matrix holds the
+     * plain 50k INTENSITY pot; any other value is a rank-1 update of the inverse
+     * (Sherman-Morrison, A is symmetric).
+     */
+    void setNodeXConductance(double g) noexcept {
+        if (g == nodeXG_) return;
+        nodeXG_ = g;
+        const double dg = g - g_trem_;
+        const double den = 1.0 + dg * H0_[0][0];
+        if (!(std::abs(den) > 1.0e-15)) return;
+        const double k = dg / den;
+        for (int i = 0; i < 4; ++i)
+            for (int j = 0; j < 4; ++j) H_out_[i][j] = H0_[i][j] - k * H0_[i][0] * H0_[0][j];
     }
 
     [[nodiscard]] inline OutputSample processSample(float vNormIn, float vVibIn, float vTankIn) noexcept {
@@ -933,9 +974,14 @@ private:
                                          wdf::make12AT7ParallelParams(), 1500.0f};
 
     // TR4 Transformer parameters & state for defaultDriverStage_
-    double default_Vb_ = 410.0;
+    static constexpr double kTR4Turns = 53.385;
+    static constexpr double kCoilR = 0.81;      // Accutronics type 4 input A, DC resistance
+    static constexpr double kCoilL = 1.27e-3;   // Accutronics type 4 input A, inductance
+    double coilR_ = 0.0, coilZL_ = 0.0, coilG_ = 0.0, coilI_ = 0.0, coilVL_ = 0.0, coilJ_ = 0.0;
+    double H0_[4][4]{};
+    double nodeXG_ = 0.0;
+    double default_Vb_ = 415.0;
     double default_R_dc_ = 1500.0;
-    double default_R_ref_ = 53.385 * 53.385 * 8.0;
     double default_R_th_ = 24200.0;
     double default_R_ac_ = 22700.0;
     double default_G_ac_ = 0.0;
