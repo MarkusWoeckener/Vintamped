@@ -2234,7 +2234,7 @@ dsp::circuits::PowerampType WDFGuitarRigAudioProcessorEditor::getCurrentPoweramp
         case 1: return dsp::circuits::PowerampType::_6L6_45W;
         case 2: return dsp::circuits::PowerampType::KT66_30W;
         case 3: return dsp::circuits::PowerampType::EL84_30W_ClassA;
-        case 4: return dsp::circuits::PowerampType::EL34_50W;
+        case 4: return dsp::circuits::PowerampType::EL34_100W;
         default: return dsp::circuits::PowerampType::_6V6_22W;
     }
 }
@@ -2436,7 +2436,7 @@ juce::String WDFGuitarRigAudioProcessorEditor::getPowerampSectionTitle() const {
                 : "4. POWERAMP: 6L6 (45W P-P)";
         case dsp::circuits::PowerampType::KT66_30W: return "4. POWERAMP: KT66 (30W P-P)";
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return "4. POWERAMP: EL84 (CLASS-A)";
-        case dsp::circuits::PowerampType::EL34_50W:
+        case dsp::circuits::PowerampType::EL34_100W:
         default: return "4. POWERAMP: 4x EL34 (100W P-P)";
     }
 }
@@ -2470,7 +2470,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPowerampSectionAccent() const 
         case dsp::circuits::PowerampType::_6L6_45W: return juce::Colour(0xffc99b53);
         case dsp::circuits::PowerampType::KT66_30W: return juce::Colour(0xffd4af37);
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return juce::Colour(0xff8a2327);
-        case dsp::circuits::PowerampType::EL34_50W:
+        case dsp::circuits::PowerampType::EL34_100W:
         default: return juce::Colour(0xffe0ba55);
     }
 }
@@ -2596,7 +2596,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPowerampBgTop() const noexcept
         case dsp::circuits::PowerampType::_6L6_45W: return juce::Colour(0xff1b1612);
         case dsp::circuits::PowerampType::KT66_30W: return juce::Colour(0xff181612);
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return juce::Colour(0xff171012);
-        case dsp::circuits::PowerampType::EL34_50W:
+        case dsp::circuits::PowerampType::EL34_100W:
         default: return juce::Colour(0xff181612);
     }
 }
@@ -2607,7 +2607,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPowerampBgBottom() const noexc
         case dsp::circuits::PowerampType::_6L6_45W: return juce::Colour(0xff110d0a);
         case dsp::circuits::PowerampType::KT66_30W: return juce::Colour(0xff100e0a);
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return juce::Colour(0xff100a0b);
-        case dsp::circuits::PowerampType::EL34_50W:
+        case dsp::circuits::PowerampType::EL34_100W:
         default: return juce::Colour(0xff100e0a);
     }
 }
@@ -2618,7 +2618,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPowerampPillTop() const noexce
         case dsp::circuits::PowerampType::_6L6_45W: return juce::Colour(0xff3c2c1a);
         case dsp::circuits::PowerampType::KT66_30W: return juce::Colour(0xff332811);
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return juce::Colour(0xff361214);
-        case dsp::circuits::PowerampType::EL34_50W:
+        case dsp::circuits::PowerampType::EL34_100W:
         default: return juce::Colour(0xff382e14);
     }
 }
@@ -2629,7 +2629,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPowerampPillBottom() const noe
         case dsp::circuits::PowerampType::_6L6_45W: return juce::Colour(0xff261b0f);
         case dsp::circuits::PowerampType::KT66_30W: return juce::Colour(0xff1e1708);
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return juce::Colour(0xff20090a);
-        case dsp::circuits::PowerampType::EL34_50W:
+        case dsp::circuits::PowerampType::EL34_100W:
         default: return juce::Colour(0xff201a08);
     }
 }
@@ -2640,7 +2640,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPowerampBorderColour() const n
         case dsp::circuits::PowerampType::_6L6_45W: return juce::Colour(0xff523e25);
         case dsp::circuits::PowerampType::KT66_30W: return juce::Colour(0xff4a3a19);
         case dsp::circuits::PowerampType::EL84_30W_ClassA: return juce::Colour(0xff481a1c);
-        case dsp::circuits::PowerampType::EL34_50W:
+        case dsp::circuits::PowerampType::EL34_100W:
         default: return juce::Colour(0xff4e3e1c);
     }
 }

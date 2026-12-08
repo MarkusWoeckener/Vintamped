@@ -534,7 +534,7 @@ void testDynamicPresetSwitching() {
             if (nextPreset == dsp::circuits::RigPreset::Custom) {
                 rig.setCustomRig(dsp::circuits::PedalType::TrebleBooster,
                                  dsp::circuits::PreampType::BlackfaceAB763,
-                                 dsp::circuits::PowerampType::EL34_50W);
+                                 dsp::circuits::PowerampType::EL34_100W);
             } else {
                 rig.setRigPreset(nextPreset);
             }
@@ -628,7 +628,7 @@ void testPedalToAmpInputImpedanceCoupling() {
     // 1. Buffered Pedal (TS9, Rout ~ 100 Ohm) into JCM800 (Rleak = 1M, Rstopper = 68k, Cin = 210pF)
     rig.setCustomRig(dsp::circuits::PedalType::TS9,
                      dsp::circuits::PreampType::JCM800,
-                     dsp::circuits::PowerampType::EL34_50W);
+                     dsp::circuits::PowerampType::EL34_100W);
     rig.setPedalLevel(1.0f);
     const float rOutTS9 = rig.getCurrentPedalOutputImpedance();
     const auto specJCM = rig.getPreampInputSpec();
@@ -643,7 +643,7 @@ void testPedalToAmpInputImpedanceCoupling() {
     // 2. Unbuffered Passive Pedal (Fuzz Face, 500k pot at ~50% -> Rout ~ 125k Ohm) into JCM800
     rig.setCustomRig(dsp::circuits::PedalType::FuzzFace,
                      dsp::circuits::PreampType::JCM800,
-                     dsp::circuits::PowerampType::EL34_50W);
+                     dsp::circuits::PowerampType::EL34_100W);
     rig.setPedalLevel(0.40f);
     const float rOutFF = rig.getCurrentPedalOutputImpedance();
     const float lossFF = specJCM.rLeak / (rOutFF + specJCM.rLeak);

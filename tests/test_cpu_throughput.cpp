@@ -235,7 +235,7 @@ void benchmarkWorstCaseModularChain() {
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Custom));
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::FuzzFace));
     setChoice("preamp_type", static_cast<float>(dsp::circuits::PreampType::AC30TopBoost));
-    setChoice("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::EL34_50W));
+    setChoice("poweramp_type", static_cast<float>(dsp::circuits::PowerampType::EL34_100W));
     setChoice("cab_type", static_cast<float>(dsp::circuits::CabType::Vintage30_4x12));
 
     if (auto* osParam = apvts.getParameter("oversampling_enabled")) {
