@@ -221,6 +221,19 @@ if(NOT MSVC)
     target_compile_options(jcm800_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+# Marshall JCM800 Model 2204 (50 W, 2x EL34) Output Stage Verification (#24)
+add_executable(jcm800_2204_tests
+    tests/test_jcm800_2204.cpp
+)
+target_include_directories(jcm800_2204_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(jcm800_2204_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(jcm800_2204_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

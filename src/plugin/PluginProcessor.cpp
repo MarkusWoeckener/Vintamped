@@ -67,7 +67,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "preamp_type", 1 },
         "Preamp Type",
-        juce::StringArray{ "Blackface AB763", "Bassman 5F6-A", "JTM45", "AC30 Top Boost", "JCM800 2203" },
+        juce::StringArray{ "Blackface AB763", "Bassman 5F6-A", "JTM45", "AC30 Top Boost", "JCM800 2203/2204" },
         0
     ));
 
@@ -75,7 +75,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "poweramp_type", 1 },
         "Poweramp Type",
-        juce::StringArray{ "6V6 22W", "5881 / 6L6", "KT66 30W", "EL84 30W", "4x EL34 100W" },
+        juce::StringArray{ "6V6 22W", "5881 / 6L6", "KT66 30W", "EL84 30W", "4x EL34 100W (2203)", "2x EL34 50W (2204)" },
         0
     ));
 
@@ -364,7 +364,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const auto rigPreset = static_cast<dsp::circuits::RigPreset>(std::clamp(rigPresetIdx, 0, 5));
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, 5));
     const auto preampType = static_cast<dsp::circuits::PreampType>(std::clamp(preampTypeIdx, 0, 4));
-    const auto powerampType = static_cast<dsp::circuits::PowerampType>(std::clamp(powerampTypeIdx, 0, 4));
+    const auto powerampType = static_cast<dsp::circuits::PowerampType>(std::clamp(powerampTypeIdx, 0, 5));
     const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 5));
 
     const bool preservePresetParameters =

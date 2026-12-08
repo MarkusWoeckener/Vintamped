@@ -77,16 +77,16 @@ public:
         vk_ = vk0_;
         vp1_ = vp10_;
         vp2_ = vp20_;
-        u2_ = Vbias_;
-        u1_ = Vbias_;
-        vG2_ = Vbias_;
-        vG1_ = Vbias_;
+        u2_ = vbias_;
+        u1_ = vbias_;
+        vG2_ = vbias_;
+        vG1_ = vbias_;
         vC15_ = vt0_ - vf0_;
         vInPrev_ = 0.0f;
         vInHp_ = 0.0f;
         vC18_ = 0.0f; // u20 - u10
-        vCc1_ = vp10_ - Vbias_;
-        vCc2_ = vp20_ - Vbias_;
+        vCc1_ = vp10_ - vbias_;
+        vCc2_ = vp20_ - vbias_;
         currentSupplyVoltage_ = vb_;
     }
 
@@ -177,15 +177,15 @@ public:
         vk_ = vk0_;
         vp1_ = vp10_;
         vp2_ = vp20_;
-        u2_ = Vbias_;
-        u1_ = Vbias_;
-        vG2_ = Vbias_;
-        vG1_ = Vbias_;
+        u2_ = vbias_;
+        u1_ = vbias_;
+        vG2_ = vbias_;
+        vG1_ = vbias_;
         vC15_ = vt0_ - vf0_;
         vC18_ = 0.0f;
 
-        vCc1_ = vp10_ - Vbias_;
-        vCc2_ = vp20_ - Vbias_;
+        vCc1_ = vp10_ - vbias_;
+        vCc2_ = vp20_ - vbias_;
     }
 
     /**
@@ -199,13 +199,44 @@ public:
             gstop = 0.0f;
             return;
         }
-        constexpr float a = Rstop_ / Rdiode_; // 2800 / 500 = 5.6
+        solveVg(u, vg, ig, gstop, 1.0f / Rdiode_, 1.0f / Rstop_);
+    }
+
+    /**
+     * @brief Same closed form for a configurable number of EL34 per push-pull side.
+     *        Rstop = 5.6k / n and Rdiode = 1000 / n, so Rstop / Rdiode = 5.6 for every n.
+     */
+    static inline void solveVg(float u, float& vg, float& ig, float& gstop,
+                               float invRdiode, float invRstop) noexcept {
+        if (u <= 0.0f) {
+            vg = u;
+            ig = 0.0f;
+            gstop = 0.0f;
+            return;
+        }
+        constexpr float a = Rstop_ / Rdiode_; // 2800 / 500 = 5600 / 1000 = 5.6
         const float disc = 1.0f + 4.0f * a * u;
         const float sqrtDisc = std::sqrt(disc);
         vg = (-1.0f + sqrtDisc) * (1.0f / (2.0f * a));
-        ig = (vg * vg) * (1.0f / Rdiode_);
-        gstop = (1.0f - 1.0f / sqrtDisc) * (1.0f / Rstop_);
+        ig = (vg * vg) * invRdiode;
+        gstop = (1.0f - 1.0f / sqrtDisc) * invRstop;
     }
+
+    /**
+     * @brief Configure the EL34 grid side for the 2203 (2 tubes per side, default)
+     *        or the 2204 (1 tube per side). Both share the 1981 Lead Series output
+     *        drawing ("2x or 4x EL34"): C14/C16 = 22n, R24/R25 = 220k grid leaks and
+     *        one 5.6k stopper per tube. Only the stopper/grid-diode parallel count
+     *        and the bias voltage differ. Call before prepare().
+     */
+    void configureOutputTubes(int tubesPerSide, float biasVoltage) noexcept {
+        const float n = static_cast<float>(std::clamp(tubesPerSide, 1, 2));
+        invRstop_ = 1.0f / (5600.0f / n);
+        invRdiode_ = 1.0f / (1000.0f / n);
+        vbias_ = biasVoltage;
+        reset();
+    }
+    [[nodiscard]] inline float getBiasVoltage() const noexcept { return vbias_; }
 
     /**
      * @brief Process single audio sample through JCM800 2203 LTP Phase Inverter.
@@ -248,16 +279,16 @@ public:
 
         const float G0_u = Gc_ + Gg_ + effGsnub;
 
-        const float rhs2 = Gc_ * (-vCc1_) + Gg_ * Vbias_ + (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
-        const float rhs1 = Gc_ * (-vCc2_) + Gg_ * Vbias_ - (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
+        const float rhs2 = Gc_ * (-vCc1_) + Gg_ * vbias_ + (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
+        const float rhs1 = Gc_ * (-vCc2_) + Gg_ * vbias_ - (mutateC18ConnectionForTest_ ? 0.0f : (Gsnub_ * vC18_));
 
         // Coupled Newton iterations with residual check (bounded to 4 iterations for real-time safety)
         for (int iter = 0; iter < 4; ++iter) {
             // 1. Solve tube grid conduction at current u2, u1
             float vg2_t, ig2, gstop2;
             float vg1_t, ig1, gstop1;
-            solveVg(currU2, vg2_t, ig2, gstop2);
-            solveVg(currU1, vg1_t, ig1, gstop1);
+            solveVg(currU2, vg2_t, ig2, gstop2, invRdiode_, invRstop_);
+            solveVg(currU1, vg1_t, ig1, gstop1, invRdiode_, invRstop_);
 
             // 2. KCL residuals at u2, u1 (grid leak nodes)
             const float Ku2 = Gc_ * currVp1 - (G0_u * currU2 - effGsnub * currU1 + ig2 - rhs2);
@@ -283,9 +314,9 @@ public:
 
             if (disableLoadBackReactionForTest_) {
                 constexpr float G0 = Cc_ * 48000.0f + 1.0f / Rg_;
-                ic1 = Gc_ * Gg_ * (currVp1 - vCc1_ - Vbias_) / G0;
+                ic1 = Gc_ * Gg_ * (currVp1 - vCc1_ - vbias_) / G0;
                 Gload11 = Gc_ * Gg_ / G0;
-                ic2 = Gc_ * Gg_ * (currVp2 - vCc2_ - Vbias_) / G0;
+                ic2 = Gc_ * Gg_ * (currVp2 - vCc2_ - vbias_) / G0;
                 Gload22 = Gc_ * Gg_ / G0;
                 Gcross = 0.0f;
             }
@@ -395,12 +426,12 @@ public:
 
         // Solve final tube grid voltages vg1, vg2 at the tube pins
         float dummy_ig, dummy_gstop;
-        solveVg(u2_, vG2_, dummy_ig, dummy_gstop);
-        solveVg(u1_, vG1_, dummy_ig, dummy_gstop);
+        solveVg(u2_, vG2_, dummy_ig, dummy_gstop, invRdiode_, invRstop_);
+        solveVg(u1_, vG1_, dummy_ig, dummy_gstop, invRdiode_, invRstop_);
 
         if (bypassHighpassForTest_) {
-            vG2_ = (vp1_ - vp1_target) + Vbias_;
-            vG1_ = (vp2_ - vp2_target) + Vbias_;
+            vG2_ = (vp1_ - vp1_target) + vbias_;
+            vG1_ = (vp2_ - vp2_target) + vbias_;
             u2_ = vG2_;
             u1_ = vG1_;
         }
@@ -422,8 +453,8 @@ public:
         const float vt = vk_ - Rk * itot;
         vC15_ = alphaC15_ * vC15_ + (1.0f - alphaC15_) * (vt - vf);
 
-        const float drivePos = vG1_ - Vbias_;
-        const float driveNeg = vG2_ - Vbias_;
+        const float drivePos = vG1_ - vbias_;
+        const float driveNeg = vG2_ - vbias_;
 
         return { drivePos, driveNeg, vG1_, vG2_, u1_, u2_ };
     }
@@ -524,7 +555,10 @@ private:
     static constexpr float Rg_ = 220000.0f;   // 220 kOhm
     static constexpr float Rstop_ = 2800.0f;  // 2.8 kOhm effective stopper (5.6k || 5.6k)
     static constexpr float Rdiode_ = 500.0f;  // 500 Ohm total grid diode parameter (1000 || 1000)
-    static constexpr float Vbias_ = -38.0f;   // Fixed bias voltage (-38V)
+    static constexpr float Vbias_ = -38.0f;   // 2203 fixed bias voltage (-38V)
+    float vbias_ = Vbias_;                    // Active bias (2203 default, 2204 via configureOutputTubes)
+    float invRstop_ = 1.0f / Rstop_;
+    float invRdiode_ = 1.0f / Rdiode_;
 
     float Gc_ = 1.056e-3f;
     float Gg_ = 4.54545e-6f;
