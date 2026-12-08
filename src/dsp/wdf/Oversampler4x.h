@@ -17,7 +17,8 @@ namespace dsp::wdf {
  *  - Stage 1: 1x <-> 2x
  *  - Stage 2: 2x <-> 4x
  * 
- * Provides > 75 dB stopband aliasing suppression with minimal group delay (< 6 samples latency @ 1x).
+ * Decimator stopband: > 70 dB from 30 kHz up (measured at 192 kHz input),
+ * passband flat to 20 kHz; up + down group delay 3.44 samples @ 1x.
  */
 class Oversampler4x {
 public:
@@ -46,11 +47,15 @@ public:
         downS2_A1_.fill(0.0f);
         downS1_A0_.fill(0.0f);
         downS1_A1_.fill(0.0f);
+        downS2_prevOdd_ = 0.0f;
+        downS1_prevOdd_ = 0.0f;
     }
 
     [[nodiscard]] static constexpr float getLatencyInSamples() noexcept {
-        // Group delay of 2-stage polyphase halfband IIR (~5.25 samples at 1x base rate)
-        return 5.25f;
+        // Low-frequency group delay of the up + down chain at the 1x base
+        // rate, measured (100 Hz - 1 kHz): 3.44 samples. The former 5.25 was
+        // never measured; the plugin reports round() of this for PDC.
+        return 3.44f;
     }
 
     /**
@@ -96,12 +101,22 @@ public:
         if (in4x == nullptr || out == nullptr || numSamples == 0) return;
         assert(numSamples <= maxBlockSize_);
 
+        // Polyphase decimator for H(z) = 0.5 * (A0(z^2) + z^-1 * A1(z^2)),
+        // the same halfband filter the upsampler uses:
+        //   y[n] = 0.5 * (A0{x[2n]} + A1{x[2n-1]}).
+        // The A1 branch must see the PREVIOUS odd sample. Feeding it x[2n+1]
+        // instead realises A0(z^2) + z * A1(z^2), which is no halfband
+        // lowpass at all (only ~4 dB rejection at 26 kHz and 60 kHz, -13 dB
+        // droop at 20 kHz) and folded the amp's 4x harmonics back into the
+        // audio band (JCM800 High Gain spikes at 2-2.7 kHz, issue #6).
+
         // --- Stage 2 Downsampling: 4x -> 2x ---
         float* buf2x = buffer2x_.data();
         const size_t numSamples2x = numSamples * 2;
         for (size_t i = 0; i < numSamples2x; ++i) {
             const float x0 = in4x[2 * i];
-            const float x1 = in4x[2 * i + 1];
+            const float x1 = downS2_prevOdd_;
+            downS2_prevOdd_ = in4x[2 * i + 1];
 
             const float y0 = processAllpassCascade(x0, kCoeffsA0, downS2_A0_);
             const float y1 = processAllpassCascade(x1, kCoeffsA1, downS2_A1_);
@@ -112,7 +127,8 @@ public:
         // --- Stage 1 Downsampling: 2x -> 1x ---
         for (size_t i = 0; i < numSamples; ++i) {
             const float x0 = buf2x[2 * i];
-            const float x1 = buf2x[2 * i + 1];
+            const float x1 = downS1_prevOdd_;
+            downS1_prevOdd_ = buf2x[2 * i + 1];
 
             const float y0 = processAllpassCascade(x0, kCoeffsA0, downS1_A0_);
             const float y1 = processAllpassCascade(x1, kCoeffsA1, downS1_A1_);
@@ -165,6 +181,9 @@ private:
     std::array<float, 2> downS2_A1_{};
     std::array<float, 2> downS1_A0_{};
     std::array<float, 2> downS1_A1_{};
+    // One-sample delay of the odd polyphase branch (z^-1 in the decimator).
+    float downS2_prevOdd_ = 0.0f;
+    float downS1_prevOdd_ = 0.0f;
 };
 
 } // namespace dsp::wdf
