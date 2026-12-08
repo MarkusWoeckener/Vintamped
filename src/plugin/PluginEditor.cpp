@@ -3,6 +3,7 @@
 #include "ReleaseInfo.h"
 #include "BuildInfo.h"
 #include "ImplementationStatus.h"
+#include "AmpModels.h"
 
 // =============================================================================
 // VintageChassisLookAndFeel Implementation (Pure-Vector High-DPI Rendering)
@@ -987,14 +988,12 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     startTimerHz(20); // GUI polling; no new allocations/listeners on the audio thread.
 
     // Setup Model and Preset Selectors
+    // Amp selection: each entry is one original amp with its own preamp and power amp
+    // (issue #39). Amps with several factory models switch them on their own panel.
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
-                  { "65 Blackface", "59 Tweed", "Bluesbreaker 1962", "63 AC30", "81 JCM800", "Custom" });
+                  { "65 Blackface", "59 Tweed", "Bluesbreaker 1962", "63 AC30", "81 JCM800" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
                   { "None", "Bluesbreaker", "TS9", "SD1", "FuzzFace", "TrebleBooster" });
-    setupComboBox(preampTypeBox_, "preamp_type", "PREAMP TYPE",
-                  { "Blackface AB763", "Bassman 5F6-A", "Bluesbreaker Trem", "AC30 Top Boost", "JCM800 2203/2204" });
-    setupComboBox(powerampTypeBox_, "poweramp_type", "POWERAMP TYPE",
-                  { "6V6 22W", "5881 / 6L6", "KT66 30W", "EL84 30W", "4x EL34 100W (2203)", "2x EL34 50W (2204)" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
                   { "Deluxe 1x12", "Tweed 4x10", "Greenback 4x12", "Blue Alnico 2x12", "Vintage30 4x12", "2x12 Alnico offen" });
 
@@ -1020,6 +1019,12 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     addAndMakeVisible(reverbPedalButton_);
     reverbPedalAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"reverb_footswitch",reverbPedalButton_);
     setupComboBox(inputChannelBox_, "amp_input", "EINGANG / KABEL", {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"});
+    setupComboBox(jcm800ModelBox_, "jcm800_model", "MODELL",
+                  {"2204 (50W, 2x EL34)", "2203 (100W, 4x EL34)"});
+    jcm800ModelBox_.comboBox.setName("JCM800 Model");
+    jcm800ModelBox_.comboBox.setTooltip("Original-Modell des JCM800: 2204 (50 W, 2x EL34, 3.2k-Ausgangsuebertrager) "
+                                        "oder 2203 (100 W, 4x EL34, 1.75k). Gleiche Frontplatte, andere Endstufe.");
+    jcm800ModelBox_.comboBox.onChange = [this] { updateContextualUI(); };
     for(auto* button : {&bassmanPowerButton_, &bassmanStandbyButton_}) {
         button->setClickingTogglesState(true);
         button->setColour(juce::TextButton::buttonColourId,juce::Colours::black);
@@ -1084,8 +1089,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     // Register APVTS listener for bypass state updates and contextual styling
     processor_.getAPVTS().addParameterListener("pedal_bypass", this);
     processor_.getAPVTS().addParameterListener("pedal_type", this);
-    processor_.getAPVTS().addParameterListener("preamp_type", this);
-    processor_.getAPVTS().addParameterListener("poweramp_type", this);
+    processor_.getAPVTS().addParameterListener("jcm800_model", this);
     processor_.getAPVTS().addParameterListener("rig_preset", this);
 
     if (auto* bypassParam = processor_.getAPVTS().getRawParameterValue("pedal_bypass")) {
@@ -1096,7 +1100,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     // Preset selection change listener
     rigPresetBox_.comboBox.onChange = [this] {
         const int idx = rigPresetBox_.comboBox.getSelectedItemIndex();
-        if (idx >= 0 && idx < 5) {
+        if (idx >= 0 && idx < plugin_amp::kNumAmps) {
             processor_.applySmartPresetDefaults(static_cast<dsp::circuits::RigPreset>(idx));
         }
         updateContextualUI();
@@ -1104,8 +1108,6 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
 
     // ComboBox change listeners for immediate responsive UI feedback
     pedalTypeBox_.comboBox.onChange = [this] { updateContextualUI(); };
-    preampTypeBox_.comboBox.onChange = [this] { updateContextualUI(); };
-    powerampTypeBox_.comboBox.onChange = [this] { updateContextualUI(); };
 
     // Enable Resizability and constrain aspect ratio (980 x 520 base canvas, high-accessibility default 1350 x 716)
     setResizable(true, true);
@@ -1117,8 +1119,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
 WDFGuitarRigAudioProcessorEditor::~WDFGuitarRigAudioProcessorEditor() {
     processor_.getAPVTS().removeParameterListener("pedal_bypass", this);
     processor_.getAPVTS().removeParameterListener("pedal_type", this);
-    processor_.getAPVTS().removeParameterListener("preamp_type", this);
-    processor_.getAPVTS().removeParameterListener("poweramp_type", this);
+    processor_.getAPVTS().removeParameterListener("jcm800_model", this);
     processor_.getAPVTS().removeParameterListener("rig_preset", this);
     stopTimer();
     setLookAndFeel(nullptr);
@@ -1135,7 +1136,7 @@ void WDFGuitarRigAudioProcessorEditor::parameterChanged(const juce::String& para
                 safeThis->repaint();
             }
         });
-    } else if (parameterID == "pedal_type" || parameterID == "preamp_type" || parameterID == "poweramp_type" || parameterID == "rig_preset") {
+    } else if (parameterID == "pedal_type" || parameterID == "jcm800_model" || parameterID == "rig_preset") {
         juce::Component::SafePointer<WDFGuitarRigAudioProcessorEditor> safeThis(this);
         juce::MessageManager::callAsync([safeThis] {
             if (safeThis != nullptr) {
@@ -1378,7 +1379,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
     g.fillRoundedRectangle(topCardX + 10.0f * scale, topCardY + 5.0f * scale, 4.0f * scale, topTabH - 10.0f * scale, 2.0f * scale);
     g.setFont(juce::Font(std::clamp(10.5f * scale, 9.0f, 14.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xffe2e6ed));
-    g.drawText("CIRCUIT TOPOLOGY & MODULAR ROUTING", static_cast<int>(topCardX + 20.0f * scale), static_cast<int>(topCardY), static_cast<int>(topCardW - 30.0f * scale), static_cast<int>(topTabH), juce::Justification::centredLeft);
+    g.drawText("AMP, PEDAL & CABINET", static_cast<int>(topCardX + 20.0f * scale), static_cast<int>(topCardY), static_cast<int>(topCardW - 30.0f * scale), static_cast<int>(topTabH), juce::Justification::centredLeft);
 
     // 2. Lower 2 Sections: Stompbox Pedal (left) + Photorealistic Headunit (right)
     const float lowerCardY = 140.0f * scale;
@@ -1965,13 +1966,11 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     const float elemY = labelY + labelH + 2.0f * scale;
     const float elemH = 26.0f * scale;
 
-    const float boxW = (topCardW - 320.0f * scale) / 5.0f;
+    const float boxW = (topCardW - 320.0f * scale) / 3.0f;
 
     const auto comboLabelFont = juce::Font(std::clamp(9.5f * scale, 8.0f, 12.0f), juce::Font::bold);
     rigPresetBox_.label.setFont(comboLabelFont);
     pedalTypeBox_.label.setFont(comboLabelFont);
-    preampTypeBox_.label.setFont(comboLabelFont);
-    powerampTypeBox_.label.setFont(comboLabelFont);
     cabTypeBox_.label.setFont(comboLabelFont);
 
     rigPresetBox_.label.setBounds(static_cast<int>(topCardX + 15.0f * scale), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
@@ -1980,14 +1979,8 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     pedalTypeBox_.label.setBounds(static_cast<int>(topCardX + 20.0f * scale + boxW), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
     pedalTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 20.0f * scale + boxW), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
 
-    preampTypeBox_.label.setBounds(static_cast<int>(topCardX + 25.0f * scale + boxW * 2.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
-    preampTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 25.0f * scale + boxW * 2.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
-
-    powerampTypeBox_.label.setBounds(static_cast<int>(topCardX + 30.0f * scale + boxW * 3.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
-    powerampTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 30.0f * scale + boxW * 3.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
-
-    cabTypeBox_.label.setBounds(static_cast<int>(topCardX + 35.0f * scale + boxW * 4.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
-    cabTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 35.0f * scale + boxW * 4.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
+    cabTypeBox_.label.setBounds(static_cast<int>(topCardX + 25.0f * scale + boxW * 2.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
+    cabTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 25.0f * scale + boxW * 2.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
 
     // Toggle Switches (Generous width to prevent any text clipping)
     cabBypassButton_.setBounds(static_cast<int>(topCardX + topCardW - 275.0f * scale), static_cast<int>(elemY), static_cast<int>(115.0f * scale), static_cast<int>(elemH));
@@ -2132,6 +2125,13 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     inputChannelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
     inputChannelBox_.label.setBounds(int(faceX), int(faceY + faceH + 12*scale), int(175*scale), int(28*scale));
     inputChannelBox_.comboBox.setBounds(int(faceX + 180*scale), int(faceY + faceH + 12*scale), int(225*scale), int(28*scale));
+    // JCM800: model switch 2204 / 2203 below the panel, where the other amps show their input jacks.
+    const bool jcm800 = rigPreset == dsp::circuits::RigPreset::JCM800HighGain;
+    jcm800ModelBox_.comboBox.setVisible(jcm800);
+    jcm800ModelBox_.label.setVisible(jcm800);
+    jcm800ModelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
+    jcm800ModelBox_.label.setBounds(int(faceX), int(faceY + faceH + 12*scale), int(175*scale), int(28*scale));
+    jcm800ModelBox_.comboBox.setBounds(int(faceX + 180*scale), int(faceY + faceH + 12*scale), int(225*scale), int(28*scale));
     const bool bassmanSwitches=preamp==dsp::circuits::PreampType::Tweed5F6A &&
         getCurrentPowerampType()==dsp::circuits::PowerampType::_6L6_45W;
     bassmanPowerButton_.setVisible(bassmanSwitches);
@@ -2237,28 +2237,11 @@ dsp::circuits::PedalType WDFGuitarRigAudioProcessorEditor::getCurrentPedalType()
 }
 
 dsp::circuits::PreampType WDFGuitarRigAudioProcessorEditor::getCurrentPreampType() const noexcept {
-    const int idx = preampTypeBox_.comboBox.getSelectedItemIndex();
-    switch (idx) {
-        case 0: return dsp::circuits::PreampType::BlackfaceAB763;
-        case 1: return dsp::circuits::PreampType::Tweed5F6A;
-        case 2: return dsp::circuits::PreampType::JTM45;
-        case 3: return dsp::circuits::PreampType::AC30TopBoost;
-        case 4: return dsp::circuits::PreampType::JCM800_2203;
-        default: return dsp::circuits::PreampType::BlackfaceAB763;
-    }
+    return plugin_amp::preampFor(getCurrentRigPreset());
 }
 
 dsp::circuits::PowerampType WDFGuitarRigAudioProcessorEditor::getCurrentPowerampType() const noexcept {
-    const int idx = powerampTypeBox_.comboBox.getSelectedItemIndex();
-    switch (idx) {
-        case 0: return dsp::circuits::PowerampType::_6V6_22W;
-        case 1: return dsp::circuits::PowerampType::_6L6_45W;
-        case 2: return dsp::circuits::PowerampType::KT66_30W;
-        case 3: return dsp::circuits::PowerampType::EL84_30W_ClassA;
-        case 4: return dsp::circuits::PowerampType::EL34_100W;
-        case 5: return dsp::circuits::PowerampType::EL34_50W;
-        default: return dsp::circuits::PowerampType::_6V6_22W;
-    }
+    return plugin_amp::powerampFor(getCurrentRigPreset(), jcm800ModelBox_.comboBox.getSelectedItemIndex());
 }
 
 void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
@@ -2352,8 +2335,7 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
     } else pedalStatusButton_.setButtonText("Kein Pedal - Modellstatus anzeigen");
     const int ampIndex = static_cast<int>(getCurrentPreampType());
     const auto& status = implementation::models[static_cast<size_t>(std::clamp(ampIndex,0,4))];
-    const bool matched = static_cast<int>(getCurrentPowerampType()) == ampIndex;
-    ampStatusButton_.setButtonText(matched ? juce::String(status.name) + ": Umsetzung " + juce::String(status.percent()) + "% (" + juce::String(status.completed()) + "/8) - Details" : "Eigene Amp-Kombination: Gesamtfortschritt nicht bewertet - Details");
+    ampStatusButton_.setButtonText(juce::String(status.name) + ": Umsetzung " + juce::String(status.percent()) + "% (" + juce::String(status.completed()) + "/8) - Details");
 
     pedalBypassButton_.setPedalType(pedalType);
     pedalBypassButton_.repaint();
@@ -2682,7 +2664,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPowerampBorderColour() const n
 
 dsp::circuits::RigPreset WDFGuitarRigAudioProcessorEditor::getCurrentRigPreset() const noexcept {
     const int idx = rigPresetBox_.comboBox.getSelectedItemIndex();
-    if (idx >= 0 && idx <= 5) {
+    if (idx >= 0 && idx < plugin_amp::kNumAmps) {
         return static_cast<dsp::circuits::RigPreset>(idx);
     }
     return dsp::circuits::RigPreset::Bluesbreaker62;
@@ -2731,7 +2713,9 @@ juce::String WDFGuitarRigAudioProcessorEditor::getAmpSectionSubtitle() const {
             case dsp::circuits::RigPreset::Tweed59: return "5F6-A: 2x5881 / GZ34";
             case dsp::circuits::RigPreset::Bluesbreaker62: return "30W KT66 COMBO / TREMOLO";
             case dsp::circuits::RigPreset::AC30Chime: return "30W CLASS-A EL84 CHIME";
-            case dsp::circuits::RigPreset::JCM800HighGain: return "2203 100W / 4x EL34";
+            case dsp::circuits::RigPreset::JCM800HighGain:
+                return getCurrentPowerampType() == dsp::circuits::PowerampType::EL34_100W
+                    ? "2203 100W / 4x EL34" : "2204 50W / 2x EL34";
             default: break;
         }
     }

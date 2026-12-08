@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "AmpModels.h"
 
 #include <algorithm>
 #include <vector>
@@ -14,8 +15,7 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     rigPresetParam_ = apvts_.getRawParameterValue("rig_preset");
     pedalTypeParam_ = apvts_.getRawParameterValue("pedal_type");
     pedalBypassParam_ = apvts_.getRawParameterValue("pedal_bypass");
-    preampTypeParam_ = apvts_.getRawParameterValue("preamp_type");
-    powerampTypeParam_ = apvts_.getRawParameterValue("poweramp_type");
+    jcm800ModelParam_ = apvts_.getRawParameterValue("jcm800_model");
     pedalDriveParam_ = apvts_.getRawParameterValue("pedal_drive");
     pedalToneParam_ = apvts_.getRawParameterValue("pedal_tone");
     pedalLevelParam_ = apvts_.getRawParameterValue("pedal_level");
@@ -50,11 +50,12 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
 juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::createParameterLayout() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    // 1. Rig Preset
+    // 1. Rig Preset: one original amp each. Preamp and power amp follow from the amp
+    // (issue #39); there is no free "Custom" combination any more.
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "rig_preset", 1 },
         "Rig Preset",
-        juce::StringArray{ "65 Blackface", "59 Tweed", "Bluesbreaker 1962", "63 AC30", "81 JCM800", "Custom" },
+        juce::StringArray{ "65 Blackface", "59 Tweed", "Bluesbreaker 1962", "63 AC30", "81 JCM800" },
         0
     ));
 
@@ -66,20 +67,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         0
     ));
 
-    // 3. Preamp Type
+    // 3. JCM800 model switch on the JCM800 panel: 2204 (50 W, reference) or 2203 (100 W)
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{ "preamp_type", 1 },
-        "Preamp Type",
-        juce::StringArray{ "Blackface AB763", "Bassman 5F6-A", "JTM45", "AC30 Top Boost", "JCM800 2203/2204" },
-        0
-    ));
-
-    // 4. Poweramp Type
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{ "poweramp_type", 1 },
-        "Poweramp Type",
-        juce::StringArray{ "6V6 22W", "5881 / 6L6", "KT66 30W", "EL84 30W", "4x EL34 100W (2203)", "2x EL34 50W (2204)" },
-        0
+        juce::ParameterID{ "jcm800_model", 1 },
+        "JCM800 Model",
+        juce::StringArray{ "2204 50W", "2203 100W" },
+        plugin_amp::kJCM800_2204
     ));
 
     // 5. Cab Type
@@ -338,8 +331,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     // Read cached atomic parameters (zero locks, zero heap allocations)
     const int rigPresetIdx = static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed)));
     const int pedalTypeIdx = static_cast<int>(std::round(pedalTypeParam_->load(std::memory_order_relaxed)));
-    const int preampTypeIdx = static_cast<int>(std::round(preampTypeParam_->load(std::memory_order_relaxed)));
-    const int powerampTypeIdx = static_cast<int>(std::round(powerampTypeParam_->load(std::memory_order_relaxed)));
+    const int jcm800Model = static_cast<int>(std::round(jcm800ModelParam_->load(std::memory_order_relaxed)));
     const int cabTypeIdx = static_cast<int>(std::round(cabTypeParam_->load(std::memory_order_relaxed)));
 
     const bool pedalBypass = (pedalBypassParam_->load(std::memory_order_relaxed) > 0.5f);
@@ -370,31 +362,23 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         lastOversamplingEnabled_ = oversamplingEnabled;
     }
 
-    const auto rigPreset = static_cast<dsp::circuits::RigPreset>(std::clamp(rigPresetIdx, 0, 5));
+    const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, 5));
-    const auto preampType = static_cast<dsp::circuits::PreampType>(std::clamp(preampTypeIdx, 0, 4));
-    const auto powerampType = static_cast<dsp::circuits::PowerampType>(std::clamp(powerampTypeIdx, 0, 5));
+    const auto powerampType = plugin_amp::powerampFor(rigPreset, jcm800Model);
     const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 5));
 
     const bool preservePresetParameters =
         presetParametersToPreserve_.exchange(-1) == rigPresetIdx;
     if (rigPresetIdx != lastRigPreset_) {
-        if (rigPreset != dsp::circuits::RigPreset::Custom && !preservePresetParameters) {
+        if (!preservePresetParameters) {
             applySmartPresetDefaults(rigPreset);
         }
-        for (size_t ch = 0; ch < kMaxChannels; ++ch) {
-            if (rigPreset == dsp::circuits::RigPreset::Custom) {
-                rigManagers_[ch].setCustomRig(pedalType, preampType, powerampType);
-            } else {
-                rigManagers_[ch].setRigPreset(rigPreset);
-            }
-        }
+        for (auto& rig : rigManagers_) rig.setRigPreset(rigPreset);
         lastRigPreset_ = rigPresetIdx;
-    } else if (rigPreset == dsp::circuits::RigPreset::Custom) {
-        for (size_t ch = 0; ch < kMaxChannels; ++ch) {
-            rigManagers_[ch].setPreampType(preampType);
-            rigManagers_[ch].setPowerampType(powerampType);
-        }
+    }
+    // The amp's own model switch (JCM800 2204/2203) picks its original output stage.
+    for (auto& rig : rigManagers_) {
+        if (rig.getPowerampType() != powerampType) rig.setPowerampType(powerampType);
     }
 
     for (auto& rig : rigManagers_) {
@@ -455,6 +439,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
 
 void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPreset preset) {
     if (preset == dsp::circuits::RigPreset::Custom) return;
+    // The model switch is part of the amp, not a sweet-spot default: keep it.
 
     auto setParam = [this](const char* id, float val) {
         if (auto* param = apvts_.getParameter(id)) {
@@ -482,8 +467,6 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
     setParam("sag_amount", cfg.sag);
     setParam("master", cfg.powerampMaster);
     setParam("pedal_type", static_cast<float>(cfg.pedal));
-    setParam("preamp_type", static_cast<float>(cfg.preamp));
-    setParam("poweramp_type", static_cast<float>(cfg.poweramp));
     setParam("cab_type", static_cast<float>(cfg.cab));
     setParam("reverb_mix", cfg.reverbMix);
     setParam("reverb_dwell", cfg.reverbDwell);
@@ -518,9 +501,48 @@ void WDFGuitarRigAudioProcessor::setStateInformation(const void* data, int sizeI
                 state.appendChild(parameter,nullptr);
             }
         }
+        migrateLegacyAmpSelection(state);
         apvts_.replaceState(state);
         presetParametersToPreserve_.store(
             static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed))));
+    }
+}
+
+void WDFGuitarRigAudioProcessor::migrateLegacyAmpSelection(juce::ValueTree& state) {
+    // States saved before issue #39 carry "preamp_type"/"poweramp_type" and may select
+    // rig preset 5 ("Custom"). Map them onto the original amps so old projects load:
+    // a Custom rig becomes the amp its preamp belongs to (both lists share the order
+    // AB763, 5F6-A, JTM45, AC30, JCM800); a JCM800 with the 4x EL34 stage becomes the
+    // 2203 model, every other JCM800 the 2204 (what the factory preset used).
+    auto param = [&state](const char* id) { return state.getChildWithProperty("id", id); };
+    auto valueOf = [&param](const char* id, float fallback) {
+        const auto p = param(id);
+        return p.isValid() ? static_cast<float>(p.getProperty("value", fallback)) : fallback;
+    };
+    constexpr int kLegacyCustom = 5;
+    constexpr int kLegacyEL34_100W = 4; // old "poweramp_type" index of the 2203 stage
+
+    auto rig = param("rig_preset");
+    const bool legacy = param("preamp_type").isValid() || param("poweramp_type").isValid();
+    if (rig.isValid()) {
+        int rigIndex = static_cast<int>(std::round(valueOf("rig_preset", 0.0f)));
+        const bool wasCustom = rigIndex >= kLegacyCustom;
+        if (wasCustom) rigIndex = static_cast<int>(std::round(valueOf("preamp_type", 0.0f)));
+        rigIndex = static_cast<int>(plugin_amp::ampFromIndex(rigIndex));
+        rig.setProperty("value", rigIndex, nullptr);
+
+        if (legacy && !param("jcm800_model").isValid()) {
+            const bool is2203 = wasCustom &&
+                rigIndex == static_cast<int>(dsp::circuits::RigPreset::JCM800HighGain) &&
+                static_cast<int>(std::round(valueOf("poweramp_type", -1.0f))) == kLegacyEL34_100W;
+            juce::ValueTree model("PARAM");
+            model.setProperty("id", "jcm800_model", nullptr);
+            model.setProperty("value", is2203 ? plugin_amp::kJCM800_2203 : plugin_amp::kJCM800_2204, nullptr);
+            state.appendChild(model, nullptr);
+        }
+    }
+    for (const char* id : {"preamp_type", "poweramp_type"}) {
+        if (auto old = param(id); old.isValid()) state.removeChild(old, nullptr);
     }
 }
 
