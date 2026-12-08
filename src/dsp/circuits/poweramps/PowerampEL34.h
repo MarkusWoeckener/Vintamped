@@ -71,10 +71,10 @@ public:
         prevSecOut_ = 0.0f;
         prevPIReturnCurrent_ = 0.0f;
         prevVnfb_ = 0.0f;
-        warmVAk1_ = 428.55f;
-        warmVSk1_ = 450.22f;
-        warmVAk2_ = 428.55f;
-        warmVSk2_ = 450.22f;
+        warmVAk1_ = 420.83f;
+        warmVSk1_ = 448.33f;
+        warmVAk2_ = 420.83f;
+        warmVSk2_ = 448.33f;
         lastBranch1_ = {};
         lastBranch2_ = {};
         cache1_ = {};
@@ -152,8 +152,8 @@ public:
         const float ip1 = b1.iAnodeBranch;
         const float ip2 = b2.iAnodeBranch;
 
-        // Current demand for stiff power supply: includes anode and screen currents (162.88mA quiescent total for 4 tubes)
-        constexpr float kQuiescentTotal = 4.0f * (0.03594f + 0.00478f);
+        // Current demand for stiff power supply: includes anode and screen currents (205.76mA quiescent total for 4 tubes)
+        constexpr float kQuiescentTotal = 4.0f * (0.04477f + 0.00667f);
         const float totalCurrent = b1.iAnodeBranch + b2.iAnodeBranch + b1.iScreenBranch + b2.iScreenBranch;
         const float currentDemand = std::max(0.0f, (totalCurrent - kQuiescentTotal) / 0.400f);
         sag_.update(currentDemand);
@@ -196,30 +196,37 @@ public:
     /**
      * @brief Physical 100W Model 2203 EL34 Power Pentode Push-Pull Branch Current simulation.
      * 
-     * Derived from Mullard EL34 / Philips Data Handbook (Pages 6, 7, 8 curve family):
+     * Tube law anchored on the Mullard EL34 Issue 2 characteristics table
+     * (Sheet 256-1 p. 1: Va = Vg2 = 250 V, Vg1 = -13.5 V -> Ia = 100 mA,
+     * Ig2 = 14.9 mA), the reference Markus chose on 2026-12-08 (issue #8).
+     * Note: Mullard's own curve family (pages 6-8) gives only ~83 mA at that
+     * point; with this anchor the model runs hotter than the curves at
+     * moderate bias (e.g. 86.8 vs 66.4 mA at Vg1 = -15 V), see
+     * tools/el34_reference_audit.cpp. The curve-family fit of 2026-10-18
+     * (c76977a) is superseded.
      *  - 4x EL34 in Class AB push-pull (2 tubes in parallel per branch).
      *  - Cathodes and suppressors (pins 1 & 8) grounded.
      *  - Screen grids (pin 4): R35, R36, R37, R38 = 1000 Ohm 5W per tube.
-     *  - Screen grid amplification factor: mu_g1g2 = 10.333081.
-     *  - Cathode perveance: Gk = 0.002530 A/V^1.5.
-     *  - Nominal screen current ratio: k_screen0 = 0.117440.
-     *  - Knee voltage: V_knee = 61.742782 V.
-     *  - Space-charge deflection factor below knee: k_divert = 0.950000.
-     *  - Thermal Boltzmann subthreshold parameter: Vt = 4.108529 V.
-     *  - Emission saturation factor: beta = 0.005000.
+     *  - Screen grid amplification factor: mu_g1g2 = 11.0 (Mullard Issue 2, Sheet 256-1 p. 1).
+     *  - Cathode perveance: Gk = 0.008961 A/V^1.5.
+     *  - Nominal screen current ratio: k_screen0 = 0.129678 (14.9 mA / 114.9 mA linear partition).
+     *  - Knee voltage: V_knee = 38.0 V.
+     *  - Space-charge deflection factor below knee: k_divert = 0.95.
+     *  - Thermal Boltzmann subthreshold parameter: Vt = 4.0138 V.
+     *  - Emission saturation factor: beta = 0.1375.
      *  - Output load per tube: R_L_tube = 875.0 Ohm (Zaa = 1750 Ohm / 2).
      * 
      * Solves the coupled 2D non-linear system via Newton-Raphson with analytical Jacobian:
      *   f1(vAk, vSk) = vAk + Ia(vAk, vSk) * R_L_tube - vSupply = 0
      *   f2(vAk, vSk) = vSk + Ig2(vAk, vSk) * rScreen - vScreenRail = 0
      */
-    static constexpr float kMuG1G2 = 10.333081f;
-    static constexpr float kVKnee = 61.742782f;
-    static constexpr float kScreen0 = 0.117440f;
-    static constexpr float kDivert = 0.950000f;
-    static constexpr float kVt = 4.108529f;
-    static constexpr float kBeta = 0.005000f;
-    static constexpr float kGk = 0.002530f;
+    static constexpr float kMuG1G2 = 11.0f;
+    static constexpr float kVKnee = 38.0f;
+    static constexpr float kScreen0 = 0.129678f;
+    static constexpr float kDivert = 0.95f;
+    static constexpr float kVt = 4.0138f;
+    static constexpr float kBeta = 0.1375f;
+    static constexpr float kGk = 0.008961f;
     static constexpr float kRLTube = 875.0f;
     static constexpr float kVBias = -38.0f;
 
@@ -399,10 +406,10 @@ private:
     bool mutateNoPIReturnForTest_ = false;
     bool mutateNoScreenFeedbackForTest_ = false;
 
-    float warmVAk1_ = 428.55f;
-    float warmVSk1_ = 450.22f;
-    float warmVAk2_ = 428.55f;
-    float warmVSk2_ = 450.22f;
+    float warmVAk1_ = 420.83f;
+    float warmVSk1_ = 448.33f;
+    float warmVAk2_ = 420.83f;
+    float warmVSk2_ = 448.33f;
     EL34BranchResult lastBranch1_{};
     EL34BranchResult lastBranch2_{};
     EL34BranchCache cache1_{};

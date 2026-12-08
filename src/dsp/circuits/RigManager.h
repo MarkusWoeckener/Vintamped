@@ -383,7 +383,7 @@ public:
             case PowerampType::KT66_30W: return powerampKT66_.getLoadImpedance();
             case PowerampType::_6L6_45W: return isCompleteBassman()?0.f:poweramp6L6_.getLoadImpedance();
             case PowerampType::_6V6_22W: return poweramp6V6_.getLoadImpedance();
-            case PowerampType::EL34_50W: return powerampEL34_.getLoadImpedance();
+            case PowerampType::EL34_100W: return powerampEL34_.getLoadImpedance();
             case PowerampType::EL84_30W: return powerampEL84_.getLoadImpedance();
         }
         return 0.40f;
@@ -786,7 +786,7 @@ public:
             case PowerampType::_6V6_22W:
                 vPoweramp = poweramp6V6_.processSample(vPreamp, backEMF);
                 break;
-            case PowerampType::EL34_50W:
+            case PowerampType::EL34_100W:
                 vPoweramp = powerampEL34_.processSample(vPreamp, backEMF);
                 break;
             case PowerampType::EL84_30W:
@@ -1533,7 +1533,7 @@ private:
             case PowerampType::KT66_30W:  powerampKT66_.setPresence(val); break;
             case PowerampType::_6L6_45W:  poweramp6L6_.setPresence(val); break;
             case PowerampType::_6V6_22W:  break;
-            case PowerampType::EL34_50W:  powerampEL34_.setPresence(val); break;
+            case PowerampType::EL34_100W:  powerampEL34_.setPresence(val); break;
             case PowerampType::EL84_30W:  powerampEL84_.setCut(1.0f - val); break;
         }
     }
@@ -1561,7 +1561,7 @@ private:
                 case PowerampType::KT66_30W:  powerampKT66_.setMaster(val); break;
                 case PowerampType::_6L6_45W:  poweramp6L6_.setMaster(val); break;
                 case PowerampType::_6V6_22W:  poweramp6V6_.setMaster(val); ab763Amplifier_.setMaster(val); break;
-                case PowerampType::EL34_50W:  powerampEL34_.setMaster(val); break;
+                case PowerampType::EL34_100W:  powerampEL34_.setMaster(val); break;
                 case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
             }
         }

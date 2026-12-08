@@ -1,4 +1,5 @@
 #include "dsp/circuits/RigManager.h"
+#include "dsp/wdf/Oversampler4x.h"
 
 #include <cassert>
 #include <cmath>
@@ -101,6 +102,45 @@ void test_oversampling_dynamic_toggle() {
     std::cout << "[PASS] Dynamic Oversampling Toggle" << std::endl;
 }
 
+
+// The 4x -> 1x decimator must be the same halfband lowpass as the
+// interpolator: flat passband and strong rejection of everything that would
+// fold into the audio band. Before the fix the odd polyphase branch was fed
+// x[2n+1] instead of x[2n-1]: about -4 dB rejection at 26 kHz and 60 kHz and
+// -13.6 dB droop at 20 kHz.
+void test_downsampler_halfband_response() {
+    std::cout << "--- Testing 4x Downsampler Passband & Stopband ---" << std::endl;
+    constexpr double fs4 = 192000.0;
+    constexpr double fs = 48000.0;
+    constexpr int N = 24000;
+    auto measure = [&](double f) {
+        dsp::wdf::Oversampler4x os;
+        os.prepare(64);
+        std::vector<float> in4(static_cast<size_t>(N) * 4), out(N);
+        for (size_t i = 0; i < in4.size(); ++i) in4[i] = static_cast<float>(std::sin(2.0 * std::numbers::pi * f * i / fs4));
+        for (int b = 0; b < N; b += 64) os.downsample(in4.data() + 4 * b, out.data() + b, 64);
+        double fa = std::fmod(f, fs);
+        if (fa > fs / 2) fa = fs - fa;
+        double re = 0.0, im = 0.0;
+        for (int i = N / 2; i < N; ++i) {
+            re += out[i] * std::cos(2.0 * std::numbers::pi * fa * i / fs);
+            im += out[i] * std::sin(2.0 * std::numbers::pi * fa * i / fs);
+        }
+        return 20.0 * std::log10(2.0 * std::sqrt(re * re + im * im) / (N / 2) + 1e-12);
+    };
+    for (double f : {1000.0, 10000.0, 20000.0}) {
+        const double db = measure(f);
+        std::cout << "  passband " << f << " Hz: " << db << " dB" << std::endl;
+        assert(std::abs(db) < 0.5);
+    }
+    for (double f : {30000.0, 40000.0, 47000.0, 50000.0, 60000.0, 70000.0, 80000.0, 90000.0}) {
+        const double db = measure(f);
+        std::cout << "  stopband " << f << " Hz: " << db << " dB" << std::endl;
+        assert(db < -65.0);
+    }
+    std::cout << "[PASS] Downsampler halfband response" << std::endl;
+}
+
 int main() {
     std::cout << "==================================================" << std::endl;
     std::cout << "  WDF Guitar Rig - 4x Oversampling Test Suite" << std::endl;
@@ -109,6 +149,7 @@ int main() {
     test_oversampling_initialization();
     test_oversampling_aliasing_suppression();
     test_oversampling_dynamic_toggle();
+    test_downsampler_halfband_response();
 
     std::cout << "==================================================" << std::endl;
     std::cout << "  ALL OVERSAMPLING TESTS PASSED (100% SUCCESS)" << std::endl;

@@ -50,7 +50,7 @@ enum class PowerampType {
     KT66_30W,
     EL84_30W_ClassA,
     EL84_30W = EL84_30W_ClassA,
-    EL34_50W
+    EL34_100W
 };
 
 /**
@@ -139,7 +139,7 @@ struct PresetConfig {
             return {
                 .pedal = PedalType::None,
                 .preamp = PreampType::JCM800_2203,
-                .poweramp = PowerampType::EL34_50W,
+                .poweramp = PowerampType::EL34_100W,
                 .cab = CabType::Vintage30_4x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f

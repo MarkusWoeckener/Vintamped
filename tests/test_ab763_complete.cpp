@@ -332,7 +332,7 @@ void testRouting() {
     check(rig->isCompleteAB763(), "Factory preset '65 Blackface uses the complete AB763 path");
     rig->setCustomRig(PedalType::TS9, PreampType::BlackfaceAB763, PowerampType::_6V6_22W);
     check(rig->isCompleteAB763(), "Modular routing AB763 preamp + 6V6 uses the complete AB763 path");
-    rig->setCustomRig(PedalType::None, PreampType::BlackfaceAB763, PowerampType::EL34_50W);
+    rig->setCustomRig(PedalType::None, PreampType::BlackfaceAB763, PowerampType::EL34_100W);
     check(!rig->isCompleteAB763(), "AB763 preamp + EL34 stays modular (coupled preamp into generic stage)");
 
     bool finite = true;
@@ -380,7 +380,7 @@ void testRouting() {
             rig->processBlockStereo(in.data(), l.data(), r.data(), 128);
         }
         const double sagged = rig->getBlackfacePreamp().getCoupledSystem().getSupplyVoltage();
-        rig->setCustomRig(PedalType::None, PreampType::BlackfaceAB763, PowerampType::EL34_50W);
+        rig->setCustomRig(PedalType::None, PreampType::BlackfaceAB763, PowerampType::EL34_100W);
         std::fill(in.begin(), in.end(), 0.0f);
         rig->processBlockStereo(in.data(), l.data(), r.data(), 128);
         const auto& pre = rig->getBlackfacePreamp();
@@ -390,7 +390,7 @@ void testRouting() {
               "sagged " + fmt(sagged, 2) + " V -> " + fmt(after, 2) + " V (nominal " + fmt(pre.getNominalSupplyVoltage(), 2) + " V)");
     }
 
-    rig->setCustomRig(PedalType::None, PreampType::BlackfaceAB763, PowerampType::EL34_50W);
+    rig->setCustomRig(PedalType::None, PreampType::BlackfaceAB763, PowerampType::EL34_100W);
     std::vector<float> in(128, 0.1f), l(128), r(128);
     finite = true;
     for (int b = 0; b < 100; ++b) {
