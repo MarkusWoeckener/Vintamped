@@ -9,19 +9,28 @@
 namespace dsp::circuits::preamps {
 
 /**
- * @brief Vox AC30 Top Boost Preamp (OS/065 & OS/010 Schematic Accuracy).
- * 
- * Physical topology:
- *  - V1a Brilliant Input Stage: 12AX7 (Ra = 100k, shared Rk = 3000 Ohm || Ck = 25uF giving Vk ~ 3.0V,
- *    Rg = 0 Ohm direct jack coupling, Vb = 245V nominal, Cout = 47nF WIMA Tropydur, RL = 500k).
- *  - 500k Log Volume Potentiometer (no bright cap in authentic Brilliant channel).
- *  - V2a Gain Stage: 12AX7 (Ra = 100k, unbypassed Rk = 1.5k, Vb = 300V).
- *  - V2b 12AX7 Galvanic Direct DC-Coupled Cathode Follower (Rk = 56k, ~200V DC at grid),
- *    with physical grid current feedback (Ig drawn through V2a Ra = 100k compressing positive excursions).
- *  - Interactive Vox Top Boost Tone Stack (100k slope, 47pF treble, 22nF bass, 22nF mid, 10k fixed mid, 1M audio pots).
- *  - Cut Control: API pass-through and direct delegation to PowerampEL84 (where the physical differential
- *    plate-to-plate shunt filter is located), with internal fallback filter for standalone preamp testing.
- * 
+ * @brief Vox AC30/6 Brilliant channel with Top Boost (JMI OS/065 issue 4, 11-9-64,
+ *        plus the OS/010 issue 3 Top Boost unit, 15-2-65).
+ *
+ * Reference values (see docs/ac30-reference.md for the full position list):
+ *  - V1 ECC83, Brilliant input: 68k grid stopper (R1/R2), 1M (R3), anode R5 220k
+ *    from the 290 V node (170 V printed; R5 was 100k before 7-2-61), shared
+ *    cathode R4 1k5 || C1 25 uF (1.6 V printed). One triode of the pair carries the
+ *    Brilliant signal; the other (Normal channel) idles at the same current, so the
+ *    shared cathode is the equivalent 3k || 12.5 uF for the active triode.
+ *  - C3 500 pF into VR2 500k log (Brilliant volume = Gain), 100 pF across the
+ *    upper pot section (added with the Top Boost unit, OS/010).
+ *  - Top Boost V2a: anode 100k from the 290 V Top Boost node, cathode 1k5 ||
+ *    25 uF (1.65 V), direct-coupled to the V2b cathode follower, 56k (180 V).
+ *  - Treble/Bass network, R9 220k mixer, PI and Cut are solved in PowerampEL84 /
+ *    AC30PhaseInverter when this preamp drives the AC30 output section
+ *    (setDrivesAC30Poweramp(true)); processSample() then returns the AC voltage of
+ *    the V2b cathode. Driving a foreign power amp, the legacy Vox tone-stack model
+ *    with a 1M load and a fallback Cut filter remain (hybrid rigs only).
+ *
+ * Boundaries: triodes keep the project's Koren 12AX7 law; the V1 coupling load
+ * (C3/VR2) is not fed back into the V1 solve (TriodeStage boundary).
+ *
  * Zero-Heap in audio path, noexcept, inline.
  */
 class AC30Preamp {
@@ -36,6 +45,7 @@ public:
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         v1aStage_.prepare(sampleRate_);
+        v1Current_ = 2.0 * static_cast<double>(v1aStage_.getDCAnodeCurrent()); // both V1 triodes
         computeV2OperatingPoint();
         toneStack_.prepare(sampleRate_);
         toneStack_.setMiddle(1.0f);
@@ -84,6 +94,7 @@ public:
      */
     inline void setTreble(float treble) noexcept {
         toneStack_.setTreble(treble);
+        if (drivesAC30_ && linkedPoweramp_ != nullptr) linkedPoweramp_->setTopBoostTreble(toneStack_.getTreble());
     }
 
     /**
@@ -91,17 +102,35 @@ public:
      */
     inline void setBass(float bass) noexcept {
         toneStack_.setBass(bass);
+        if (drivesAC30_ && linkedPoweramp_ != nullptr) linkedPoweramp_->setTopBoostBass(toneStack_.getBass());
     }
+
+    /**
+     * @brief true when the AC30 output section (PowerampEL84) follows this preamp.
+     * The Top Boost network then lives in the power-amp solve.
+     */
+    inline void setDrivesAC30Poweramp(bool drives) noexcept {
+        drivesAC30_ = drives;
+        cutPassthrough_ = drives;
+        if (linkedPoweramp_ != nullptr) {
+            linkedPoweramp_->setTopBoostSource(drives, cfOutputResistance_);
+            if (drives) {
+                linkedPoweramp_->setTopBoostTreble(toneStack_.getTreble());
+                linkedPoweramp_->setTopBoostBass(toneStack_.getBass());
+                linkedPoweramp_->setCut(cut_);
+                linkedPoweramp_->setPreampCurrents(v1Current_, topBoostCurrent_);
+            }
+        }
+    }
+    [[nodiscard]] inline bool drivesAC30Poweramp() const noexcept { return drivesAC30_; }
+    [[nodiscard]] inline float getCathodeFollowerOutputResistance() const noexcept { return cfOutputResistance_; }
 
     /**
      * @brief Link power amp for physical cut control delegation.
      */
     inline void setLinkedPoweramp(poweramps::PowerampEL84* poweramp) noexcept {
         linkedPoweramp_ = poweramp;
-        cutPassthrough_ = (poweramp != nullptr);
-        if (linkedPoweramp_ != nullptr) {
-            linkedPoweramp_->setCut(cut_);
-        }
+        setDrivesAC30Poweramp(poweramp != nullptr);
     }
 
     inline void setCutPassthrough(bool passthrough) noexcept {
@@ -116,6 +145,7 @@ public:
 
     // Diagnostic getters for circuit verification
     [[nodiscard]] inline float getV1aCathodeVoltage() const noexcept { return v1aStage_.getCathodeVoltage(); }
+    [[nodiscard]] inline float getV1aPlateVoltageDC() const noexcept { return v1aStage_.getDCPlateVoltage(); }
     [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return vp2a_; }
     [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
     [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
@@ -135,7 +165,12 @@ public:
         // 3. V2a Anode direct DC-coupled to V2b Cathode Follower with grid conduction loading (Rk = 56k)
         const float vCfOut = processV2Pair(vGain);
 
-        // 4. Interactive Vox Top Boost Tone Stack (47pF treble, 22nF bass/mid, 10k fixed mid, 1M audio pots)
+        // 4. AC30 output section linked: Treble/Bass/R9/PI/Cut are part of its nodal solve.
+        if (drivesAC30_) {
+            return vCfOut;
+        }
+
+        // Hybrid rigs only: legacy Vox tone-stack model with a 1M load.
         const float vTone = toneStack_.processSample(vCfOut);
 
         // 5. Vox Cut Control:
@@ -253,6 +288,13 @@ private:
             if (std::abs(dvk2b) < 1.0e-6f && std::abs(dvp2a) < 1.0e-6f) break;
         }
 
+        {
+            float ia2b = 0.0f, gm2b = 0.0f, gp2b = 0.0f;
+            lut_.lookupIaAndDerivatives(vp2a - vk2b, Vb - vk2b, ia2b, gm2b, gp2b);
+            const float g = gm2b + gp2b + 1.0f / Rk2b;
+            cfOutputResistance_ = (g > 1.0e-9f) ? 1.0f / g : 650.0f;
+            topBoostCurrent_ = static_cast<double>(vk2a / Rk2a + vk2b / Rk2b);
+        }
         vk2a_ = vk2a;
         vp2a_ = vp2a;
         vk2b_ = vk2b;
@@ -369,8 +411,9 @@ private:
     float cut_a1_ = 0.0f;
     float cut_s1_ = 0.0f;
 
-    // V1a: Ra = 100k, Rk = 3000 Ohm || Ck = 25uF (Vk ~ 3.0V), Rg = 34k (2x 68k parallel High Input), Vb = 245V, Cout = 500pF (Brilliant Channel highpass), RL = 500k
-    wdf::TriodeStage v1aStage_{100000.0f, 3000.0f, 25.0e-6f, 34000.0f, 245.0f, 500.0e-12f, 500000.0f};
+    // V1 (OS/065 issue 4): R5 220k from the 290 V node, shared R4 1k5 || C1 25 uF seen by the
+    // active triode as 3k || 12.5 uF, R1/R2 68k grid stopper, C3 500 pF into VR2 500k.
+    wdf::TriodeStage v1aStage_{220000.0f, 3000.0f, 12.5e-6f, 68000.0f, 290.0f, 500.0e-12f, 500000.0f};
 
     // Volume pot with 100pF bright cap filter state
     float vol_b0_ = 1.0f;
@@ -396,6 +439,10 @@ private:
     ToneStack toneStack_{ToneStackType::Vox};
 
     poweramps::PowerampEL84* linkedPoweramp_ = nullptr;
+    bool drivesAC30_ = false;
+    float cfOutputResistance_ = 650.0f;
+    double v1Current_ = 1.07e-3;       // both V1 triodes (1.6 V across R4 1k5)
+    double topBoostCurrent_ = 4.3e-3;  // V2a + V2b
 };
 
 } // namespace dsp::circuits::preamps

@@ -182,6 +182,7 @@ public:
         powerampEL34_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
         preampAC30_.setLinkedPoweramp(&powerampEL84_);
+        applyAC30Linking();
 
         // 3.5. Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
         springReverb_.prepare(ampRate, maxBlockSize_);
@@ -490,6 +491,9 @@ public:
                 break;
             }
         }
+        // AC30 output stage solves its own secondary current into this voice coil.
+        powerampEL84_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
+                                     static_cast<double>(speaker_.getParameters().Le0));
         generateAndLoadCabinetIR(cab);
     }
 
@@ -1545,7 +1549,18 @@ private:
         }
     }
 
+    /// The Top Boost network, R9 mixer and Cut are one nodal circuit with the AC30
+    /// phase inverter. They are only solved there when both halves of the AC30 run.
+    inline void applyAC30Linking() noexcept {
+        const bool linked = preampType_ == PreampType::AC30TopBoost
+                         && powerampType_ == PowerampType::EL84_30W;
+        if (linked != preampAC30_.drivesAC30Poweramp()) {
+            preampAC30_.setDrivesAC30Poweramp(linked); // PI rebuilds its matrices; no settle in the audio path
+        }
+    }
+
     inline void applyAllCurrentParams() noexcept {
+        applyAC30Linking();
         applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
         applyPedalTone(smoothedPedalTone_.getCurrentValue());
         applyPedalLevel(smoothedPedalLevel_.getCurrentValue());

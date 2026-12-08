@@ -1,230 +1,314 @@
 #pragma once
 
-#include "PowerampBase.h"
+#include "AC30PhaseInverter.h"
+#include "AC30PowerSupply.h"
+#include "EL84Mullard.h"
+
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace dsp::circuits::poweramps {
 
 /**
- * @brief Vox AC30 30W Class-A Power Amp (4x EL84).
- * 
- * Physical topology:
- *  - Long-Tailed Pair (LTP) 12AX7 Phase Inverter with Zero-NFB (open-loop).
- *  - Differential Plate-to-Plate Cut Filter: 250k reverse-audio pot in series
- *    with 4.7nF capacitor across the anti-phase outputs before EL84 grids.
- *  - 4x EL84 Power Pentodes in Cathode-Biased Class A/AB Push-Pull configuration.
- *  - Common Cathode Bias Network: Rk = 50 Ohm || Ck = 250 uF (dynamic cathode bias shift & compression).
- *  - GZ34 Tube Rectifier Sag (nominal 320V B+).
- *  - Zero-NFB: Complete absence of negative feedback yields unmatched open acoustic dynamics,
- *              maximum harmonic richness and un-damped speaker interaction.
- *  - Woden / Albion style Output Transformer (4.0k:8/16 Ohm) with core flux saturation.
- * 
- * Controls:
- *  - Master Volume [0.0 .. 1.0]
- *  - Cut [0.0 .. 1.0] (0.0 = Wide open bright chime, 1.0 = Max high-frequency cut)
- * 
- * Zero-Heap in audio path, inline, noexcept.
+ * @brief Vox AC30/6 output section, JMI OS/065 issue 4 (11-9-64).
+ *
+ *  - Top Boost network / channel mixer / ECC83 long-tailed pair / grid coupling /
+ *    Cut: AC30PhaseInverter (one nodal network, see there).
+ *  - 4x EL84 (V3+V5 on one side, V4+V6 on the other), each with its own 1k5 grid
+ *    stopper and 100 R screen resistor (R25,R26,R29,R30) to the 320 V node.
+ *  - Common cathode bias R24 50 R || C11 250 uF ("10 V quiescent, 12.5 V at 30 W").
+ *  - Output transformer: 4 k anode-to-anode, 8 R tap; ideal (no leakage,
+ *    magnetising, loss or core data exists for the Woden/Albion parts).
+ *  - No negative feedback (the blue-pen "neg feedback 1M + 0.1uF" on the sheet is a
+ *    later handwritten addition and not modelled).
+ *  - HT supply: AC30PowerSupply (GZ34, 16 uF, choke, 16 uF, 22k/8u, 22k/8u, 10k/32u).
+ *    Sag, bias shift and rail ripple are produced by these parts; there is no
+ *    sag envelope.
+ *  - Speaker load: the voice coil Re/Le of the selected cabinet in series with the
+ *    speaker back-EMF, solved together with the valves.
+ *
+ * Inputs: in "Top Boost" mode (AC30 preamp linked) vIn is the AC voltage at the
+ * V2b cathode follower and the Top Boost network belongs to this solve. In
+ * hybrid rigs vIn is a foreign preamp output fed through R9 220k into the mixer.
+ * Master: the AC30/6 has none. setMaster() is a NON-ORIGINAL ideal attenuator on
+ * the input (1.0 = original circuit).
  */
 class PowerampEL84 {
 public:
-    PowerampEL84() noexcept {
-        sag_.setNominalVoltage(320.0f);
-        sag_.setMaxSagRatio(0.15f); // 15% GZ34 rectifier sag
-        sag_.setTimeConstants(0.015f, 0.100f); // 15ms attack, 100ms release
-        transformer_.setPrimaryImpedance(4000.0f);
-        transformer_.setSecondaryImpedance(8.0f);
-        transformer_.setSaturationVoltage(280.0f);
-        transformer_.setNominalSupplyVoltage(320.0f);
-        nfb_.setFeedbackFactor(0.0f); // Zero-NFB
-        updateCutFilter();
-    }
+    static constexpr double kZaa = 4000.0;     // T1 anode-to-anode
+    static constexpr double kTap = 8.0;        // 8 R output tap
+    static constexpr double kRk = 50.0;        // R24
+    static constexpr double kCk = 250.0e-6;    // C11
+    static constexpr double kRscreen = 100.0;  // per valve
+    /// Anode-to-anode shunt capacitance (EL84 outputs + OT winding). NOT from the AC30
+    /// documents: no OT capacitance data exists. It is the only path for the load
+    /// inductance's current when a pentode side cuts off; without it the ideal model
+    /// produces flyback of several kV. 200 pF a-a is a typical guitar-OT value and puts
+    /// the resonance with the voice-coil inductance above 20 kHz.
+    static constexpr double kPrimaryCaa = 200.0e-12;
+
+    PowerampEL84() noexcept { updateRatio(); prepare(48000.0); }
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
-        phaseInverter_.prepare(sampleRate_);
-        sag_.prepare(sampleRate_);
-        transformer_.prepare(sampleRate_);
-        nfb_.prepare(sampleRate_);
-
-        // Cathode RC filter: tau_k = Rk * Ck = 50 Ohm * 250 uF = 12.5 ms (fc ~ 12.7 Hz)
-        constexpr double tauK = 50.0 * 250.0e-6; // 0.0125 s
-        const double dt = 1.0 / sampleRate_;
-        alphaCathode_ = static_cast<float>(std::exp(-dt / tauK));
-
-        updateCutFilter();
+        pi_.prepare(sampleRate_);
+        // The HT supply (mains ripple, sag) runs at about 48 kHz; its rails are
+        // interpolated linearly for the oversampled valve solve (one supply step delay).
+        supplyDiv_ = std::max(1, static_cast<int>(std::lround(sampleRate_ / 48000.0)));
+        supply_.prepare(sampleRate_ / supplyDiv_);
         reset();
     }
 
     void reset() noexcept {
-        phaseInverter_.reset();
-        sag_.reset();
-        transformer_.reset();
-        nfb_.reset();
-        vkCathode_ = 10.0f; // Quiescent ~10.0V cathode bias (hot Class A)
-        cutState_ = 0.0f;
+        // DC operating point: PI + output valves + supply, iterated to consistency.
+        supply_.resetState();
+        double vPi = 290.0, vScreen = 320.0, vRaw = 330.0, vk = 10.0;
+        AC30PowerSupply::Loads loads{0.18, 0.02, 1.3e-3, preampV1Current_, preampTbCurrent_};
+        for (int round = 0; round < 4; ++round) {
+            pi_.resetToOperatingPoint(vPi, vk);
+            const auto& o = pi_.last();
+            // output valves at DC: balanced, secondary 0 V
+            vk = solveDc(o.gridPin1, o.gridPin2, o.gridCurrent1, o.gridCurrent2, vRaw, vScreen);
+            loads = {plateCurrent_, screenCurrent_, o.supplyCurrent, preampV1Current_, preampTbCurrent_};
+            supply_.settle(loads, round == 0 ? 0.8 : 0.3);
+            const auto r = supply_.getRails();
+            vPi = r.phaseInverter; vScreen = r.screen; vRaw = r.raw;
+        }
+        pi_.resetToOperatingPoint(vPi, vk);
+        vk_ = vk; vkCap_ = vk; ikCap_ = 0.0;
+        vs_ = 0.0; iLoad_ = 0.0; vLoadL_ = 0.0; iShunt_ = 0.0;
+        rails_ = supply_.getRails();
+        loads_ = loads;
+        supply_.prepare(sampleRate_ / supplyDiv_);
+        railsPrev_ = railsNext_ = rails_;
+        loadAcc_ = {};
+        supplyPhase_ = 0;
     }
 
     // --- Controls ---
-
-    inline void setMaster(float master) noexcept {
-        master_ = std::clamp(master, 0.0f, 1.0f);
+    inline void setMaster(float master) noexcept { master_ = std::clamp(master, 0.0f, 1.0f); }
+    /// Cut [0..1]: 0 = open (VR3 at 250k), 1 = maximum cut.
+    inline void setCut(float cut) noexcept { cut_ = std::clamp(cut, 0.0f, 1.0f); pi_.setCut(cut_); }
+    inline void setTopBoostTreble(float t) noexcept { pi_.setTreble(t); }
+    inline void setTopBoostBass(float b) noexcept { pi_.setBass(b); }
+    /// true: vIn is the Top Boost cathode-follower voltage (AC30 preamp linked).
+    inline void setTopBoostSource(bool linked, double cfOutputResistance = 650.0) noexcept {
+        topBoostLinked_ = linked; pi_.setSourceResistance(cfOutputResistance);
     }
-
-    /**
-     * @brief Set Cut control [0.0 .. 1.0].
-     * 0.0 = Open / Bright Chime, 1.0 = Max high-frequency damping.
-     */
-    inline void setCut(float cut) noexcept {
-        cut_ = std::clamp(cut, 0.0f, 1.0f);
-        updateCutFilter();
-    }
+    /// Voice-coil load of the connected speaker (8 R tap).
+    inline void setSpeakerLoad(double re, double le) noexcept { re_ = std::max(0.5, re); le_ = std::max(0.0, le); }
+    /// DC currents of the preamp valves on the 290 V nodes (A), for the supply.
+    inline void setPreampCurrents(double v1, double topBoost) noexcept { preampV1Current_ = v1; preampTbCurrent_ = topBoost; }
 
     [[nodiscard]] inline float getMaster() const noexcept { return master_; }
     [[nodiscard]] inline float getCut() const noexcept { return cut_; }
-    [[nodiscard]] inline float getCathodeVoltage() const noexcept { return vkCathode_; }
-    [[nodiscard]] inline float getSupplyVoltage() const noexcept { return sag_.getSupplyVoltage(); }
-    [[nodiscard]] inline float getSagVoltage() const noexcept { return sag_.getSagVoltage(); }
+    [[nodiscard]] inline bool isTopBoostLinked() const noexcept { return topBoostLinked_; }
+    [[nodiscard]] inline float getCathodeVoltage() const noexcept { return static_cast<float>(vk_); }
+    [[nodiscard]] inline float getSupplyVoltage() const noexcept { return static_cast<float>(rails_.raw); }
+    [[nodiscard]] inline float getScreenNodeVoltage() const noexcept { return static_cast<float>(rails_.screen); }
+    [[nodiscard]] inline float getSagVoltage() const noexcept { return static_cast<float>(rails_.raw); }
+    [[nodiscard]] const AC30PowerSupply::Rails& getRails() const noexcept { return rails_; }
+    [[nodiscard]] const AC30PhaseInverter& getPhaseInverter() const noexcept { return pi_; }
+    [[nodiscard]] AC30PhaseInverter& getPhaseInverter() noexcept { return pi_; }
+    [[nodiscard]] const AC30PowerSupply& getSupply() const noexcept { return supply_; }
+    [[nodiscard]] double getPlateCurrent() const noexcept { return plateCurrent_; }
+    [[nodiscard]] double getScreenCurrent() const noexcept { return screenCurrent_; }
+    [[nodiscard]] double getLoadCurrent() const noexcept { return iLoad_; }
+    [[nodiscard]] int getLastOutputIterations() const noexcept { return outputIterations_; }
+    [[nodiscard]] double getPlateVoltage(int side) const noexcept { return side == 0 ? va1_ : va2_; }
+    [[nodiscard]] double getScreenVoltage(int side) const noexcept { return side == 0 ? s1_ : s2_; }
 
     /**
-     * @brief Process a single audio sample (Vin from preamp/master).
-     * @param vIn Input signal voltage from preamp.
-     * @param backEMF Instantaneous Back-EMF from speaker voice coil.
-     * @return Output secondary voltage across speaker (Volts).
+     * @param vIn input (see class comment), volts
+     * @param backEMF speaker back-EMF held from the acoustic stage, volts
+     * @return secondary (speaker terminal) voltage
      */
-    [[nodiscard]] inline float processSample(float vIn, [[maybe_unused]] float backEMF = 0.0f) noexcept {
-        // 1. Master volume scaling
-        const float vInputMaster = vIn * master_;
-
-        // 2. Zero-NFB: Open loop (no global negative feedback fed back to LTP)
-        constexpr float vNfb = 0.0f;
-
-        // 3. LTP Phase Inverter (computes balanced anti-phase drive)
-        const auto driveRaw = phaseInverter_.processSample(vInputMaster, vNfb);
-
-        // 4. Physical Differential Plate-to-Plate Cut Filter
-        // In the AC30, the cut pot (250k reverse-audio) is in series with a 4.7nF capacitor
-        // connected directly between the anti-phase output lines of the LTP.
-        // It forms a differential shunt that damps high frequencies between the lines,
-        // leaving the common-mode component unaffected.
-        const float vCm = 0.5f * (driveRaw.drivePos + driveRaw.driveNeg);
-        const float vDiff = driveRaw.drivePos - driveRaw.driveNeg;
-
-        // Bilinear discrete filter on differential voltage
-        const float vDiffFiltered = cutB0_ * vDiff + cutState_;
-        cutState_ = cutB1_ * vDiff - cutA1_ * vDiffFiltered;
-
-        // Reconstruct anti-phase drive signals for EL84 grids
-        const float drivePos = vCm + 0.5f * vDiffFiltered;
-        const float driveNeg = vCm - 0.5f * vDiffFiltered;
-
-        // 5. Instantaneous B+ voltage from Sag model
-        const float vSupply = sag_.getSupplyVoltage();
-
-        // 6. 4x EL84 Class-A Push-Pull Anode Currents with dynamic cathode bias
-        const float ip1 = computeEL84Current(drivePos, vkCathode_, vSupply);
-        const float ip2 = computeEL84Current(driveNeg, vkCathode_, vSupply);
-
-        // 7. Dynamic Cathode Bias Shift:
-        // Total cathode current across 50 Ohm resistor || 50 uF capacitor
-        // Includes screen grid current contribution (~15% of plate current)
-        const float ikTotal = 1.15f * (ip1 + ip2);
-        const float vkTarget = std::max(6.0f, ikTotal * 50.0f);
-        vkCathode_ = alphaCathode_ * vkCathode_ + (1.0f - alphaCathode_) * vkTarget;
-
-        // Total normalized current demand for power supply sag detector
-        constexpr float kQuiescentTotal = 0.190f; // 190 mA quiescent (hot Class A)
-        const float currentDemand = std::max(0.0f, (ikTotal - kQuiescentTotal) / 0.120f);
-        sag_.update(currentDemand);
-
-        // 8. Woden / Albion Output Transformer with core saturation
-        const float vThev = transformer_.processSample(ip1, ip2, vSupply);
-
-        // 9. Zero-NFB dynamic voice-coil impedance loading (Thévenin terminal voltage)
-        // High output impedance (Rout ~ 10 Ohm, DF ~ 0.8) yields authentic +5.0 to +7.0 dB bass resonance bloom
-        return vThev + kLoadImpedance * backEMF;
+    [[nodiscard]] inline float processSample(float vIn, float backEMF = 0.0f) noexcept {
+        const double x = static_cast<double>(vIn) * master_;
+        const auto& o = topBoostLinked_ ? pi_.process(x, rails_.phaseInverter, vk_)
+                                        : pi_.processHybrid(x, rails_.phaseInverter, vk_);
+        solveOutput(o, rails_.raw, rails_.screen, static_cast<double>(backEMF));
+        loads_ = {plateCurrent_, screenCurrent_, o.supplyCurrent, preampV1Current_, preampTbCurrent_};
+        stepSupply();
+        return static_cast<float>(vs_);
     }
 
-    static constexpr float kLoadImpedance = 0.70f;
+    /// The load is part of the solve, so no extra Thevenin back-EMF term is added downstream.
+    static constexpr float kLoadImpedance = 0.0f;
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
-    // Diagnostics / sub-component access
-    [[nodiscard]] const PhaseInverterLTP& getPhaseInverter() const noexcept { return phaseInverter_; }
-    [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
-    [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
-
 private:
-    void updateCutFilter() noexcept {
-        // Physical differential shunt filter:
-        // Rcut = 250k reverse-audio pot.
-        // Ccut = 4.7nF.
-        // Rloop = effective differential source resistance of LTP plates (2 * (Ra || rp) ~ 78.8k for 100k plate loads).
-        const double taper = static_cast<double>(1.0f - cut_);
-        const double Rcut = 250000.0 * (taper * taper) + 500.0;
-        constexpr double Rloop = 78800.0;
-        constexpr double Ccut = 4.7e-9;
-
-        const double tauZ = Rcut * Ccut;
-        const double tauP = (Rloop + Rcut) * Ccut;
-
-        const double K = 2.0 * sampleRate_;
-        const double a0 = 1.0 + K * tauP;
-        const double invA0 = 1.0 / a0;
-
-        cutB0_ = static_cast<float>((1.0 + K * tauZ) * invA0);
-        cutB1_ = static_cast<float>((1.0 - K * tauZ) * invA0);
-        cutA1_ = static_cast<float>((1.0 - K * tauP) * invA0);
-    }
-
-    /**
-     * @brief 4x EL84 Power Pentode Class-A Anode Current transfer function.
-     * High transconductance (gm ~ 11.3 mA/V per tube -> 22.6 mA/V per pair)
-     * with physical Child-Langmuir 3/2-power law and smooth cutoff/conduction transitions.
-     */
-    [[nodiscard]] static inline float computeEL84Current(float vDrive, float vCathode, float vSupply) noexcept {
-        constexpr float V_cutoff = 16.5f; // Grid cutoff voltage at nominal screen/plate
-        constexpr float I_max = 0.360f;    // 360 mA peak per push-pull branch (2x EL84)
-
-        // Grid-to-cathode voltage
-        float vgk = vDrive - vCathode;
-
-        // Positive grid conduction loading
-        if (vgk > 0.0f) {
-            vgk = vgk / (1.0f + vgk * 0.15f);
+    void stepSupply() noexcept {
+        loadAcc_.plate += loads_.plate; loadAcc_.screen += loads_.screen;
+        loadAcc_.phaseInverter += loads_.phaseInverter;
+        if (++supplyPhase_ >= supplyDiv_) {
+            const double k = 1.0 / supplyDiv_;
+            const AC30PowerSupply::Loads avg{loadAcc_.plate * k, loadAcc_.screen * k, loadAcc_.phaseInverter * k,
+                                             preampV1Current_, preampTbCurrent_};
+            railsPrev_ = railsNext_;
+            railsNext_ = supply_.process(avg);
+            loadAcc_ = {};
+            supplyPhase_ = 0;
         }
-
-        const float vAbove = vgk + V_cutoff;
-
-        // Child-Langmuir 3/2 power law with smooth C1-continuous softplus cutoff transition
-        const float vEff = 0.5f * (vAbove + std::sqrt(vAbove * vAbove + 0.16f));
-        const float u = vEff / V_cutoff;
-        const float u32 = u * std::sqrt(u);
-        const float satScale = vSupply / 320.0f;
-
-        // Anode current with screen/knee saturation and residual leakage
-        const float current = I_max * satScale * (u32 / (1.0f + 0.40f * u32));
-        return 0.002f + current;
+        const double f = static_cast<double>(supplyPhase_ + 1) / supplyDiv_;
+        auto lerp = [f](double a, double b) { return a + f * (b - a); };
+        rails_.raw = lerp(railsPrev_.raw, railsNext_.raw);
+        rails_.screen = lerp(railsPrev_.screen, railsNext_.screen);
+        rails_.phaseInverter = lerp(railsPrev_.phaseInverter, railsNext_.phaseInverter);
+        rails_.v1 = lerp(railsPrev_.v1, railsNext_.v1);
+        rails_.topBoost = lerp(railsPrev_.topBoost, railsNext_.topBoost);
+        rails_.chokeCurrent = railsNext_.chokeCurrent;
+        rails_.rectifierCurrent = railsNext_.rectifierCurrent;
     }
+
+    void updateRatio() noexcept { a_ = 0.5 * std::sqrt(kZaa / kTap); }
+
+    double solveDc(double g1, double g2, double ig1, double ig2, double vRaw, double vScreen) noexcept {
+        double vk = vk_ > 1.0 ? vk_ : 10.0, s1 = vScreen, s2 = vScreen;
+        for (int it = 0; it < 60; ++it) {
+            const auto t1 = EL84Mullard::evaluate(g1 - vk, s1 - vk, vRaw - vk);
+            const auto t2 = EL84Mullard::evaluate(g2 - vk, s2 - vk, vRaw - vk);
+            const double ik = 2.0 * (t1.ia + t1.ig2 + t2.ia + t2.ig2) + ig1 + ig2;
+            const double F0 = ik - vk / kRk;
+            const double F1 = s1 - (vScreen - kRscreen * t1.ig2);
+            const double F2 = s2 - (vScreen - kRscreen * t2.ig2);
+            const double dik_dvk = -2.0 * (t1.dIa_dVg + t1.dIa_dVs + t1.dIa_dVa + t1.dIs_dVg + t1.dIs_dVs + t1.dIs_dVa
+                                         + t2.dIa_dVg + t2.dIa_dVs + t2.dIa_dVa + t2.dIs_dVg + t2.dIs_dVs + t2.dIs_dVa);
+            double J[3][3] = {{dik_dvk - 1.0 / kRk, 2.0 * (t1.dIa_dVs + t1.dIs_dVs), 2.0 * (t2.dIa_dVs + t2.dIs_dVs)},
+                              {-kRscreen * (t1.dIs_dVg + t1.dIs_dVs + t1.dIs_dVa), 1.0 + kRscreen * t1.dIs_dVs, 0.0},
+                              {-kRscreen * (t2.dIs_dVg + t2.dIs_dVs + t2.dIs_dVa), 0.0, 1.0 + kRscreen * t2.dIs_dVs}};
+            double F[3] = {F0, F1, F2}, d[3];
+            solve3(J, F, d);
+            vk -= d[0]; s1 -= d[1]; s2 -= d[2];
+            if (std::abs(d[0]) + std::abs(d[1]) + std::abs(d[2]) < 1.0e-10) break;
+        }
+        const auto t1 = EL84Mullard::evaluate(g1 - vk, s1 - vk, vRaw - vk);
+        const auto t2 = EL84Mullard::evaluate(g2 - vk, s2 - vk, vRaw - vk);
+        plateCurrent_ = 2.0 * (t1.ia + t2.ia);
+        screenCurrent_ = 2.0 * (t1.ig2 + t2.ig2);
+        s1_ = s1; s2_ = s2; va1_ = va2_ = vRaw;
+        return vk;
+    }
+
+    void solveOutput(const AC30PhaseInverter::Output& o, double vct, double vScreen, double emf) noexcept {
+        const double T = 1.0 / sampleRate_;
+        // series Re-Le load with back-EMF: i = gq*(vs - emf) + hq.
+        // Backward Euler: the pentodes are current sources, and a trapezoidal inductor
+        // fed by a switching current source rings at Nyquist (anode swings of kV).
+        // BE damps that; its in-band impedance error is < 1.5 % at 10 kHz, 192 kHz.
+        double gq, hq;
+        if (le_ > 0.0) {
+            const double h = T / le_;
+            gq = h / (1.0 + h * re_);
+            hq = iLoad_ / (1.0 + h * re_);
+        } else { gq = 1.0 / re_; hq = 0.0; }
+        const double gC = 2.0 * kCk * sampleRate_;
+        const double Jk = gC * vkCap_ + ikCap_;
+        // primary shunt capacitance, referred to the secondary (trapezoidal)
+        const double gSh = 2.0 * shuntC_ * sampleRate_;
+        const double jSh = gSh * vs_ + iShunt_;
+        // grid pins move with the cathode only through the PI solve (previous cathode voltage);
+        // keep their absolute values for this sample.
+        const double g1 = o.gridPin1, g2 = o.gridPin2;
+        const double igSum = o.gridCurrent1 + o.gridCurrent2;
+        EL84Mullard::Result t1{}, t2{};
+        double F[4], J[4][4];
+        // residual and Jacobian at (vs, vk, s1, s2); returns a volt-scaled residual norm
+        auto evalAt = [&](double vs, double vk, double s1, double s2) noexcept {
+            const double va1 = vct - a_ * vs, va2 = vct + a_ * vs;
+            t1 = EL84Mullard::evaluate(g1 - vk, s1 - vk, va1 - vk);
+            t2 = EL84Mullard::evaluate(g2 - vk, s2 - vk, va2 - vk);
+            F[0] = a_ * 2.0 * (t1.ia - t2.ia) - (gq * (vs - emf) + hq) - (gSh * vs - jSh);
+            F[1] = 2.0 * (t1.ia + t1.ig2 + t2.ia + t2.ig2) + igSum - (vk / kRk + gC * vk - Jk);
+            F[2] = s1 - (vScreen - kRscreen * t1.ig2);
+            F[3] = s2 - (vScreen - kRscreen * t2.ig2);
+            const double s1k = t1.dIa_dVg + t1.dIa_dVs + t1.dIa_dVa, s2k = t2.dIa_dVg + t2.dIa_dVs + t2.dIa_dVa;
+            const double q1k = t1.dIs_dVg + t1.dIs_dVs + t1.dIs_dVa, q2k = t2.dIs_dVg + t2.dIs_dVs + t2.dIs_dVa;
+            J[0][0] = 2.0 * a_ * (-a_ * t1.dIa_dVa - a_ * t2.dIa_dVa) - gq - gSh;
+            J[0][1] = -2.0 * a_ * (s1k - s2k);
+            J[0][2] = 2.0 * a_ * t1.dIa_dVs;
+            J[0][3] = -2.0 * a_ * t2.dIa_dVs;
+            J[1][0] = 2.0 * (-a_ * (t1.dIa_dVa + t1.dIs_dVa) + a_ * (t2.dIa_dVa + t2.dIs_dVa));
+            J[1][1] = -2.0 * (s1k + q1k + s2k + q2k) - 1.0 / kRk - gC;
+            J[1][2] = 2.0 * (t1.dIa_dVs + t1.dIs_dVs);
+            J[1][3] = 2.0 * (t2.dIa_dVs + t2.dIs_dVs);
+            // F2 = s1 - vScreen + R*ig2(va1 = vct - a vs) -> dF2/dvs = -R*a*dIs_dVa
+            J[2][0] = -kRscreen * a_ * t1.dIs_dVa; J[2][1] = -kRscreen * q1k; J[2][2] = 1.0 + kRscreen * t1.dIs_dVs; J[2][3] = 0.0;
+            J[3][0] = kRscreen * a_ * t2.dIs_dVa;  J[3][1] = -kRscreen * q2k; J[3][2] = 0.0; J[3][3] = 1.0 + kRscreen * t2.dIs_dVs;
+            return 10.0 * std::abs(F[0]) + kRk * std::abs(F[1]) + std::abs(F[2]) + std::abs(F[3]);
+        };
+        // Newton with backtracking: near the anode knee (one valve bottoming while the
+        // load inductance holds its current) plain Newton can cycle without converging.
+        double vs = vs_, vk = vk_, s1 = s1_, s2 = s2_;
+        double r = evalAt(vs, vk, s1, s2);
+        outputIterations_ = 0;
+        for (int it = 0; it < 30 && r > 1.0e-9; ++it) {
+            ++outputIterations_;
+            double Jm[4][4], Fm[4] = {F[0], F[1], F[2], F[3]}, d[4];
+            for (int i = 0; i < 4; ++i) for (int k = 0; k < 4; ++k) Jm[i][k] = J[i][k];
+            solve4(Jm, Fm, d);
+            d[0] = std::clamp(d[0], -40.0, 40.0); d[1] = std::clamp(d[1], -4.0, 4.0);
+            d[2] = std::clamp(d[2], -40.0, 40.0); d[3] = std::clamp(d[3], -40.0, 40.0);
+            double lambda = 1.0, rTry = 0.0;
+            for (int bt = 0; bt < 12; ++bt) {
+                rTry = evalAt(vs - lambda * d[0], vk - lambda * d[1], s1 - lambda * d[2], s2 - lambda * d[3]);
+                if (rTry < r || bt == 11) break;
+                lambda *= 0.5;
+            }
+            vs -= lambda * d[0]; vk -= lambda * d[1]; s1 -= lambda * d[2]; s2 -= lambda * d[3];
+            r = rTry;
+            // remaining error after a 1e-7 V full step is ~1e-14 V (quadratic convergence)
+            if (lambda == 1.0 && std::abs(d[0]) + std::abs(d[1]) + std::abs(d[2]) + std::abs(d[3]) < 1.0e-7) break;
+        }
+        const double va1 = vct - a_ * vs, va2 = vct + a_ * vs;
+        // commit
+        const double iL = gq * (vs - emf) + hq;
+        iShunt_ = gSh * vs - jSh;
+        vLoadL_ = vs - emf - re_ * iL;
+        iLoad_ = iL;
+        ikCap_ = gC * (vk - vkCap_) - ikCap_;
+        vkCap_ = vk;
+        vs_ = vs; vk_ = vk; s1_ = s1; s2_ = s2; va1_ = va1; va2_ = va2;
+        plateCurrent_ = 2.0 * (t1.ia + t2.ia);
+        screenCurrent_ = 2.0 * (t1.ig2 + t2.ig2);
+    }
+
+    template <int n>
+    static void solveN(double A[n][n], double b[n], double x[n]) noexcept {
+        for (int c = 0; c < n; ++c) {
+            int p = c; for (int r = c + 1; r < n; ++r) if (std::abs(A[r][c]) > std::abs(A[p][c])) p = r;
+            if (p != c) { for (int k = 0; k < n; ++k) std::swap(A[c][k], A[p][k]); std::swap(b[c], b[p]); }
+            const double inv = 1.0 / A[c][c];
+            for (int r = c + 1; r < n; ++r) { const double f = A[r][c] * inv; for (int k = c; k < n; ++k) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+        }
+        for (int r = n - 1; r >= 0; --r) { double s = b[r]; for (int k = r + 1; k < n; ++k) s -= A[r][k] * x[k]; x[r] = s / A[r][r]; }
+    }
+    static void solve3(double A[3][3], double b[3], double x[3]) noexcept { solveN<3>(A, b, x); }
+    static void solve4(double A[4][4], double b[4], double x[4]) noexcept { solveN<4>(A, b, x); }
 
     double sampleRate_ = 48000.0;
     float master_ = 1.0f;
     float cut_ = 0.0f;
+    bool topBoostLinked_ = false;
+    double a_ = 11.180339887498949;
+    double re_ = 6.2, le_ = 0.0004;
+    double preampV1Current_ = 1.07e-3;   // V1 both halves, 1.6 V across 1k5 (OS/065)
+    double preampTbCurrent_ = 4.3e-3;    // V2a 1.65 V/1k5 + V2b 180 V/56k (OS/010)
 
-    // Differential Cut filter coefficients & Direct Form state
-    float cutB0_ = 1.0f;
-    float cutB1_ = 0.0f;
-    float cutA1_ = 0.0f;
-    float cutState_ = 0.0f;
+    AC30PhaseInverter pi_;
+    AC30PowerSupply supply_;
+    AC30PowerSupply::Rails rails_{};
+    AC30PowerSupply::Loads loads_{};
+    AC30PowerSupply::Rails railsPrev_{}, railsNext_{};
+    AC30PowerSupply::Loads loadAcc_{};
+    int supplyDiv_ = 1, supplyPhase_ = 0;
 
-    float alphaCathode_ = 0.95f;
-    float vkCathode_ = 10.0f;
-
-    // Authentic Vox AC30 LTP OS/065 with symmetric 100k/100k plate loads (gain ~ 25.0)
-    PhaseInverterLTP phaseInverter_{25.0f, 0.0f, 38.0f};
-    PowerSupplySag sag_{320.0f, 0.15f, 0.015f, 0.100f};
-    OutputTransformer transformer_{4000.0f, 8.0f, 280.0f};
-    NFBNetwork nfb_{0.0f, 0.0f}; // Zero-NFB
+    double vs_ = 0.0, vk_ = 10.0, s1_ = 320.0, s2_ = 320.0, va1_ = 330.0, va2_ = 330.0;
+    double vkCap_ = 10.0, ikCap_ = 0.0;
+    double iLoad_ = 0.0, vLoadL_ = 0.0;
+    int outputIterations_ = 0;
+    double shuntC_ = kPrimaryCaa * (kZaa / kTap), iShunt_ = 0.0;
+    double plateCurrent_ = 0.0, screenCurrent_ = 0.0;
 };
 
 } // namespace dsp::circuits::poweramps

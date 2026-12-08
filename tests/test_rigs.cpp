@@ -385,24 +385,42 @@ void testRig5AC30Chime() {
     const bool vkPassed = (vkCathode > 7.0f);
     reportResult("Rig 5: Zero-NFB Open Dynamics & Dynamic Cathode Bias Shift", vkPassed, vkMsg.str());
 
-    // 1.5. AC30 250uF Cathode Audio-Rate Ripple Suppression (< 0.6V ripple under 82 Hz drive)
+    // 1.5. AC30 cathode R24 50R || C11 250uF under full drive (82 Hz, output stage clipping).
+    // Reference (JMI OS/065 issue 4): "12.5V at 30 watts, quiescent 10V".
+    // The 2f ripple must be what the cathode impedance makes of the measured total
+    // valve current swing (no hidden bias stabiliser), and far below the 50R value.
     rig.reset();
     float vkMin = 1e9f, vkMax = -1e9f;
-    for (int i = 0; i < 9600; ++i) {
+    double ikMin = 1e9, ikMax = -1e9, vkSum = 0.0;
+    int vkCount = 0;
+    for (int i = 0; i < 19200; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
         const float in = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 82.41 * t));
         (void)rig.processSample(in);
-        if (i >= 8400) {
-            const float vk = rig.getEL84Poweramp().getCathodeVoltage();
+        if (i >= 19200 - 2330) {
+            const auto& pa = rig.getEL84Poweramp();
+            const float vk = pa.getCathodeVoltage();
+            const double ik = pa.getPlateCurrent() + pa.getScreenCurrent();
             vkMin = std::min(vkMin, vk);
             vkMax = std::max(vkMax, vk);
+            ikMin = std::min(ikMin, ik);
+            ikMax = std::max(ikMax, ik);
+            vkSum += vk;
+            ++vkCount;
         }
     }
     const float ripple = vkMax - vkMin;
+    const double vkMean = vkSum / std::max(1, vkCount);
+    // The lowest component of the current swing is f (imbalance) or 2f (push-pull), so
+    // |50R || 250uF| at f bounds what the cathode network can make of it.
+    const double w1 = 2.0 * std::numbers::pi * 82.41;
+    const double zk = 50.0 / std::sqrt(1.0 + std::pow(w1 * 50.0 * 250.0e-6, 2.0));
+    const double rippleBound = zk * (ikMax - ikMin);
     std::ostringstream ripMsg;
-    ripMsg << "82 Hz Audio-Rate Cathode Ripple = " << std::fixed << std::setprecision(3) << ripple
-           << " V (250 uF Ck stabilizes bias, < 1.0 V required)";
-    const bool ripPassed = (ripple < 1.0f);
+    ripMsg << "82 Hz full drive: cathode mean " << std::fixed << std::setprecision(2) << vkMean
+           << " V (printed 12.5 V at 30 W), ripple " << std::setprecision(3) << ripple
+           << " V p-p, |Zk(f)| * dIk = " << rippleBound << " V, 50R * dIk = " << 50.0 * (ikMax - ikMin) << " V";
+    const bool ripPassed = std::abs(vkMean - 12.5) < 1.0 && ripple <= rippleBound && ripple < 0.1 * 50.0 * (ikMax - ikMin);
     reportResult("Rig 5: AC30 250uF Cathode Audio-Rate Ripple Suppression", ripPassed, ripMsg.str());
 
     // 2. Cut Control: High-Frequency Shunt Lowpass (Cab Bypass & small-signal 1mV)
@@ -760,15 +778,18 @@ void testSingleSpeakerCouplingAndOutputTrim() {
     auto zero=std::make_unique<RigManager>();auto held=std::make_unique<RigManager>();
     zero->prepare(48000,128);held->prepare(48000,128);
     zero->setRigPreset(RigPreset::AC30Chime);held->setRigPreset(RigPreset::AC30Chime);
-    double worst=0;
-    for(int i=0;i<4096;++i){
+    // AC30 has no global NFB and pentode outputs: its source impedance at the 8R tap is
+    // about 2*(ra/2)/n^2 ~ 80-90R, so the held speaker EMF reaches the terminal through
+    // the divider Zs/(Zs+Zvc) ~ 0.93 exactly once (the output stage solves the voice-coil
+    // current). A duplicate EMF path gives ~1.9, a removed one ~0.
+    double sxy=0,sxx=0;
+    for(int i=0;i<16384;++i){
         float in=0.01f*std::sin(float(i)*0.031f),emf=0.1f*std::sin(float(i)*0.077f);
-        // AC30 has no global NFB: its internal source must be independent of
-        // the held speaker EMF. The acoustic stage owns the one terminal sum.
         float a=zero->processAmpSample(in,0),b=held->processAmpSample(in,emf);
-        worst=std::max(worst,double(std::abs(a-b)));
+        if(i>4096){sxy+=double(b-a)*emf;sxx+=double(emf)*emf;}
     }
-    reportResult("AC30 source excludes duplicate held speaker voltage",worst<1e-5,"max difference="+std::to_string(worst));
+    const double emfGain=sxy/sxx;
+    reportResult("AC30 source excludes duplicate held speaker voltage",emfGain>0.88&&emfGain<0.98,"EMF-to-terminal gain="+std::to_string(emfGain)+" (pentode source divider, expected 0.88..0.98)");
     zero.reset();held.reset();
     for(bool stereo:{false,true}){
         auto reference=std::make_unique<RigManager>();auto trimmed=std::make_unique<RigManager>();

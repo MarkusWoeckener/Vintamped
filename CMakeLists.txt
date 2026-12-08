@@ -221,6 +221,18 @@ if(NOT MSVC)
     target_compile_options(jcm800_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+add_executable(ac30_output_tests
+    tests/test_ac30_output.cpp
+)
+target_include_directories(ac30_output_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(ac30_output_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(ac30_output_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================
