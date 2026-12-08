@@ -105,11 +105,12 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
 - **Not from the AC30 documents:** 50k anode-to-anode core-loss resistance
   (about 100 R at the 8 R tap). It damps the ringing of that capacitance with the
   voice coil while both sides are cut off (blocking at high volume); without it
-  the output showed spikes up to 1.7x the normal peak.
+  the output showed spikes up to 1.7x the normal peak. With it the AC30 source
+  impedance at the 8 R tap is about 47 R (valves 88 R || 100 R).
 - Voice-coil load in the output solve: Re/Le of the selected cabinet (backward
   Euler companion), in series with the speaker back-EMF. The AC30 source impedance
-  at the 8 R tap is about 85-90 R (pentodes, no feedback), so 94 % of the back-EMF
-  appears at the terminals.
+  at the 8 R tap is about 47 R (valves ~88 R in parallel with the 100 R core
+  loss), so 88 % of the back-EMF appears at the terminals.
 - EL84 control-grid current uses the project's generic square law (not on the
   Mullard sheets).
 - Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the V1 coupling

@@ -213,7 +213,7 @@ private:
         // primary shunt capacitance, referred to the secondary (trapezoidal)
         const double gSh = 2.0 * shuntC_ * sampleRate_;
         const double jSh = gSh * vs_ + iShunt_;
-        const double gCore = (kTap / kZaa) / kPrimaryRcore; // core loss, referred to the secondary
+        const double gCore = (kZaa / kTap) / kPrimaryRcore; // core loss referred to the secondary: R_sec = Rcore * kTap / kZaa
         // grid pins move with the cathode only through the PI solve (previous cathode voltage);
         // keep their absolute values for this sample.
         const double g1 = o.gridPin1, g2 = o.gridPin2;

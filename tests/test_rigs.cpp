@@ -800,10 +800,11 @@ void testSingleSpeakerCouplingAndOutputTrim() {
     auto zero=std::make_unique<RigManager>();auto held=std::make_unique<RigManager>();
     zero->prepare(48000,128);held->prepare(48000,128);
     zero->setRigPreset(RigPreset::AC30Chime);held->setRigPreset(RigPreset::AC30Chime);
-    // AC30 has no global NFB and pentode outputs: its source impedance at the 8R tap is
-    // about 2*(ra/2)/n^2 ~ 80-90R, so the held speaker EMF reaches the terminal through
-    // the divider Zs/(Zs+Zvc) ~ 0.93 exactly once (the output stage solves the voice-coil
-    // current). A duplicate EMF path gives ~1.9, a removed one ~0.
+    // AC30 has no global NFB and pentode outputs: at the 8R tap the valves look like
+    // 2*(ra/2)/n^2 ~ 88R, in parallel with the OT core-loss resistance (50k a-a = 100R),
+    // so Zs ~ 47R and the held speaker EMF reaches the terminal through Zs/(Zs+Zvc) ~ 0.88
+    // exactly once (the output stage solves the voice-coil current). A duplicate EMF path
+    // gives ~1.9, a removed one ~0.
     double sxy=0,sxx=0;
     for(int i=0;i<16384;++i){
         float in=0.01f*std::sin(float(i)*0.031f),emf=0.1f*std::sin(float(i)*0.077f);
@@ -811,7 +812,7 @@ void testSingleSpeakerCouplingAndOutputTrim() {
         if(i>4096){sxy+=double(b-a)*emf;sxx+=double(emf)*emf;}
     }
     const double emfGain=sxy/sxx;
-    reportResult("AC30 source excludes duplicate held speaker voltage",emfGain>0.88&&emfGain<0.98,"EMF-to-terminal gain="+std::to_string(emfGain)+" (pentode source divider, expected 0.88..0.98)");
+    reportResult("AC30 source excludes duplicate held speaker voltage",emfGain>0.83&&emfGain<0.93,"EMF-to-terminal gain="+std::to_string(emfGain)+" (pentode || core-loss source divider, expected 0.83..0.93)");
     zero.reset();held.reset();
     for(bool stereo:{false,true}){
         auto reference=std::make_unique<RigManager>();auto trimmed=std::make_unique<RigManager>();
