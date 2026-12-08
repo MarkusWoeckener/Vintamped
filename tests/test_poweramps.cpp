@@ -253,6 +253,11 @@ void testKT66vsEL34Harmonics() {
     constexpr int warmup = 15000;
     constexpr int numSamples = 9600;
     constexpr float inAmp = 3.0f; // High preamp drive into saturation
+    // EL34 (2203, 100 W): with the flux-dependent OT core (#29) the stage
+    // reaches clipping at ~5 V (~97 W at 1 kHz); at 3 V it is still below
+    // clipping (~88 W). The former 420 V primary limiter clipped it at 38 W
+    // already. Drive it into saturation as the test intends; gate unchanged.
+    constexpr float inAmpEL34 = 5.0f;
 
     // KT66 Signal
     for (int i = 0; i < warmup; ++i) {
@@ -269,12 +274,12 @@ void testKT66vsEL34Harmonics() {
     // EL34 Signal
     for (int i = 0; i < warmup; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
-        (void)el34.processSample(inAmp * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
+        (void)el34.processSample(inAmpEL34 * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
     }
     std::vector<float> el34Sig(numSamples);
     for (int i = 0; i < numSamples; ++i) {
         const double t = static_cast<double>(warmup + i) / sampleRate;
-        el34Sig[i] = el34.processSample(inAmp * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
+        el34Sig[i] = el34.processSample(inAmpEL34 * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
     }
     const auto el34Harm = analyzeHarmonics(el34Sig, 1000.0, sampleRate, 10);
 
