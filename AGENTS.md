@@ -8,6 +8,9 @@ Issues are tracked as GitHub Issues; older specs remain under `.scratch/`. See `
 ### Triage labels
 Canonical triage vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
 
+### CI
+GitHub Actions is paused; the CI gate is run locally. See `docs/agents/ci.md`.
+
 ### Domain docs
 Single-context layout (`CONTEXT.md` + `docs/adr/` at root). See `docs/agents/domain.md`.
 
