@@ -126,18 +126,17 @@ struct Tube6V6GT {
         if (tabulated) SpaceTable::instance().eval(vg + vs / kMu, ik, dik);
         else spaceCurrentExact(vg + vs / kMu, ik, dik);
         if (!(ik > 0.0)) { out.va = vBase; return out; }
-        double ia = guess >= 0.0 ? guess : 0.0, a = 0.0, da = 0.0;
+        double ia = guess >= 0.0 ? guess : 0.0, a = 0.0, da = 0.0, den = 1.0;
         for (int it = 0; it < 30; ++it) {
             anodeFactor(vBase - rCopper * ia, vs, a, da);
-            const double f = ia - ik * a;
-            const double step = f / (1.0 + rCopper * ik * da);
+            den = 1.0 + rCopper * ik * da;
+            const double step = (ia - ik * a) / den;
             ia -= step;
             // Quadratic convergence: after a step below 1e-9 A the remaining error is of
-            // order 1e-15 A (|f''| ~ Rcu^2 Ik |a''| is tiny), so stop without a confirming pass.
+            // order 1e-15 A, so stop without a confirming pass. The slopes from this last
+            // evaluation differ from those at the final ia by O(Rcu * step), i.e. < 1e-6 relative.
             if (std::abs(step) < 1.0e-9) break;
         }
-        anodeFactor(vBase - rCopper * ia, vs, a, da);
-        const double den = 1.0 + rCopper * ik * da;
         out.ia = ia;
         out.va = vBase - rCopper * ia;
         out.ig2 = ik - ia / (1.0 + out.va / (kKl * vs));

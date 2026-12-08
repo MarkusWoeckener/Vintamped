@@ -143,7 +143,7 @@ private:
                 const double dg = gF * (1.0 + R * did) + did;
                 double next = u - g / dg;
                 if (!(next > lo && next < hi)) next = 0.5 * (lo + hi);
-                if (std::abs(next - u) < 1.0e-12) { u = next; break; }
+                if (std::abs(next - u) < 1.0e-9) { u = next; break; }
                 u = next;
             }
             i = kIs * (std::exp(u / kNVt) - 1.0);
