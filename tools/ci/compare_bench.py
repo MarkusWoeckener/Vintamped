@@ -39,6 +39,9 @@ def main() -> int:
     cur = json.loads(opts.current.read_text(encoding="utf-8"))
     base = json.loads(opts.baseline.read_text(encoding="utf-8")) if opts.baseline.is_file() else None
     base_steady = (base or {}).get("steady", {})
+    if base and not base_steady and "models" in base:
+        # Pre-#10 baseline format: 48 kHz amp presets only, same measurement.
+        base_steady = {f"48k/amp/{mid}": m for mid, m in base["models"].items()}
     base_events = (base or {}).get("events", {})
     cfg = cur["config"]
 
@@ -116,8 +119,6 @@ def main() -> int:
     if base is None:
         lines += ["", f"No baseline at `{opts.baseline}`: results recorded only. "
                   "Copy `bench.json` from the job artifact or log there to enable the gate."]
-    elif not base_steady:
-        lines += ["", f"Baseline `{opts.baseline}` has no `steady` section (old format): results recorded only."]
     text = "\n".join(lines) + "\n"
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

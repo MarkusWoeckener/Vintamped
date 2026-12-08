@@ -46,7 +46,8 @@ sample rate it measures:
   master and sag; a pedal switched in and out (cycling through all five);
   and a switch to the next factory preset and back. The worst block in the
   50 ms after each event (covers the 20 ms parameter ramps) is reported per
-  event type, separately from the steady-state runs.
+  event type, separately from the steady-state runs. Event runs last at least
+  five full cycles (10.25 s, input looped), so every pedal is switched in once.
 
 Steady scenarios report mean / p99 / max block time. The mean is divided by a
 fixed scalar calibration workload measured in the same process to reduce the

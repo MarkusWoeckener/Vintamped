@@ -152,6 +152,9 @@ enum Slot { SGain, STone, SMaster, SSag, SPedalIn, SPedalOut, SPresetAway, SPres
 constexpr std::array<EventType, kNumSlots> kSlotType = {
     Gain, ToneStack, Master, Sag, PedalSwitch, PedalSwitch, PresetSwitch, PresetSwitch};
 
+// One pedal is switched in per cycle, so five cycles cover all five pedals.
+constexpr int kEventCycles = static_cast<int>(kPedals.size());
+
 // Applies slot `slot` in cycle `k` for model `modelIndex`. Knob jumps go to the
 // end stops (1 in even cycles, 0 in odd ones). The pedal switched in cycles
 // through all five pedals. The preset switch goes to the next factory preset
@@ -212,7 +215,13 @@ RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
 
     juce::AudioBuffer<float> buffer(2, kBlock);
     juce::MidiBuffer midi;
-    const int numBlocks = static_cast<int>(input.size()) / kBlock;
+    const int inputBlocks = static_cast<int>(input.size()) / kBlock;
+    const bool events = sc.kind == "events";
+    const int spacing = static_cast<int>(std::lround(kEventSpacingSec * sr / kBlock));
+    const int window = static_cast<int>(std::ceil(kEventWindowSec * sr / kBlock));
+    // Event runs last at least kEventCycles full slot cycles, so that every
+    // pedal is switched in once whatever seconds_per_run is (input loops).
+    const int numBlocks = events ? std::max(inputBlocks, (kEventCycles * kNumSlots + 1) * spacing) : inputBlocks;
 
     auto feed = [&](int b) {
         buffer.copyFrom(0, 0, input.data() + static_cast<size_t>(b) * kBlock, kBlock);
@@ -233,13 +242,9 @@ RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
     // and supply start-up.
     const int warmupBlocks = static_cast<int>(std::ceil(400.0 * sr / 48000.0));
     for (int b = 1; b < warmupBlocks; ++b) {
-        feed(b % numBlocks);
+        feed(b % inputBlocks);
         proc->processBlock(buffer, midi);
     }
-
-    const bool events = sc.kind == "events";
-    const int spacing = static_cast<int>(std::lround(kEventSpacingSec * sr / kBlock));
-    const int window = static_cast<int>(std::ceil(kEventWindowSec * sr / kBlock));
 
     std::vector<double> us;
     us.reserve(static_cast<size_t>(numBlocks));
@@ -256,7 +261,7 @@ RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
             ++eventIndex;
             sinceEvent = 0;
         }
-        feed(b);
+        feed(b % inputBlocks);
         const auto t0 = Clock::now();
         proc->processBlock(buffer, midi);
         const auto t1 = Clock::now();
