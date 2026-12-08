@@ -247,6 +247,19 @@ if(NOT MSVC)
     target_compile_options(jcm800_2204_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+# JCM800 output transformer core saturation, flux-dependent (#29)
+add_executable(jcm800_ot_core_tests
+    tests/test_jcm800_ot_core.cpp
+)
+target_include_directories(jcm800_ot_core_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(jcm800_ot_core_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(jcm800_ot_core_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================
