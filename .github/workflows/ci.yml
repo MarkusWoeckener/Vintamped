@@ -81,12 +81,20 @@ jobs:
 
       # Offline per-model timing as a regression guard. Not a realtime
       # qualification: no ASIO on the runner, shared CPU, unknown clock.
+      # Amp presets, pedal+amp chains and knob/preset event peaks at 48 and
+      # 96 kHz (block 128, 4x oversampling). bench.json is echoed into the log
+      # because artifact downloads are not always reachable.
       - name: CPU benchmark per model
         id: bench
         if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 20
         run: |
           New-Item -ItemType Directory -Force ci-logs/plugin | Out-Null
-          build/Release/bench_cpu_models.exe ci-logs/plugin/bench.json 8 3
+          build/Release/bench_cpu_models.exe ci-logs/plugin/bench.json 8 3 48000,96000
+          $code = $LASTEXITCODE
+          Write-Output "----- bench.json -----"
+          Get-Content ci-logs/plugin/bench.json
+          exit $code
 
       - name: Compare against baseline
         if: (success() || failure()) && steps.bench.outcome == 'success'

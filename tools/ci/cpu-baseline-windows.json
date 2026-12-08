@@ -1,63 +1,466 @@
 {
-  "_source": "CI run 47831853012 (windows-2022, MSVC /fp:strict), commit ff74a61 = 0.9.20 DSP code",
+  "_source": "CI run 48005285143 (windows-2022, MSVC /fp:strict), commit 9beb939; DSP code identical to main 58456bb",
   "config": {
-    "sample_rate": 48000,
     "block": 128,
     "oversampling": 4,
     "seconds_per_run": 8,
     "runs": 3,
-    "deadline_us": 2666.67
+    "event_spacing_s": 0.25,
+    "event_window_s": 0.05,
+    "rates": {
+      "48k": {
+        "sample_rate": 48000,
+        "deadline_us": 2666.67
+      },
+      "96k": {
+        "sample_rate": 96000,
+        "deadline_us": 1333.33
+      }
+    }
   },
-  "calibration_ms": 125.78,
-  "models": {
-    "blackface_ab763": {
+  "calibration_ms": 126.617,
+  "steady": {
+    "48k/amp/blackface_ab763": {
       "name": "Blackface Deluxe AB763",
-      "mean_us": 306.7,
-      "p99_us": 385.4,
-      "max_us": 523.9,
-      "normalized_mean": 2.438,
+      "kind": "amp",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 310.769,
+      "p99_us": 371.9,
+      "max_us": 557.5,
+      "normalized_mean": 2.45441,
       "finite": true
     },
-    "tweed_bassman_5f6a": {
+    "48k/amp/tweed_bassman_5f6a": {
       "name": "Tweed Bassman 5F6-A",
-      "mean_us": 874.6,
-      "p99_us": 1414.9,
-      "max_us": 1670.7,
-      "normalized_mean": 6.954,
+      "kind": "amp",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 871.17,
+      "p99_us": 1418.8,
+      "max_us": 1927.6,
+      "normalized_mean": 6.88038,
       "finite": true
     },
-    "bluesbreaker_1962": {
+    "48k/amp/bluesbreaker_1962": {
       "name": "Bluesbreaker 1962",
-      "mean_us": 545.0,
-      "p99_us": 762.5,
-      "max_us": 973.3,
-      "normalized_mean": 4.333,
+      "kind": "amp",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 547.335,
+      "p99_us": 771.1,
+      "max_us": 1088.4,
+      "normalized_mean": 4.32278,
       "finite": true
     },
-    "ac30_top_boost": {
+    "48k/amp/ac30_top_boost": {
       "name": "AC30 Top Boost",
-      "mean_us": 180.2,
-      "p99_us": 225.6,
-      "max_us": 367.2,
-      "normalized_mean": 1.432,
+      "kind": "amp",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 179.796,
+      "p99_us": 221.4,
+      "max_us": 351.7,
+      "normalized_mean": 1.42,
       "finite": true
     },
-    "jcm800_2203": {
-      "name": "JCM800 2203",
-      "mean_us": 572.6,
-      "p99_us": 676.5,
-      "max_us": 911.1,
-      "normalized_mean": 4.553,
-      "finite": true
-    },
-    "jcm800_2204": {
+    "48k/amp/jcm800_2204": {
       "name": "JCM800 2204",
-      "mean_us": 492.9,
-      "p99_us": 599.0,
-      "max_us": 705.7,
-      "normalized_mean": 4.043,
-      "finite": true,
-      "_source": "CI run 48012050681 (windows-2022, MSVC /fp:strict), commit f5a5d87, PR #25; added when the 2204 output stage was introduced"
+      "kind": "amp",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 568.471,
+      "p99_us": 682,
+      "max_us": 851.5,
+      "normalized_mean": 4.4897,
+      "finite": true
+    },
+    "48k/chain/bluesbreaker_pedal": {
+      "name": "Bluesbreaker pedal > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 833.666,
+      "p99_us": 1099,
+      "max_us": 1794.7,
+      "normalized_mean": 6.58418,
+      "finite": true
+    },
+    "48k/chain/ts9": {
+      "name": "TS9 > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 1039.78,
+      "p99_us": 1571,
+      "max_us": 2353.2,
+      "normalized_mean": 8.21204,
+      "finite": true
+    },
+    "48k/chain/sd1": {
+      "name": "SD-1 > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 1167.14,
+      "p99_us": 1997.9,
+      "max_us": 2531,
+      "normalized_mean": 9.21789,
+      "finite": true
+    },
+    "48k/chain/fuzz_face": {
+      "name": "Fuzz Face > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 995.738,
+      "p99_us": 1625.1,
+      "max_us": 1925.7,
+      "normalized_mean": 7.8642,
+      "finite": true
+    },
+    "48k/chain/treble_booster": {
+      "name": "Treble Booster > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "mean_us": 1136.91,
+      "p99_us": 2045.2,
+      "max_us": 2392.6,
+      "normalized_mean": 8.97915,
+      "finite": true
+    },
+    "96k/amp/blackface_ab763": {
+      "name": "Blackface Deluxe AB763",
+      "kind": "amp",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 314.851,
+      "p99_us": 378.6,
+      "max_us": 579.5,
+      "normalized_mean": 2.48665,
+      "finite": true
+    },
+    "96k/amp/tweed_bassman_5f6a": {
+      "name": "Tweed Bassman 5F6-A",
+      "kind": "amp",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 811.458,
+      "p99_us": 1208.9,
+      "max_us": 2351.4,
+      "normalized_mean": 6.40878,
+      "finite": true
+    },
+    "96k/amp/bluesbreaker_1962": {
+      "name": "Bluesbreaker 1962",
+      "kind": "amp",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 493.846,
+      "p99_us": 688.4,
+      "max_us": 1090.3,
+      "normalized_mean": 3.90032,
+      "finite": true
+    },
+    "96k/amp/ac30_top_boost": {
+      "name": "AC30 Top Boost",
+      "kind": "amp",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 175.392,
+      "p99_us": 215.3,
+      "max_us": 373.4,
+      "normalized_mean": 1.38522,
+      "finite": true
+    },
+    "96k/amp/jcm800_2204": {
+      "name": "JCM800 2204",
+      "kind": "amp",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 558.108,
+      "p99_us": 782.2,
+      "max_us": 1503.6,
+      "normalized_mean": 4.40786,
+      "finite": true
+    },
+    "96k/chain/bluesbreaker_pedal": {
+      "name": "Bluesbreaker pedal > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 761.531,
+      "p99_us": 1022,
+      "max_us": 1285.2,
+      "normalized_mean": 6.01446,
+      "finite": true
+    },
+    "96k/chain/ts9": {
+      "name": "TS9 > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 927.472,
+      "p99_us": 1330,
+      "max_us": 3689.3,
+      "normalized_mean": 7.32504,
+      "finite": true
+    },
+    "96k/chain/sd1": {
+      "name": "SD-1 > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 1006.05,
+      "p99_us": 1653.1,
+      "max_us": 2609.4,
+      "normalized_mean": 7.94563,
+      "finite": true
+    },
+    "96k/chain/fuzz_face": {
+      "name": "Fuzz Face > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 902.857,
+      "p99_us": 1434.1,
+      "max_us": 1993.9,
+      "normalized_mean": 7.13064,
+      "finite": true
+    },
+    "96k/chain/treble_booster": {
+      "name": "Treble Booster > Tweed Bassman 5F6-A",
+      "kind": "chain",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "mean_us": 1028.57,
+      "p99_us": 1622.8,
+      "max_us": 1831.7,
+      "normalized_mean": 8.12347,
+      "finite": true
+    }
+  },
+  "events": {
+    "48k/events/blackface_ab763": {
+      "name": "Blackface Deluxe AB763",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "max_us": {
+        "gain_jump": 379.9,
+        "tonestack_jump": 361.9,
+        "master_jump": 358.4,
+        "sag_jump": 356.8,
+        "preset_switch": 1797.5,
+        "pedal_switch": 522.9
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
+    },
+    "48k/events/tweed_bassman_5f6a": {
+      "name": "Tweed Bassman 5F6-A",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "max_us": {
+        "gain_jump": 1282.6,
+        "tonestack_jump": 1486.4,
+        "master_jump": 1082.3,
+        "sag_jump": 1635.3,
+        "preset_switch": 1646.2,
+        "pedal_switch": 2540
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
+    },
+    "48k/events/bluesbreaker_1962": {
+      "name": "Bluesbreaker 1962",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "max_us": {
+        "gain_jump": 750.4,
+        "tonestack_jump": 647.7,
+        "master_jump": 741.1,
+        "sag_jump": 771.7,
+        "preset_switch": 848.6,
+        "pedal_switch": 1313.6
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
+    },
+    "48k/events/ac30_top_boost": {
+      "name": "AC30 Top Boost",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "max_us": {
+        "gain_jump": 240.7,
+        "tonestack_jump": 263.2,
+        "master_jump": 218.5,
+        "sag_jump": 228.2,
+        "preset_switch": 999.6,
+        "pedal_switch": 396.6
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
+    },
+    "48k/events/jcm800_2204": {
+      "name": "JCM800 2204",
+      "sample_rate": 48000,
+      "deadline_us": 2666.67,
+      "max_us": {
+        "gain_jump": 1033.6,
+        "tonestack_jump": 1137,
+        "master_jump": 1168.7,
+        "sag_jump": 1165.6,
+        "preset_switch": 1357.8,
+        "pedal_switch": 1388.4
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
+    },
+    "96k/events/blackface_ab763": {
+      "name": "Blackface Deluxe AB763",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "max_us": {
+        "gain_jump": 421.6,
+        "tonestack_jump": 385.4,
+        "master_jump": 349.9,
+        "sag_jump": 407.8,
+        "preset_switch": 1796.1,
+        "pedal_switch": 556.9
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
+    },
+    "96k/events/tweed_bassman_5f6a": {
+      "name": "Tweed Bassman 5F6-A",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "max_us": {
+        "gain_jump": 1215.3,
+        "tonestack_jump": 1409.9,
+        "master_jump": 1046.9,
+        "sag_jump": 1855.3,
+        "preset_switch": 1644.6,
+        "pedal_switch": 2239.3
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
+    },
+    "96k/events/bluesbreaker_1962": {
+      "name": "Bluesbreaker 1962",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "max_us": {
+        "gain_jump": 755.9,
+        "tonestack_jump": 714.1,
+        "master_jump": 639.5,
+        "sag_jump": 769.2,
+        "preset_switch": 856,
+        "pedal_switch": 1237.8
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
+    },
+    "96k/events/ac30_top_boost": {
+      "name": "AC30 Top Boost",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "max_us": {
+        "gain_jump": 245.8,
+        "tonestack_jump": 227,
+        "master_jump": 260.4,
+        "sag_jump": 228.3,
+        "preset_switch": 980,
+        "pedal_switch": 432.2
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
+    },
+    "96k/events/jcm800_2204": {
+      "name": "JCM800 2204",
+      "sample_rate": 96000,
+      "deadline_us": 1333.33,
+      "max_us": {
+        "gain_jump": 990.9,
+        "tonestack_jump": 1098.3,
+        "master_jump": 1128.7,
+        "sag_jump": 1259.8,
+        "preset_switch": 1284.6,
+        "pedal_switch": 1319.3
+      },
+      "count": {
+        "gain_jump": 5,
+        "tonestack_jump": 5,
+        "master_jump": 5,
+        "sag_jump": 5,
+        "preset_switch": 10,
+        "pedal_switch": 10
+      },
+      "finite": true
     }
   }
 }
