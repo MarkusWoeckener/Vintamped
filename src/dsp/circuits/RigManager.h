@@ -20,6 +20,7 @@
 #include "dsp/circuits/AB763Amplifier.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
+#include "dsp/circuits/poweramps/PowerampEL34_2204.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
 
 #include "dsp/speaker/KlippelModel.h"
@@ -186,6 +187,7 @@ public:
         ab763Amplifier_.prepare(ampRate);
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
+        powerampEL34_2204_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
         preampAC30_.setLinkedPoweramp(&powerampEL84_);
 
@@ -267,6 +269,7 @@ public:
         ab763Amplifier_.reset(preampBlackface_);
         poweramp6V6_.reset();
         powerampEL34_.reset();
+        powerampEL34_2204_.reset();
         powerampEL84_.reset();
 
         springReverb_.reset();
@@ -384,6 +387,7 @@ public:
             case PowerampType::_6L6_45W: return isCompleteBassman()?0.f:poweramp6L6_.getLoadImpedance();
             case PowerampType::_6V6_22W: return poweramp6V6_.getLoadImpedance();
             case PowerampType::EL34_100W: return powerampEL34_.getLoadImpedance();
+            case PowerampType::EL34_50W: return powerampEL34_2204_.getLoadImpedance();
             case PowerampType::EL84_30W: return powerampEL84_.getLoadImpedance();
         }
         return 0.40f;
@@ -788,6 +792,9 @@ public:
                 break;
             case PowerampType::EL34_100W:
                 vPoweramp = powerampEL34_.processSample(vPreamp, backEMF);
+                break;
+            case PowerampType::EL34_50W:
+                vPoweramp = powerampEL34_2204_.processSample(vPreamp, backEMF);
                 break;
             case PowerampType::EL84_30W:
                 vPoweramp = powerampEL84_.processSample(vPreamp, backEMF);
@@ -1229,6 +1236,8 @@ public:
 
     [[nodiscard]] inline poweramps::PowerampEL34& getEL34Poweramp() noexcept { return powerampEL34_; }
     [[nodiscard]] inline const poweramps::PowerampEL34& getEL34Poweramp() const noexcept { return powerampEL34_; }
+    [[nodiscard]] inline poweramps::PowerampEL34_2204& getEL34Poweramp2204() noexcept { return powerampEL34_2204_; }
+    [[nodiscard]] inline const poweramps::PowerampEL34_2204& getEL34Poweramp2204() const noexcept { return powerampEL34_2204_; }
 
     [[nodiscard]] inline poweramps::PowerampEL84& getEL84Poweramp() noexcept { return powerampEL84_; }
     [[nodiscard]] inline const poweramps::PowerampEL84& getEL84Poweramp() const noexcept { return powerampEL84_; }
@@ -1311,6 +1320,7 @@ private:
     AB763Amplifier ab763Amplifier_;
     poweramps::Poweramp6V6 poweramp6V6_;
     poweramps::PowerampEL34 powerampEL34_;
+    poweramps::PowerampEL34_2204 powerampEL34_2204_;
     poweramps::PowerampEL84 powerampEL84_;
 
     // Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
@@ -1534,6 +1544,7 @@ private:
             case PowerampType::_6L6_45W:  poweramp6L6_.setPresence(val); break;
             case PowerampType::_6V6_22W:  break;
             case PowerampType::EL34_100W:  powerampEL34_.setPresence(val); break;
+            case PowerampType::EL34_50W:   powerampEL34_2204_.setPresence(val); break;
             case PowerampType::EL84_30W:  powerampEL84_.setCut(1.0f - val); break;
         }
     }
@@ -1551,6 +1562,7 @@ private:
             preampJCM800_.setMasterVolume(val);
             // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface
             powerampEL34_.setMaster(1.0f);
+            powerampEL34_2204_.setMaster(1.0f);
             powerampKT66_.setMaster(1.0f);
             poweramp6L6_.setMaster(1.0f);
             poweramp6V6_.setMaster(1.0f);
@@ -1562,6 +1574,7 @@ private:
                 case PowerampType::_6L6_45W:  poweramp6L6_.setMaster(val); break;
                 case PowerampType::_6V6_22W:  poweramp6V6_.setMaster(val); break;
                 case PowerampType::EL34_100W:  powerampEL34_.setMaster(val); break;
+                case PowerampType::EL34_50W:   powerampEL34_2204_.setMaster(val); break;
                 case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
             }
         }

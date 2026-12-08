@@ -53,7 +53,7 @@ constexpr std::array<Model, 5> kModels = {{
     {RigPreset::Tweed59, "tweed_bassman_5f6a", "Tweed Bassman 5F6-A"},
     {RigPreset::Bluesbreaker62, "bluesbreaker_1962", "Bluesbreaker 1962"},
     {RigPreset::AC30Chime, "ac30_top_boost", "AC30 Top Boost"},
-    {RigPreset::JCM800HighGain, "jcm800_2203", "JCM800 2203"},
+    {RigPreset::JCM800HighGain, "jcm800_2204", "JCM800 2204"},  // preset uses the 2204 since #24
 }};
 
 struct Pedal {

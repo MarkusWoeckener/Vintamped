@@ -1,5 +1,5 @@
 {
-  "_source": "CI run 48005285143 (windows-2022, MSVC /fp:strict), commit 9beb939; DSP code identical to main 58456bb; blackface_ab763 entries (steady and events) from CI run 48023063472, commit af3fede (PR #26: complete AB763 path replaces the single preamps + generic PI, issues #13/#14)",
+  "_source": "CI run 48005285143 (windows-2022, MSVC /fp:strict), commit 9beb939; DSP code identical to main 58456bb; jcm800_2204 entries from CI run of commit 7b1a9d5 (PR #25, job 147334607808), the JCM800 preset now uses the 2204; blackface_ab763 entries (steady and events) from CI run 48023063472, commit af3fede (PR #26: complete AB763 path replaces the single preamps + generic PI, issues #13/#14)",
   "config": {
     "block": 128,
     "oversampling": 4,
@@ -64,15 +64,15 @@
       "normalized_mean": 1.42,
       "finite": true
     },
-    "48k/amp/jcm800_2203": {
-      "name": "JCM800 2203",
+    "48k/amp/jcm800_2204": {
+      "name": "JCM800 2204",
       "kind": "amp",
       "sample_rate": 48000,
       "deadline_us": 2666.67,
-      "mean_us": 568.471,
-      "p99_us": 682,
-      "max_us": 851.5,
-      "normalized_mean": 4.4897,
+      "mean_us": 422.514,
+      "p99_us": 542.1,
+      "max_us": 695,
+      "normalized_mean": 4.02177,
       "finite": true
     },
     "48k/chain/bluesbreaker_pedal": {
@@ -174,15 +174,15 @@
       "normalized_mean": 1.38522,
       "finite": true
     },
-    "96k/amp/jcm800_2203": {
-      "name": "JCM800 2203",
+    "96k/amp/jcm800_2204": {
+      "name": "JCM800 2204",
       "kind": "amp",
       "sample_rate": 96000,
       "deadline_us": 1333.33,
-      "mean_us": 558.108,
-      "p99_us": 782.2,
-      "max_us": 1503.6,
-      "normalized_mean": 4.40786,
+      "mean_us": 444.2,
+      "p99_us": 629.6,
+      "max_us": 812.8,
+      "normalized_mean": 4.2282,
       "finite": true
     },
     "96k/chain/bluesbreaker_pedal": {
@@ -330,17 +330,17 @@
       },
       "finite": true
     },
-    "48k/events/jcm800_2203": {
-      "name": "JCM800 2203",
+    "48k/events/jcm800_2204": {
+      "name": "JCM800 2204",
       "sample_rate": 48000,
       "deadline_us": 2666.67,
       "max_us": {
-        "gain_jump": 1033.6,
-        "tonestack_jump": 1137,
-        "master_jump": 1168.7,
-        "sag_jump": 1165.6,
-        "preset_switch": 1357.8,
-        "pedal_switch": 1388.4
+        "gain_jump": 727.5,
+        "tonestack_jump": 849.5,
+        "master_jump": 903,
+        "sag_jump": 924.5,
+        "preset_switch": 976.6,
+        "pedal_switch": 1023.5
       },
       "count": {
         "gain_jump": 5,
@@ -440,17 +440,17 @@
       },
       "finite": true
     },
-    "96k/events/jcm800_2203": {
-      "name": "JCM800 2203",
+    "96k/events/jcm800_2204": {
+      "name": "JCM800 2204",
       "sample_rate": 96000,
       "deadline_us": 1333.33,
       "max_us": {
-        "gain_jump": 990.9,
-        "tonestack_jump": 1098.3,
-        "master_jump": 1128.7,
-        "sag_jump": 1259.8,
-        "preset_switch": 1284.6,
-        "pedal_switch": 1319.3
+        "gain_jump": 745.4,
+        "tonestack_jump": 865.1,
+        "master_jump": 971.9,
+        "sag_jump": 912.3,
+        "preset_switch": 1057.6,
+        "pedal_switch": 1012.6
       },
       "count": {
         "gain_jump": 5,
