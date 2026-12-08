@@ -1,16 +1,25 @@
 // Per-model CPU regression benchmark for CI (offline, no audio device).
 //
-// Runs every factory rig through the real plugin processor at 48 kHz / 128
-// samples, mono in / stereo out, 4x oversampling (the configuration of the
-// Focusrite ASIO realtime gate), and writes per-model block timings as JSON.
+// Runs the real plugin processor, mono in / stereo out, 128-sample blocks,
+// global 4x oversampling, at 48 kHz and 96 kHz, and writes block timings as
+// JSON. Three kinds of scenario are measured per sample rate:
+//
+//   amp    every factory rig preset, no pedal (steady state)
+//   chain  each of the five pedals, active, in front of the most expensive
+//          amp (Tweed Bassman 5F6-A, see tools/ci/cpu-baseline-windows.json)
+//   events every factory rig with deterministic hard knob jumps (gain, tone
+//          stack, master, sag) and preset / pedal topology switches; the worst
+//          block in a short window after each event is reported per event type,
+//          separately from the steady-state runs
 //
 // This is NOT a realtime qualification: CI runners have no ASIO driver, share
 // CPUs with other jobs and run at unknown clocks. The output is meant for
-// relative comparison against a stored baseline. Each model's mean block time
-// is also divided by a fixed scalar calibration workload measured in the same
-// process, to reduce the effect of runner speed.
+// relative comparison against a stored baseline. Each steady scenario's mean
+// block time is also divided by a fixed scalar calibration workload measured
+// in the same process, to reduce the effect of runner speed.
 //
-// Usage: bench_cpu_models <out.json> [seconds_per_run] [runs]
+// Usage: bench_cpu_models <out.json> [seconds_per_run] [runs] [rates]
+//   rates: comma-separated sample rates, default "48000,96000"
 
 #include "dsp/circuits/RigEnums.h"
 #include "plugin/PluginProcessor.h"
@@ -23,41 +32,64 @@
 #include <iomanip>
 #include <iostream>
 #include <numeric>
+#include <sstream>
 #include <string>
 #include <vector>
 
 namespace {
 
 using Clock = std::chrono::steady_clock;
+using dsp::circuits::PedalType;
+using dsp::circuits::RigPreset;
 
 struct Model {
-    dsp::circuits::RigPreset preset;
+    RigPreset preset;
     const char* id;
     const char* name;
 };
 
 constexpr std::array<Model, 5> kModels = {{
-    {dsp::circuits::RigPreset::Blackface65, "blackface_ab763", "Blackface Deluxe AB763"},
-    {dsp::circuits::RigPreset::Tweed59, "tweed_bassman_5f6a", "Tweed Bassman 5F6-A"},
-    {dsp::circuits::RigPreset::Bluesbreaker62, "bluesbreaker_1962", "Bluesbreaker 1962"},
-    {dsp::circuits::RigPreset::AC30Chime, "ac30_top_boost", "AC30 Top Boost"},
-    {dsp::circuits::RigPreset::JCM800HighGain, "jcm800_2203", "JCM800 2203"},
+    {RigPreset::Blackface65, "blackface_ab763", "Blackface Deluxe AB763"},
+    {RigPreset::Tweed59, "tweed_bassman_5f6a", "Tweed Bassman 5F6-A"},
+    {RigPreset::Bluesbreaker62, "bluesbreaker_1962", "Bluesbreaker 1962"},
+    {RigPreset::AC30Chime, "ac30_top_boost", "AC30 Top Boost"},
+    {RigPreset::JCM800HighGain, "jcm800_2203", "JCM800 2203"},
 }};
 
-constexpr double kSampleRate = 48000.0;
+struct Pedal {
+    PedalType type;
+    const char* id;
+    const char* name;
+};
+
+constexpr std::array<Pedal, 5> kPedals = {{
+    {PedalType::Bluesbreaker, "bluesbreaker_pedal", "Bluesbreaker pedal"},
+    {PedalType::TS9, "ts9", "TS9"},
+    {PedalType::SD1, "sd1", "SD-1"},
+    {PedalType::FuzzFace, "fuzz_face", "Fuzz Face"},
+    {PedalType::TrebleBooster, "treble_booster", "Treble Booster"},
+}};
+
+// Most expensive amp in the 0.9.20 baseline (mean ~60 % above the next one).
+// Fixed rather than picked at runtime so that chain ids stay stable for the
+// baseline comparison.
+constexpr size_t kChainAmp = 1;  // Tweed Bassman 5F6-A
+
 constexpr int kBlock = 128;
-constexpr double kDeadlineUs = 1e6 * kBlock / kSampleRate;  // 2666.67 us
+constexpr int kOversampling = 4;
+
+double deadlineUs(double sampleRate) { return 1e6 * kBlock / sampleRate; }
 
 // Deterministic guitar-like test signal: plucked open-chord notes with decaying
 // harmonics, cycling through normal level, hard attack and silence so that
 // solver paths for small signal, overdrive and recovery are all exercised.
-std::vector<float> makeInput(int numSamples) {
+std::vector<float> makeInput(double sampleRate, int numSamples) {
     std::vector<float> x(static_cast<size_t>(numSamples), 0.0f);
     const double notes[] = {82.41, 110.0, 146.83, 196.0, 246.94, 329.63};
-    const int period = static_cast<int>(4.0 * kSampleRate);
+    const int period = static_cast<int>(4.0 * sampleRate);
     for (int n = 0; n < numSamples; ++n) {
         const int phase = n % period;
-        const double t = phase / kSampleRate;
+        const double t = phase / sampleRate;
         double level = 0.0;
         if (t < 2.0) level = 0.2;        // normal playing level
         else if (t < 3.0) level = 1.0;   // hard strum
@@ -102,16 +134,80 @@ void setParam(WDFGuitarRigAudioProcessor& p, const char* id, float value) {
         param->setValueNotifyingHost(param->convertTo0to1(value));
 }
 
+// --- Event scenarios --------------------------------------------------------
+
+enum EventType { Gain, ToneStack, Master, Sag, PresetSwitch, PedalSwitch, kNumEventTypes };
+
+constexpr std::array<const char*, kNumEventTypes> kEventIds = {
+    "gain_jump", "tonestack_jump", "master_jump", "sag_jump", "preset_switch", "pedal_switch"};
+
+constexpr double kEventSpacingSec = 0.25;  // > window, so events do not overlap
+constexpr double kEventWindowSec = 0.050;  // covers the 20 ms parameter ramps
+
+// One cycle of event slots. Pedal and preset switches come in pairs (in/out,
+// away/back), so that every other event acts on the model under test with its
+// own preset defaults and no pedal.
+enum Slot { SGain, STone, SMaster, SSag, SPedalIn, SPedalOut, SPresetAway, SPresetBack, kNumSlots };
+
+constexpr std::array<EventType, kNumSlots> kSlotType = {
+    Gain, ToneStack, Master, Sag, PedalSwitch, PedalSwitch, PresetSwitch, PresetSwitch};
+
+// Applies slot `slot` in cycle `k` for model `modelIndex`. Knob jumps go to the
+// end stops (1 in even cycles, 0 in odd ones). The pedal switched in cycles
+// through all five pedals. The preset switch goes to the next factory preset
+// and back. Fully deterministic.
+void applyEvent(WDFGuitarRigAudioProcessor& p, size_t modelIndex, Slot slot, int k) {
+    const float v = (k % 2 == 0) ? 1.0f : 0.0f;
+    switch (slot) {
+        case SGain:
+            setParam(p, "gain", v);
+            setParam(p, "volume_normal", v);
+            break;
+        case STone:
+            for (const char* id : {"bass", "middle", "treble", "presence"}) setParam(p, id, v);
+            break;
+        case SMaster: setParam(p, "master", v); break;
+        case SSag: setParam(p, "sag_amount", v); break;
+        case SPedalIn:
+            setParam(p, "pedal_type",
+                     static_cast<float>(static_cast<int>(kPedals[static_cast<size_t>(k) % kPedals.size()].type)));
+            break;
+        case SPedalOut: setParam(p, "pedal_type", static_cast<float>(static_cast<int>(PedalType::None))); break;
+        case SPresetAway:
+            setParam(p, "rig_preset",
+                     static_cast<float>(static_cast<int>(kModels[(modelIndex + 1) % kModels.size()].preset)));
+            break;
+        case SPresetBack:
+            setParam(p, "rig_preset", static_cast<float>(static_cast<int>(kModels[modelIndex].preset)));
+            break;
+        default: break;
+    }
+}
+
+// --- One measured run -------------------------------------------------------
+
+struct Scenario {
+    std::string id;     // e.g. "48k/chain/ts9"
+    std::string name;   // human readable
+    std::string kind;   // "amp", "chain" or "events"
+    size_t model = 0;
+    int pedal = -1;     // index into kPedals, -1 = none
+    double sampleRate = 48000.0;
+};
+
 struct RunStats {
     double meanUs = 0, p99Us = 0, maxUs = 0;
+    std::array<double, kNumEventTypes> eventMaxUs{};
+    std::array<int, kNumEventTypes> eventCount{};
     bool finite = true;
 };
 
-RunStats runOnce(const Model& m, const std::vector<float>& input) {
+RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
+    const double sr = sc.sampleRate;
     auto proc = std::make_unique<WDFGuitarRigAudioProcessor>();
-    proc->setPlayConfigDetails(1, 2, kSampleRate, kBlock);
-    proc->prepareToPlay(kSampleRate, kBlock);
-    setParam(*proc, "rig_preset", static_cast<float>(static_cast<int>(m.preset)));
+    proc->setPlayConfigDetails(1, 2, sr, kBlock);
+    proc->prepareToPlay(sr, kBlock);
+    setParam(*proc, "rig_preset", static_cast<float>(static_cast<int>(kModels[sc.model].preset)));
     setParam(*proc, "oversampling_enabled", 1.0f);
 
     juce::AudioBuffer<float> buffer(2, kBlock);
@@ -123,21 +219,53 @@ RunStats runOnce(const Model& m, const std::vector<float>& input) {
         buffer.clear(1, 0, kBlock);
     };
 
-    // Warm-up: settle preset change, parameter smoothing and supply start-up.
-    for (int b = 0; b < 400; ++b) {
+    // The first block applies the preset defaults, which reset the pedal to
+    // None; only then can a chain's pedal be switched in.
+    feed(0);
+    proc->processBlock(buffer, midi);
+    if (sc.pedal >= 0) {
+        setParam(*proc, "pedal_type",
+                 static_cast<float>(static_cast<int>(kPedals[static_cast<size_t>(sc.pedal)].type)));
+        setParam(*proc, "pedal_bypass", 0.0f);
+    }
+
+    // Warm-up (~1.07 s at any rate): settle preset change, parameter smoothing
+    // and supply start-up.
+    const int warmupBlocks = static_cast<int>(std::ceil(400.0 * sr / 48000.0));
+    for (int b = 1; b < warmupBlocks; ++b) {
         feed(b % numBlocks);
         proc->processBlock(buffer, midi);
     }
 
+    const bool events = sc.kind == "events";
+    const int spacing = static_cast<int>(std::lround(kEventSpacingSec * sr / kBlock));
+    const int window = static_cast<int>(std::ceil(kEventWindowSec * sr / kBlock));
+
     std::vector<double> us;
     us.reserve(static_cast<size_t>(numBlocks));
     RunStats s;
+    int eventIndex = 0;
+    EventType current = Gain;
+    int sinceEvent = window;  // outside any window
     for (int b = 0; b < numBlocks; ++b) {
+        if (events && b > 0 && b % spacing == 0) {
+            const auto slot = static_cast<Slot>(eventIndex % kNumSlots);
+            current = kSlotType[slot];
+            applyEvent(*proc, sc.model, slot, eventIndex / kNumSlots);
+            ++s.eventCount[current];
+            ++eventIndex;
+            sinceEvent = 0;
+        }
         feed(b);
         const auto t0 = Clock::now();
         proc->processBlock(buffer, midi);
         const auto t1 = Clock::now();
-        us.push_back(std::chrono::duration<double, std::micro>(t1 - t0).count());
+        const double t = std::chrono::duration<double, std::micro>(t1 - t0).count();
+        us.push_back(t);
+        if (events && sinceEvent < window) {
+            s.eventMaxUs[current] = std::max(s.eventMaxUs[current], t);
+            ++sinceEvent;
+        }
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < kBlock; ++i)
                 if (!std::isfinite(buffer.getSample(ch, i))) s.finite = false;
@@ -151,56 +279,135 @@ RunStats runOnce(const Model& m, const std::vector<float>& input) {
     return s;
 }
 
+std::string rateTag(double sr) {
+    std::ostringstream o;
+    o << static_cast<int>(std::lround(sr / 1000.0)) << "k";
+    return o.str();
+}
+
+std::string jsonEscape(const std::string& s) {
+    std::string r;
+    for (char c : s) {
+        if (c == '"' || c == '\\') r += '\\';
+        r += c;
+    }
+    return r;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
-        std::cerr << "usage: bench_cpu_models <out.json> [seconds_per_run] [runs]\n";
+        std::cerr << "usage: bench_cpu_models <out.json> [seconds_per_run] [runs] [rates]\n";
         return 2;
     }
     const std::string outPath = argv[1];
     const double seconds = argc > 2 ? std::stod(argv[2]) : 8.0;
     const int runs = argc > 3 ? std::stoi(argv[3]) : 3;
+    std::vector<double> rates;
+    {
+        std::stringstream ss(argc > 4 ? argv[4] : "48000,96000");
+        std::string item;
+        while (std::getline(ss, item, ','))
+            if (!item.empty()) rates.push_back(std::stod(item));
+    }
 
     const juce::ScopedJuceInitialiser_GUI juceInit;
     juce::MessageManager::getInstance()->setCurrentThreadAsMessageThread();
 
-    const auto input = makeInput(static_cast<int>(seconds * kSampleRate) / kBlock * kBlock);
+    std::vector<Scenario> scenarios;
+    for (double sr : rates) {
+        const auto tag = rateTag(sr);
+        for (size_t i = 0; i < kModels.size(); ++i)
+            scenarios.push_back({tag + "/amp/" + kModels[i].id, kModels[i].name, "amp", i, -1, sr});
+        for (size_t p = 0; p < kPedals.size(); ++p)
+            scenarios.push_back({tag + "/chain/" + kPedals[p].id,
+                                 std::string(kPedals[p].name) + " > " + kModels[kChainAmp].name, "chain",
+                                 kChainAmp, static_cast<int>(p), sr});
+        for (size_t i = 0; i < kModels.size(); ++i)
+            scenarios.push_back({tag + "/events/" + kModels[i].id, kModels[i].name, "events", i, -1, sr});
+    }
+
     const double calib = calibrationMs();
     std::cout << std::fixed << std::setprecision(2);
     std::cout << "calibration_ms " << calib << "\n";
 
-    std::ofstream out(outPath);
-    out << std::setprecision(6) << "{\n  \"config\": {\"sample_rate\": 48000, \"block\": 128, "
-        << "\"oversampling\": 4, \"seconds_per_run\": " << seconds << ", \"runs\": " << runs
-        << ", \"deadline_us\": " << kDeadlineUs << "},\n"
-        << "  \"calibration_ms\": " << calib << ",\n  \"models\": {\n";
+    std::ostringstream steadyJson, eventsJson, ratesJson;
+    steadyJson << std::setprecision(6);
+    eventsJson << std::setprecision(6);
+    bool firstSteady = true, firstEvents = true;
+    for (size_t r = 0; r < rates.size(); ++r)
+        ratesJson << (r ? ", " : "") << "\"" << rateTag(rates[r]) << "\": {\"sample_rate\": " << rates[r]
+                  << ", \"deadline_us\": " << std::setprecision(6) << deadlineUs(rates[r]) << "}";
 
     bool allFinite = true;
-    for (size_t i = 0; i < kModels.size(); ++i) {
-        const auto& m = kModels[i];
+    std::vector<float> input;
+    double inputRate = 0.0;
+    for (const auto& sc : scenarios) {
+        if (sc.sampleRate != inputRate) {
+            input = makeInput(sc.sampleRate, static_cast<int>(seconds * sc.sampleRate) / kBlock * kBlock);
+            inputRate = sc.sampleRate;
+        }
+        const double deadline = deadlineUs(sc.sampleRate);
+        // Steady: keep the fastest run (noise from other tenants only ever
+        // adds time). Events: keep the smallest per-type maximum, same reason.
         RunStats best;
         best.meanUs = 1e300;
+        std::array<double, kNumEventTypes> eventMax;
+        eventMax.fill(1e300);
+        std::array<int, kNumEventTypes> eventCount{};
         bool finite = true;
-        // Keep the fastest run: noise from other tenants only ever adds time.
         for (int r = 0; r < runs; ++r) {
-            const auto s = runOnce(m, input);
+            const auto s = runOnce(sc, input);
             finite = finite && s.finite;
             if (s.meanUs < best.meanUs) best = s;
+            for (int e = 0; e < kNumEventTypes; ++e) eventMax[e] = std::min(eventMax[e], s.eventMaxUs[e]);
+            eventCount = s.eventCount;
         }
         allFinite = allFinite && finite;
-        const double normalized = best.meanUs / calib;
-        std::cout << std::left << std::setw(26) << m.name << std::right
-                  << " mean " << std::setw(8) << best.meanUs << " us"
-                  << "  p99 " << std::setw(8) << best.p99Us << " us"
-                  << "  max " << std::setw(9) << best.maxUs << " us"
-                  << "  load " << std::setw(6) << 100.0 * best.meanUs / kDeadlineUs << " %"
-                  << "  normalized " << normalized << (finite ? "" : "  NON-FINITE OUTPUT") << "\n";
-        out << "    \"" << m.id << "\": {\"name\": \"" << m.name << "\", \"mean_us\": " << best.meanUs
-            << ", \"p99_us\": " << best.p99Us << ", \"max_us\": " << best.maxUs
-            << ", \"normalized_mean\": " << normalized << ", \"finite\": " << (finite ? "true" : "false")
-            << "}" << (i + 1 < kModels.size() ? "," : "") << "\n";
+        const char* nf = finite ? "" : "  NON-FINITE OUTPUT";
+
+        if (sc.kind == "events") {
+            std::cout << std::left << std::setw(34) << sc.id << std::right;
+            for (int e = 0; e < kNumEventTypes; ++e)
+                std::cout << "  " << kEventIds[e] << " " << eventMax[e];
+            std::cout << " us" << nf << "\n";
+            eventsJson << (firstEvents ? "" : ",\n") << "    \"" << sc.id << "\": {\"name\": \""
+                       << jsonEscape(sc.name) << "\", \"sample_rate\": " << sc.sampleRate
+                       << ", \"deadline_us\": " << deadline << ", \"max_us\": {";
+            for (int e = 0; e < kNumEventTypes; ++e)
+                eventsJson << (e ? ", " : "") << "\"" << kEventIds[e] << "\": " << eventMax[e];
+            eventsJson << "}, \"count\": {";
+            for (int e = 0; e < kNumEventTypes; ++e)
+                eventsJson << (e ? ", " : "") << "\"" << kEventIds[e] << "\": " << eventCount[e];
+            eventsJson << "}, \"finite\": " << (finite ? "true" : "false") << "}";
+            firstEvents = false;
+        } else {
+            const double normalized = best.meanUs / calib;
+            std::cout << std::left << std::setw(34) << sc.id << std::right
+                      << " mean " << std::setw(8) << best.meanUs << " us"
+                      << "  p99 " << std::setw(8) << best.p99Us << " us"
+                      << "  max " << std::setw(9) << best.maxUs << " us"
+                      << "  load " << std::setw(6) << 100.0 * best.meanUs / deadline << " %"
+                      << "  normalized " << normalized << nf << "\n";
+            steadyJson << (firstSteady ? "" : ",\n") << "    \"" << sc.id << "\": {\"name\": \""
+                       << jsonEscape(sc.name) << "\", \"kind\": \"" << sc.kind
+                       << "\", \"sample_rate\": " << sc.sampleRate << ", \"deadline_us\": " << deadline
+                       << ", \"mean_us\": " << best.meanUs << ", \"p99_us\": " << best.p99Us
+                       << ", \"max_us\": " << best.maxUs << ", \"normalized_mean\": " << normalized
+                       << ", \"finite\": " << (finite ? "true" : "false") << "}";
+            firstSteady = false;
+        }
+        std::cout.flush();
     }
-    out << "  }\n}\n";
+
+    std::ofstream out(outPath);
+    out << std::setprecision(6) << "{\n  \"config\": {\"block\": " << kBlock
+        << ", \"oversampling\": " << kOversampling << ", \"seconds_per_run\": " << seconds
+        << ", \"runs\": " << runs << ", \"event_spacing_s\": " << kEventSpacingSec
+        << ", \"event_window_s\": " << kEventWindowSec << ", \"rates\": {" << ratesJson.str() << "}},\n"
+        << "  \"calibration_ms\": " << calib << ",\n"
+        << "  \"steady\": {\n" << steadyJson.str() << "\n  },\n"
+        << "  \"events\": {\n" << eventsJson.str() << "\n  }\n}\n";
     return allFinite ? 0 : 1;
 }
