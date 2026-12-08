@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include "ReleaseInfo.h"
+#include "BuildInfo.h"
 #include "ImplementationStatus.h"
 
 // =============================================================================
@@ -956,6 +957,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     outputLevelAttachment_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "output_db", outputLevelSlider_);
 
     releaseLabel_.setText(getReleaseIdentity(), juce::dontSendNotification);
+    releaseLabel_.setMinimumHorizontalScale(0.6f);  // long branch names must stay fully readable
     releaseLabel_.setColour(juce::Label::textColourId, juce::Colours::white);
     releaseLabel_.setColour(juce::Label::backgroundColourId, juce::Colours::black);
     addAndMakeVisible(releaseLabel_);
@@ -1247,7 +1249,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
-    g.drawText("v" WDF_RELEASE_VERSION, static_cast<int>(w - 120.0f * scale), 0, static_cast<int>(100.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
+    g.drawText(getBuildBadge(), static_cast<int>(w - 150.0f * scale), 0, static_cast<int>(130.0f * scale), static_cast<int>(headerH), juce::Justification::centredRight);
 
     // =========================================================================
     // Photorealistic Amp Headunit & Stompbox Hardware Renderers (Issue 33)
@@ -2990,8 +2992,16 @@ KnobStyle WDFGuitarRigAudioProcessorEditor::getPedalKnobStyle() const noexcept {
 }
 
 
+juce::String WDFGuitarRigAudioProcessorEditor::getBuildBadge() const {
+    // Short form for the header: version, commit, '*' = built with local changes.
+    return juce::String("v" WDF_RELEASE_VERSION " | ") + juce::String::fromUTF8(wdf::build::gitCommit())
+        + (wdf::build::gitDirty() ? "*" : "");
+}
 juce::String WDFGuitarRigAudioProcessorEditor::getReleaseIdentity() const {
-    return "Geladen: WDF " WDF_RELEASE_VERSION " | Release: " WDF_RELEASE_TIME;
+    return juce::String("Geladen: WDF " WDF_RELEASE_VERSION " | Stand: ")
+        + juce::String::fromUTF8(wdf::build::gitBranch()) + " @ " + juce::String::fromUTF8(wdf::build::gitCommit())
+        + (wdf::build::gitDirty() ? " + lokale Aenderungen" : "")
+        + " | Build: " + juce::String::fromUTF8(wdf::build::buildTime());
 }
 void WDFGuitarRigAudioProcessorEditor::syncRangemasterControl() {
     if(!rangemasterKnob_.slider.isMouseButtonDown()) {

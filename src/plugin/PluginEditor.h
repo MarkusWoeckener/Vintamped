@@ -91,6 +91,7 @@ public:
     void updateContextualUI();
     [[nodiscard]] juce::Slider& getRangemasterBoostSlider() noexcept { return rangemasterKnob_.slider; }
     [[nodiscard]] juce::String getReleaseIdentity() const;
+    [[nodiscard]] juce::String getBuildBadge() const;
     [[nodiscard]] juce::String getImplementationReport() const;
 
     // Contextual Potentiometer & Section Label Getters (Issue 22)
