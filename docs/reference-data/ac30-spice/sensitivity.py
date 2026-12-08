@@ -19,6 +19,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FS = 192000
 DRIVES = [3, 10, 40, 100]
+# (label, Re, Le): resistive 8 R tap load, and the Blue Alnico voice coil that
+# RigManager passes to PowerampEL84 (Re 6.2 R, Le 0.40 mH).
+LOADS = [("8 R", 8.0, 0.0), ("6.2 R + 0.40 mH", 6.2, 0.40e-3)]
 
 VARIANTS = {
     "ref": None,
@@ -52,20 +55,27 @@ def main():
     exes = {n: build(tmp, n, c) for n, c in VARIANTS.items()}
     out = {}
     for n, exe in exes.items():
-        for a in DRIVES:
-            f = os.path.join(tmp, f"{n.replace(' ', '_')}_{a}.bin")
-            subprocess.check_call([exe, str(a), f, str(FS)])
-            out[(n, a)] = np.fromfile(f).reshape(-1, 2)[FS // 2:]
-    print("| Variant | Drive | Null vs model | Peak (model) | EL84 cathode mean (model) |")
-    print("|---|---|---|---|---|")
+        for li, (_, re, le) in enumerate(LOADS):
+            for a in DRIVES:
+                f = os.path.join(tmp, f"{n.replace(' ', '_')}_{li}_{a}.bin")
+                subprocess.check_call([exe, str(a), f, str(FS), str(re), str(le)])
+                out[(n, li, a)] = np.fromfile(f).reshape(-1, 2)[FS // 2:]
+    print("| Variant | Load | Drive | Null vs model | Null below 5 kHz | Peak (model) | EL84 cathode mean (model) |")
+    print("|---|---|---|---|---|---|---|")
     for n in VARIANTS:
         if n == "ref":
             continue
-        for a in DRIVES:
-            r, x = out[("ref", a)], out[(n, a)]
+        for li, (lname, _, _) in enumerate(LOADS):
+          for a in DRIVES:
+            r, x = out[("ref", li, a)], out[(n, li, a)]
             d = x[:, 0] - r[:, 0]
             null = 20 * np.log10(np.sqrt((d ** 2).mean()) / np.sqrt((r[:, 0] ** 2).mean()))
-            print(f"| {n} | {a} V | {null:.1f} dB | {abs(x[:, 0]).max():.2f} V ({abs(r[:, 0]).max():.2f}) "
+            # the guitar speaker band: a 12" cone plus cabinet passes little above 5 kHz
+            f = np.fft.rfftfreq(len(d), 1.0 / FS)
+            D, R = np.fft.rfft(d), np.fft.rfft(r[:, 0])
+            band = f < 5000.0
+            nullLow = 10 * np.log10((abs(D[band]) ** 2).sum() / (abs(R[band]) ** 2).sum())
+            print(f"| {n} | {lname} | {a} V | {null:.1f} dB | {nullLow:.1f} dB | {abs(x[:, 0]).max():.2f} V ({abs(r[:, 0]).max():.2f}) "
                   f"| {x[:, 1].mean():.2f} V ({r[:, 1].mean():.2f}) |")
     shutil.rmtree(tmp)
 

@@ -47,8 +47,9 @@ public:
     /// produces flyback of several kV. 200 pF a-a is a typical guitar-OT value and puts
     /// the resonance with the voice-coil inductance above 20 kHz. Sourced part: EL84
     /// Ca = 6.5 pF (Philips sheet), two valves per side in series a-a = 6.5 pF; the
-    /// winding share is not documented. Issue #44: 50..800 pF change the output by
-    /// -43 dB or less (null), so the value is not critical.
+    /// winding share is not documented. Issue #44: with the voice-coil inductance it
+    /// sets the cut-off flyback at heavy drive (peaks up to 10 % different for
+    /// 50..800 pF), but below 5 kHz the output changes by -41 dB or less.
     static constexpr double kPrimaryCaa = 200.0e-12;
     /// Anode-to-anode core-loss resistance. NOT from the AC30 documents either: it is
     /// what damps the ringing of kPrimaryCaa with the voice-coil inductance while both

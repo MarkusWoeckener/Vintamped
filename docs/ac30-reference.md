@@ -104,8 +104,10 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   guitar-OT value; its resonance with the voice coil lies above 20 kHz.
   Only the valve share is sourced: Ca 6.5 pF per EL84 (Philips), two per side in
   series a-a = 6.5 pF; the Woden/Albion winding capacitance is not documented.
-  Sensitivity (issue #44): 50..800 pF change the output by -43 dB or less (null),
-  so it does not shape the sound.
+  Sensitivity (issue #44): with a resistive load 50..800 pF change the output by
+  -43 dB or less (null). With the voice-coil inductance it sets the cut-off
+  flyback at heavy drive (peaks change by up to 10 %, full-band null down to
+  -17 dB at 100 V drive), but below 5 kHz the null stays at -41 dB or lower.
 - **Not from the AC30 documents:** 50k anode-to-anode core-loss resistance
   (about 100 R at the 8 R tap). It damps the ringing of that capacitance with the
   voice coil while both sides are cut off (blocking at high volume); without it
@@ -124,14 +126,15 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   figure is -Vg1 (Ig1 = +0.3 uA) max 1.3 V (Philips limiting values), which the
   law meets. In the AC30 the source impedance of the phase inverter plus the 1k5
   stoppers limits the grid current, not the law: kGridK x0.25 / x4 changes the
-  output by -40 / -46 dB (null) and the cathode bias by 0.2 V or less
-  (`docs/reference-data/ac30-spice/sensitivity.py`).
+  output by -37 / -42 dB or less (null, resistive and voice-coil load) and the
+  cathode bias by 0.2 V or less (`docs/reference-data/ac30-spice/sensitivity.py`).
 - The EL84 law is also checked under drive against the Philips push-pull tables
-  (class AB 2x EL84, Rk 130 R, and class B fixed bias; 250 V and 300 V, 8k a-a,
-  in `tests/test_ac30_output.cpp`): anode current per valve within 7.4 %, output
-  power within 6.7 %, quiescent screen current within 9 %. Known deviation: at full
-  drive the screen current is up to 29 % above the table (e.g. 12.8 vs 11 mA at
-  300 V, 17 W).
+  (2x EL84, 8k a-a, 250 V and 300 V; `tests/test_ac30_output.cpp`). Class AB with
+  Rk 130 R (cathode bias, as in the AC30): anode current per valve within 6 %,
+  output power within 6.7 %, quiescent screen current within 2.6 %; under full drive
+  the screen current is up to 27 % high. Class B with fixed bias exposes a real
+  deviation near cutoff: quiescent anode current 32-44 % high and output power
+  19-23 % high (issue #46, needs a refit and a listening test).
 - Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the V1 coupling
   load is not fed back into the V1 solve.
 - Pot taper: the project's audio-log approximation (w^3).

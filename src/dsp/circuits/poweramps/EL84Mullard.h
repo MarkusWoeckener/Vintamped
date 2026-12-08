@@ -40,7 +40,7 @@ namespace dsp::circuits::poweramps {
  * (Ig = vgk^2/1000 A/V^2 per valve for vgk > 0), declared as a model boundary.
  * Issue #44: in the AC30 the grid is fed through 1k5 stoppers from the ECC83
  * phase inverter (tens of kOhm source), so the source, not this law, limits the
- * grid current. Scaling kGridK by 0.25 or 4 changes the output by -40 dB or
+ * grid current. Scaling kGridK by 0.25 or 4 changes the output by -37 dB or
  * less (null) and the cathode bias by 0.2 V at most
  * (docs/reference-data/ac30-spice/sensitivity.py).
  */

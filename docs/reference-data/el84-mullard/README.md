@@ -37,9 +37,10 @@ nothing measurable.
 
 The Philips EL84 sheet (3.3.1955, sheet 4) prints push-pull operating data with
 drive. `tests/test_ac30_output.cpp` (`testEL84PushPullPhilips`) solves two valves
-with this law, an ideal 8k a-a transformer and the printed Va/Vg2 (bypassed
-cathode resistor solved for its mean; Vi per grid, below the bias, so no grid
-current):
+with this law and an ideal 8k a-a transformer. Class AB: Va/Vg2 from ground and
+the bypassed 130 R cathode resistor solved for its mean (same convention as the
+quiescent push-pull points in `fit.py`). Class B: cathode at 0 V, grid at the
+printed fixed bias. Vi is per grid and below the bias, so no grid current.
 
 | Case | Ia per valve sheet / model | Ig2 per valve sheet / model | Wo sheet / model |
 |---|---|---|---|
@@ -47,10 +48,13 @@ current):
 | AB 250 V, Rk 130, Vi 8 V | 37.5 / 35.3 mA | 7.5 / 9.52 mA | 11 / 11.5 W |
 | AB 300 V, Rk 130, Vi 0 | 36 / 36.5 mA | 4 / 3.90 mA | - |
 | AB 300 V, Rk 130, Vi 10 V | 46 / 43.2 mA | 11 / 12.77 mA | 17 / 18.1 W |
-| B 250 V, -11.6 V, Vi 0 / 8 V | 10 / 10.5, 37.5 / 35.6 mA | 1.1 / 1.20, 7.5 / 9.70 mA | 11 / 11.7 W |
-| B 300 V, -14.7 V, Vi 0 / 10 V | 7.5 / 7.9, 46 / 42.6 mA | 0.8 / 0.85, 11 / 12.24 mA | 17 / 17.8 W |
+| B 250 V, -11.6 V, Vi 0 | 10 / 13.2 mA | 1.1 / 1.49 mA | - |
+| B 250 V, -11.6 V, Vi 8 V | 37.5 / 38.9 mA | 7.5 / 10.83 mA | 11 / 13.5 W |
+| B 300 V, -14.7 V, Vi 0 | 7.5 / 10.8 mA | 0.8 / 1.14 mA | - |
+| B 300 V, -14.7 V, Vi 10 V | 46 / 46.9 mA | 11 / 13.92 mA | 17 / 20.8 W |
 
-Under full drive the model's screen current is 11-29 % high (the anode near the
-knee hands more current to g2 than the real valve); everything else is within
-10 %. Control-grid current: no EL84 sheet has positive-grid curves (see
-`../ac30-spice/README.md`).
+Class AB (the AC30's mode) is within 6 % for Ia and 6.7 % for power; under full
+drive the screen current is up to 27 % high. Class B shows that the fit carries
+too much current near cutoff (quiescent Ia 32-44 % high): issue #46. The Philips
+tables were not part of the fit. Control-grid current: no EL84 sheet has
+positive-grid curves (see `../ac30-spice/README.md`).
