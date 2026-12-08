@@ -25,6 +25,9 @@
 * **Smart Default Presets:** Beim Rig-Wechsel werden Regler und Cab-IRs automatisch auf authentische Sweet-Spot-Defaults initialisiert.
 * **Flat APVTS Parameter Scheme:** Eindeutige, flache Parameter-IDs (`rig_preset`, `pedal_type`, `preamp_type`, `poweramp_type`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`, `gain`, `bass`, `middle`, `treble`, `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`) für DAW-Kompatibilität.
 
+### Modellvarianten
+* **JCM800 2204 / 2203:** Der JCM800 verwendet als Referenz den **2204** (50 W, zwei EL34, `PowerampType::EL34_50W`, `PowerampEL34_2204`); das Werkspreset „81 JCM800“ nutzt ihn. Der **2203** (100 W, vier EL34, `PowerampType::EL34_100W`, `PowerampEL34`) bleibt als Endstufe wählbar. Vorstufe, Phasendreher und NFB/Presence sind laut gemeinsamer 1981-Zeichnung für beide Modelle gleich. Quellen: docs/jcm800-2204-output-stage.md.
+
 ### Speaker & Akustik
 * **Klippel Non-linear Speaker:** Physikalische Simulation von Auslenkung $x$, Membran-Nichtlinearität $K_{ms}(x)$ und Gegeninduktion (Back-EMF) zurück in den Amp.
 * **Cabinet responses:** Die fünf älteren Cabinet-Antworten sind synthetische Näherungen, keine gemessenen Referenz-IRs. Bluesbreaker2x12Alnico verwendet seit0.9.13 eine dokumentierte Celestion-Blue-Frequenzkurve mit angenäherter offener Abstrahlung; ebenfalls keine Originalbox-Messung. Details: docs/reference-data/bluesbreaker-source-audit.md.

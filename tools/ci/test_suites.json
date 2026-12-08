@@ -57,6 +57,9 @@
         "name": "jcm800_pi_tests"
       },
       {
+        "name": "jcm800_2204_tests"
+      },
+      {
         "name": "acoustic_feedback_tests"
       },
       {

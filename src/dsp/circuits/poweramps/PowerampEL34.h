@@ -315,8 +315,31 @@ public:
         bool mutateNoScreenFeedback = false,
         EL34BranchCache* extCache = nullptr) noexcept
     {
+        return solveBranchLoaded(vDrive, vSupply, vScreenRail, warmVak, warmVsk,
+                                 kRLTube, kVBias, 2, mutateNoScreenFeedback, extCache);
+    }
+
+    /**
+     * @brief Same EL34 branch solve with the per-tube load, bias and number of
+     *        parallel tubes as parameters (2203: 875 Ohm, -38 V, 2 tubes;
+     *        2204: see PowerampEL34_2204). Tube law and 1k screen resistor are
+     *        shared; with the 2203 arguments the result is bit-identical to the
+     *        former hard-coded solver.
+     */
+    [[nodiscard]] static inline EL34BranchResult solveBranchLoaded(
+        float vDrive,
+        float vSupply,
+        float vScreenRail,
+        float warmVak,
+        float warmVsk,
+        float rLoadTube,
+        float vBias,
+        int tubesPerBranch,
+        bool mutateNoScreenFeedback = false,
+        EL34BranchCache* extCache = nullptr) noexcept
+    {
         const float rScreen = mutateNoScreenFeedback ? 0.0f : 1000.0f;
-        const float vGk = vDrive + kVBias;
+        const float vGk = vDrive + vBias;
 
         float vAk = std::clamp(warmVak, 1.0f, vSupply);
         float vSk = std::clamp(warmVsk, 1.0f, vScreenRail);
@@ -351,11 +374,11 @@ public:
             const float dIg2_dvak = -Ia_p * kDivert * dth_dvak;
             const float dIg2_dvsk = (kScreen0 + (1.0f - kScreen0) * (1.0f - th) * kDivert) * dIk_dvsk;
 
-            const float f1 = vAk + Ia * kRLTube - vSupply;
+            const float f1 = vAk + Ia * rLoadTube - vSupply;
             const float f2 = vSk + Ig2 * rScreen - vScreenRail;
 
-            const float J11 = 1.0f + kRLTube * dIa_dvak;
-            const float J12 = kRLTube * dIa_dvsk;
+            const float J11 = 1.0f + rLoadTube * dIa_dvak;
+            const float J12 = rLoadTube * dIa_dvsk;
             const float J21 = rScreen * dIg2_dvak;
             const float J22 = 1.0f + rScreen * dIg2_dvsk;
 
@@ -389,8 +412,9 @@ public:
         res.screenDrop = vScreenRail - vSk;
         res.iAnodeSingle = Ia;
         res.iScreenSingle = Ig2;
-        res.iAnodeBranch = 2.0f * Ia;
-        res.iScreenBranch = 2.0f * Ig2;
+        const float nTubes = static_cast<float>(tubesPerBranch);
+        res.iAnodeBranch = nTubes * Ia;
+        res.iScreenBranch = nTubes * Ig2;
 
         return res;
     }

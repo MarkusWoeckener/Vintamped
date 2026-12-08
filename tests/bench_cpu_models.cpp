@@ -34,14 +34,18 @@ struct Model {
     dsp::circuits::RigPreset preset;
     const char* id;
     const char* name;
+    int powerampOverride = -1;  // poweramp_type choice index applied after the preset
 };
 
-constexpr std::array<Model, 5> kModels = {{
+constexpr std::array<Model, 6> kModels = {{
     {dsp::circuits::RigPreset::Blackface65, "blackface_ab763", "Blackface Deluxe AB763"},
     {dsp::circuits::RigPreset::Tweed59, "tweed_bassman_5f6a", "Tweed Bassman 5F6-A"},
     {dsp::circuits::RigPreset::Bluesbreaker62, "bluesbreaker_1962", "Bluesbreaker 1962"},
     {dsp::circuits::RigPreset::AC30Chime, "ac30_top_boost", "AC30 Top Boost"},
-    {dsp::circuits::RigPreset::JCM800HighGain, "jcm800_2203", "JCM800 2203"},
+    // JCM800 preset uses the 2204 (#24); the 2203 output stage is still benched.
+    {dsp::circuits::RigPreset::JCM800HighGain, "jcm800_2203", "JCM800 2203",
+     static_cast<int>(dsp::circuits::PowerampType::EL34_100W)},
+    {dsp::circuits::RigPreset::JCM800HighGain, "jcm800_2204", "JCM800 2204"},
 }};
 
 constexpr double kSampleRate = 48000.0;
@@ -127,6 +131,12 @@ RunStats runOnce(const Model& m, const std::vector<float>& input) {
     for (int b = 0; b < 400; ++b) {
         feed(b % numBlocks);
         proc->processBlock(buffer, midi);
+        if (b == 0 && m.powerampOverride >= 0) {
+            // The preset's defaults are applied in the first block; switch to a
+            // Custom rig with the same settings and the requested output stage.
+            setParam(*proc, "rig_preset", static_cast<float>(static_cast<int>(dsp::circuits::RigPreset::Custom)));
+            setParam(*proc, "poweramp_type", static_cast<float>(m.powerampOverride));
+        }
     }
 
     std::vector<double> us;
