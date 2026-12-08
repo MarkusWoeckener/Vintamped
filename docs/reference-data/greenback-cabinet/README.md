@@ -14,3 +14,5 @@ published 8-ohm on-axis response, minimum phase, no microphone or 4x12 enclosure
 - Output gain 3.8348940 (former synthetic Greenback, left channel, 1 kHz, 48 kHz).
 - Validation 2026-12-08: max 0.167 dB (80–8k), 0.241 dB (40–18k), spread 0.022 dB.
 - No factory preset uses Greenback4x12 today; it is selectable as cabinet.
+
+The chart image itself is not stored here (Celestion terms of use); see `../celestion-charts.md`.

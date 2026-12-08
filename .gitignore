@@ -47,3 +47,6 @@ __pycache__/
 # CI output
 ci-logs/
 _deps-cache/
+
+# Celestion chart originals: not redistributable, see docs/reference-data/celestion-charts.md
+*-chart-original.jpg

@@ -1,5 +1,9 @@
 # Bassman full-circuit candidate, 2026-11-01
 
+> Historisch. Der hier beschriebene Kandidat ist seit 0.9.20 (Freigabe 2026-11-23)
+> der Produktpfad des Bassman. Aktueller Stand: `implementation-status.md`,
+> `releases/0.9.20.md`.
+
 ## Delivered
 
 Installed version: **0.9.18**, released **01.11.2026 14:58:18 MEZ**.

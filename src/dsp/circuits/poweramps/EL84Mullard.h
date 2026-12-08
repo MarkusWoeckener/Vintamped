@@ -32,9 +32,17 @@ namespace dsp::circuits::poweramps {
  * 454-3 readings within 3.5 mA (reading uncertainty 2.5 mA), push-pull
  * quiescent within 1 mA.
  *
- * Control-grid current is not on the sheets. It uses the same generic
- * square law as the other power valves in this project (Ig = vgk^2/1000 A/V^2
- * per valve for vgk > 0), declared as a model boundary.
+ * Control-grid current is not on the sheets. Neither Mullard 454-1..4 nor the
+ * Philips EL84 sheets (1955/57) nor Tesla (1959) publish positive-grid curves;
+ * the only datasheet figure is the limit -Vg1 (Ig1 = +0.3 uA) max 1.3 V (Philips
+ * limiting values), which the law below meets (no current for vgk <= 0). It uses
+ * the same generic square law as the other power valves in this project
+ * (Ig = vgk^2/1000 A/V^2 per valve for vgk > 0), declared as a model boundary.
+ * Issue #44: in the AC30 the grid is fed through 1k5 stoppers from the ECC83
+ * phase inverter (tens of kOhm source), so the source, not this law, limits the
+ * grid current. Scaling kGridK by 0.25 or 4 changes the output by -37 dB or
+ * less (null) and the cathode bias by 0.2 V at most
+ * (docs/reference-data/ac30-spice/sensitivity.py).
  */
 struct EL84Mullard {
     static constexpr double kMu = 19.847952054913552;
