@@ -140,16 +140,6 @@
     },
     "tetrode_5881_fast_tests": {
       "reason": "Same documented 5881 manufacturer holdout as tetrode_5881_tests."
-    },
-    "spectral_purity_tests": {
-      "reason": "Red at 0.9.20 baseline once assertions are enabled: JCM800 High Gain shows parasitic spikes above -75 dB around 2-2.4 kHz (assert in tests/diagnose_noise.cpp). The gate is an assert, so earlier NDEBUG builds hid it.",
-      "exit_codes": [
-        3,
-        3221226505,
-        -6,
-        134
-      ],
-      "log_match": "[Aa]ssertion.*parasiticCount == 0"
     }
   }
 }

@@ -607,6 +607,46 @@ void testFullChainIntegration() {
                  (!hasNaN && !hasInf && peakOut > 0.01f && rmsOut > 0.005f), msg.str());
 }
 
+
+// Regression for issue #6 (JCM800 High Gain parasitic spikes at 2-2.7 kHz).
+// The 12AX7 TriodeStage Newton solver used to accept the previous sample's
+// (Vgk, Vpk) unchanged whenever its residual was below a loose tolerance.
+// With small per-sample changes (4x rate, quiet input) the solution stuck in
+// that dead band, a history-dependent error of ~6-7 mV at the V1a plate that
+// the following gain stages turned into broadband non-harmonic noise.
+// Compare the production solver against a tightly converged reference
+// (solveOperatingPointForGridVoltage: up to 10 iterations, 1e-8 V tolerance)
+// on the JCM800 V1a stage. Before the fix: 6.2-7.1 mV; after: ~0.6 mV
+// (float floor of a ~200 V plate node).
+void testTriodeStageWarmStartDeadBand() {
+    std::cout << "\n--- Testing 12AX7 TriodeStage: no Newton dead band (JCM800 V1a) ---\n";
+    bool allPassed = true;
+    std::ostringstream msg;
+    for (double fs : {48000.0, 192000.0}) {
+        for (double peak : {0.0175, 0.0875}) {   // 0.05 / 0.25 FS input after 0.35 V pickup scaling
+            dsp::wdf::TriodeStage prod{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 350.0f, 22.0e-9f, 1470000.0f};
+            dsp::wdf::TriodeStage ref = prod;
+            prod.prepare(fs);
+            ref.prepare(fs);
+            const int n = static_cast<int>(fs);
+            double maxErr = 0.0;
+            for (int i = 0; i < n; ++i) {
+                const float x = static_cast<float>(peak * std::sin(2.0 * std::numbers::pi * 82.41 * i / fs));
+                const float yProd = prod.processSample(x);
+                const auto op = ref.solveOperatingPointForGridVoltage(x, 68000.0f);
+                const float yRef = ref.commitOperatingPoint(op, x, 68000.0f);
+                if (i > n / 4) maxErr = std::max(maxErr, static_cast<double>(std::abs(yProd - yRef)));
+            }
+            const bool ok = maxErr < 2.0e-3;
+            allPassed = allPassed && ok;
+            msg << static_cast<int>(fs / 1000) << "k/" << peak << " V: " << std::scientific << std::setprecision(2)
+                << maxErr << " V; " << std::defaultfloat << std::setprecision(6);
+        }
+    }
+    msg << "limit 2e-3 V";
+    reportResult("TriodeStage warm-start dead band vs converged reference", allPassed, msg.str());
+}
+
 } // anonymous namespace
 
 int main() {
@@ -621,6 +661,7 @@ int main() {
     testBlackfaceBrightCap();
     testVoxAC30CutControl();
     testFullChainIntegration();
+    testTriodeStageWarmStartDeadBand();
 
     std::cout << "\n====================================================\n";
     std::cout << "PREAMPS SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED.\n";
