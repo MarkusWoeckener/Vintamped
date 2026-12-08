@@ -1,0 +1,13 @@
+{
+  "source": "RCA 6V6GT typical operation (RCA receiving tube data, as tabulated in TubePad 6V6GT chart qsl.net/wd4nka/TOOLS/Manual/6v6gt.html; RCA Receiving Tubes 1950/1956 manuals at worldradiohistory.com)",
+  "classA_single": [
+    {"va": 180, "vs": 180, "vg": -8.5, "ia": 0.029, "ia_max": 0.030, "ig2": 0.003, "ig2_max": 0.004, "gm": 0.0037, "rp": 58000, "load": 5500, "power": 2.0},
+    {"va": 250, "vs": 250, "vg": -12.5, "ia": 0.045, "ia_max": 0.047, "ig2": 0.0045, "ig2_max": 0.007, "gm": 0.0041, "rp": 52000, "load": 5000, "power": 4.5},
+    {"va": 315, "vs": 225, "vg": -13.0, "ia": 0.034, "ia_max": 0.035, "ig2": 0.0022, "ig2_max": 0.006, "gm": 0.00375, "rp": 77000, "load": 8500, "power": 5.5}
+  ],
+  "classAB1_pushpull_pair": [
+    {"va": 250, "vs": 250, "vg": -15.0, "ia0": 0.070, "ia_max": 0.079, "ig2_0": 0.005, "ig2_max": 0.013, "load_pp": 10000, "power": 10.0},
+    {"va": 285, "vs": 285, "vg": -19.0, "ia0": 0.070, "ia_max": 0.092, "ig2_0": 0.004, "ig2_max": 0.0135, "load_pp": 8000, "power": 14.0}
+  ],
+  "notes": "Currents in A. Pair values are for both tubes. Max-signal values at a grid drive whose peak equals the bias (grid to 0 V). Plate dissipation max 12 W, screen 2 W."
+}

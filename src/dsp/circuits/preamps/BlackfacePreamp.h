@@ -223,6 +223,7 @@ public:
      * AB763CoupledSystem::setDeferredOutputCommit). Off for modular routing.
      */
     void setPICoupled(bool coupled) noexcept { coupled_.setDeferredOutputCommit(coupled); }
+    void setBiasTapVoltage(double v) noexcept { tremolo_.setBiasTapVoltage(v); }
     [[nodiscard]] double getPIGridSourceVoltage() const noexcept { return coupled_.getVzOpen(); }
     [[nodiscard]] double getPIGridSourceResistance() const noexcept { return coupled_.getZDrivingPointResistance(); }
     void commitPIGridCurrent(double injection) noexcept { coupled_.commitOutputNetwork(injection); }

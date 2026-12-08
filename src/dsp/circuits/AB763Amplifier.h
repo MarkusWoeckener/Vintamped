@@ -3,6 +3,9 @@
 #include "poweramps/AB763PowerSupply.h"
 #include "poweramps/PhaseInverterAB763.h"
 #include "poweramps/Poweramp6V6.h"
+#include "poweramps/AB763BiasSupply.h"
+#include "poweramps/OutputTransformerFluxCore.h"
+#include "poweramps/Tube6V6GT.h"
 #include <algorithm>
 #include <cmath>
 
@@ -25,12 +28,20 @@ namespace dsp::circuits {
  *    return to the tail junction (bootstrap) and its grid current are solved
  *    with the PI and handed back to the preamp's output-network capacitors.
  *
- * Remaining model boundaries (see docs/ab763-component-map.md): the 6V6GT law,
- * the output transformer and the speaker load are the existing generic
- * Poweramp6V6 models; the 6V6 screen current is the RCA 6V6GT class AB1
- * zero-signal ratio (4 mA screen / 70 mA plate for the pair); the bias rail is
- * an ideal -35 V source. Node B also feeds the reverb driver V3 (TR4 into the
- * 4AB3C1B tank) and the tremolo V5 inside the preamp model.
+ * Output stage (package 8, docs/ab763-component-map.md):
+ *  - 6V6GT: Tube6V6GT, fitted to the RCA table values; the anode voltage is a
+ *    real circuit quantity (B+ minus primary copper minus/plus half the
+ *    anode-to-anode voltage), the screen current comes from the same law and
+ *    drops across the 470R screen resistors (previous sample's current).
+ *  - Output transformer 125A1A: Hammond 1750H drop-in data (6.6k CT : 8 Ohm,
+ *    primary DCR 428 Ohm, Lp 21.4 H at 1 kHz, 20 W, < 1 % THD at 70 Hz) in
+ *    OutputTransformerFluxCore (flux-dependent core saturation, knee from the
+ *    rating as for the JCM800).
+ *  - Bias: AB763BiasSupply (bias tap, 470R, diode, 25u, 10k-L pot, 10k) instead
+ *    of an ideal -35 V rail; its filter node is the tremolo's -55 V tap.
+ * Remaining boundaries: speaker load (the plugin's speaker/cabinet chain),
+ * secondary DCR (0.41 Ohm) and leakage beyond the 16 kHz low-pass, 6V6 grid
+ * current law (generic square law), heater/standby not modelled.
  */
 class AB763Amplifier {
 public:
@@ -38,18 +49,22 @@ public:
     using Loads = poweramps::AB763PowerSupply::Loads;
     static constexpr float kLoadImpedance = poweramps::Poweramp6V6::kLoadImpedance;
     static constexpr double kScreenResistor = 470.0;
-    static constexpr double kScreenRatio = 4.0 / 70.0;
-
-    AB763Amplifier() noexcept {
-        transformer_.setPrimaryImpedance(6600.0f);   // 125A1A 6.6k : 8 Ohm
-        transformer_.setSecondaryImpedance(8.0f);
-        transformer_.setSaturationVoltage(320.0f);
-        transformer_.setNominalSupplyVoltage(410.0f);
+    // Hammond 1750H (drop-in for the 125A1A), hammfg.com/files/parts/pdf/1750H.pdf
+    static constexpr double kPrimaryImpedance = 6600.0, kSecondaryImpedance = 8.0;
+    static constexpr double kPrimaryDCR = 428.0;            // Brown-Blue
+    static constexpr double kPrimaryInductance = 21.4;      // H, 1 kHz 1 V OC
+    static constexpr double kRatedPower = 20.0, kRatedDistortionFrequency = 70.0, kRatedDistortion = 0.01;
+    static double coreKneeFluxLinkage() noexcept {
+        return poweramps::OutputTransformerFluxCore::kneeFromRating(kRatedPower, kRatedDistortionFrequency,
+                                                                   kPrimaryImpedance, kPrimaryInductance, kRatedDistortion);
     }
+
+    AB763Amplifier() noexcept = default;
 
     void prepare(double rate) noexcept {
         rate_ = std::max(1000.0, rate);
         supply_.prepare(rate_);
+        bias_.prepare(rate_);
         pi_.prepare(rate_);
         transformer_.prepare(rate_);
     }
@@ -60,36 +75,49 @@ public:
      * simulated, not assumed).
      */
     void reset(preamps::BlackfacePreamp& preamp) noexcept {
-        Rails rails{420.0, 415.0, 325.0, 280.0, supply_.getParameters().biasVoltage};
+        bias_.reset(0.0);
+        Rails rails{420.0, 415.0, 325.0, 280.0, bias_.getBias()};
         Loads loads{};
         double phase = 0.0;
+        poweramps::Tube6V6GT::Loaded q{};
         for (int pass = 0; pass < 4; ++pass) {
+            rails.bias = bias_.getBias();
             preamp.setNominalSupplyVoltageB(rails.screen);
             preamp.setNominalSupplyVoltage(rails.preamp);
+            preamp.setBiasTapVoltage(bias_.getFilter());
             pi_.reset(rails.phaseInverter, rails.bias);
-            double ip = 0.024;
-            for (int k = 0; k < 6; ++k) {
-                const double screen = rails.screen - kScreenResistor * kScreenRatio * ip;
-                ip = poweramps::Poweramp6V6::compute6V6CurrentAtGridExact(rails.bias, screen, rails.plate);
+            double ig2 = 0.002;
+            for (int k = 0; k < 20; ++k) {
+                q = poweramps::Tube6V6GT::solveLoaded(rails.bias, rails.screen - kScreenResistor * ig2, rails.plate,
+                                                      0.5 * kPrimaryDCR, q.ia, false);
+                ig2 = q.ig2;
             }
-            loads = {2.0 * ip, 2.0 * kScreenRatio * ip + preamp.getDriverSupplyCurrent(),
+            loads = {2.0 * q.ia, 2.0 * q.ig2 + preamp.getDriverSupplyCurrent(),
                      pi_.getDC().supplyCurrent, preamp.getSupplyCurrent()};
             supply_.reset(rails, loads.screen + loads.phaseInverter + loads.preamp, phase);
             const int steps = static_cast<int>(rate_ * (pass == 0 ? 2.0 : 0.5));
             for (int n = 0; n < steps; ++n) (void)supply_.processSample(loads);
             phase = supply_.getMainsPhase();
             rails = supply_.getRails();
-            quiescentPlate_ = ip;
+            quiescentPlate_ = q.ia;
+            quiescentScreen_ = q.ig2;
+            idleDriverCurrent_ = preamp.getDriverSupplyCurrent();
+            idlePreampCurrent_ = preamp.getSupplyCurrent();
         }
-        // Final stage equilibria at the settled rails; the supply keeps its state.
+        // The bias supply restarts in phase with the HV supply (same winding).
+        bias_.reset(phase);
+        rails.bias = bias_.getBias();
         preamp.setNominalSupplyVoltageB(rails.screen);
         preamp.setNominalSupplyVoltage(rails.preamp);
+        preamp.setBiasTapVoltage(bias_.getFilter());
         pi_.reset(rails.phaseInverter, rails.bias);
-        transformer_.reset();
+        transformer_.prepare(rate_);
         lastLoads_ = loads;
         idleRails_ = rails;
         secondary_ = 0.0;
         ipA_ = ipB_ = quiescentPlate_;
+        ig2A_ = ig2B_ = quiescentScreen_;
+        gridSum_ = 2.0 * rails.bias;
         failures_ = 0;
         iterations_ = 0;
     }
@@ -100,39 +128,39 @@ public:
      * @return OT secondary terminal voltage (Thevenin + load * back-EMF), like Poweramp6V6.
      */
     float processSample(float input, float backEMF, preamps::BlackfacePreamp& preamp) noexcept {
-        // 1. Supply rails from the previous sample's stage currents.
-        const Rails rails = supply_.processSample(lastLoads_);
+        // 1. Supply rails and bias from the previous sample's stage currents.
+        Rails rails = supply_.processSample(lastLoads_);
+        rails.bias = bias_.processSample(gridSum_);
 
         // 2. Preamp up to the PI grid, fed by node D.
         preamp.setPICoupled(true);
         preamp.setSupplyVoltage(rails.preamp);
         preamp.setSupplyVoltageB(rails.screen);
+        preamp.setBiasTapVoltage(bias_.getFilter());
         (void)preamp.processSample(input);
         const double es = preamp.getPIGridSourceVoltage();
         const double rs = preamp.getPIGridSourceResistance();
 
-        // 3. PI, 6V6 pair and OT with the 820R speaker feedback in one Newton solve.
-        poweramps::PhaseInverterAB763::OutputLoop loop;
-        const auto ot = transformer_.getLoopParameters(static_cast<float>(rails.plate));
-        loop.plateSupply = rails.plate;
-        loop.screenA = rails.screen - kScreenResistor * kScreenRatio * ipA_;
-        loop.screenB = rails.screen - kScreenResistor * kScreenRatio * ipB_;
-        loop.lpState = ot.lp; loop.lpCoeff = ot.c; loop.halfPrimary = ot.halfPrimary;
-        loop.vSat = ot.vSatDynamic; loop.invTurns = ot.invTurns;
-        loop.emf = static_cast<double>(kLoadImpedance) * backEMF;
-        const auto& r = pi_.solveClosedLoop(es, rs, rails.phaseInverter, rails.bias, loop);
-        converged_ = pi_.converged();
-        iterations_ = pi_.getIterations();
-        if (!converged_) ++failures_;
+        const double piGridCurrent = solveOutput(es, rs, backEMF, rails);
+        preamp.commitPIGridCurrent(piGridCurrent);
+        lastLoads_ = {ipA_ + ipB_, ig2A_ + ig2B_ + preamp.getDriverSupplyCurrent(),
+                      pi_.getResult().supplyCurrent, preamp.getSupplyCurrent()};
+        return static_cast<float>(secondary_);
+    }
 
-        // 4. Commit.
-        pi_.commit();
-        transformer_.commitLowpassState(r.secondary - loop.emf);
-        secondary_ = r.secondary;
-        ipA_ = r.plateCurrentA; ipB_ = r.plateCurrentB;
-        preamp.commitPIGridCurrent(pi_.getSourceInjection());
-        lastLoads_ = {ipA_ + ipB_, kScreenRatio * (ipA_ + ipB_) + preamp.getDriverSupplyCurrent(),
-                      r.supplyCurrent, preamp.getSupplyCurrent()};
+    /**
+     * Bench measurement entry: the power section (PI, 6V6 pair, OT, feedback,
+     * supply and bias) driven by an ideal source of @p sourceVoltage (AC, at the
+     * PI input grid) behind @p sourceResistance instead of the preamp. The
+     * preamp's supply currents are held at their idle values from reset(). Used
+     * by the rated-power reference test (an amp is rated at the speaker output;
+     * this isolates the stage that sets that rating).
+     */
+    float processPowerSection(double sourceVoltage, double sourceResistance, float backEMF) noexcept {
+        Rails rails = supply_.processSample(lastLoads_);
+        rails.bias = bias_.processSample(gridSum_);
+        (void)solveOutput(sourceVoltage, sourceResistance, backEMF, rails);
+        lastLoads_ = {ipA_ + ipB_, ig2A_ + ig2B_ + idleDriverCurrent_, pi_.getResult().supplyCurrent, idlePreampCurrent_};
         return static_cast<float>(secondary_);
     }
 
@@ -140,6 +168,12 @@ public:
     poweramps::AB763PowerSupply& getSupplyMutable() noexcept { return supply_; }
     const poweramps::PhaseInverterAB763& getPhaseInverter() const noexcept { return pi_; }
     const Loads& getLoads() const noexcept { return lastLoads_; }
+    const poweramps::AB763BiasSupply& getBiasSupply() const noexcept { return bias_; }
+    poweramps::AB763BiasSupply& getBiasSupplyMutable() noexcept { return bias_; }
+    const poweramps::OutputTransformerFluxCore& getTransformer() const noexcept { return transformer_; }
+    double getScreenCurrentA() const noexcept { return ig2A_; }
+    double getScreenCurrentB() const noexcept { return ig2B_; }
+    double getQuiescentScreenCurrent() const noexcept { return quiescentScreen_; }
     const Rails& getIdleRails() const noexcept { return idleRails_; }
     double getPlateCurrentA() const noexcept { return ipA_; }
     double getPlateCurrentB() const noexcept { return ipB_; }
@@ -150,14 +184,49 @@ public:
     int getIterations() const noexcept { return iterations_ + 1; }
 
 private:
+    // PI + 6V6 + OT loop for one sample; commits the PI, OT and stage state.
+    // Returns the current to hand back to the source at the PI input grid.
+    double solveOutput(double es, double rs, float backEMF, const Rails& rails) noexcept {
+        // PI, 6V6 pair and OT with the 820R speaker feedback in one Newton solve.
+        poweramps::PhaseInverterAB763::OutputLoop loop;
+        loop.plateSupply = rails.plate;
+        loop.screenA = rails.screen - kScreenResistor * ig2A_;
+        loop.screenB = rails.screen - kScreenResistor * ig2B_;
+        loop.lpState = transformer_.getLowpassState();
+        loop.lpCoeff = transformer_.getLowpassCoeff();
+        loop.turns = transformer_.getTurnsRatio();
+        loop.invTurns = 1.0 / loop.turns;
+        loop.copperHalf = 0.5 * kPrimaryDCR;
+        loop.core = transformer_.loopState();
+        loop.emf = static_cast<double>(kLoadImpedance) * backEMF;
+        const auto& r = pi_.solveClosedLoop(es, rs, rails.phaseInverter, rails.bias, loop);
+        converged_ = pi_.converged();
+        iterations_ = pi_.getIterations();
+        if (!converged_) ++failures_;
+
+        // Commit.
+        pi_.commit();
+        const auto& os = pi_.getOutputState();
+        transformer_.commitLoop(os.lambda, os.primary, r.secondary - loop.emf);
+        secondary_ = r.secondary;
+        ipA_ = r.plateCurrentA; ipB_ = r.plateCurrentB;
+        ig2A_ = os.screenCurrentA; ig2B_ = os.screenCurrentB;
+        gridSum_ = r.power1 + r.power2;
+        return pi_.getSourceInjection();
+    }
+
     double rate_ = 192000.0;
     poweramps::AB763PowerSupply supply_;
     poweramps::PhaseInverterAB763 pi_;
-    poweramps::OutputTransformer transformer_{6600.0f, 8.0f, 320.0f};
+    poweramps::AB763BiasSupply bias_;
+    poweramps::OutputTransformerFluxCore transformer_{static_cast<float>(kPrimaryImpedance), static_cast<float>(kSecondaryImpedance),
+                                                      kPrimaryInductance, coreKneeFluxLinkage()};
     Loads lastLoads_{};
     Rails idleRails_{};
     double secondary_ = 0.0;
     double ipA_ = 0.024, ipB_ = 0.024, quiescentPlate_ = 0.024;
+    double idleDriverCurrent_ = 0.0, idlePreampCurrent_ = 0.0;
+    double ig2A_ = 0.002, ig2B_ = 0.002, quiescentScreen_ = 0.002, gridSum_ = -70.0;
     bool converged_ = true;
     unsigned failures_ = 0;
     int iterations_ = 0;

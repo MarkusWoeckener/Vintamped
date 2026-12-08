@@ -144,6 +144,54 @@ public:
         return lpState_;
     }
 
+    /**
+     * @brief Coefficients for solving this transformer inside an external
+     *        Newton loop (AB763 PI/6V6 loop): the trial primary voltage for a
+     *        trial differential current, without touching the state.
+     */
+    struct LoopState {
+        double base0 = 0.0;     // lambda + T/2 * vPrev
+        double hz = 0.0;        // T/2 * Zaa
+        double hzOverLp = 0.0, invKnee = 1.0, knee = 1.0, z = 0.0, linearScale = 1.0, invLp = 0.0;
+    };
+    [[nodiscard]] LoopState loopState() const noexcept {
+        const double z = static_cast<double>(zPrimary_);
+        return {lambda_ + halfT_ * vPrev_, halfT_ * z, halfT_ * z / lp_, invKnee_, knee_, z, linearSolveScale_, 1.0 / lp_};
+    }
+    /**
+     * @brief Anode-to-anode voltage for the trial differential current iD
+     *        (same equations and tolerances as processSample).
+     * @param lambda  receives the trial flux linkage.
+     * @param dVdiD   receives dVaa/diD (analytic).
+     */
+    static inline double solvePrimary(const LoopState& s, double iD, double& lambda, double& dVdiD) noexcept {
+        const double base = s.base0 + s.hz * iD;
+        double l = base * s.linearScale;
+        double x8 = pow8(l * s.invKnee);
+        if (x8 >= 1.0e-9) {
+            const double tol = 1.0e-10 * s.knee;   // tighter than processSample: inside a Newton Jacobian
+            for (int it = 0; it < 30; ++it) {
+                const double g = l + s.hzOverLp * l * (1.0 + x8) - base;
+                const double step = g / (1.0 + s.hzOverLp * (1.0 + 9.0 * x8));
+                l -= step;
+                x8 = pow8(l * s.invKnee);
+                if (std::abs(step) <= tol) break;
+            }
+        }
+        lambda = l;
+        // Vaa = (lambda - base0) / (T/2); dlambda/diD = hz / (1 + hzOverLp (1 + 9 x^8))
+        const double dl = s.hz / (1.0 + s.hzOverLp * (1.0 + 9.0 * x8));
+        dVdiD = dl * s.z / s.hz;
+        return s.z * (iD - l * (1.0 + x8) * s.invLp);
+    }
+    /// Commit a state solved externally with solvePrimary (and the secondary low-pass).
+    inline void commitLoop(double lambda, double vAa, double secondaryLowpass) noexcept {
+        lambda_ = lambda; vPrev_ = vAa; lpState_ = static_cast<float>(secondaryLowpass);
+    }
+    [[nodiscard]] inline double getLowpassState() const noexcept { return lpState_; }
+    [[nodiscard]] inline double getLowpassCoeff() const noexcept { return lpCoeff_; }
+    [[nodiscard]] inline double getPrimaryVoltage() const noexcept { return vPrev_; }
+
     [[nodiscard]] inline double magnetisingCurrent(double l, double* dIdL = nullptr) const noexcept {
         const double x = l / knee_;
         const double x2 = x * x;
