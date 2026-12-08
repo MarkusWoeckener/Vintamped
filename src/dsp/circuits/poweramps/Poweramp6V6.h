@@ -291,7 +291,7 @@ public:
         double v_[kN]{}, d_[kN]{};
     };
     static inline void compute6V6CurrentAtGridTabulated(double vgk, const ScreenTerm& screen, double vPlateSupply,
-                                                        double& ip, double& dIpdVgk) noexcept {
+                                                        double& ip, double& dIpdVgk, double guess = -1.0) noexcept {
         constexpr double mu = 10.0, Kp = 45.0, Kg1 = 1150.0;
         constexpr double V_knee_sq = 45.0 * 45.0, Za = 1650.0, I_q0 = 0.024;
         ip = 0.0; dIpdVgk = 0.0;
@@ -302,7 +302,9 @@ public:
         if (g <= 0.0) return;
         const double Ik = screen.scale * g / Kg1;
         const double dIkdVgk = screen.scale * dg * Kp * screen.invScreen / Kg1;
-        double Ip = std::min(Ik, 0.140);
+        // Load-line Newton converges to 1e-13 A from any start; a start near the
+        // root (last evaluation) only saves iterations.
+        double Ip = (guess > 0.0 && guess < Ik) ? guess : std::min(Ik, 0.140);
         double fk = 1.0, dF = 1.0;
         bool clamped = false;
         for (int iter = 0; iter < 30; ++iter) {

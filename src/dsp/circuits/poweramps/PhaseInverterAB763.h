@@ -158,6 +158,7 @@ private:
     Result result_{}, dc_{};
     bool converged_ = false, dcMode_ = false;
     static constexpr double kTol = 1.0e-11;
+    double ipGuessA_ = -1.0, ipGuessB_ = -1.0;   // 6V6 load-line Newton starts
     const OutputLoop* loop_ = nullptr;
     double residual_ = 0.0;
     int iterations_ = 0;
@@ -235,8 +236,8 @@ private:
             j[5][7] = -gfb;
             if (loop_ != nullptr) {
                 const auto& L = *loop_;
-                Poweramp6V6::compute6V6CurrentAtGridTabulated(o1.vgk, screenA, L.plateSupply, ipA, sA);
-                Poweramp6V6::compute6V6CurrentAtGridTabulated(o2.vgk, screenB, L.plateSupply, ipB, sB);
+                Poweramp6V6::compute6V6CurrentAtGridTabulated(o1.vgk, screenA, L.plateSupply, ipA, sA, ipGuessA_); ipGuessA_ = ipA;
+                Poweramp6V6::compute6V6CurrentAtGridTabulated(o2.vgk, screenB, L.plateSupply, ipB, sB, ipGuessB_); ipGuessB_ = ipB;
                 const double vsatDyn = std::max(L.vSat, 20.0);
                 const double v = L.halfPrimary * (ipB - ipA);
                 const double xr = v / vsatDyn, q = 1.0 + xr * xr, rq = 1.0 / std::sqrt(q);
@@ -292,8 +293,8 @@ private:
                 o1 = output(x_[2], co1_, bias, o1.o);
                 o2 = output(x_[3], co2_, bias, o2.o);
                 if (loop_ != nullptr) {
-                    Poweramp6V6::compute6V6CurrentAtGridTabulated(o1.vgk, screenA, loop_->plateSupply, ipA, sA);
-                    Poweramp6V6::compute6V6CurrentAtGridTabulated(o2.vgk, screenB, loop_->plateSupply, ipB, sB);
+                    Poweramp6V6::compute6V6CurrentAtGridTabulated(o1.vgk, screenA, loop_->plateSupply, ipA, sA, ipGuessA_); ipGuessA_ = ipA;
+                    Poweramp6V6::compute6V6CurrentAtGridTabulated(o2.vgk, screenB, loop_->plateSupply, ipB, sB, ipGuessB_); ipGuessB_ = ipB;
                 }
                 ++iterations_;
                 converged_ = true;
