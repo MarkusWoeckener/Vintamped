@@ -12,3 +12,5 @@ Same method, generator and limits as `../v30-cabinet/README.md`.
   The AC30 2x12 is open-backed; the missing open-back bass loss is a known limit.
 - Output gain 2.8547163 (former synthetic Blue, left channel, 1 kHz, 48 kHz).
 - Validation 2026-12-08: max 0.130 dB (80–8k), 0.187 dB (40–18k), spread 0.024 dB.
+
+The chart image itself is not stored here (Celestion terms of use); see `../celestion-charts.md`.
