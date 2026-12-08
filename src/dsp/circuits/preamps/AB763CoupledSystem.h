@@ -272,6 +272,10 @@ public:
         const double Vga = vTankIn;
 
         lastIterations_ = 0;
+        // Cathode currents at the last evaluated point; reused below when the
+        // loop stops on the residual test (the state did not move after it).
+        double evalIkA = 0.0, evalIkE = 0.0;
+        bool evaluatedAtFinal = false;
         for (int iter = 0; iter < 8; ++iter) {
             ++lastIterations_;
             const double dVp1 = Vp1 - vp0_;
@@ -352,7 +356,7 @@ public:
             if (iter > 0) {
                 double maxF = 0.0;
                 for (double r : F) maxF = std::max(maxF, std::abs(r));
-                if (maxF < 1.0e-9) break;
+                if (maxF < 1.0e-9) { evalIkA = IkA_tot; evalIkE = IkE_tot; evaluatedAtFinal = true; break; }
             }
 
             // Jacobian J[9][9]:
@@ -403,6 +407,7 @@ public:
             // (the Jacobian is sparse: rows skip zero multipliers).
             double dX[9];
             for (int i = 0; i < 9; ++i) dX[i] = -F[i];
+            if (!sparseSolve(J, dX)) {
             for (int i = 0; i < 9; ++i) {
                 int pivot = i;
                 for (int r = i + 1; r < 9; ++r) {
@@ -425,6 +430,7 @@ public:
                 for (int c = i + 1; c < 9; ++c) t -= J[i][c] * dX[c];
                 dX[i] = t / J[i][i];
             }
+            }
 
             Vp1 += std::clamp(dX[0], -25.0, 25.0);
             VkA += std::clamp(dX[1], -5.0,  5.0);
@@ -436,11 +442,12 @@ public:
             Vpb += std::clamp(dX[7], -25.0, 25.0);
             Vs  += std::clamp(dX[8], -25.0, 25.0);
 
-            if (std::abs(dX[0]) < 1e-6 && std::abs(dX[1]) < 1e-6 && std::abs(dX[2]) < 1e-6 &&
-                std::abs(dX[3]) < 1e-6 && std::abs(dX[4]) < 1e-6 && std::abs(dX[5]) < 1e-6 &&
-                std::abs(dX[6]) < 1e-6 && std::abs(dX[7]) < 1e-6 && std::abs(dX[8]) < 1e-6) {
-                break;
-            }
+            // An unclamped Newton step below 0.3 mV leaves a residual of order
+            // f''*dX^2 (< 2e-10 A even with grid conduction, f'' = 2e-3 A/V^2),
+            // below the 1 nA floor above: accept without another evaluation.
+            double stepMax = 0.0;
+            for (double v : dX) stepMax = std::max(stepMax, std::abs(v));
+            if (stepMax < 3.0e-4) break;
         }
 
         // Re-evaluate driver operating point at final converged Vs to eliminate residual Newton delta
@@ -475,34 +482,38 @@ public:
         const double iCrev = g_Crev_ * (dVpa - Vt) - Ihist_Crev_;
         Ihist_Crev_ = g_Crev_ * (dVpa - Vt) + iCrev;
 
-        // Tube currents at end of step:
-        const double Vgk1 = Vg1 - VkA;
-        const double Vpk1 = std::max(Vp1 - VkA, 0.0);
-        double Ia1 = 0.0, gmEnd1 = 0.0, gpEnd1 = 0.0;
-        lut_.lookupIaAndDerivativesDouble(Vgk1, Vpk1, Ia1, gmEnd1, gpEnd1);
-        const double Ig1 = gridCurrent(Vgk1);
+        if (evaluatedAtFinal) {
+            ikA_prev_ = evalIkA;
+            ikE_prev_ = evalIkE;
+        } else {
+            // Tube currents at end of step:
+            const double Vgk1 = Vg1 - VkA;
+            const double Vpk1 = std::max(Vp1 - VkA, 0.0);
+            double Ia1 = 0.0, gmEnd1 = 0.0, gpEnd1 = 0.0;
+            lut_.lookupIaAndDerivativesDouble(Vgk1, Vpk1, Ia1, gmEnd1, gpEnd1);
+            const double Ig1 = gridCurrent(Vgk1);
 
-        const double Vgk2 = Vg2 - VkA;
-        const double Vpk2 = std::max(Vp2 - VkA, 0.0);
-        double Ia2 = 0.0, gmEnd2 = 0.0, gpEnd2 = 0.0;
-        lut_.lookupIaAndDerivativesDouble(Vgk2, Vpk2, Ia2, gmEnd2, gpEnd2);
-        const double Ig2 = gridCurrent(Vgk2);
+            const double Vgk2 = Vg2 - VkA;
+            const double Vpk2 = std::max(Vp2 - VkA, 0.0);
+            double Ia2 = 0.0, gmEnd2 = 0.0, gpEnd2 = 0.0;
+            lut_.lookupIaAndDerivativesDouble(Vgk2, Vpk2, Ia2, gmEnd2, gpEnd2);
+            const double Ig2 = gridCurrent(Vgk2);
 
-        const double Vgka = Vga - VkE;
-        const double Vpka = std::max(Vpa - VkE, 0.0);
-        double Iaa = 0.0, gmEnda = 0.0, gpEnda = 0.0;
-        lut_.lookupIaAndDerivativesDouble(Vgka, Vpka, Iaa, gmEnda, gpEnda);
-        const double Iga = gridCurrent(Vgka);
+            const double Vgka = Vga - VkE;
+            const double Vpka = std::max(Vpa - VkE, 0.0);
+            double Iaa = 0.0, gmEnda = 0.0, gpEnda = 0.0;
+            lut_.lookupIaAndDerivativesDouble(Vgka, Vpka, Iaa, gmEnda, gpEnda);
+            const double Iga = gridCurrent(Vgka);
 
-        const double Vgkb = Vg - VkE;
-        const double Vpkb = std::max(Vpb - VkE, 0.0);
-        double Iab = 0.0, gmEndb = 0.0, gpEndb = 0.0;
-        lut_.lookupIaAndDerivativesDouble(Vgkb, Vpkb, Iab, gmEndb, gpEndb);
-        const double Igb = gridCurrent(Vgkb);
-
-        ikA_prev_ = Ia1 + Ig1 + Ia2 + Ig2;
+            const double Vgkb = Vg - VkE;
+            const double Vpkb = std::max(Vpb - VkE, 0.0);
+            double Iab = 0.0, gmEndb = 0.0, gpEndb = 0.0;
+            lut_.lookupIaAndDerivativesDouble(Vgkb, Vpkb, Iab, gmEndb, gpEndb);
+            const double Igb = gridCurrent(Vgkb);
+            ikA_prev_ = Ia1 + Ig1 + Ia2 + Ig2;
+            ikE_prev_ = Iaa + Iga + Iab + Igb;
+        }
         vkA_prev_ = VkA;
-        ikE_prev_ = Iaa + Iga + Iab + Igb;
         vkE_prev_ = VkE;
 
         prev_[0] = Vp1_; prev_[1] = VkA_; prev_[2] = Vp2_; prev_[3] = Vpa_; prev_[4] = Vt_;
@@ -671,6 +682,175 @@ public:
 private:
     // Same quadratic 1k grid-conduction law as Triode2DLUT, in double precision
     // so the coupled Newton solve can meet its 1 uV step tolerance.
+    // Generated sparse LU (no pivoting) for the fixed Jacobian pattern; elimination order [0, 1, 2, 3, 4, 5, 6, 7, 8].
+    // Returns false (inputs untouched) if a pivot is zero/non-finite; caller falls back to the pivoted solve.
+    static bool sparseSolve(const double (&J)[9][9], double* b) noexcept {
+        double m0_0 = J[0][0];
+        double m0_1 = J[0][1];
+        double m0_7 = J[0][7];
+        double m1_0 = J[1][0];
+        double m1_1 = J[1][1];
+        double m1_2 = J[1][2];
+        double m1_7 = 0.0;
+        double m2_1 = J[2][1];
+        double m2_2 = J[2][2];
+        double m2_5 = J[2][5];
+        double m2_7 = 0.0;
+        double m2_8 = J[2][8];
+        double m3_3 = J[3][3];
+        double m3_4 = J[3][4];
+        double m3_6 = J[3][6];
+        double m4_3 = J[4][3];
+        double m4_4 = J[4][4];
+        double m4_5 = J[4][5];
+        double m4_6 = 0.0;
+        double m5_2 = J[5][2];
+        double m5_4 = J[5][4];
+        double m5_5 = J[5][5];
+        double m5_6 = J[5][6];
+        double m5_7 = 0.0;
+        double m5_8 = J[5][8];
+        double m6_3 = J[6][3];
+        double m6_4 = 0.0;
+        double m6_5 = J[6][5];
+        double m6_6 = J[6][6];
+        double m6_7 = J[6][7];
+        double m6_8 = 0.0;
+        double m7_0 = J[7][0];
+        double m7_1 = 0.0;
+        double m7_2 = 0.0;
+        double m7_5 = J[7][5];
+        double m7_6 = J[7][6];
+        double m7_7 = J[7][7];
+        double m7_8 = 0.0;
+        double m8_2 = J[8][2];
+        double m8_5 = J[8][5];
+        double m8_6 = 0.0;
+        double m8_7 = 0.0;
+        double m8_8 = J[8][8];
+        double r0 = b[0];
+        double r1 = b[1];
+        double r2 = b[2];
+        double r3 = b[3];
+        double r4 = b[4];
+        double r5 = b[5];
+        double r6 = b[6];
+        double r7 = b[7];
+        double r8 = b[8];
+        if (!(std::abs(m0_0) > 1.0e-300) || !std::isfinite(m0_0)) return false;
+        const double p0 = 1.0 / m0_0;
+        { const double q = m1_0 * p0;
+          m1_1 -= q * m0_1;
+          m1_7 -= q * m0_7;
+          r1 -= q * r0; }
+        { const double q = m7_0 * p0;
+          m7_1 -= q * m0_1;
+          m7_7 -= q * m0_7;
+          r7 -= q * r0; }
+        if (!(std::abs(m1_1) > 1.0e-300) || !std::isfinite(m1_1)) return false;
+        const double p1 = 1.0 / m1_1;
+        { const double q = m2_1 * p1;
+          m2_2 -= q * m1_2;
+          m2_7 -= q * m1_7;
+          r2 -= q * r1; }
+        { const double q = m7_1 * p1;
+          m7_2 -= q * m1_2;
+          m7_7 -= q * m1_7;
+          r7 -= q * r1; }
+        if (!(std::abs(m2_2) > 1.0e-300) || !std::isfinite(m2_2)) return false;
+        const double p2 = 1.0 / m2_2;
+        { const double q = m5_2 * p2;
+          m5_5 -= q * m2_5;
+          m5_7 -= q * m2_7;
+          m5_8 -= q * m2_8;
+          r5 -= q * r2; }
+        { const double q = m7_2 * p2;
+          m7_5 -= q * m2_5;
+          m7_7 -= q * m2_7;
+          m7_8 -= q * m2_8;
+          r7 -= q * r2; }
+        { const double q = m8_2 * p2;
+          m8_5 -= q * m2_5;
+          m8_7 -= q * m2_7;
+          m8_8 -= q * m2_8;
+          r8 -= q * r2; }
+        if (!(std::abs(m3_3) > 1.0e-300) || !std::isfinite(m3_3)) return false;
+        const double p3 = 1.0 / m3_3;
+        { const double q = m4_3 * p3;
+          m4_4 -= q * m3_4;
+          m4_6 -= q * m3_6;
+          r4 -= q * r3; }
+        { const double q = m6_3 * p3;
+          m6_4 -= q * m3_4;
+          m6_6 -= q * m3_6;
+          r6 -= q * r3; }
+        if (!(std::abs(m4_4) > 1.0e-300) || !std::isfinite(m4_4)) return false;
+        const double p4 = 1.0 / m4_4;
+        { const double q = m5_4 * p4;
+          m5_5 -= q * m4_5;
+          m5_6 -= q * m4_6;
+          r5 -= q * r4; }
+        { const double q = m6_4 * p4;
+          m6_5 -= q * m4_5;
+          m6_6 -= q * m4_6;
+          r6 -= q * r4; }
+        if (!(std::abs(m5_5) > 1.0e-300) || !std::isfinite(m5_5)) return false;
+        const double p5 = 1.0 / m5_5;
+        { const double q = m6_5 * p5;
+          m6_6 -= q * m5_6;
+          m6_7 -= q * m5_7;
+          m6_8 -= q * m5_8;
+          r6 -= q * r5; }
+        { const double q = m7_5 * p5;
+          m7_6 -= q * m5_6;
+          m7_7 -= q * m5_7;
+          m7_8 -= q * m5_8;
+          r7 -= q * r5; }
+        { const double q = m8_5 * p5;
+          m8_6 -= q * m5_6;
+          m8_7 -= q * m5_7;
+          m8_8 -= q * m5_8;
+          r8 -= q * r5; }
+        if (!(std::abs(m6_6) > 1.0e-300) || !std::isfinite(m6_6)) return false;
+        const double p6 = 1.0 / m6_6;
+        { const double q = m7_6 * p6;
+          m7_7 -= q * m6_7;
+          m7_8 -= q * m6_8;
+          r7 -= q * r6; }
+        { const double q = m8_6 * p6;
+          m8_7 -= q * m6_7;
+          m8_8 -= q * m6_8;
+          r8 -= q * r6; }
+        if (!(std::abs(m7_7) > 1.0e-300) || !std::isfinite(m7_7)) return false;
+        const double p7 = 1.0 / m7_7;
+        { const double q = m8_7 * p7;
+          m8_8 -= q * m7_8;
+          r8 -= q * r7; }
+        if (!(std::abs(m8_8) > 1.0e-300) || !std::isfinite(m8_8)) return false;
+        const double p8 = 1.0 / m8_8;
+        const double x8 = (r8) * p8;
+        const double x7 = (r7 - m7_8 * x8) * p7;
+        const double x6 = (r6 - m6_7 * x7 - m6_8 * x8) * p6;
+        const double x5 = (r5 - m5_6 * x6 - m5_7 * x7 - m5_8 * x8) * p5;
+        const double x4 = (r4 - m4_5 * x5 - m4_6 * x6) * p4;
+        const double x3 = (r3 - m3_4 * x4 - m3_6 * x6) * p3;
+        const double x2 = (r2 - m2_5 * x5 - m2_7 * x7 - m2_8 * x8) * p2;
+        const double x1 = (r1 - m1_2 * x2 - m1_7 * x7) * p1;
+        const double x0 = (r0 - m0_1 * x1 - m0_7 * x7) * p0;
+        if (!(std::isfinite(x0) && std::isfinite(x1) && std::isfinite(x2) && std::isfinite(x3) && std::isfinite(x4) && std::isfinite(x5) && std::isfinite(x6) && std::isfinite(x7) && std::isfinite(x8))) return false;
+        b[0] = x0;
+        b[1] = x1;
+        b[2] = x2;
+        b[3] = x3;
+        b[4] = x4;
+        b[5] = x5;
+        b[6] = x6;
+        b[7] = x7;
+        b[8] = x8;
+        return true;
+    }
+
+
     static double gridCurrent(double vgk) noexcept { return vgk > 0.0 ? vgk * vgk / 1000.0 : 0.0; }
     static double gridConductance(double vgk) noexcept { return vgk > 0.0 ? 2.0 * vgk / 1000.0 : 0.0; }
 

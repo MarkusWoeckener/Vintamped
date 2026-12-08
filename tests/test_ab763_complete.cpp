@@ -142,6 +142,24 @@ void testSupplyAgainstDenseReference() {
           "max node error " + fmt(worst * 1e6, 4) + " uV, choke " + fmt(worstChoke * 1e9, 4) + " nA");
 }
 
+// The PI Newton uses the 6V6 law with a tabulated grid term; it must stay
+// within 1e-7 (current) and 1e-5 (slope) of the exact law.
+void testTabulated6V6Law() {
+    double worst = 0, worstSlope = 0;
+    for (double vs : {300.0, 360.0, 405.0, 420.0}) {
+        const auto st = pa::Poweramp6V6::ScreenTerm::make(vs);
+        for (double vgk = -60.0; vgk < 10.0; vgk += 0.0037) {
+            double a, da, b, db;
+            pa::Poweramp6V6::compute6V6CurrentAtGridExact(vgk, vs, 410.0, a, da);
+            pa::Poweramp6V6::compute6V6CurrentAtGridTabulated(vgk, st, 410.0, b, db);
+            worst = std::max(worst, std::abs(a - b) / std::max(a, 1e-6));
+            worstSlope = std::max(worstSlope, std::abs(da - db) / std::max(std::abs(da), 1e-5));
+        }
+    }
+    check(worst < 1e-7 && worstSlope < 1e-5, "Tabulated 6V6 grid term matches the exact law",
+          "current " + std::to_string(worst) + ", slope " + std::to_string(worstSlope) + " (relative)");
+}
+
 // ---------------------------------------------------------------------------
 // 2. Quiescent supply voltages against the Fender AB763 Deluxe Reverb chart
 //    (R. Robinette annotation: A ~420, B 415, C 325, D 280, bias -35 V).
@@ -386,6 +404,7 @@ void testRouting() {
 int main() {
     std::cout << "=== AB763 Deluxe Reverb complete path (issues #13/#14) ===\n";
     testSupplyAgainstDenseReference();
+    testTabulated6V6Law();
     testIdleRails();
     testPhaseInverterDC();
     testNegativeFeedback();

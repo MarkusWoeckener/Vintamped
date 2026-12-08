@@ -242,6 +242,87 @@ public:
         dIpdVgk = clamped ? 0.0 : fk / dF * dIkdVgk;
     }
 
+    /**
+     * @brief Same 6V6GT law as compute6V6CurrentAtGridExact, with the grid
+     * term softplus(arg)^Ex from a cubic Hermite table (C1-continuous value
+     * and slope; relative deviation from the exact law below 1e-7, see
+     * ab763_tests). Used inside the AB763 PI Newton, where exp/log1p/pow per
+     * evaluation dominated the cost.
+     *
+     * Ik = (vScreen/Kp)^Ex * softplus(arg)^Ex / Kg1 with arg = Kp (1/mu + vgk/vScreen);
+     * the screen factor changes once per sample (ScreenTerm).
+     */
+    struct ScreenTerm {
+        double scale = 0.0, invScreen = 0.0;
+        static ScreenTerm make(double vScreen) noexcept {
+            if (!(vScreen > 0.0)) return {};
+            return {std::pow(vScreen / 45.0, 1.45), 1.0 / vScreen};
+        }
+    };
+    class GridTermTable {
+    public:
+        static constexpr double kLo = -30.0, kHi = 40.0, kInvStep = 32.0;
+        static constexpr int kN = static_cast<int>((kHi - kLo) * kInvStep) + 1;
+        static const GridTermTable& instance() noexcept { static const GridTermTable t; return t; }
+        static void exact(double arg, double& g, double& dg) noexcept {
+            constexpr double Ex = 1.45;
+            const double ea = std::exp(-std::abs(arg));
+            const double sp = std::max(arg, 0.0) + std::log1p(ea);
+            const double sig = arg >= 0.0 ? 1.0 / (1.0 + ea) : ea / (1.0 + ea);
+            const double spe = std::pow(sp, Ex - 1.0);
+            g = spe * sp;
+            dg = Ex * spe * sig;
+        }
+        void eval(double arg, double& g, double& dg) const noexcept {
+            if (arg >= kHi) { exact(arg, g, dg); return; }
+            const double u = (arg - kLo) * kInvStep;
+            int i = static_cast<int>(u);
+            if (i < 0) i = 0; else if (i > kN - 2) i = kN - 2;
+            const double t = u - i, h = 1.0 / kInvStep;
+            const double y0 = v_[i], y1 = v_[i + 1], m0 = d_[i] * h, m1 = d_[i + 1] * h;
+            const double t2 = t * t, t3 = t2 * t;
+            g = (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * m1;
+            dg = ((6 * t2 - 6 * t) * y0 + (3 * t2 - 4 * t + 1) * m0 + (-6 * t2 + 6 * t) * y1 + (3 * t2 - 2 * t) * m1) * kInvStep;
+        }
+    private:
+        GridTermTable() noexcept {
+            for (int i = 0; i < kN; ++i) exact(kLo + i / kInvStep, v_[i], d_[i]);
+        }
+        double v_[kN]{}, d_[kN]{};
+    };
+    static inline void compute6V6CurrentAtGridTabulated(double vgk, const ScreenTerm& screen, double vPlateSupply,
+                                                        double& ip, double& dIpdVgk) noexcept {
+        constexpr double mu = 10.0, Kp = 45.0, Kg1 = 1150.0;
+        constexpr double V_knee_sq = 45.0 * 45.0, Za = 1650.0, I_q0 = 0.024;
+        ip = 0.0; dIpdVgk = 0.0;
+        const double arg = Kp * (1.0 / mu + vgk * screen.invScreen);
+        if (arg < GridTermTable::kLo || screen.scale <= 0.0) return;   // as the exact law: below 1e-13 A
+        double g, dg;
+        GridTermTable::instance().eval(arg, g, dg);
+        if (g <= 0.0) return;
+        const double Ik = screen.scale * g / Kg1;
+        const double dIkdVgk = screen.scale * dg * Kp * screen.invScreen / Kg1;
+        double Ip = std::min(Ik, 0.140);
+        double fk = 1.0, dF = 1.0;
+        bool clamped = false;
+        for (int iter = 0; iter < 30; ++iter) {
+            const double raw = vPlateSupply - (Ip - I_q0) * Za;
+            const bool floor = raw < 1.0;
+            const double vpk = floor ? 1.0 : raw;
+            const double denom_sq = vpk * vpk + V_knee_sq;
+            const double denom = std::sqrt(denom_sq);
+            fk = vpk / denom;
+            const double F = Ip - Ik * fk;
+            dF = 1.0 + (floor ? 0.0 : Ik * Za * V_knee_sq / (denom * denom_sq));
+            const double step = F / dF;
+            clamped = (Ip - step) < 0.0;
+            Ip = clamped ? 0.0 : Ip - step;
+            if (std::abs(step) < 1.0e-13) break;
+        }
+        ip = Ip;
+        dIpdVgk = clamped ? 0.0 : fk / dF * dIkdVgk;
+    }
+
 private:
     double sampleRate_ = 48000.0;
     float master_ = 1.0f;

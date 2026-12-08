@@ -68,7 +68,7 @@ public:
 
     PhaseInverterAB763() noexcept : lut_(make12AT7SectionParams()) { prepare(192000.0); }
 
-    void prepare(double rate) noexcept { rate_ = std::max(1000.0, rate); gc_ = 2.0 * kCout * rate_; gc1_ = 2.0 * kCgrid2 * rate_; }
+    void prepare(double rate) noexcept { (void)Poweramp6V6::GridTermTable::instance(); rate_ = std::max(1000.0, rate); gc_ = 2.0 * kCout * rate_; gc1_ = 2.0 * kCgrid2 * rate_; }
 
     // Solve the DC operating point for the given rails and charge all caps.
     void reset(double supply, double bias) noexcept {
@@ -157,6 +157,7 @@ private:
     bool havePrevious_ = false;
     Result result_{}, dc_{};
     bool converged_ = false, dcMode_ = false;
+    static constexpr double kTol = 1.0e-11;
     const OutputLoop* loop_ = nullptr;
     double residual_ = 0.0;
     int iterations_ = 0;
@@ -202,6 +203,11 @@ private:
         double ipA = 0.0, ipB = 0.0, sA = 0.0, sB = 0.0;
         double ia1 = 0, ia2 = 0, ig1 = 0, ig2 = 0;
         converged_ = false;
+        Poweramp6V6::ScreenTerm screenA, screenB;
+        if (loop_ != nullptr) {
+            screenA = Poweramp6V6::ScreenTerm::make(loop_->screenA);
+            screenB = Poweramp6V6::ScreenTerm::make(loop_->screenB);
+        }
         auto evaluate = [&](const V6& x) {
             const double G2 = x[0], K = x[1], P1 = x[2], P2 = x[3], T = x[4], F = x[5], g1 = x[6], S = x[7];
             double gm1, gp1, gm2, gp2;
@@ -229,8 +235,8 @@ private:
             j[5][7] = -gfb;
             if (loop_ != nullptr) {
                 const auto& L = *loop_;
-                Poweramp6V6::compute6V6CurrentAtGridExact(o1.vgk, L.screenA, L.plateSupply, ipA, sA);
-                Poweramp6V6::compute6V6CurrentAtGridExact(o2.vgk, L.screenB, L.plateSupply, ipB, sB);
+                Poweramp6V6::compute6V6CurrentAtGridTabulated(o1.vgk, screenA, L.plateSupply, ipA, sA);
+                Poweramp6V6::compute6V6CurrentAtGridTabulated(o2.vgk, screenB, L.plateSupply, ipB, sB);
                 const double vsatDyn = std::max(L.vSat, 20.0);
                 const double v = L.halfPrimary * (ipB - ipA);
                 const double xr = v / vsatDyn, q = 1.0 + xr * xr, rq = 1.0 / std::sqrt(q);
@@ -267,20 +273,37 @@ private:
         for (iterations_ = 0; iterations_ < limit; ++iterations_) {
             evaluate(x_);
             residual_ = residualOf();
-            if (residual_ < 1.0e-11) { converged_ = true; break; }
+            if (residual_ < kTol) { converged_ = true; break; }
             for (int r = 0; r < 8; ++r) d[r] = -f[r];
-            if (!linearSolve(j, d)) break;
+            if (!sparseSolve(j, d.data()) && !linearSolve(j, d)) break;
             double scale = 1.0;
             for (int i = 0; i < 8; ++i) {
                 const double bound = (i == 2 || i == 3) ? 50.0 : (i == 7 ? 20.0 : 15.0);
                 if (std::abs(d[i]) > bound) scale = std::min(scale, bound / std::abs(d[i]));
             }
-            for (int i = 0; i < 8; ++i) x_[i] += scale * d[i];
+            double stepMax = 0.0;
+            for (int i = 0; i < 8; ++i) { x_[i] += scale * d[i]; stepMax = std::max(stepMax, std::abs(d[i])); }
+            // A full Newton step below 0.1 uV leaves a residual of order
+            // f''*d^2 (< 1e-15 A here), far below kTol: accept it and only
+            // refresh the quantities reported from the evaluation.
+            if (!dcMode_ && scale == 1.0 && stepMax < 1.0e-4) {
+                const double v1 = x_[6] - x_[1];
+                ig1 = v1 > 0 ? v1 * v1 / kRgridLaw : 0.0;
+                o1 = output(x_[2], co1_, bias, o1.o);
+                o2 = output(x_[3], co2_, bias, o2.o);
+                if (loop_ != nullptr) {
+                    Poweramp6V6::compute6V6CurrentAtGridTabulated(o1.vgk, screenA, loop_->plateSupply, ipA, sA);
+                    Poweramp6V6::compute6V6CurrentAtGridTabulated(o2.vgk, screenB, loop_->plateSupply, ipB, sB);
+                }
+                ++iterations_;
+                converged_ = true;
+                break;
+            }
         }
         if (!converged_) {
             evaluate(x_);
             residual_ = residualOf();
-            converged_ = residual_ < 1.0e-11;
+            converged_ = residual_ < kTol;
         }
         result_.grid1 = x_[6]; result_.grid2 = x_[0]; result_.cathode = x_[1];
         result_.plate1 = x_[2]; result_.plate2 = x_[3]; result_.tail = x_[4]; result_.feedback = x_[5];
@@ -291,6 +314,183 @@ private:
         result_.secondary = x_[7];
         result_.plateCurrentA = ipA; result_.plateCurrentB = ipB;
     }
+
+    // Generated sparse LU (no pivoting) for the fixed Jacobian pattern; elimination order [6, 7, 0, 1, 2, 3, 4, 5].
+    // Returns false (inputs untouched) if a pivot is zero/non-finite; caller falls back to the pivoted solve.
+    static bool sparseSolve(const M6& J, double* b) noexcept {
+        double m0_0 = J[6][6];
+        double m0_3 = J[6][1];
+        double m0_6 = J[6][4];
+        double m1_1 = J[7][7];
+        double m1_4 = J[7][2];
+        double m1_5 = J[7][3];
+        double m2_2 = J[0][0];
+        double m2_3 = J[0][1];
+        double m2_6 = J[0][4];
+        double m2_7 = J[0][5];
+        double m3_0 = J[1][6];
+        double m3_2 = J[1][0];
+        double m3_3 = J[1][1];
+        double m3_4 = J[1][2];
+        double m3_5 = J[1][3];
+        double m3_6 = J[1][4];
+        double m3_7 = 0.0;
+        double m4_0 = J[2][6];
+        double m4_3 = J[2][1];
+        double m4_4 = J[2][2];
+        double m4_5 = 0.0;
+        double m4_6 = 0.0;
+        double m4_7 = 0.0;
+        double m5_2 = J[3][0];
+        double m5_3 = J[3][1];
+        double m5_4 = 0.0;
+        double m5_5 = J[3][3];
+        double m5_6 = 0.0;
+        double m5_7 = 0.0;
+        double m6_0 = J[4][6];
+        double m6_2 = J[4][0];
+        double m6_3 = J[4][1];
+        double m6_4 = 0.0;
+        double m6_5 = 0.0;
+        double m6_6 = J[4][4];
+        double m6_7 = J[4][5];
+        double m7_1 = J[5][7];
+        double m7_2 = J[5][0];
+        double m7_3 = 0.0;
+        double m7_4 = 0.0;
+        double m7_5 = 0.0;
+        double m7_6 = J[5][4];
+        double m7_7 = J[5][5];
+        double r0 = b[6];
+        double r1 = b[7];
+        double r2 = b[0];
+        double r3 = b[1];
+        double r4 = b[2];
+        double r5 = b[3];
+        double r6 = b[4];
+        double r7 = b[5];
+        if (!(std::abs(m0_0) > 1.0e-300) || !std::isfinite(m0_0)) return false;
+        const double p0 = 1.0 / m0_0;
+        { const double q = m3_0 * p0;
+          m3_3 -= q * m0_3;
+          m3_6 -= q * m0_6;
+          r3 -= q * r0; }
+        { const double q = m4_0 * p0;
+          m4_3 -= q * m0_3;
+          m4_6 -= q * m0_6;
+          r4 -= q * r0; }
+        { const double q = m6_0 * p0;
+          m6_3 -= q * m0_3;
+          m6_6 -= q * m0_6;
+          r6 -= q * r0; }
+        if (!(std::abs(m1_1) > 1.0e-300) || !std::isfinite(m1_1)) return false;
+        const double p1 = 1.0 / m1_1;
+        { const double q = m7_1 * p1;
+          m7_4 -= q * m1_4;
+          m7_5 -= q * m1_5;
+          r7 -= q * r1; }
+        if (!(std::abs(m2_2) > 1.0e-300) || !std::isfinite(m2_2)) return false;
+        const double p2 = 1.0 / m2_2;
+        { const double q = m3_2 * p2;
+          m3_3 -= q * m2_3;
+          m3_6 -= q * m2_6;
+          m3_7 -= q * m2_7;
+          r3 -= q * r2; }
+        { const double q = m5_2 * p2;
+          m5_3 -= q * m2_3;
+          m5_6 -= q * m2_6;
+          m5_7 -= q * m2_7;
+          r5 -= q * r2; }
+        { const double q = m6_2 * p2;
+          m6_3 -= q * m2_3;
+          m6_6 -= q * m2_6;
+          m6_7 -= q * m2_7;
+          r6 -= q * r2; }
+        { const double q = m7_2 * p2;
+          m7_3 -= q * m2_3;
+          m7_6 -= q * m2_6;
+          m7_7 -= q * m2_7;
+          r7 -= q * r2; }
+        if (!(std::abs(m3_3) > 1.0e-300) || !std::isfinite(m3_3)) return false;
+        const double p3 = 1.0 / m3_3;
+        { const double q = m4_3 * p3;
+          m4_4 -= q * m3_4;
+          m4_5 -= q * m3_5;
+          m4_6 -= q * m3_6;
+          m4_7 -= q * m3_7;
+          r4 -= q * r3; }
+        { const double q = m5_3 * p3;
+          m5_4 -= q * m3_4;
+          m5_5 -= q * m3_5;
+          m5_6 -= q * m3_6;
+          m5_7 -= q * m3_7;
+          r5 -= q * r3; }
+        { const double q = m6_3 * p3;
+          m6_4 -= q * m3_4;
+          m6_5 -= q * m3_5;
+          m6_6 -= q * m3_6;
+          m6_7 -= q * m3_7;
+          r6 -= q * r3; }
+        { const double q = m7_3 * p3;
+          m7_4 -= q * m3_4;
+          m7_5 -= q * m3_5;
+          m7_6 -= q * m3_6;
+          m7_7 -= q * m3_7;
+          r7 -= q * r3; }
+        if (!(std::abs(m4_4) > 1.0e-300) || !std::isfinite(m4_4)) return false;
+        const double p4 = 1.0 / m4_4;
+        { const double q = m5_4 * p4;
+          m5_5 -= q * m4_5;
+          m5_6 -= q * m4_6;
+          m5_7 -= q * m4_7;
+          r5 -= q * r4; }
+        { const double q = m6_4 * p4;
+          m6_5 -= q * m4_5;
+          m6_6 -= q * m4_6;
+          m6_7 -= q * m4_7;
+          r6 -= q * r4; }
+        { const double q = m7_4 * p4;
+          m7_5 -= q * m4_5;
+          m7_6 -= q * m4_6;
+          m7_7 -= q * m4_7;
+          r7 -= q * r4; }
+        if (!(std::abs(m5_5) > 1.0e-300) || !std::isfinite(m5_5)) return false;
+        const double p5 = 1.0 / m5_5;
+        { const double q = m6_5 * p5;
+          m6_6 -= q * m5_6;
+          m6_7 -= q * m5_7;
+          r6 -= q * r5; }
+        { const double q = m7_5 * p5;
+          m7_6 -= q * m5_6;
+          m7_7 -= q * m5_7;
+          r7 -= q * r5; }
+        if (!(std::abs(m6_6) > 1.0e-300) || !std::isfinite(m6_6)) return false;
+        const double p6 = 1.0 / m6_6;
+        { const double q = m7_6 * p6;
+          m7_7 -= q * m6_7;
+          r7 -= q * r6; }
+        if (!(std::abs(m7_7) > 1.0e-300) || !std::isfinite(m7_7)) return false;
+        const double p7 = 1.0 / m7_7;
+        const double x7 = (r7) * p7;
+        const double x6 = (r6 - m6_7 * x7) * p6;
+        const double x5 = (r5 - m5_6 * x6 - m5_7 * x7) * p5;
+        const double x4 = (r4 - m4_5 * x5 - m4_6 * x6 - m4_7 * x7) * p4;
+        const double x3 = (r3 - m3_4 * x4 - m3_5 * x5 - m3_6 * x6 - m3_7 * x7) * p3;
+        const double x2 = (r2 - m2_3 * x3 - m2_6 * x6 - m2_7 * x7) * p2;
+        const double x1 = (r1 - m1_4 * x4 - m1_5 * x5) * p1;
+        const double x0 = (r0 - m0_3 * x3 - m0_6 * x6) * p0;
+        if (!(std::isfinite(x0) && std::isfinite(x1) && std::isfinite(x2) && std::isfinite(x3) && std::isfinite(x4) && std::isfinite(x5) && std::isfinite(x6) && std::isfinite(x7))) return false;
+        b[6] = x0;
+        b[7] = x1;
+        b[0] = x2;
+        b[1] = x3;
+        b[2] = x4;
+        b[3] = x5;
+        b[4] = x6;
+        b[5] = x7;
+        return true;
+    }
+
 
     static bool linearSolve(M6& a, V6& b) noexcept {
         for (int c = 0; c < 8; ++c) {

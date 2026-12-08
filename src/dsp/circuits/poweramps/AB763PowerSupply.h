@@ -64,6 +64,7 @@ public:
         i_ = {0, 0, 0, 0};
         iL_ = chokeCurrent; vL_ = r.plate - r.screen;
         phase_ = phase; rectifier_ = 0.0;
+        syncMains();
         trial_ = v_; trialIL_ = iL_; converged_ = true;
     }
 
@@ -80,13 +81,13 @@ public:
         //  D: gN*D - hD + (D-C)/Rcd + Ipre = 0
         // Solve as affine function of A: [B,C,D] = base + slope*A.
         const double rB = hB + hL - load.screen, rC = hC - load.phaseInverter, rD = hD - load.preamp;
-        double base[3], slope[3];
+        double base[3];
+        const double* slope = slope_;
         solveLadder(rB, rC, rD, base);
-        solveLadder(gL_, 0.0, 0.0, slope);
         const double iLbase = gL_ * (-base[0]) + hL, iLslope = gL_ * (1.0 - slope[0]);
         // Node A: gA*A - hA + iL(A) + Iplate - Irect(A) = 0
         const double pk = params_.highVoltageRms * std::sqrt(2.0) * params_.mainsRms / 117.0;
-        const double ac = pk * std::sin(phase_ + dPhase_);
+        const double ac = pk * sinNext_;
         double a = trial_[0];
         converged_ = false;
         double lo = -1.0e4, hi = 1.0e4;
@@ -112,7 +113,15 @@ public:
         for (int k = 0; k < 4; ++k) { i_[k] = g[k] * (trial_[k] - v_[k]) - i_[k]; v_[k] = trial_[k]; }
         iL_ = trialIL_; vL_ = v_[0] - v_[1];
         phase_ += dPhase_;
-        if (phase_ >= 2.0 * std::numbers::pi) phase_ -= 2.0 * std::numbers::pi;
+        if (phase_ >= 2.0 * std::numbers::pi) {
+            phase_ -= 2.0 * std::numbers::pi;
+            syncMains();   // exact once per mains cycle, no drift of the rotation below
+        } else {
+            // sin(phase + dPhase) by rotation instead of a sin() call per sample.
+            const double s = sinNext_ * cosStep_ + cosNext_ * sinStep_;
+            const double c = cosNext_ * cosStep_ - sinNext_ * sinStep_;
+            sinNext_ = s; cosNext_ = c;
+        }
     }
 
     Rails processSample(const Loads& load) noexcept { const auto r = solveTrial(load); commit(); return r; }
@@ -130,6 +139,9 @@ private:
     double gL_ = 0.0;
     std::array<double, 4> v_{420, 415, 325, 280}, i_{}, trial_{420, 415, 325, 280};
     double iL_ = 0.0, vL_ = 0.0, trialIL_ = 0.0, rectifier_ = 0.0;
+    double sinNext_ = 0.0, cosNext_ = 1.0, sinStep_ = 0.0, cosStep_ = 1.0;
+    double slope_[3]{};   // ladder response to node A (constant per rate)
+    void syncMains() noexcept { sinNext_ = std::sin(phase_ + dPhase_); cosNext_ = std::cos(phase_ + dPhase_); }
     bool converged_ = true;
     // Tridiagonal ladder matrix (B,C,D), factored once per rate.
     double m00_ = 0, m01_ = 0, m11_ = 0, m12_ = 0, m22_ = 0;
@@ -142,6 +154,9 @@ private:
         m00_ = gN + gL_ + g1; m01_ = -g1;
         m11_ = gN + g1 + g2;  m12_ = -g2;
         m22_ = gN + g2;
+        solveLadder(gL_, 0.0, 0.0, slope_);
+        sinStep_ = std::sin(dPhase_); cosStep_ = std::cos(dPhase_);
+        syncMains();
     }
     // Solves the symmetric tridiagonal ladder for right-hand side (b, c, d).
     void solveLadder(double b, double c, double d, double out[3]) const noexcept {

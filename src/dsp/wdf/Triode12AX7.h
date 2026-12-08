@@ -638,7 +638,11 @@ public:
             Vgk += std::clamp(dVgk, -5.0f, 5.0f);
             Vpk += std::clamp(dVpk, -20.0f, 20.0f);
 
-            if (std::abs(dVgk) < 1.0e-8f && std::abs(dVpk) < 1.0e-7f) {
+            // Stop once both steps are at float resolution (4 ulp of the
+            // voltages); the former absolute 1e-8/1e-7 V limits lie below
+            // float resolution and made every call run all 10 iterations.
+            if (std::abs(dVgk) <= 4.8e-7f * std::max(1.0f, std::abs(Vgk)) &&
+                std::abs(dVpk) <= 4.8e-7f * std::max(1.0f, std::abs(Vpk))) {
                 break;
             }
         }
