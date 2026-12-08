@@ -83,6 +83,9 @@
         ]
       },
       {
+        "name": "driver_proxy_cabinet_tests"
+      },
+      {
         "name": "triode_12ay7_tests"
       },
       {

@@ -1,0 +1,19 @@
+{
+  "source": "https://www.jensentone.com/vintage-ceramic/c12n (retrieved 2026-12-08)",
+  "impedance_ohm": 8,
+  "Re_ohm": 6.05,
+  "Fs_hz": 113,
+  "Qms": 7.52,
+  "Qes": 1.25,
+  "Qes_note": "Jensen lists a single Qes value for all impedances",
+  "Qts": 1.02,
+  "Mms_g": 29.9,
+  "Cms_um_per_N": 66,
+  "Bl_Tm": 10.46,
+  "Vas_l": 22.6,
+  "Xmax_mm": 1,
+  "Sd_cm2": 490.9,
+  "Le_mH_at_1kHz": 0.9,
+  "sensitivity_dB_1W_1m": 97.7,
+  "rated_power_W": 50
+}

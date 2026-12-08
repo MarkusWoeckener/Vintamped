@@ -1,0 +1,39 @@
+{
+  "driver": "G12M-Greenback",
+  "product_page": "https://celestion.com/product/G12M-Greenback/",
+  "chart_image": "https://celestion.com/wp-content/uploads/2019/09/T1221-G12M-Greenback-copy.jpg",
+  "chart_image_bytes": 24468,
+  "chart_image_sha256": "b169df4b93b016b4bb2b883f4180246966d5fcddd5e55478dfb3e9dfda24121f",
+  "retrieved": "2026-12-08",
+  "chart_heading_on_page": "8Ω Frequency Response",
+  "chart_axis_label_in_image": "(dB) Impedance",
+  "image_size_px": [
+    886,
+    367
+  ],
+  "axis_calibration": {
+    "x_pixel_hz": [
+      [
+        64,
+        20
+      ],
+      [
+        821,
+        20000
+      ]
+    ],
+    "y_pixel_db": [
+      [
+        30,
+        110
+      ],
+      [
+        332,
+        50
+      ]
+    ],
+    "note": "Gridlines found by column/row counts of grey pixels: 13 rows at y=30..332 (110..50 dB, 5 dB steps), decade lines at x=64/316/569/821 (20/200/2k/20k Hz)."
+  },
+  "trace_method": "mean y of pixels with red-max(green,blue)>60 per column, continuity-limited to 14 px; y window 26..336",
+  "csv_name": "celestion-g12m-greenback-8ohm-response.csv"
+}
