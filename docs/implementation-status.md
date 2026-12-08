@@ -40,9 +40,9 @@ Erledigt:1,2,3,4,5,7. Offen:6,8.
 
 ## AC30 Top Boost: 75% (6/8)
 
-Referenz: JMI OS/065 issue 4 (11-9-64) plus Top Boost OS/010 issue 3 (15-2-65), Werte und Abweichungen in `docs/ac30-reference.md`. Top-Boost-Netz, Mischer, ECC83-Phasendreher, Cut und EL84-Gitterkopplung als ein Knotennetz; 4x EL84 nach Mullard-Tabellenwerten (`docs/reference-data/el84-mullard/`), Kathodenbias 50 R || 250 uF, GZ34-Netzteil mit Drossel und Siebkette, Sag nur aus diesen Bauteilen. Ruhespannungen innerhalb 10 % der gedruckten Werte, 34 W bei 5 % THD, 11,9 V Kathode bei Nennleistung (gedruckt 12,5 V bei 30 W). Master ist nicht original (idealer Abschwaecher). Grenzen: idealer Ausgangsuebertrager mit angenommener Wicklungskapazitaet 200 pF, Normal-/Vib-Kanal fehlen. Hoerabnahme und ASIO-Messung durch Markus offen.
+Referenz: JMI OS/065 issue 4 (11-9-64) plus Top Boost OS/010 issue 3 (15-2-65), Werte und Abweichungen in `docs/ac30-reference.md`. Top-Boost-Netz, Mischer, ECC83-Phasendreher, Cut und EL84-Gitterkopplung als ein Knotennetz; 4x EL84 nach Mullard-Tabellenwerten (`docs/reference-data/el84-mullard/`), Kathodenbias 50 R || 250 uF, GZ34-Netzteil mit Drossel und Siebkette, Sag nur aus diesen Bauteilen. Ruhespannungen innerhalb 10 % der gedruckten Werte, 34 W bei 5 % THD, 11,9 V Kathode bei Nennleistung (gedruckt 12,5 V bei 30 W). Kein Master, wie im Original; Bedienung Top Boost, Bass, Treble, Cut. Grenzen: idealer Ausgangsuebertrager mit angenommener Wicklungskapazitaet 200 pF, Normal-/Vib-Kanal fehlen. Hoerabnahme und ASIO-Messung durch Markus offen.
 
-Erledigt: 1, 2, 3, 4, 6, 7. Offen: 5 (Normal-/Vib-Kanal, Master nicht original), 8.
+Erledigt: 1, 2, 3, 4, 6, 7. Offen: 5 (Normal-/Vib-Kanal fehlen), 8.
 
 ## JCM800 2203: 63% (5/8)
 

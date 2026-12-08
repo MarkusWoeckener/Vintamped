@@ -2171,20 +2171,21 @@ void WDFGuitarRigAudioProcessorEditor::resized()
             KnobControl* controls[] = {&presenceKnob_, &bassKnob_, &middleKnob_, &trebleKnob_, &gainKnob_, &normalVolumeKnob_, &tremoloSpeedKnob_, &tremoloIntensityKnob_};
             for (int i=0;i<count;++i) showAndLayoutKnob(*controls[i], start+i*(width+gap), width);
         } else if (preamp == dsp::circuits::PreampType::AC30TopBoost) {
-            // --- 5-Slot Layout: AC30 Top Boost ---
-            // Slots: [TOP BOOST (Gain)] [BASS] [TREBLE] [CUT (Tone Cut)] [MASTER]
+            // --- 4-Slot Layout: AC30 Top Boost (OS/065 + OS/010 controls) ---
+            // Slots: [TOP BOOST (Brilliant volume)] [BASS] [TREBLE] [CUT]
+            // The AC30/6 has no master volume, so none is shown.
             hideKnob(presenceKnob_);
+            hideKnob(masterKnob_);
 
             const float colSpacing = 12.0f * scale;
             const float totalColWidth = faceW - 32.0f * scale;
-            const float colW = (totalColWidth - 4.0f * colSpacing) / 5.0f;
+            const float colW = (totalColWidth - 3.0f * colSpacing) / 4.0f;
             const float startX = faceX + 16.0f * scale;
 
             showAndLayoutKnob(gainKnob_, startX, colW);
             showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing), colW);
             showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing) * 2.0f, colW);
             showAndLayoutKnob(middleKnob_, startX + (colW + colSpacing) * 3.0f, colW);
-            showAndLayoutKnob(masterKnob_, startX + (colW + colSpacing) * 4.0f, colW);
         } else {
             // --- 6-Slot Layout: Tweed '59, JTM45 '62, JCM800 '81, Modular Custom ---
             // Slots: [GAIN / PRE-AMP] [BASS] [MIDDLE] [TREBLE] [PRESENCE] [MASTER]

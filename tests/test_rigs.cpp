@@ -362,6 +362,28 @@ void testRig4JCM800HighGain() {
 // ============================================================================
 // Test 5: Rig 5 ('63 Class-A AC30) Zero-NFB Chime & Cut Control
 // ============================================================================
+// AC30 original controls (OS/065 + OS/010): Top Boost (Brilliant volume), Bass, Treble, Cut.
+// No master volume; the Cut sits on the Middle slot (the plugin labels it CUT).
+void testAC30OriginalControls() {
+    std::cout << "\n--- AC30 original controls ---\n";
+    using dsp::circuits::RigManager;
+    using dsp::circuits::RigPreset;
+    auto rig = std::make_unique<RigManager>();
+    rig->prepare(48000.0, 128);
+    rig->setRigPreset(RigPreset::AC30Chime);
+    rig->setMaster(0.2f);
+    const float masterApplied = rig->getEL84Poweramp().getMaster();
+    reportResult("AC30: no master volume (master knob has no effect)", masterApplied == 1.0f,
+                 "EL84 input attenuator = " + std::to_string(masterApplied) + " with master knob at 0.2");
+
+    rig->setTargetMiddle(0.9f);
+    rig->setTargetPresence(0.1f);
+    for (int i = 0; i < 4800; ++i) (void)rig->processSample(0.0f);
+    const float cut = rig->getEL84Poweramp().getCut();
+    reportResult("AC30: Cut follows the CUT (middle) slot, presence slot ignored", std::abs(cut - 0.9f) < 1.0e-3f,
+                 "cut = " + std::to_string(cut) + " (middle 0.9, presence 0.1)");
+}
+
 void testRig5AC30Chime() {
     std::cout << "\n--- Test 5: Rig 5 ('63 Class-A AC30) ---\n";
 
@@ -823,6 +845,7 @@ int main() {
     testRig3BlackfaceDeluxe();
     testRig4JCM800HighGain();
     testRig5AC30Chime();
+    testAC30OriginalControls();
     testCustomModularRig();
     testDynamicPresetSwitching();
     testSubsonicRumbleAttenuation();

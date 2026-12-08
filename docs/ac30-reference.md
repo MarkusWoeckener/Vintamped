@@ -14,8 +14,11 @@ R5/R6 were 100k, now 220k; R74 deleted. On OS/010: "0.022 cap was .03".
 
 Not original and marked as such in the code:
 
-- **Master**: the AC30/6 has no master. `PowerampEL84::setMaster()` is an ideal
-  attenuator on the input; 1.0 is the original circuit.
+- **No master**: the AC30/6 has none, so the plugin has none for the AC30
+  (knob hidden, `RigManager` holds the EL84 input attenuator at 1.0). Original
+  controls: Top Boost = Brilliant volume (VR2), Bass, Treble, Cut (on the Middle
+  slot, clockwise = more cut). `PowerampEL84::setMaster()` only remains for hybrid
+  rigs with a foreign preamp.
 - The blue-pen "neg feedback 1M + 0.1 uF" on the OS/065 scan is a later
   handwritten addition and is not modelled (the AC30 has no global feedback).
 

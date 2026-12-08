@@ -30,8 +30,9 @@ namespace dsp::circuits::poweramps {
  * Inputs: in "Top Boost" mode (AC30 preamp linked) vIn is the AC voltage at the
  * V2b cathode follower and the Top Boost network belongs to this solve. In
  * hybrid rigs vIn is a foreign preamp output fed through R9 220k into the mixer.
- * Master: the AC30/6 has none. setMaster() is a NON-ORIGINAL ideal attenuator on
- * the input (1.0 = original circuit).
+ * Master: the AC30/6 has none; RigManager keeps it at 1.0 with the AC30 preamp.
+ * setMaster() is a NON-ORIGINAL ideal attenuator on the input, used only in hybrid
+ * rigs (1.0 = original circuit).
  */
 class PowerampEL84 {
 public:

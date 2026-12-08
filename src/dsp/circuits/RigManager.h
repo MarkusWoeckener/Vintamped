@@ -1497,7 +1497,8 @@ private:
             case PreampType::Bassman5F6A:     preampBassman_.setMiddle(val); break;
             case PreampType::BlackfaceAB763:  preampBlackface_.setMiddle(val); break;
             case PreampType::JCM800:          preampJCM800_.setMiddle(val); break;
-            case PreampType::AC30TopBoost:    break;
+            // The AC30 has no Middle; this slot is its Cut control (VR3, clockwise = more cut).
+            case PreampType::AC30TopBoost:    preampAC30_.setCut(val); break;
         }
     }
 
@@ -1517,7 +1518,10 @@ private:
             case PowerampType::_6L6_45W:  poweramp6L6_.setPresence(val); break;
             case PowerampType::_6V6_22W:  break;
             case PowerampType::EL34_100W:  powerampEL34_.setPresence(val); break;
-            case PowerampType::EL84_30W:  powerampEL84_.setCut(1.0f - val); break;
+            case PowerampType::EL84_30W:
+                // With the AC30 preamp the Cut sits on the Middle slot (applyMiddle).
+                if (preampType_ != PreampType::AC30TopBoost) powerampEL84_.setCut(1.0f - val);
+                break;
         }
     }
 
@@ -1528,7 +1532,8 @@ private:
     }
 
     inline void applyMaster(float val) noexcept {
-        if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45) val = 1.0f; // No original master pot.
+        if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45
+            || preampType_ == PreampType::AC30TopBoost) val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::JCM800) {
             preampJCM800_.setMasterVolume(val);
             // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface
