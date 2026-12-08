@@ -732,6 +732,7 @@ public:
             vPoweramp=bassmanAmplifier_.processSample(vGrid,poweramp6L6_.getPresence(),preampBassman_);
         }else if(isCompleteAB763()){
             vPoweramp=ab763Amplifier_.processSample(vGrid,backEMF,preampBlackface_);
+            ab763RailDriven_=true;
         }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;
@@ -745,6 +746,12 @@ public:
             case PreampType::BlackfaceAB763:
                 // Modular routing: the PI grid node is terminated by its own 1M to ground.
                 preampBlackface_.setPICoupled(false);
+                if (ab763RailDriven_) {
+                    // Leaving the complete path: the modular preamp runs on its
+                    // nominal node D again, not on the last sagged AB763 rail.
+                    preampBlackface_.setSupplyVoltage(preampBlackface_.getNominalSupplyVoltage());
+                    ab763RailDriven_ = false;
+                }
                 vPreamp = preampBlackface_.processSample(vGrid);
                 break;
             case PreampType::JCM800:
@@ -1293,6 +1300,7 @@ private:
     preamps::BluesbreakerPreamp preampBluesbreaker_;
     preamps::BassmanPreamp preampBassman_;
     preamps::BlackfacePreamp preampBlackface_;
+    bool ab763RailDriven_ = false;
     preamps::JCM800Preamp preampJCM800_;
     preamps::AC30Preamp preampAC30_;
 
@@ -1546,12 +1554,13 @@ private:
             poweramp6L6_.setMaster(1.0f);
             poweramp6V6_.setMaster(1.0f);
             powerampEL84_.setMaster(1.0f);
+            ab763Amplifier_.setMaster(1.0f);
         } else {
             preampJCM800_.setMasterVolume(1.0f);
             switch (powerampType_) {
                 case PowerampType::KT66_30W:  powerampKT66_.setMaster(val); break;
                 case PowerampType::_6L6_45W:  poweramp6L6_.setMaster(val); break;
-                case PowerampType::_6V6_22W:  poweramp6V6_.setMaster(val); break;
+                case PowerampType::_6V6_22W:  poweramp6V6_.setMaster(val); ab763Amplifier_.setMaster(val); break;
                 case PowerampType::EL34_50W:  powerampEL34_.setMaster(val); break;
                 case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
             }

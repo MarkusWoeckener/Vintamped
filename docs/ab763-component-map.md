@@ -95,6 +95,10 @@ PI loest sein Eingangsgitter mit dem Thevenin-Ersatz des Netzes
 
 ## Offen (nicht oder nur ersatzweise modelliert)
 
+- **MASTER-Regler des Plugins**: im Original nicht vorhanden. Im Komplettpfad
+  ein idealer Abschwaecher (Verhaeltnis m) zwischen Knoten Z und PI-Gitter;
+  m = 1 ist die Originalschaltung. Das Werkspreset steht auf 0.8.
+
 - **Normal-Kanal**: V1a (Eingang) und Klangregelung/Volume des Normal-Kanals
   fehlen als Signalpfad. V1a geht nur mit seinem Ruhestrom in Knoten D ein;
   V1b ist im gekoppelten Netz ohne Eingangssignal.

@@ -332,6 +332,46 @@ void testRouting() {
     check(finite && peak > 1e-3, "Blackface preset renders finite, non-silent audio at 48k/128 with 4x OS", "peak " + fmt(peak, 4));
     check(rig->getAB763Amplifier().getFailures() == 0, "No unconverged samples in the RigManager run",
           std::to_string(rig->getAB763Amplifier().getFailures()));
+    // Plugin MASTER acts on the complete path (ideal attenuator before the PI).
+    auto energy = [&](float master) {
+        rig->setRigPreset(RigPreset::Blackface65);
+        rig->setMaster(master);
+        std::vector<float> in(128), l(128), r(128);
+        double e = 0;
+        long n = 0;
+        for (int b = 0; b < 400; ++b) {
+            for (auto& v : in) { v = static_cast<float>(0.3 * std::sin(2 * kPi * 196.0 * n / 48000.0)); ++n; }
+            rig->processBlockStereo(in.data(), l.data(), r.data(), 128);
+            if (b >= 300) for (float v : l) e += static_cast<double>(v) * v;
+        }
+        return e;
+    };
+    const double eFull = energy(1.0f), eLow = energy(0.25f), eZero = energy(0.0f);
+    check(eLow < 0.5 * eFull && eZero < 1e-3 * eFull, "MASTER control attenuates the complete AB763 path",
+          "energy m=1 " + fmt(eFull, 4) + ", m=0.25 " + fmt(eLow, 4) + ", m=0 " + fmt(eZero, 6));
+
+    // Drive into sag, then leave the complete path: node D of the modular
+    // preamp must return to its nominal value, not keep the sagged rail.
+    {
+        rig->setRigPreset(RigPreset::Blackface65);
+        rig->setMaster(1.0f);
+        std::vector<float> in(128), l(128), r(128);
+        long n = 0;
+        for (int b = 0; b < 375; ++b) {
+            for (auto& v : in) { v = static_cast<float>(1.0 * std::sin(2 * kPi * 110.0 * n / 48000.0)); ++n; }
+            rig->processBlockStereo(in.data(), l.data(), r.data(), 128);
+        }
+        const double sagged = rig->getBlackfacePreamp().getCoupledSystem().getSupplyVoltage();
+        rig->setCustomRig(PedalType::None, PreampType::BlackfaceAB763, PowerampType::EL34_50W);
+        std::fill(in.begin(), in.end(), 0.0f);
+        rig->processBlockStereo(in.data(), l.data(), r.data(), 128);
+        const auto& pre = rig->getBlackfacePreamp();
+        const double after = pre.getCoupledSystem().getSupplyVoltage();
+        check(std::abs(after - pre.getNominalSupplyVoltage()) < 1e-9,
+              "Leaving the complete path restores the nominal node D of the modular preamp",
+              "sagged " + fmt(sagged, 2) + " V -> " + fmt(after, 2) + " V (nominal " + fmt(pre.getNominalSupplyVoltage(), 2) + " V)");
+    }
+
     rig->setCustomRig(PedalType::None, PreampType::BlackfaceAB763, PowerampType::EL34_50W);
     std::vector<float> in(128, 0.1f), l(128), r(128);
     finite = true;
