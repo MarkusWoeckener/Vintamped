@@ -965,7 +965,7 @@ public:
             }
 
             // Output stage: speaker, envelope tracking, breakup, convolver, limiter
-            const float absIn = std::abs(inSample);
+            const float absIn = std::max(std::abs(inSample), springTailLevel());
             if (absIn > inputEnv_) {
                 inputEnv_ = absIn;
             } else {
@@ -1064,7 +1064,7 @@ public:
                 vPoweramp = 0.0f;
             }
 
-            const float absIn = std::abs(inSample);
+            const float absIn = std::max(std::abs(inSample), springTailLevel());
             if (absIn > inputEnv_) {
                 inputEnv_ = absIn;
             } else {
@@ -1357,6 +1357,19 @@ private:
     bool reverbWetActive_ = false;
     static constexpr float kReverbReturnGain = 0.075f;
     size_t subBlockPhase_ = 0;
+
+    // The output gate follows the guitar input. On the AB763 the spring tank is part of the
+    // amp: its return above the idle level (input-referred like the pickup, 1.0 = 0.35 V) keeps
+    // the gate open while the tail rings, unless the reverb pedal grounds the recovery grid.
+    [[nodiscard]] inline float springTailLevel() const noexcept {
+        if (preampType_ != PreampType::BlackfaceAB763 || !preampBlackface_.getReverbFootswitch() ||
+            preampBlackface_.getReverb() <= 0.0f) return 0.0f;
+        // 0.2 mV: above the idle return (supply ripple through V3/TR4, ~20-45 uV), so the gate
+        // still hides the idle floor; a tail starting at 10-40 mV rings for ~2 s before it closes.
+        constexpr float kIdleReturn = 2.0e-4f;
+        const float v = static_cast<float>(std::abs(preampBlackface_.getTankOutputVoltage())) - kIdleReturn;
+        return v > 0.0f ? v * (1.0f / 0.35f) : 0.0f;
+    }
 
     [[nodiscard]] inline bool stepReverbActive() noexcept {
         // The AB763 has its own spring reverb in the amp path: no studio reverb after the cab.

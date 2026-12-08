@@ -209,6 +209,9 @@ public:
         havePrevious_ = false;
         outX_ = outY_ = outN1_ = outZ_ = outDVpb_ = outDVp1_ = 0.0;
         vOutSend_ = 0.0f;
+        // Driver quiescent point at the present node B (otherwise the first samples settle
+        // from the stage's construction value and kick the tank).
+        defaultDriverStage_.setSupplyVoltage(static_cast<float>(default_Vb_));
         defaultDriverStage_.reset();
 
         const float ia0 = defaultDriverStage_.getDCAnodeCurrent();

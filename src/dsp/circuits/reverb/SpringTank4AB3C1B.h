@@ -88,6 +88,7 @@ public:
         }
         // Output band: 200 Hz first-order high-pass, 2nd-order Butterworth low-pass at fc.
         hpA_ = static_cast<float>(std::exp(-2.0 * std::numbers::pi * 200.0 / fs_));
+        dcA_ = static_cast<float>(std::exp(-2.0 * std::numbers::pi * 20.0 / fs_));
         {
             const double w = std::tan(std::numbers::pi * std::min(fc, 0.45 * fs_) / fs_);
             const double n = 1.0 / (1.0 + std::numbers::sqrt2 * w + w * w);
@@ -103,18 +104,22 @@ public:
             for (auto* line : {&sp.fwd, &sp.bwd}) {
                 std::fill(line->delay.begin(), line->delay.end(), 0.0f);
                 std::fill(line->ap.begin(), line->ap.end(), 0.0f);
-                line->pos = 0; line->apPos = 0;
+                line->pos = 0; line->apPos = 0; line->last = 0.0f;
             }
             sp.lp = 0.0f;
         }
         hpX_ = hpY_ = 0.0f;
+        dcX_ = dcY_ = 0.0f;
         ls1_ = ls2_ = 0.0;
     }
 
     /** One tank-rate sample: input-coil current (A) -> output-coil voltage (V). */
     [[nodiscard]] inline float process(float inputCurrent) noexcept {
-        // Input transducer: magnetic drive saturates softly above the rated headroom.
-        const float drive = kSatCurrent * std::tanh(inputCurrent * (1.0f / kSatCurrent));
+        // A spring passes no DC: 20 Hz DC block on the drive (slow driver drift), then the
+        // input transducer, whose magnetic drive saturates softly above the rated headroom.
+        const float ac = dcA_ * (dcY_ + inputCurrent - dcX_);
+        dcX_ = inputCurrent; dcY_ = ac;
+        const float drive = kSatCurrent * std::tanh(ac * (1.0f / kSatCurrent));
         float sum = 0.0f;
         for (auto& sp : springs_) {
             // Wave returning to the input end (backward line output), reflected with loss.
@@ -194,6 +199,7 @@ private:
     int stretch_ = 5;
     std::array<Spring, 2> springs_{};
     float hpA_ = 0.97f, hpX_ = 0.0f, hpY_ = 0.0f;
+    float dcA_ = 0.997f, dcX_ = 0.0f, dcY_ = 0.0f;
     double lb0_ = 1, lb1_ = 0, lb2_ = 0, la1_ = 0, la2_ = 0, ls1_ = 0, ls2_ = 0;
     double scale_ = 1.0;
 };

@@ -182,8 +182,8 @@ public:
         toneStack_.reset();
         toneStackNormal_.reset();
         vol_s1_ = 0.0f;
-        coupled_.setNominalSupplyVoltage(nominalSupply_);
         coupled_.setDriverSupplyVoltage(nominalSupplyB_);
+        coupled_.setNominalSupplyVoltage(nominalSupply_);
         tremolo_.setSupplyVoltage(nominalSupplyB_);
         tremolo_.reset();
         xG_ = xTarget_ = tremolo_.getNodeXConductance(); xStep_ = 0.0;

@@ -184,6 +184,13 @@ void testTank() {
             if (firstArrival == 0 && std::abs(y) > 1e-4 * tank.getScale()) firstArrival = i / fs;
         }
     }
+    {   // reset() must remove every trace of earlier audio (incl. the cached line outputs).
+        for (int i = 0; i < static_cast<int>(fs * 0.5); ++i) (void)tank.process(static_cast<float>(0.1 * std::sin(2 * kPi * 500.0 * i / fs)));
+        tank.reset();
+        double peak = 0;
+        for (int i = 0; i < static_cast<int>(fs * 0.5); ++i) peak = std::max(peak, static_cast<double>(std::abs(tank.process(0.0f))));
+        check(peak == 0.0, "reset() clears the tank completely", fmt(peak * 1e6, 3) + " uV after reset");
+    }
     check(firstArrival > 0.025 && firstArrival < 0.034, "First arrival after the shorter spring's delay (33 ms)",
           fmt(firstArrival * 1e3, 1) + " ms");
 }
@@ -272,6 +279,27 @@ void testRigManager() {
     }
     check(finite && peak > 1e-3, "Normal channel + tremolo + reverb render finite audio at 48k/128 with 4x OS", "peak " + fmt(peak, 4));
     check(rig->getAB763Amplifier().getFailures() == 0, "No unconverged samples", std::to_string(rig->getAB763Amplifier().getFailures()));
+
+    // The spring tail is part of the amp: the input-driven output gate must let it ring out.
+    auto tail = [&](float reverb) {
+        auto fresh = std::make_unique<RigManager>();
+        fresh->setOversamplingEnabled(true);
+        fresh->prepare(48000.0, 128);
+        fresh->setRigPreset(RigPreset::Blackface65);
+        fresh->setReverbMix(reverb);
+        std::vector<float> x(128), a(128), b(128);
+        long m = 0;
+        double e = 0;
+        for (int blk = 0; blk < 375 * 2; ++blk) {   // 0.5 s note, then 1.5 s silence
+            for (auto& v : x) { v = m < 24000 ? static_cast<float>(0.3 * std::sin(2 * kPi * 330.0 * m / 48000.0)) : 0.0f; ++m; }
+            fresh->processBlockStereo(x.data(), a.data(), b.data(), 128);
+            if (m > 48000 && m <= 72000) for (float v : a) e += static_cast<double>(v) * v;   // 0.5-1.0 s after the note
+        }
+        return e;
+    };
+    const double wet = tail(0.8f), dry = tail(0.0f);
+    check(10 * std::log10(wet / std::max(dry, 1e-30)) > 20.0, "Spring tail rings through the output gate after the note stops",
+          "0.5-1.0 s after note: REVERB 8 vs 0 " + fmt(10 * std::log10(wet / std::max(dry, 1e-30)), 1) + " dB");
 
     // Rough CPU cost of the added parts (bench_cpu_models is the gate).
     auto t0 = std::chrono::steady_clock::now();
