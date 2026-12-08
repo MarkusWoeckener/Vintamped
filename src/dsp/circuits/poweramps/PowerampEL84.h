@@ -45,7 +45,10 @@ public:
     /// documents: no OT capacitance data exists. It is the only path for the load
     /// inductance's current when a pentode side cuts off; without it the ideal model
     /// produces flyback of several kV. 200 pF a-a is a typical guitar-OT value and puts
-    /// the resonance with the voice-coil inductance above 20 kHz.
+    /// the resonance with the voice-coil inductance above 20 kHz. Sourced part: EL84
+    /// Ca = 6.5 pF (Philips sheet), two valves per side in series a-a = 6.5 pF; the
+    /// winding share is not documented. Issue #44: 50..800 pF change the output by
+    /// -43 dB or less (null), so the value is not critical.
     static constexpr double kPrimaryCaa = 200.0e-12;
     /// Anode-to-anode core-loss resistance. NOT from the AC30 documents either: it is
     /// what damps the ringing of kPrimaryCaa with the voice-coil inductance while both
