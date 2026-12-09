@@ -12,6 +12,10 @@
 //          stack, master, sag) and preset / pedal topology switches; the worst
 //          block in a short window after each event is reported per event type,
 //          separately from the steady-state runs
+//   hot    full drive (#66): the Bassman and the AB763 with gain/volume,
+//          treble and master at maximum, alone and behind each pedal with
+//          drive and level at maximum; reports p99/max and the number of
+//          blocks over the deadline
 //
 // This is NOT a realtime qualification: CI runners have no ASIO driver, share
 // CPUs with other jobs and run at unknown clocks. The output is meant for
@@ -19,8 +23,9 @@
 // block time is also divided by a fixed scalar calibration workload measured
 // in the same process, to reduce the effect of runner speed.
 //
-// Usage: bench_cpu_models <out.json> [seconds_per_run] [runs] [rates]
+// Usage: bench_cpu_models <out.json> [seconds_per_run] [runs] [rates] [kinds]
 //   rates: comma-separated sample rates, default "48000,96000"
+//   kinds: comma-separated scenario kinds to run, default "amp,chain,events,hot"
 
 #include "dsp/circuits/RigEnums.h"
 #include "plugin/PluginProcessor.h"
@@ -75,6 +80,9 @@ constexpr std::array<Pedal, 5> kPedals = {{
 // Fixed rather than picked at runtime so that chain ids stay stable for the
 // baseline comparison.
 constexpr size_t kChainAmp = 1;  // Tweed Bassman 5F6-A
+
+// Amps whose solver work grows most with drive level (#66): full drive runs.
+constexpr std::array<size_t, 2> kHotAmps = {1, 0};  // Tweed Bassman 5F6-A, Blackface AB763
 
 constexpr int kBlock = 128;
 
@@ -202,6 +210,7 @@ struct RunStats {
     double meanUs = 0, p99Us = 0, maxUs = 0;
     std::array<double, kNumEventTypes> eventMaxUs{};
     std::array<int, kNumEventTypes> eventCount{};
+    int overDeadline = 0;  // blocks over the deadline
     bool finite = true;
 };
 
@@ -232,10 +241,16 @@ RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
     // thread); an amp change no longer touches the pedal (issue #67).
     feed(0);
     proc->processBlock(buffer, midi);
+    if (sc.kind == "hot")
+        for (const char* id : {"gain", "volume_normal", "treble", "treble_normal", "master"}) setParam(*proc, id, 1.0f);
     if (sc.pedal >= 0) {
         setParam(*proc, "pedal_type",
                  static_cast<float>(static_cast<int>(kPedals[static_cast<size_t>(sc.pedal)].type)));
         setParam(*proc, "pedal_bypass", 0.0f);
+        if (sc.kind == "hot") {
+            setParam(*proc, "pedal_drive", 1.0f);
+            setParam(*proc, "pedal_level", 1.0f);
+        }
     }
 
     // Warm-up (~1.07 s at any rate): settle preset change, parameter smoothing
@@ -267,6 +282,7 @@ RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
         const auto t1 = Clock::now();
         const double t = std::chrono::duration<double, std::micro>(t1 - t0).count();
         us.push_back(t);
+        if (t > deadlineUs(sr)) ++s.overDeadline;
         if (events && sinceEvent < window) {
             s.eventMaxUs[current] = std::max(s.eventMaxUs[current], t);
             ++sinceEvent;
@@ -317,20 +333,40 @@ int main(int argc, char* argv[]) {
             if (!item.empty()) rates.push_back(std::stod(item));
     }
 
+    std::vector<std::string> kinds;
+    {
+        std::stringstream ss(argc > 5 ? argv[5] : "amp,chain,events,hot");
+        std::string item;
+        while (std::getline(ss, item, ','))
+            if (!item.empty()) kinds.push_back(item);
+    }
+    const auto wanted = [&](const char* kind) { return std::find(kinds.begin(), kinds.end(), kind) != kinds.end(); };
+
     const juce::ScopedJuceInitialiser_GUI juceInit;
     juce::MessageManager::getInstance()->setCurrentThreadAsMessageThread();
 
     std::vector<Scenario> scenarios;
     for (double sr : rates) {
         const auto tag = rateTag(sr);
-        for (size_t i = 0; i < kModels.size(); ++i)
-            scenarios.push_back({tag + "/amp/" + kModels[i].id, kModels[i].name, "amp", i, -1, sr});
-        for (size_t p = 0; p < kPedals.size(); ++p)
-            scenarios.push_back({tag + "/chain/" + kPedals[p].id,
-                                 std::string(kPedals[p].name) + " > " + kModels[kChainAmp].name, "chain",
-                                 kChainAmp, static_cast<int>(p), sr});
-        for (size_t i = 0; i < kModels.size(); ++i)
-            scenarios.push_back({tag + "/events/" + kModels[i].id, kModels[i].name, "events", i, -1, sr});
+        if (wanted("amp"))
+            for (size_t i = 0; i < kModels.size(); ++i)
+                scenarios.push_back({tag + "/amp/" + kModels[i].id, kModels[i].name, "amp", i, -1, sr});
+        if (wanted("chain"))
+            for (size_t p = 0; p < kPedals.size(); ++p)
+                scenarios.push_back({tag + "/chain/" + kPedals[p].id,
+                                     std::string(kPedals[p].name) + " > " + kModels[kChainAmp].name, "chain",
+                                     kChainAmp, static_cast<int>(p), sr});
+        if (wanted("events"))
+            for (size_t i = 0; i < kModels.size(); ++i)
+                scenarios.push_back({tag + "/events/" + kModels[i].id, kModels[i].name, "events", i, -1, sr});
+        if (wanted("hot"))
+            for (size_t i : kHotAmps)
+                for (int p = -1; p < static_cast<int>(kPedals.size()); ++p) {
+                    const std::string pid = p < 0 ? "no_pedal" : kPedals[static_cast<size_t>(p)].id;
+                    const std::string pname = p < 0 ? "no pedal" : kPedals[static_cast<size_t>(p)].name;
+                    scenarios.push_back({tag + "/hot/" + kModels[i].id + "/" + pid,
+                                         pname + " max > " + kModels[i].name + " max", "hot", i, p, sr});
+                }
     }
 
     const double calib = calibrationMs();
@@ -395,12 +431,15 @@ int main(int argc, char* argv[]) {
                       << "  p99 " << std::setw(8) << best.p99Us << " us"
                       << "  max " << std::setw(9) << best.maxUs << " us"
                       << "  load " << std::setw(6) << 100.0 * best.meanUs / deadline << " %"
+                      << "  over " << best.overDeadline
                       << "  normalized " << normalized << nf << "\n";
             steadyJson << (firstSteady ? "" : ",\n") << "    \"" << sc.id << "\": {\"name\": \""
                        << jsonEscape(sc.name) << "\", \"kind\": \"" << sc.kind
                        << "\", \"sample_rate\": " << sc.sampleRate << ", \"deadline_us\": " << deadline
                        << ", \"mean_us\": " << best.meanUs << ", \"p99_us\": " << best.p99Us
-                       << ", \"max_us\": " << best.maxUs << ", \"normalized_mean\": " << normalized
+                       << ", \"max_us\": " << best.maxUs << ", \"over_deadline\": " << best.overDeadline
+                       << ", \"blocks\": " << static_cast<int>(input.size()) / kBlock
+                       << ", \"normalized_mean\": " << normalized
                        << ", \"finite\": " << (finite ? "true" : "false") << "}";
             firstSteady = false;
         }

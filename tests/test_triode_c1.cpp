@@ -4,6 +4,7 @@
 // other models, plus law/table accuracy gates for the C1 evaluation.
 //
 // Build with -DTRIODE_C1_SWEEP_ONLY to run only the sweeps (used to measure main for the PR).
+#include <cstring>
 #include "dsp/circuits/poweramps/AC30PhaseInverter.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
 #include "dsp/circuits/preamps/DualInputStage.h"
@@ -226,6 +227,21 @@ void testManufacturerTable(const std::string& name, const dsp::wdf::TriodeKorenP
     check(worstFd < 1e-4, name + ": edge continuation slopes match finite differences", fmt(worstFd * 1e6, 2) + "e-6 relative");
     check(bad == 0 && worstNeg > -1e-7, name + ": current finite and non-negative, gm/gp not below -1e-7 S",
           std::to_string(bad) + " bad points, most negative slope " + fmt(worstNeg * 1e9, 2) + " nS");
+    // 4. The current-only path (residual-only Newton trials, #66) is bit-identical to the full
+    //    evaluation's Ia, inside the table, beyond both upper edges, at Vpk <= 0 and below Vgk min.
+    {
+        long mismatches = 0, n = 0;
+        for (double vg = -31.0; vg <= 9.0; vg += 0.0173)
+            for (double vp = -3.0; vp <= 620.0; vp += 0.731) {
+                double ia, gm, gp;
+                lut.lookupIaAndDerivativesDouble(vg, vp, ia, gm, gp);
+                const double only = lut.lookupIaDouble(vg, vp);
+                ++n;
+                if (std::memcmp(&ia, &only, sizeof(double)) != 0) ++mismatches;
+            }
+        check(mismatches == 0, name + ": current-only evaluation bit-identical to full evaluation",
+              std::to_string(mismatches) + " of " + std::to_string(n) + " points differ");
+    }
 }
 #endif
 

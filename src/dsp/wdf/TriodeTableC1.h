@@ -102,10 +102,42 @@ public:
         gmp = fuv * kUg * kUp;
     }
 
+    /// Ia only. Same operations, in the same order, as the value path of evalCross(), so the
+    /// result is bit-identical to evalCross()'s ia; the derivative terms are formed only where
+    /// the linear edge continuation needs them. Residual-only Newton trials call this.
     [[nodiscard]] inline double current(double vg, double vp) const noexcept {
-        double ia, gm, gp;
-        eval(vg, vp, ia, gm, gp);
-        return ia;
+        if (!(vp > 0.0) || vg < kVgMin) return 0.0;
+        double u = (vg - kVgMin) * kUg, v = (vp - kVpMin) * kUp;
+        const double uc = std::min(u, double(N - 1)), vc = std::min(v, double(N - 1));
+        int i = static_cast<int>(uc), j = static_cast<int>(vc);
+        if (i > N - 2) i = N - 2;
+        if (j > N - 2) j = N - 2;
+        const double t = uc - i, s = vc - j;
+        const double t2 = t * t, t3 = t2 * t, s2 = s * s, s3 = s2 * s;
+        const double a0t = 2 * t3 - 3 * t2 + 1, a1t = 3 * t2 - 2 * t3, b0t = t3 - 2 * t2 + t, b1t = t3 - t2;
+        const double a0s = 2 * s3 - 3 * s2 + 1, a1s = 3 * s2 - 2 * s3, b0s = s3 - 2 * s2 + s, b1s = s3 - s2;
+        const Node& n00 = node(i, j);
+        const Node& n10 = node(i + 1, j);
+        const Node& n01 = node(i, j + 1);
+        const Node& n11 = node(i + 1, j + 1);
+        const double P0 = a0t * n00.f + a1t * n10.f + b0t * n00.fu + b1t * n10.fu;
+        const double P1 = a0t * n01.f + a1t * n11.f + b0t * n01.fu + b1t * n11.fu;
+        const double Q0 = a0t * n00.fv + a1t * n10.fv + b0t * n00.fuv + b1t * n10.fuv;
+        const double Q1 = a0t * n01.fv + a1t * n11.fv + b0t * n01.fuv + b1t * n11.fuv;
+        double f = a0s * P0 + a1s * P1 + b0s * Q0 + b1s * Q1;
+        const double du = u - uc, dv = v - vc;
+        if (du > 0.0 || dv > 0.0) [[unlikely]] {
+            const double da0t = 6 * t2 - 6 * t, da1t = -da0t, db0t = 3 * t2 - 4 * t + 1, db1t = 3 * t2 - 2 * t;
+            const double da0s = 6 * s2 - 6 * s, da1s = -da0s, db0s = 3 * s2 - 4 * s + 1, db1s = 3 * s2 - 2 * s;
+            const double dP0 = da0t * n00.f + da1t * n10.f + db0t * n00.fu + db1t * n10.fu;
+            const double dP1 = da0t * n01.f + da1t * n11.f + db0t * n01.fu + db1t * n11.fu;
+            const double dQ0 = da0t * n00.fv + da1t * n10.fv + db0t * n00.fuv + db1t * n10.fuv;
+            const double dQ1 = da0t * n01.fv + da1t * n11.fv + db0t * n01.fuv + db1t * n11.fuv;
+            const double fu = a0s * dP0 + a1s * dP1 + b0s * dQ0 + b1s * dQ1;
+            const double fv = da0s * P0 + da1s * P1 + db0s * Q0 + db1s * Q1;
+            f += fu * du + fv * dv;
+        }
+        return f > 0.0 ? f : 0.0;
     }
 
     /// Stored node value (for tests: exact reproduction at the nodes).

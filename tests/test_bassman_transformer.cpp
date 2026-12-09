@@ -10,7 +10,7 @@ int main(){using OT=dsp::circuits::poweramps::BassmanOutputStage;int fail=0;
    maxKCL=std::max(maxKCL,std::abs(ot.signedSecondaryResidual()));
    maxEnergy=std::max(maxEnergy,std::abs(ot.getTrialEnergyChange()-ot.getTrialReactiveWork()));
    double terminal=432*r.plateCurrent-r.plate[0]*r.ia[0]-r.plate[1]*r.ia[1]-r.secondary*I;
-   double internal=ot.getCopperLoss()+ot.getLeakageVoltage()*I+E*ot.getMagnetizingCurrent();
+   double internal=ot.getCopperLoss()+ot.getCoreLoss()+ot.getLeakageVoltage()*I+E*ot.getMagnetizingCurrent();
    maxCopperIdentity=std::max(maxCopperIdentity,std::abs(terminal-internal+E*ot.signedSecondaryResidual()));
    peak=std::max(peak,std::abs(r.secondary));mean+=r.secondary;
    if(!ot.converged()||ot.getCopperLoss()<0)++fail;

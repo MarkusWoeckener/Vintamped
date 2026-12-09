@@ -6,8 +6,9 @@
 
 namespace dsp::circuits::poweramps {
 // SCRATCH: 45249 topology with Hammond1750K measured small-signal proxy.
-// Aggregate measured leakage is a differential equivalent at the secondary;
-// individual winding leakage, capacitance, core loss and saturation are unknown.
+// Aggregate measured leakage is a differential equivalent at the secondary.
+// Individual winding leakage and saturation are unknown; winding capacitance and core
+// loss are documented estimates (#66).
 class BassmanOutputStage {
 public:
     struct Result {double secondary=0,plateCurrent=0,screenCurrent=0;
@@ -15,6 +16,16 @@ public:
     static constexpr double halfTurnsRatio=22.360679774997896964;
     static constexpr double primaryHalfR=89.43/2,secondaryR=.180;
     static constexpr double magnetizingL=12.5/2000,leakageL=.00334/2000;
+    // Primary parasitics (#66). Not published for the 45249 / 1750K: ESTIMATES, see
+    // docs/bassman-ot-parasitics.md. Without them a cut-off push-pull pair leaves the
+    // stored winding energy no path but the 9.5 pF tube capacitance, and the plates fly
+    // back to +-10 kV under fuzz drive (no solution within the solver's search).
+    //  - windingCapacitance: distributed primary self-capacitance, lumped per half from
+    //    plate to the grounded core/frame.
+    //  - coreLossResistance: core (eddy/hysteresis) loss as a plate-to-plate resistance
+    //    across the full primary, i.e. in parallel with the magnetizing inductance.
+    static constexpr double windingCapacitance=500e-12,coreLossResistance=100e3;
+    static constexpr double coreLossG=4*halfTurnsRatio*halfTurnsRatio/coreLossResistance; // secondary-referred
     BassmanOutputStage() noexcept { updateRateConstants(); }
     void prepare(double rate){rate_=rate;wdf::TungSol5881Fast::prepare();updateRateConstants();reset();}
     void setIntegrationRate(double rate)noexcept{rate_=std::max(1000.,rate);updateRateConstants();updateCapHistories();}
@@ -60,7 +71,7 @@ public:
             primaryCurrent_[k]=tube.ia;result_.plate[k]=plate;result_.screen[k]=screen;result_.ia[k]=tube.ia;result_.is[k]=tube.is;
         }
         result_.plateCurrent=result_.ia[0]+result_.ia[1];result_.screenCurrent=result_.is[0]+result_.is[1];
-        secondaryResidual_=trialI_+trialM_-halfTurnsRatio*(result_.ia[0]-result_.ia[1]);
+        secondaryResidual_=trialI_+trialM_+coreLossG*trialE_-halfTurnsRatio*(result_.ia[0]-result_.ia[1]);
         converged_=std::isfinite(residual_)&&residual_<1e-9;pending_=true;
         return result_;
     }
@@ -71,7 +82,7 @@ public:
             const double p=t.dIa_dVp-t.dIa_dVs*t.dIs_dVp/d;
             const double g=t.dIa_dVg-t.dIa_dVs*t.dIs_dVg/d;
             gp[k]=p/(1+primaryHalfR*p);gm[k]=g/(1+primaryHalfR*p);}
-        const double z=secondaryR+2*leakageL*rate_,m=1/(2*magnetizingL*rate_);
+        const double z=secondaryR+2*leakageL*rate_,m=1/(2*magnetizingL*rate_)+coreLossG;
         const double t=m+halfTurnsRatio*halfTurnsRatio*(gp[0]+gp[1]);
         return {loadConductance_+t*(1+z*loadConductance_),-halfTurnsRatio*gm[0],halfTurnsRatio*gm[1],1+z*t};
     }
@@ -105,7 +116,7 @@ public:
             residual_=std::max({residual_,std::abs(rp),std::abs(rs)});
         }
         result_.plateCurrent=result_.ia[0]+result_.ia[1];result_.screenCurrent=result_.is[0]+result_.is[1];
-        secondaryResidual_=trialI_+trialM_-halfTurnsRatio*(result_.ia[0]-result_.ia[1]);
+        secondaryResidual_=trialI_+trialM_+coreLossG*trialE_-halfTurnsRatio*(result_.ia[0]-result_.ia[1]);
         converged_=std::isfinite(residual_)&&residual_<1e-9;pending_=true;
         const auto d=getDerivatives();
         return {secondaryResidual_,secondaryResidual_-eliminated,d.secondary,d.grid1,d.grid2,d.feedback,residual_,valid&&std::isfinite(secondaryResidual_)};
@@ -144,7 +155,7 @@ public:
     }
     const CapStates& getCapacitanceStates()const noexcept{return capState_;}
     double getCapacitanceEnergy()const noexcept {
-        double e=0;for(const auto&c:capState_)e+=.5*(inputCapacitance*c[0].voltage*c[0].voltage+outputCapacitance*c[1].voltage*c[1].voltage+mutualCapacitance*c[2].voltage*c[2].voltage);return e;
+        double e=0;for(const auto&c:capState_)e+=.5*(inputCapacitance*c[0].voltage*c[0].voltage+(outputCapacitance+windingCapacitance)*c[1].voltage*c[1].voltage+mutualCapacitance*c[2].voltage*c[2].voltage);return e;
     }
     struct DynamicResidualEvaluation {
         double secondary=0;
@@ -183,7 +194,7 @@ public:
             capTrial_[k]={CapState{g,ii},CapState{p,io},CapState{g-p,im}};
             for(double v:out.residual[k]){residual_=std::max(residual_,std::abs(v));out.finite=out.finite&&std::isfinite(v);}
         }
-        out.secondary=trialI_+trialM_-halfTurnsRatio*(totalPlate[0]-totalPlate[1]);secondaryResidual_=out.secondary;
+        out.secondary=trialI_+trialM_+coreLossG*trialE_-halfTurnsRatio*(totalPlate[0]-totalPlate[1]);secondaryResidual_=out.secondary;
         converged_=out.finite&&residual_<1e-9;pending_=dynamicPending_=true;return out;
     }
     template<class Load>
@@ -193,7 +204,7 @@ public:
         const auto port=load.solveTrial(secondary);
         trialI_=port.current+feedback;trialLeak_=twoLeakRate_*(trialI_-windingCurrent_)-leakVoltage_;
         trialE_=secondary+secondaryR*trialI_+trialLeak_;trialM_=magCurrent_+(trialE_+emf_)*magG_;
-        DynamicEvaluation out;out.dSecondary=port.conductance+magG_*(1+z_*port.conductance);out.dFeedback=1+magG_*z_;
+        DynamicEvaluation out;out.dSecondary=port.conductance+(magG_+coreLossG)*(1+z_*port.conductance);out.dFeedback=1+(magG_+coreLossG)*z_;
         result_.secondary=secondary;result_.plateCurrent=0;result_.screenCurrent=0;double totalPlate[2]{};residual_=0;
         wdf::TungSol5881Fast::Result pairTubes[2];
         [&]<class T>(){
@@ -222,7 +233,7 @@ public:
             capTrial_[k]={CapState{g,ii},CapState{p,io},CapState{g-p,im}};
             for(double v:out.residual[k]){residual_=std::max(residual_,std::abs(v));out.finite=out.finite&&std::isfinite(v);}
         }
-        out.secondary=trialI_+trialM_-halfTurnsRatio*(totalPlate[0]-totalPlate[1]);secondaryResidual_=out.secondary;
+        out.secondary=trialI_+trialM_+coreLossG*trialE_-halfTurnsRatio*(totalPlate[0]-totalPlate[1]);secondaryResidual_=out.secondary;
         converged_=out.finite&&residual_<1e-9;pending_=dynamicPending_=true;return out;
     }
     void commit() noexcept {if(dynamicPending_){capState_=capTrial_;dynamicPending_=false;updateCapHistories();}if(!pending_)return;emf_=trialE_;magCurrent_=trialM_;windingCurrent_=trialI_;leakVoltage_=trialLeak_;pending_=false;}
@@ -255,6 +266,7 @@ public:
     double getWindingCurrent()const noexcept{return trialI_;}
     double getLeakageVoltage()const noexcept{return trialLeak_;}
     double getCopperLoss()const noexcept{return primaryHalfR*(primaryCurrent_[0]*primaryCurrent_[0]+primaryCurrent_[1]*primaryCurrent_[1])+secondaryR*trialI_*trialI_;}
+    double getCoreLoss()const noexcept{return coreLossG*trialE_*trialE_;}
     double getEnergy()const noexcept{return .5*magnetizingL*magCurrent_*magCurrent_+.5*leakageL*windingCurrent_*windingCurrent_;}
     double getTrialEnergyChange()const noexcept{return .5*magnetizingL*(trialM_*trialM_-magCurrent_*magCurrent_)+.5*leakageL*(trialI_*trialI_-windingCurrent_*windingCurrent_);}
     double getTrialReactiveWork()const noexcept{return ((trialE_+emf_)*(trialM_+magCurrent_)+(trialLeak_+leakVoltage_)*(trialI_+windingCurrent_))/(4*rate_);}
@@ -272,7 +284,7 @@ private:
     std::array<std::array<double,3>,2> capHist_{};
     void updateRateConstants() noexcept {
         magG_=1/(2*magnetizingL*rate_);twoLeakRate_=2*leakageL*rate_;z_=secondaryR+twoLeakRate_;
-        gi_=2*rate_*inputCapacitance;go_=2*rate_*outputCapacitance;gm_=2*rate_*mutualCapacitance;
+        gi_=2*rate_*inputCapacitance;go_=2*rate_*(outputCapacitance+windingCapacitance);gm_=2*rate_*mutualCapacitance;
     }
     void updateCapHistories() noexcept {
         for(int k=0;k<2;++k){
