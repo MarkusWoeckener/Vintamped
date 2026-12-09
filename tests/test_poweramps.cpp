@@ -654,38 +654,48 @@ void testJTM45PIRailSagAndKT66SingleGridTransfer() {
 }
 
 // =============================================================================
-// Test 9: JCM800 2203 4x EL34 Quiescent Current Baseline & Silence Sag Invariance
+// Test 9: JCM800 2203 4x EL34 Quiescent Current Baseline & Silence Supply Invariance
 // =============================================================================
+// Since #43 the 2203 runs on the drawn HT supply (JCM800PowerSupply): the anode
+// node carries 100 Hz bridge ripple, so the former "B+ = 460 V, sag < 10 mV"
+// check of the sag envelope no longer applies. Checked instead over 1 s of
+// silence: idle current per valve = the bias set point (kIdleAnodeCurrent),
+// the supply starts in its periodic steady state (the mean over the first and
+// the last mains period agree, no drift), and the mean B+ equals the idle point.
 void testEL34IdleSilenceSag() {
-    std::cout << "\n=== Test 9: JCM800 4x EL34 Idle Silence Sag Invariance (1s at 192kHz) ===\n";
+    std::cout << "\n=== Test 9: JCM800 4x EL34 Idle Silence Supply Invariance (1s at 192kHz) ===\n";
 
+    using dsp::circuits::poweramps::PowerampEL34;
     constexpr double sampleRate = 192000.0;
     constexpr int numSamples = 192000;
-    dsp::circuits::poweramps::PowerampEL34 amp;
+    constexpr int period = 3840; // one 50 Hz mains period at 192 kHz
+    PowerampEL34 amp;
     amp.prepare(sampleRate);
     amp.setPresence(0.5f);
 
-    double firstTotal = 0.0, lastTotal = 0.0;
+    double firstMean = 0.0, lastMean = 0.0, maxIa = 0.0, minIa = 1.0;
     for (int i = 0; i < numSamples; ++i) {
         (void)amp.processSample(0.0f);
-        const auto b1 = amp.getLastBranch1();
-        const auto b2 = amp.getLastBranch2();
-        lastTotal = b1.iAnodeBranch + b2.iAnodeBranch + b1.iScreenBranch + b2.iScreenBranch;
-        if (i == 0) firstTotal = lastTotal;
+        const double v = amp.getSupplyVoltage();
+        if (i < period) firstMean += v / period;
+        if (i >= numSamples - period) lastMean += v / period;
+        const double ia = amp.getLastBranch1().iAnodeSingle;
+        maxIa = std::max(maxIa, ia);
+        minIa = std::min(minIa, ia);
     }
-
-    const float vBplus = amp.getSupplyVoltage();
-    const float vSag = amp.getSagVoltage();
+    const double idleMean = PowerampEL34::idleOperatingPoint().rawAverage;
 
     std::ostringstream msg;
-    msg << "1s Silence (192kHz): firstTotal = " << std::fixed << std::setprecision(6) << firstTotal
-        << " A, lastTotal = " << lastTotal << " A, B+ = " << std::setprecision(3) << vBplus
-        << " V, Sag = " << vSag << " V (bound < 0.010 V)";
+    msg << std::fixed << std::setprecision(3) << "1s silence (192kHz): B+ mean first/last period = "
+        << firstMean << " / " << lastMean << " V (idle point " << idleMean << " V), Ia per valve "
+        << minIa * 1e3 << " .. " << maxIa * 1e3 << " mA (set point "
+        << PowerampEL34::kIdleAnodeCurrent * 1e3 << " mA), bias " << amp.getBiasVoltage() << " V";
 
-    // Quiescent current must accurately balance the stiff power supply model baseline.
-    // 1 second of silence must create zero artificial sag (allow max 10 mV rounding margin).
-    const bool passed = (vSag < 0.010f) && (vBplus > 459.90f) && (firstTotal > 0.18f && firstTotal < 0.23f);
-    reportResult("JCM800 4x EL34 Quiescent Current Baseline & Silence Sag Invariance", passed, msg.str());
+    const bool noDrift = std::abs(lastMean - firstMean) < 0.05 && std::abs(lastMean - idleMean) < 0.05;
+    const bool idleCurrent = std::abs(minIa - PowerampEL34::kIdleAnodeCurrent) < 0.5e-3
+                          && std::abs(maxIa - PowerampEL34::kIdleAnodeCurrent) < 0.5e-3;
+    reportResult("JCM800 4x EL34 Quiescent Current Baseline & Silence Supply Invariance",
+                 noDrift && idleCurrent, msg.str());
 }
 
 } // anonymous namespace

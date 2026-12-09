@@ -160,9 +160,10 @@ void testOpenLoopRatio() {
         PowerampEL34::evaluateTubeLaw(vAk, vSk, vBias, ia, ig2, &dIaDVak, &dIaDVsk, &dIg2DVak, &dIg2DVsk);
         return static_cast<double>(dIaDVsk) * PowerampEL34::kMuG1G2;
     };
-    const auto idle2203 = PowerampEL34::solveBranch(0.0f, 460.0f, 455.0f, 420.83f, 448.33f);
+    // 2203 idle point on its own HT supply (#43); bias pot set for the idle current
+    const auto& idle2203 = PowerampEL34::idleOperatingPoint().branch;
     const auto idle2204 = PowerampEL34_2204::solveIdle(460.0f, 455.0f);
-    const double gm2203 = gmAt(idle2203.vAk, idle2203.vSk, PowerampEL34::kVBias);
+    const double gm2203 = gmAt(idle2203.vAk, idle2203.vSk, PowerampEL34::idleOperatingPoint().vBias);
     const double gm2204 = gmAt(idle2204.vAk, idle2204.vSk, PowerampEL34_2204::kVBias);
     const double ref = (2.0 * gm2203 * std::sqrt(1750.0)) / (1.0 * gm2204 * std::sqrt(3200.0));
     const double model = A2203 / A2204;
