@@ -618,6 +618,48 @@ void testAmpChangeKeepsPedal() {
                  counter.changes.load() == 0, std::to_string(counter.changes.load()) + " host notifications");
     reportResult("Amp change off the message thread leaves the controls until the message thread runs",
                  std::abs(val("gain") - 0.11f) < 1e-6f);
+    // Until the message thread sets them, the DSP runs the new amp with its factory
+    // controls: an automated amp change renders the same as one made in the menu
+    // (up to the parameter range round trip of the factory values, ~-100 dB).
+    {
+        auto render = [](bool fromAudioThread) {
+            auto q = std::make_unique<WDFGuitarRigAudioProcessor>();
+            auto& st = q->getAPVTS();
+            auto setQ = [&](const char* id, float v) { auto* a = st.getParameter(id); a->setValueNotifyingHost(a->convertTo0to1(v)); };
+            q->setPlayConfigDetails(1, 2, 48000, 128);
+            q->prepareToPlay(48000, 128);
+            for (const char* id : {"gain", "bass", "treble", "master", "reverb_mix", "volume_normal"}) setQ(id, 0.13f);
+            setQ("cab_type", 3.0f);
+            const float target = static_cast<float>(dsp::circuits::RigPreset::JCM800HighGain);
+            std::vector<float> out;
+            std::thread t([&] {
+                if (fromAudioThread) setQ("rig_preset", target);
+            });
+            t.join();
+            if (!fromAudioThread) setQ("rig_preset", target);
+            juce::AudioBuffer<float> b(2, 128);
+            juce::MidiBuffer m;
+            for (int blk = 0; blk < 40; ++blk) {
+                for (int i = 0; i < 128; ++i) {
+                    const float x = 0.3f * std::sin(2.0f * 3.14159265f * 196.0f * float(blk * 128 + i) / 48000.0f);
+                    b.setSample(0, i, x); b.setSample(1, i, x);
+                }
+                q->processBlock(b, m);
+                for (int i = 0; i < 128; ++i) out.push_back(b.getSample(0, i));
+            }
+            q->releaseResources();
+            return out;
+        };
+        const auto viaMenu = render(false);
+        const auto viaAutomation = render(true);
+        double diff = 0.0, ref = 0.0;
+        for (size_t i = 0; i < viaMenu.size(); ++i) {
+            diff = std::max(diff, double(std::abs(viaMenu[i] - viaAutomation[i])));
+            ref = std::max(ref, double(std::abs(viaMenu[i])));
+        }
+        reportResult("Automated amp change renders with the new amp's factory controls before the message thread runs",
+                     ref > 1e-4 && diff < 1e-4 * ref, "max diff " + std::to_string(diff) + ", peak " + std::to_string(ref));
+    }
 #if JUCE_MODAL_LOOPS_PERMITTED
     juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
     reportResult("Amp change from the audio thread applies the defaults on the message thread",
