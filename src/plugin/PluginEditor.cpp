@@ -1114,10 +1114,8 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
 
     // Preset selection change listener
     rigPresetBox_.comboBox.onChange = [this] {
-        const int idx = rigPresetBox_.comboBox.getSelectedItemIndex();
-        if (idx >= 0 && idx < plugin_amp::kNumAmps) {
-            processor_.applySmartPresetDefaults(static_cast<dsp::circuits::RigPreset>(idx));
-        }
+        // The attachment sets rig_preset; the processor applies the amp's factory
+        // controls itself (onAmpChanged), so host automation behaves the same.
         updateContextualUI();
     };
 

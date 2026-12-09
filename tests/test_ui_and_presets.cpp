@@ -1,3 +1,4 @@
+#include <thread>
 #include "ReleaseInfo.h"
 #include "BuildInfo.h"
 #include "dsp/circuits/RigEnums.h"
@@ -553,6 +554,78 @@ void testRangemasterOriginalControlAndRelease() {
     reportResult("Progress exposes scope and open components for all ten models",report.contains("Keine Bauteilquote") && report.contains("[OFFEN] Alle Bauteile") && report.contains("Rangemaster") && report.contains("JCM800"));
 }
 
+// Issue #67: an amp change sets only the amp; the pedal stays as it is, and the
+// factory controls are never set from processBlock (not realtime safe).
+void testAmpChangeKeepsPedal() {
+    std::cout << "\n--- Test: Amp change keeps the pedal (#67) ---\n";
+    auto p = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto& state = p->getAPVTS();
+    auto set = [&](const char* id, float v) { auto* a = state.getParameter(id); a->setValueNotifyingHost(a->convertTo0to1(v)); };
+    auto val = [&](const char* id) { return state.getRawParameterValue(id)->load(); };
+    p->setPlayConfigDetails(1, 2, 48000, 128);
+    p->prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> buffer(2, 128);
+    juce::MidiBuffer midi;
+    auto step = [&] { buffer.clear(); midi.clear(); p->processBlock(buffer, midi); };
+
+    set("pedal_type", static_cast<float>(dsp::circuits::PedalType::TS9));
+    set("pedal_bypass", 0.0f);
+    set("pedal_drive", 0.7f);
+    set("pedal_tone", 0.35f);
+    set("pedal_level", 0.6f);
+    set("pedal_ts9_mod", 1.0f);
+    set("pedal_bb_version", 1.0f);
+    step();
+    auto pedalUnchanged = [&] {
+        return val("pedal_type") == static_cast<float>(dsp::circuits::PedalType::TS9) &&
+               val("pedal_bypass") == 0.0f && std::abs(val("pedal_drive") - 0.7f) < 1e-6f &&
+               std::abs(val("pedal_tone") - 0.35f) < 1e-6f && std::abs(val("pedal_level") - 0.6f) < 1e-6f &&
+               val("pedal_ts9_mod") == 1.0f && val("pedal_bb_version") == 1.0f;
+    };
+    using RP = dsp::circuits::RigPreset;
+    for (auto amp : {RP::Blackface65, RP::Tweed59, RP::JCM800HighGain, RP::AC30Chime, RP::Bluesbreaker62}) {
+        set("gain", 0.11f);
+        set("rig_preset", static_cast<float>(amp));
+        step(); step();
+        const auto cfg = dsp::circuits::getPresetConfig(amp);
+        const std::string name = "amp " + std::to_string(static_cast<int>(amp));
+        reportResult("Amp change keeps pedal type, bypass, knobs and switches, " + name, pedalUnchanged());
+        if (amp != RP::Blackface65) {
+            reportResult("Amp change still loads the amp's factory controls, cab and reverb, " + name,
+                std::abs(val("gain") - cfg.gain) < 1e-5f && std::abs(val("master") - cfg.powerampMaster) < 1e-5f &&
+                val("cab_type") == static_cast<float>(cfg.cab) && std::abs(val("reverb_mix") - cfg.reverbMix) < 1e-5f);
+        }
+    }
+
+    // Host automation of rig_preset arrives on the audio thread. processBlock must
+    // not notify the host of any parameter change; the defaults follow on the
+    // message thread.
+    struct Counter : juce::AudioProcessorListener {
+        std::atomic<int> changes{0};
+        void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { ++changes; }
+        void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    } counter;
+    set("gain", 0.11f);
+    std::thread audio([&] {
+        auto* rig = state.getParameter("rig_preset");
+        rig->setValueNotifyingHost(rig->convertTo0to1(static_cast<float>(RP::Tweed59)));
+        p->addListener(&counter);
+        for (int i = 0; i < 4; ++i) step();
+        p->removeListener(&counter);
+    });
+    audio.join();
+    reportResult("processBlock sets no parameter after an amp change from the audio thread",
+                 counter.changes.load() == 0, std::to_string(counter.changes.load()) + " host notifications");
+    reportResult("Amp change off the message thread leaves the controls until the message thread runs",
+                 std::abs(val("gain") - 0.11f) < 1e-6f);
+#if JUCE_MODAL_LOOPS_PERMITTED
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+    reportResult("Amp change from the audio thread applies the defaults on the message thread",
+                 std::abs(val("gain") - dsp::circuits::getPresetConfig(RP::Tweed59).gain) < 1e-5f && pedalUnchanged());
+#endif
+    p->releaseResources();
+}
+
 void testOriginalDualChannels() {
     for(int model: {1,2}) {
         auto p=std::make_unique<WDFGuitarRigAudioProcessor>(); auto& state=p->getAPVTS();
@@ -604,6 +677,7 @@ int main() {
         testRestoredControlsSurviveAudio();
         testRangemasterOriginalControlAndRelease();
         testOriginalDualChannels();
+        testAmpChangeKeepsPedal();
         std::cout << "testAPVTSStateSaveRestore() done." << std::endl;
 
         std::cout << "Running testPedalBypassParameterAndState()..." << std::endl;

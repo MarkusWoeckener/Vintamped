@@ -228,8 +228,8 @@ RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
         buffer.clear(1, 0, kBlock);
     };
 
-    // The first block applies the preset defaults, which reset the pedal to
-    // None; only then can a chain's pedal be switched in.
+    // The amp's factory controls were set by the rig_preset change above (message
+    // thread); an amp change no longer touches the pedal (issue #67).
     feed(0);
     proc->processBlock(buffer, midi);
     if (sc.pedal >= 0) {

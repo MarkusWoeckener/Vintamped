@@ -9,10 +9,12 @@
 #include <array>
 #include <atomic>
 
-class WDFGuitarRigAudioProcessor : public juce::AudioProcessor {
+class WDFGuitarRigAudioProcessor : public juce::AudioProcessor,
+                                   private juce::AudioProcessorValueTreeState::Listener,
+                                   private juce::AsyncUpdater {
 public:
     WDFGuitarRigAudioProcessor();
-    ~WDFGuitarRigAudioProcessor() override = default;
+    ~WDFGuitarRigAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -40,7 +42,13 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
+    /// Factory controls of one amp: amp knobs/switches, its original cab and reverb.
+    /// Never touches the pedal section (issue #67). Message thread only.
     void applySmartPresetDefaults(dsp::circuits::RigPreset preset);
+
+    /// The one place an amp change lands, always on the message thread (menu,
+    /// host automation, editor). Not called when a saved state is restored.
+    void onAmpChanged(int previousAmp, int newAmp);
 
     [[nodiscard]] juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts_; }
 
@@ -48,6 +56,9 @@ public:
 
 private:
     static void migrateLegacyAmpSelection(juce::ValueTree& state);
+
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
+    void handleAsyncUpdate() override;
 
     juce::AudioProcessorValueTreeState apvts_;
 
@@ -87,10 +98,13 @@ private:
     std::atomic<float>* reverbDwellParam_ = nullptr;
     std::atomic<float>* reverbTypeParam_ = nullptr;
 
-    int lastRigPreset_ = -1;
-    // Restoring a session or restarting audio must not reapply factory controls.
-    // The preset index also distinguishes a later, explicit factory selection.
-    std::atomic<int> presetParametersToPreserve_{-1};
+    int lastRigPreset_ = -1; // audio thread: amp the rigs were last switched to
+    // Amp whose factory controls the parameters currently hold (or that a restored
+    // state selected). An amp change applies defaults only when it differs, so
+    // restoring a project or restarting audio never overwrites saved controls.
+    std::atomic<int> ampWithControls_{0};
+    // Amp change seen off the message thread (host automation), applied asynchronously.
+    std::atomic<int> pendingAmp_{-1};
     bool lastOversamplingEnabled_ = false;
 
     // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
