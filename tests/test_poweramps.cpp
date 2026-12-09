@@ -201,11 +201,15 @@ void testTubeRectifierSag() {
 
     const float vB0 = amp.getSupplyVoltage();
 
-    // 1. Heavy 100 ms Overdrive Burst (100 ms = 4800 samples at 48 kHz, 3.0V input)
+    // 1. Heavy 100 ms Overdrive Burst (100 ms = 4800 samples at 48 kHz, 3.75V input).
+    // With the flux-dependent OT core (#57) the stage no longer clips at ~10 W
+    // behind a 380 V primary limiter; full NFB keeps 3 V below saturation
+    // (5.8 % sag). 3.75 V drives it into overdrive (~10 % sag) as the test
+    // intends; gates unchanged.
     constexpr int burstSamples = 4800;
     for (int i = 0; i < burstSamples; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
-        const float in = 3.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 200.0 * t));
+        const float in = 3.75f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 200.0 * t));
         (void)amp.processSample(in);
     }
 
@@ -252,7 +256,10 @@ void testKT66vsEL34Harmonics() {
 
     constexpr int warmup = 15000;
     constexpr int numSamples = 9600;
-    constexpr float inAmp = 3.0f; // High preamp drive into saturation
+    // High preamp drive into saturation. KT66 (#57): with the flux-dependent OT
+    // core the 30 W stage reaches clipping at ~5 V instead of behind the former
+    // 380 V limiter at 3 V; gate unchanged.
+    constexpr float inAmp = 5.0f;
     // EL34 (2203, 100 W): with the flux-dependent OT core (#29) the stage
     // reaches clipping at ~5 V (~97 W at 1 kHz); at 3 V it is still below
     // clipping (~88 W). The former 420 V primary limiter clipped it at 38 W
@@ -608,11 +615,11 @@ void testJTM45PIRailSagAndKT66SingleGridTransfer() {
     const float piV_idle = amp.getPhaseInverterSupplyVoltage();
     const bool idlePiPassed = (std::abs(piV_idle - 390.0f) < 0.1f);
 
-    // 2. Drive amp heavily to induce sag
+    // 2. Drive amp heavily to induce sag (5 V: see Test 2, #57)
     constexpr int burstSamples = 4800; // 100 ms burst
     for (int i = 0; i < burstSamples; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
-        const float in = 3.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 200.0 * t));
+        const float in = 5.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 200.0 * t));
         (void)amp.processSample(in);
     }
 

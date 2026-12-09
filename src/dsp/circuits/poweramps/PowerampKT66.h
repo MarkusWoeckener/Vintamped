@@ -2,6 +2,7 @@
 
 #include "PowerampBase.h"
 #include "PhaseInverterJTM45.h"
+#include "OutputTransformerFluxCore.h"
 #include <algorithm>
 #include <cmath>
 
@@ -21,7 +22,20 @@ namespace dsp::circuits::poweramps {
  *    blocking distortion, exponential recovery (tau = 22 ms), and plate load back-reaction.
  *  - 2x KT66 Beam Tetrodes in Class AB push-pull with Kinkless Tetrode transfer.
  *  - GZ34 Tube Rectifier Sag: up to 15% voltage sag under sustained overdrive.
- *  - Drake 784-103 style Output Transformer (8k to 8 Ohm) with core saturation.
+ *  - Drake 784-103 Output Transformer (8k primary [AG][TAD], 8 Ohm tap) with
+ *    flux-dependent core saturation (OutputTransformerFluxCore, issue #57).
+ *    The former OutputTransformer limited the anode-to-anode voltage to 380 V at
+ *    every frequency and capped the stage at ~10 W into 8 Ohm; the KT66 stage
+ *    itself delivers ~31 W (JTM45: 30 W class).
+ *    No Drake 784-103 datasheet with core data exists. The core data (primary
+ *    inductance, rating) are those of its drop-in replacement Hammond 1750Q
+ *    ("Marshall JTM 45", 7371 CT, 50 W, 70 Hz - 15 kHz, < 1 % distortion at
+ *    70 Hz, Lp 38.0 H at 1 kHz 1 V OC) [HM]. The knee is placed at 1 % core THD
+ *    at the 1750Q's own rated power/impedance and 70 Hz (as #29).
+ *    [AG] ampgarage.com forum "Primary impedance of original jtm 45 ot?":
+ *         RS Deluxe 6k6, later Drake 784-103 "8k primary to 8, 16 & 100V".
+ *    [TAD] tubeampdoctor.com JTM45 2xKT66 OT (784-103 data): R A-A ca. 8 kOhm.
+ *    [HM] Hammond 1750Q datasheet (tubeampdoctor.com/media/pdf/87/b3/de/1750q.pdf).
  * 
  * Controls:
  *  - Master Volume [0.0 .. 1.0]
@@ -36,10 +50,6 @@ public:
         sag_.setNominalVoltage(400.0f);
         sag_.setMaxSagRatio(0.15f); // 15% GZ34 tube rectifier sag
         sag_.setTimeConstants(0.015f, 0.100f); // 15ms attack, 100ms release
-        transformer_.setPrimaryImpedance(8000.0f); // 8k:8 Ohm
-        transformer_.setSecondaryImpedance(8.0f);
-        transformer_.setSaturationVoltage(380.0f);
-        transformer_.setNominalSupplyVoltage(400.0f);
         nfb_.setFeedbackFactor(0.156f); // Authentic JTM45 27k into 5k Presence pot (beta = 5 / 32 = 0.15625)
         nfb_.setPresence(0.5f);
         nfb_.setResonance(0.0f);
@@ -115,8 +125,8 @@ public:
         const float currentDemand = std::max(0.0f, (tube1.iCathode + tube2.iCathode - kQuiescentTotal) / 0.100f);
         sag_.update(currentDemand);
 
-        // 6. Output Transformer with core saturation
-        const float vThev = transformer_.processSample(tube1.iPlate, tube2.iPlate, vSupply);
+        // 6. Output Transformer with flux-dependent core saturation (#57)
+        const float vThev = transformer_.processSample(tube1.iPlate, tube2.iPlate);
 
         // 7. Dynamic voice-coil impedance loading (Thévenin terminal voltage)
         // High impedance at resonance reduces coil current, lifting terminal voltage
@@ -127,13 +137,27 @@ public:
     }
 
     static constexpr float kLoadImpedance = 0.50f;
+
+    // --- Output transformer (#57) ---
+    static constexpr float kPrimaryImpedance = 8000.0f;          // Zaa, Drake 784-103 [AG][TAD]
+    static constexpr double kPrimaryInductance = 38.0;           // H, Hammond 1750Q, 1 kHz 1 V OC [HM]
+    static constexpr double kRatedPower = 50.0;                  // W, Hammond 1750Q [HM]
+    static constexpr double kRatedPrimaryImpedance = 7371.0;     // Ohm CT, Hammond 1750Q [HM]
+    static constexpr double kRatedDistortionFrequency = 70.0;    // Hz [HM]
+    static constexpr double kRatedCoreDistortion = 0.01;         // "< 1 %" [HM]
+    [[nodiscard]] static double coreKneeFluxLinkage() noexcept {
+        return OutputTransformerFluxCore::kneeFromRating(kRatedPower, kRatedDistortionFrequency,
+                                                         kRatedPrimaryImpedance, kPrimaryInductance,
+                                                         kRatedCoreDistortion);
+    }
+
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // Diagnostics / sub-component access
     [[nodiscard]] const PhaseInverterJTM45& getPhaseInverter() const noexcept { return phaseInverter_; }
     [[nodiscard]] PhaseInverterJTM45& getPhaseInverter() noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
-    [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
+    [[nodiscard]] const OutputTransformerFluxCore& getTransformer() const noexcept { return transformer_; }
     [[nodiscard]] const NFBNetwork& getNFB() const noexcept { return nfb_; }
     [[nodiscard]] inline float getPhaseInverterSupplyVoltage() const noexcept {
         return phaseInverter_.getCurrentSupplyVoltage();
@@ -215,7 +239,7 @@ public:
 
     PhaseInverterJTM45 phaseInverter_;
     PowerSupplySag sag_{400.0f, 0.15f, 0.015f, 0.100f};
-    OutputTransformer transformer_{8000.0f, 8.0f, 380.0f};
+    OutputTransformerFluxCore transformer_{kPrimaryImpedance, 8.0f, kPrimaryInductance, coreKneeFluxLinkage()};
     NFBNetwork nfb_{0.075f, 0.25f};
 };
 
