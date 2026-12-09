@@ -863,6 +863,12 @@ TS9ModToggleSwitch::TS9ModToggleSwitch()
     setTooltip("TS-9 Clean Mod: Toggle between 1982 Factory Stock (51k) and Clean Mod (4.7k)");
 }
 
+void TS9ModToggleSwitch::setLabels(juce::String offLabel, juce::String onLabel) {
+    offLabel_ = std::move(offLabel);
+    onLabel_ = std::move(onLabel);
+    repaint();
+}
+
 void TS9ModToggleSwitch::paintButton(juce::Graphics& g,
                                      bool shouldDrawButtonAsHighlighted,
                                      bool /*shouldDrawButtonAsDown*/) {
@@ -929,7 +935,7 @@ void TS9ModToggleSwitch::paintButton(juce::Graphics& g,
     const float textW = plateW - (textX - plateX) - 2.0f * scale;
     g.setFont(juce::Font(std::clamp(8.5f * scale, 7.5f, 11.0f), juce::Font::bold));
     g.setColour(isCleanMod ? juce::Colour(0xff55d882) : juce::Colour(0xff98a0ac));
-    g.drawText(isCleanMod ? "CLEAN" : "STOCK",
+    g.drawText(isCleanMod ? onLabel_ : offLabel_,
                static_cast<int>(textX), static_cast<int>(plateY),
                static_cast<int>(textW), static_cast<int>(plateH),
                juce::Justification::centredLeft);
@@ -1085,6 +1091,15 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     addChildComponent(ts9ModToggle_);
     ts9ModAttachment_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "pedal_ts9_mod", ts9ModToggle_);
+
+    // Bluesbreaker factory version switch (issue #61), same mini toggle on the pedal.
+    bbVersionToggle_.setButtonText("BB VERSION");
+    bbVersionToggle_.setName("Bluesbreaker Version");
+    bbVersionToggle_.setLabels("SERIE", "ERSTE");
+    bbVersionToggle_.setTooltip("Bluesbreaker-Version: Serie (Massezweig 4k7/3k3, 47 pF) oder allererste Version (27k/33k, 10 pF)");
+    addChildComponent(bbVersionToggle_);
+    bbVersionAttachment_ = std::make_unique<ButtonAttachment>(
+        processor_.getAPVTS(), "pedal_bb_version", bbVersionToggle_);
 
     // Register APVTS listener for bypass state updates and contextual styling
     processor_.getAPVTS().addParameterListener("pedal_bypass", this);
@@ -2051,6 +2066,16 @@ void WDFGuitarRigAudioProcessorEditor::resized()
         ts9ModToggle_.setBounds(0, 0, 0, 0);
     }
 
+    if (pedalType == dsp::circuits::PedalType::Bluesbreaker) {
+        const float modW = 68.0f * scale;
+        const float modH = 20.0f * scale;
+        bbVersionToggle_.setBounds(static_cast<int>(cardPedalX + cardPedalW - modW - 12.0f * scale),
+                                   static_cast<int>(lowerCardY + pTabH + 3.0f * scale),
+                                   static_cast<int>(modW), static_cast<int>(modH));
+    } else {
+        bbVersionToggle_.setBounds(0, 0, 0, 0);
+    }
+
     // Section 2: Unified Amplifier Chassis (Proportional vintage chassis with focused control strip)
     const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
     const float cardAmpX = cardPedalX + cardPedalW + 14.0f * scale;
@@ -2343,6 +2368,9 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
     const bool isTS9 = (pedalType == dsp::circuits::PedalType::TS9);
     ts9ModToggle_.setVisible(isTS9);
     ts9ModToggle_.setEnabled(isTS9);
+    const bool isBB = (pedalType == dsp::circuits::PedalType::Bluesbreaker);
+    bbVersionToggle_.setVisible(isBB);
+    bbVersionToggle_.setEnabled(isBB);
 
     resized();
     repaint();

@@ -20,6 +20,7 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     pedalToneParam_ = apvts_.getRawParameterValue("pedal_tone");
     pedalLevelParam_ = apvts_.getRawParameterValue("pedal_level");
     pedalTS9ModParam_ = apvts_.getRawParameterValue("pedal_ts9_mod");
+    bbVersionParam_ = apvts_.getRawParameterValue("pedal_bb_version");
     tremoloSpeedParam_=apvts_.getRawParameterValue("tremolo_speed");
     tremoloIntensityParam_=apvts_.getRawParameterValue("tremolo_intensity");
     tremoloEnabledParam_=apvts_.getRawParameterValue("tremolo_enabled");
@@ -119,6 +120,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         juce::ParameterID{ "pedal_ts9_mod", 1 },
         "TS9 Clean Mod",
         false
+    ));
+
+    // 10b. Bluesbreaker factory version on the pedal itself (issue #61):
+    // 0 = later series (4k7/3k3, 47 pF), 1 = very first run (27k/33k, 10 pF).
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "pedal_bb_version", 1 },
+        "Bluesbreaker Version",
+        juce::StringArray{ "Serie", "Erste Version" },
+        0
     ));
 
     // 11. Gain (0.0 .. 1.0, def: 0.50)
@@ -285,7 +295,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       dsp::circuits::PedalType pedalType,
                       bool pedalBypass,
                       float pedalDrive, float pedalTone, float pedalLevel,
-                      bool pedalTS9Mod,
+                      bool pedalTS9Mod, bool bbFirstVersion,
                       float gain, float bass, float middle, float treble,
                       float presence, float sagAmount, float master,
                       bool cabBypass, dsp::circuits::CabType cabType,
@@ -297,6 +307,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setTargetPedalTone(pedalTone);
     rig.setTargetPedalLevel(pedalLevel);
     rig.setTS9CleanMod(pedalTS9Mod);
+    rig.setBluesbreakerFirstVersion(bbFirstVersion);
     rig.setTargetGain(gain);
     rig.setTargetBass(bass);
     rig.setTargetMiddle(middle);
@@ -339,6 +350,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float pedalTone = pedalToneParam_->load(std::memory_order_relaxed);
     const float pedalLevel = pedalLevelParam_->load(std::memory_order_relaxed);
     const bool pedalTS9Mod = (pedalTS9ModParam_->load(std::memory_order_relaxed) > 0.5f);
+    const bool bbFirstVersion = (bbVersionParam_->load(std::memory_order_relaxed) > 0.5f);
     const float gain = gainParam_->load(std::memory_order_relaxed);
     const float bass = bassParam_->load(std::memory_order_relaxed);
     const float middle = middleParam_->load(std::memory_order_relaxed);
@@ -395,7 +407,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
-                     pedalDrive, pedalTone, pedalLevel, pedalTS9Mod,
+                     pedalDrive, pedalTone, pedalLevel, pedalTS9Mod, bbFirstVersion,
                      gain, bass, middle, treble, presence, sagAmount,
                      master, cabBypass, cabType,
                      reverbMix, reverbDwell, reverbType);
