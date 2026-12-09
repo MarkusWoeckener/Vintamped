@@ -5,6 +5,9 @@
 #include "WDFAdaptors.h"
 #include "GE12AY7Table.h"
 #include "GE12AX7Table.h"
+#include "TriodeKorenParameters.h"
+#include "TriodeKorenSmooth.h"
+#include "TriodeTableC1.h"
 
 #include <array>
 #include <algorithm>
@@ -22,44 +25,11 @@
 namespace dsp::wdf {
 
 /**
- * @brief Norman Koren Triode Model Parameters (12AX7 / ECC83 default).
- */
-struct TriodeKorenParameters {
-    float mu = 100.0f;       // Amplification factor
-    float Kp = 600.0f;       // Koren parameter Kp
-    float Kvb = 300.0f;      // Koren parameter Kvb
-    float Kg = 1060.0f;      // Koren parameter Kg (anode current scale)
-    float Ex = 1.4f;         // Exponent (approx. 1.4)
-    float Rg0 = 1000.0f;     // Grid conduction resistance parameter (Ohms)
-    bool useGE12AY7 = false; // Nominal manufacturer curve table instead of Koren law
-    bool useGE12AX7 = false; // Explicitly selected per calibrated circuit
-};
-
-inline TriodeKorenParameters make12AX7Params() noexcept {
-    return TriodeKorenParameters{ 100.0f, 600.0f, 300.0f, 1060.0f, 1.4f, 1000.0f };
-}
-
-inline TriodeKorenParameters makeGE12AX7Params() noexcept {
-    auto p = make12AX7Params();
-    p.useGE12AX7 = true;
-    return p;
-}
-
-inline TriodeKorenParameters make12AY7Params() noexcept {
-    // GE 12AY7 nominal plate curves. Grid conduction remains a declared approximation.
-    auto p = TriodeKorenParameters{};
-    p.useGE12AY7 = true;
-    return p;
-}
-
-inline TriodeKorenParameters make12AT7ParallelParams() noexcept {
-    // 12AT7 / ECC81 twin-triode parallel (Fender AB763 reverb driver): mu ~ 60, rp ~ 5.5k parallel
-    return TriodeKorenParameters{ 60.0f, 400.0f, 300.0f, 425.0f, 1.35f, 500.0f };
-}
-
-/**
- * @brief 2D Look-Up Table (256x256) for Triode Anode Current Ia(Vgk, Vpk)
- * with Bilinear Interpolation & AVX2 / SIMD acceleration.
+ * @brief Triode anode current Ia(Vgk, Vpk) with gm and gp for the tube solvers.
+ *
+ * Since issue #51 the lookups are C1-continuous: Koren tubes go through TriodeKorenSmooth (exact
+ * law), GE manufacturer tables through TriodeTableC1 (bicubic Hermite of the stored nodes). The
+ * 256x256 table is still built and kept as reference data (lookupBilinearDouble, tests).
  */
 class Triode2DLUT {
 public:
@@ -124,14 +94,17 @@ public:
 
     Triode2DLUT() noexcept
         : params_(make12AX7Params()),
-          pTable_(&getSharedTable12AX7())
+          pTable_(&getSharedTable12AX7()),
+          smooth_(make12AX7Params())
     {
         initScales();
     }
 
     explicit Triode2DLUT(const TriodeKorenParameters& params)
-        : params_(params)
+        : params_(params), smooth_(params)
     {
+        if (params.useGE12AY7) c1_ = &TriodeTableC1::shared(ge12ay7::table);
+        else if (params.useGE12AX7) c1_ = &TriodeTableC1::shared(ge12ax7::table);
         const auto p12AX7 = make12AX7Params();
         const auto p12AY7 = make12AY7Params();
         auto isClose = [](const TriodeKorenParameters& a, const TriodeKorenParameters& b) noexcept {
@@ -215,136 +188,47 @@ public:
         return (2.0f * vgk) / std::max(Rg0, 10.0f);
     }
 
-    /**
-     * @brief Bilinear interpolation of Ia(Vgk, Vpk) from 2D table with AVX2/SIMD acceleration.
-     */
+    // ---------------------------------------------------------------------------------------
+    // Runtime evaluation (issue #51). The bilinear 256x256 table is only C0: gm and gp jump at
+    // every grid line, which gave supply-dependent small-signal k2/k3 in coupled solvers (#48).
+    // Koren tubes are evaluated with the C1 TriodeKorenSmooth law (the table was sampled from
+    // the same law); GE manufacturer tables with C1 bicubic Hermite interpolation of the same
+    // table nodes (TriodeTableC1). The bilinear table is kept only as stored reference data.
+    // ---------------------------------------------------------------------------------------
+
+    /// Anode current Ia(Vgk, Vpk).
     [[nodiscard]] inline float lookupIa(float vgk, float vpk) const noexcept {
-        if (vgk < MIN_VGK || vgk > MAX_VGK || vpk < MIN_VPK || vpk > MAX_VPK) {
-            return computeAnalyticalIa(vgk, vpk, params_);
-        }
-
-        const float u = (vgk - MIN_VGK) * invDVgk_;
-        const float v = (vpk - MIN_VPK) * invDVpk_;
-
-        const auto i = static_cast<size_t>(std::clamp(std::floor(u), 0.0f, static_cast<float>(NUM_VGK - 2)));
-        const auto j = static_cast<size_t>(std::clamp(std::floor(v), 0.0f, static_cast<float>(NUM_VPK - 2)));
-
-        const float fx = u - static_cast<float>(i);
-        const float fy = v - static_cast<float>(j);
-
-        const auto& table = pTable_->table;
-        const float p00 = table[i][j];
-        const float p10 = table[i + 1][j];
-        const float p01 = table[i][j + 1];
-        const float p11 = table[i + 1][j + 1];
-
-        const float w00 = (1.0f - fx) * (1.0f - fy);
-        const float w10 = fx * (1.0f - fy);
-        const float w01 = (1.0f - fx) * fy;
-        const float w11 = fx * fy;
-        return (w00 * p00) + (w10 * p10) + (w01 * p01) + (w11 * p11);
+        return static_cast<float>(lookupIaDouble(vgk, vpk));
     }
 
-    /**
-     * @brief Lookup Ia and analytical derivatives directly from the 2D LUT patch.
-     */
+    /// Ia, gm = dIa/dVgk and gp = dIa/dVpk (float interface for float Newton solvers).
     inline void lookupIaAndDerivatives(float vgk, float vpk, float& Ia, float& dIa_dVgk, float& dIa_dVpk) const noexcept {
-        if (vgk < MIN_VGK || vgk > MAX_VGK || vpk < MIN_VPK || vpk > MAX_VPK) {
-            Ia = computeAnalyticalIa(vgk, vpk, params_);
-            constexpr float hG = 0.05f;
-            constexpr float hP = 0.5f;
-            dIa_dVgk = (computeAnalyticalIa(vgk + hG, vpk, params_) - Ia) / hG;
-            dIa_dVpk = (computeAnalyticalIa(vgk, vpk + hP, params_) - Ia) / hP;
-            return;
-        }
-
-        const float u = (vgk - MIN_VGK) * invDVgk_;
-        const float v = (vpk - MIN_VPK) * invDVpk_;
-
-        const auto i = static_cast<size_t>(std::clamp(std::floor(u), 0.0f, static_cast<float>(NUM_VGK - 2)));
-        const auto j = static_cast<size_t>(std::clamp(std::floor(v), 0.0f, static_cast<float>(NUM_VPK - 2)));
-
-        const float fx = u - static_cast<float>(i);
-        const float fy = v - static_cast<float>(j);
-
-        const auto& table = pTable_->table;
-        const float p00 = table[i][j];
-        const float p10 = table[i + 1][j];
-        const float p01 = table[i][j + 1];
-        const float p11 = table[i + 1][j + 1];
-
-        const float oneMinusFx = 1.0f - fx;
-        const float oneMinusFy = 1.0f - fy;
-
-        Ia = (oneMinusFx * oneMinusFy * p00) + (fx * oneMinusFy * p10) +
-             (oneMinusFx * fy * p01) + (fx * fy * p11);
-
-        dIa_dVgk = (oneMinusFy * (p10 - p00) + fy * (p11 - p01)) * invDVgk_;
-        dIa_dVpk = (oneMinusFx * (p01 - p00) + fx * (p11 - p10)) * invDVpk_;
+        double ia, gm, gp;
+        lookupIaAndDerivativesDouble(vgk, vpk, ia, gm, gp);
+        Ia = static_cast<float>(ia);
+        dIa_dVgk = static_cast<float>(gm);
+        dIa_dVpk = static_cast<float>(gp);
     }
 
-    // Keep interpolation continuous at double precision in coupled Newton solves.
-    // Casting the unknowns/current to float can prevent residual convergence and
-    // burn the iteration limit even though the stored tube surface is unchanged.
     inline void lookupIaAndDerivativesDouble(double vgk,double vpk,double& ia,double& gm,double& gp) const noexcept {
-        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
-            if(vpk<=0){ia=gm=gp=0;return;}
-            if(params_.useGE12AY7 || params_.useGE12AX7){lookupManufacturer(vgk,vpk,params_.useGE12AY7 ? ge12ay7::table : ge12ax7::table,ia,gm,gp);return;}
-            const auto& p=params_;const double den=std::sqrt(p.Kvb+vpk*vpk);
-            const double x=p.Kp*(1./p.mu+vgk/den);
-            const double soft=x>30?x:x<-30?std::exp(x):std::log1p(std::exp(x));
-            const double sigmoid=x>30?1.:x<-30?std::exp(x):1./(1+std::exp(-x));
-            const double e=vpk*soft/p.Kp, factor=2.*p.Ex*std::pow(e,p.Ex-1)/p.Kg;
-            ia=2.*std::pow(e,p.Ex)/p.Kg;gm=factor*vpk*sigmoid/den;
-            gp=factor*(soft/p.Kp-sigmoid*vgk*vpk*vpk/(den*den*den));return;
-        }
-        // GE continuation uses these exact double coordinates. The same scales
-        // inside the table avoid a nanampere current jump at the outer edges.
-        const double invG=invGDouble_,invP=invPDouble_;
-        const double u=(vgk-MIN_VGK)*invG,v=(vpk-MIN_VPK)*invP;
-        int ii=int(u);if(ii<0)ii=0;else if(ii>int(NUM_VGK-2))ii=int(NUM_VGK-2);
-        int jj=int(v);if(jj<0)jj=0;else if(jj>int(NUM_VPK-2))jj=int(NUM_VPK-2);
-        const auto i=size_t(ii),j=size_t(jj);
-        const double fx=u-i,fy=v-j;
-        const auto& t=pTable_->table;
-        const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
-        const double d0=p10-p00,d1=p11-p01,a0=p00+fx*d0,a1=p01+fx*d1;
-        ia=a0+fy*(a1-a0);
-        gm=(d0+fy*(d1-d0))*invG;
-        gp=(a1-a0)*invP;
+        if (c1_) c1_->eval(vgk, vpk, ia, gm, gp);
+        else smooth_.eval(vgk, vpk, ia, gm, gp);
     }
 
+    /// As above plus gmp = d2Ia/(dVgk dVpk).
     inline void lookupIaAndDerivativesCrossDouble(double vgk,double vpk,double& ia,double& gm,double& gp,double& gmp) const noexcept {
-        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
-            gmp=0.0;
-            lookupIaAndDerivativesDouble(vgk,vpk,ia,gm,gp);
-            return;
-        }
-        const double invG=invGDouble_,invP=invPDouble_;
-        const double u=(vgk-MIN_VGK)*invG,v=(vpk-MIN_VPK)*invP;
-        int ii=int(u);if(ii<0)ii=0;else if(ii>int(NUM_VGK-2))ii=int(NUM_VGK-2);
-        int jj=int(v);if(jj<0)jj=0;else if(jj>int(NUM_VPK-2))jj=int(NUM_VPK-2);
-        const auto i=size_t(ii),j=size_t(jj);
-        const double fx=u-i,fy=v-j;
-        const auto& t=pTable_->table;
-        const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
-        const double d0=p10-p00,d1=p11-p01,a0=p00+fx*d0,a1=p01+fx*d1;
-        ia=a0+fy*(a1-a0);
-        gm=(d0+fy*(d1-d0))*invG;
-        gp=(a1-a0)*invP;
-        gmp=(d1-d0)*invGP_;
+        if (c1_) c1_->evalCross(vgk, vpk, ia, gm, gp, gmp);
+        else smooth_.evalCross(vgk, vpk, ia, gm, gp, gmp);
     }
 
     [[nodiscard]] inline double lookupIaDouble(double vgk,double vpk) const noexcept {
-        if(vgk<MIN_VGK||vgk>MAX_VGK||vpk<MIN_VPK||vpk>MAX_VPK)[[unlikely]]{
-            if(vpk<=0)return 0.;
-            if(params_.useGE12AY7||params_.useGE12AX7){return lookupManufacturerIa(vgk,vpk,params_.useGE12AY7?ge12ay7::table:ge12ax7::table);}
-            const auto& p=params_;const double den=std::sqrt(p.Kvb+vpk*vpk);
-            const double x=p.Kp*(1./p.mu+vgk/den);
-            const double soft=x>30?x:x<-30?std::exp(x):std::log1p(std::exp(x));
-            const double e=vpk*soft/p.Kp;
-            return 2.*std::pow(e,p.Ex)/p.Kg;
-        }
+        if (c1_) return c1_->current(vgk, vpk);
+        return smooth_.current(vgk, vpk);
+    }
+
+    /// Previous bilinear evaluation of the stored table (reference for tests only).
+    inline void lookupBilinearDouble(double vgk,double vpk,double& ia,double& gm,double& gp) const noexcept {
+        if(vpk<=0){ia=gm=gp=0;return;}
         const double u=(vgk-MIN_VGK)*invGDouble_,v=(vpk-MIN_VPK)*invPDouble_;
         int ii=int(u);if(ii<0)ii=0;else if(ii>int(NUM_VGK-2))ii=int(NUM_VGK-2);
         int jj=int(v);if(jj<0)jj=0;else if(jj>int(NUM_VPK-2))jj=int(NUM_VPK-2);
@@ -352,8 +236,10 @@ public:
         const double fx=u-i,fy=v-j;
         const auto& t=pTable_->table;
         const double p00=t[i][j],p10=t[i+1][j],p01=t[i][j+1],p11=t[i+1][j+1];
-        const double a0=p00+fx*(p10-p00),a1=p01+fx*(p11-p01);
-        return a0+fy*(a1-a0);
+        const double d0=p10-p00,d1=p11-p01,a0=p00+fx*d0,a1=p01+fx*d1;
+        ia=a0+fy*(a1-a0);
+        gm=(d0+fy*(d1-d0))*invGDouble_;
+        gp=(a1-a0)*invPDouble_;
     }
 
 private:
@@ -407,6 +293,8 @@ private:
     double invGDouble_ = 1.0;
     double invPDouble_ = 1.0;
     double invGP_ = 1.0;
+    TriodeKorenSmooth smooth_;                // Koren tubes: C1 law
+    const TriodeTableC1* c1_ = nullptr;       // GE tables: C1 bicubic table
 };
 
 /**

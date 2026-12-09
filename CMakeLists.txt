@@ -628,3 +628,10 @@ target_include_directories(bassman_complete_tests PRIVATE src src/dsp)
 
 add_executable(bassman_transformer_tests tests/test_bassman_transformer.cpp)
 target_include_directories(bassman_transformer_tests PRIVATE src src/dsp)
+
+add_executable(triode_c1_tests tests/test_triode_c1.cpp)
+target_include_directories(triode_c1_tests PRIVATE src src/dsp)
+target_compile_features(triode_c1_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(triode_c1_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()

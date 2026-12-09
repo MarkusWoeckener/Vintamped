@@ -74,3 +74,17 @@ no claim of sub10% accuracy over every possible bias point is made.
 Production integration, coupled-circuit validation and real-host delivery are
 performed separately by the parent task. This source table alone is not a
 complete Bassman circuit or live-playability acceptance.
+
+## Runtime evaluation since issue #51
+
+The runtime no longer interpolates the emitted table bilinearly (only C0: gm and gp jumped
+at every grid line and made small-signal k2/k3 depend periodically on the operating point).
+`wdf::TriodeTableC1` evaluates the same 65536 nodes with bicubic Hermite interpolation:
+stored node currents are reproduced exactly, node slopes are monotone PCHIP slopes along
+each axis, the cross slope is the mean central difference (zero next to plateaus of the
+monotone envelope). Outside the table the edge value and edge gradient continue linearly
+(C1 at the edge); zero current for Vpk<=0 or Vgk<-30 as before. Inside cells the bicubic
+patch can show slightly negative slopes (at most 27 nS, deep cutoff, Ia of a few uA) where
+the monotone envelope has plateaus; gated in `triode_c1_tests`. The validation numbers above
+were recorded with bilinear evaluation; `triode_12ax7_tests`/`triode_12ay7_tests` now run on
+the C1 evaluation with the unchanged limits.

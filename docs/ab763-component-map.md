@@ -206,8 +206,9 @@ Knotensteigungen (C1-stetig, relativ < 1e-7 zum exakten Gesetz, Steigungen < 1e-
 fruehere bilineare 256x256-Tabelle war nur C0; ihre Knicke im 1,96-V-Anodenraster liessen
 den Kleinsignalklirr am PI-Eingang mit der Versorgung schwanken (k2 0,1 ... 4,9 % ueber
 Knoten D = 270 ... 285 V). Jetzt: k2 0,206 ... 0,215 %, k3 < 0,002 %, Verstaerkung
-0,2007 ... 0,2036 V bei 10 mV / 1 kHz, VOLUME 0,3 (Gate in `ab763_tests`). Der
-Hall-Treiber V3 (`wdf::TriodeStage`, 12AT7 parallel) nutzt weiter die Tabelle.
+0,2007 ... 0,2036 V bei 10 mV / 1 kHz, VOLUME 0,3 (Gate in `ab763_tests`). Seit #51 wertet
+auch der Hall-Treiber V3 (`wdf::TriodeStage`, 12AT7 parallel) das C1-Gesetz aus, wie alle
+anderen Modelle (`Triode2DLUT` leitet Koren-Roehren an `TriodeKorenSmooth` weiter).
 
 Brumm im Leerlauf (Vorhersage): 34 mV bei 60 Hz am 8-Ohm-Abgriff (etwa -55 dB unter der
 Nennausgangsspannung). Ursache ist die Einweg-Biasversorgung mit nur einem 25-uF-Elko: die
