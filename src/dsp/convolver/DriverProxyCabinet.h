@@ -24,20 +24,6 @@ struct DriverProxyCabinet {
         return cab == C::Deluxe1x12 || cab == C::Greenback4x12 || cab == C::BlueAlnico2x12 || cab == C::Vintage30_4x12;
     }
 
-    // Fixed line-level gain per slot: the former synthetic IR's left-channel 1 kHz gain at
-    // 48 kHz, so the factory presets keep their 1 kHz loudness. Same value at every host rate.
-    // Continuity only; no absolute SPL claim.
-    static float outputGain(dsp::circuits::CabType cab) noexcept {
-        using C = dsp::circuits::CabType;
-        switch (cab) {
-            case C::Deluxe1x12: return 3.1872801f;
-            case C::Greenback4x12: return 3.8348940f;
-            case C::BlueAlnico2x12: return 2.8547163f;
-            case C::Vintage30_4x12: return 4.0051612f;
-            default: return 1.f;
-        }
-    }
-
     // Published curve relative to its 1 kHz value. Outside 20 Hz - 20 kHz the magnitude
     // continues at 12 dB/oct below and 24 dB/oct above (as BassmanCabinet).
     static double responseDb(dsp::circuits::CabType cab, double f) noexcept {

@@ -62,8 +62,9 @@ The new response is therefore a **documented proxy**, not an original IR:
 - Minimum-phase reconstruction at the actual sample rate,21.33ms impulse
   duration, final2.67ms cosine taper, relative unity response at1kHz.
   No fabricated microphone model, stereo delay, absolute SPL or room capture.
-  A fixed output gain4.5116396 matches the prior Greenback left-path1kHz
-  line-level reference at48k; this same gain is retained at every host rate.
+  Output level since #56: Celestion Blue 1 kHz sensitivity (99.09 dB) with two
+  drivers, see `RigManager::cabAcoustics` (the former fixed gain 4.5116396 was
+  the old synthetic Greenback 1 kHz level without physical meaning).
 - Two matched parallel drivers are represented by a symmetry-reduced load:
   Re5.9ohm, aggregate Mms44g, Kms9770.9084N/m (Fs75Hz), Rms2.6kg/s,
   Bl14.1421356, Le0.4mH. Re/Fs have the stated modern proxy source;

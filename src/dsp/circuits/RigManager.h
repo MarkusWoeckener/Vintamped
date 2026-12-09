@@ -517,11 +517,44 @@ public:
         }
     }
 
-    // Fixed line-level gain of the loaded factory cabinet (custom IRs: 1).
-    [[nodiscard]] float builtinCabGain() const noexcept {
-        if(!builtinCab_)return 1.f;
-        if(cabType_==CabType::BluesbreakerAlnico2x12)return 4.5116396f;
-        return convolver::DriverProxyCabinet::outputGain(cabType_);
+    // Acoustic output calibration (issues #56/#57). The line output follows what
+    // the original radiates, not the terminal voltage: on-axis SPL at 1 m
+    //   = S1k + 10 log10(N) + 10 log10(P),  P = V^2 / Zload
+    // (N identical drivers in phase sharing the power P). The gain applied to the
+    // speaker voltage is therefore 10^((S1k + 10 log10 N - kAcousticReferenceDb)/20)
+    // * sqrt(8 / Zload): one 100 dB/1 W/1 m driver on an 8-ohm load keeps the former
+    // line scale. S1k = 1 kHz level of the manufacturer curve the cabinet proxy is
+    // built from (docs/reference-data/*-cabinet/), N = drivers in the original box.
+    // Zload = nominal load of the active output stage (6L6/5881: Bassman 4x 8-ohm P10Q
+    // in parallel = 2 ohm; all other stages drive their 8-ohm tap). User IRs carry no
+    // sensitivity: they count as one 100 dB driver. Relative levels only, no
+    // absolute SPL; a 2203 at full power stays below the safety limiter knee.
+    static constexpr double kAcousticReferenceDb = 100.0;
+    struct CabAcoustics { double sensitivityDb; int drivers; };
+    [[nodiscard]] static constexpr CabAcoustics cabAcoustics(CabType cab) noexcept {
+        switch (cab) {
+            case CabType::Deluxe1x12:             return {101.34900579220958, 1}; // Jensen C12N
+            case CabType::Tweed4x10:              return {97.151924540322767, 4}; // Jensen P10Q
+            case CabType::Greenback4x12:          return {98.115047044985147, 4}; // Celestion G12M
+            case CabType::BlueAlnico2x12:         return {99.094033130592209, 2}; // Celestion Blue (AC30)
+            case CabType::Vintage30_4x12:         return {100.85271680406393, 4}; // Celestion V30
+            case CabType::BluesbreakerAlnico2x12: return {99.094033130592209, 2}; // Celestion Blue
+        }
+        return {kAcousticReferenceDb, 1};
+    }
+    [[nodiscard]] static float cabAcousticGain(CabType cab) noexcept {
+        const auto a = cabAcoustics(cab);
+        return static_cast<float>(std::pow(10.0, (a.sensitivityDb + 10.0 * std::log10(static_cast<double>(a.drivers))
+                                                  - kAcousticReferenceDb) / 20.0));
+    }
+    /// Nominal speaker load of the active output stage (ohm): the 6L6/5881 stage
+    /// (complete Bassman and modular Poweramp6L6 alike) drives a 2-ohm secondary,
+    /// every other stage its 8-ohm tap.
+    [[nodiscard]] float ampLoadOhms() const noexcept { return powerampType_ == PowerampType::_6L6_45W ? 2.0f : 8.0f; }
+    /// Gain from speaker terminal voltage to line output, without the fixed 0.05 * 0.15 line scale.
+    [[nodiscard]] float acousticOutputGain() const noexcept {
+        const float cabGain = builtinCab_ ? cabGain_[static_cast<std::size_t>(cabType_)] : 1.0f;
+        return cabGain * (powerampType_ == PowerampType::_6L6_45W ? 2.0f : 1.0f); // sqrt(8 / Zload)
     }
 
     [[nodiscard]] inline RigPreset getRigPreset() const noexcept { return currentPreset_; }
@@ -989,8 +1022,8 @@ public:
                 const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
                 if(!builtinCab_) (void)cabConvolverR_.processSample(pBreakup);
 
-                // Per-cabinet fixed line-level gain (see builtinCabGain); no absolute SPL claim.
-                const float kOutputCalibration = 0.15f * builtinCabGain();
+                // Radiated level, not terminal voltage (acousticOutputGain, #56).
+                const float kOutputCalibration = 0.15f * acousticOutputGain();
                 rawOut = pOut * kOutputCalibration * fadeGain_;
             }
 
@@ -1086,8 +1119,8 @@ public:
                 const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;
                 const float pOutR = builtinCab_ ? pOutL : cabConvolverR_.processSample(pBreakup) * gateGain;
 
-                // Per-cabinet fixed line-level gain (see builtinCabGain); no absolute SPL claim.
-                const float kOutputCalibration = 0.15f * builtinCabGain();
+                // Radiated level, not terminal voltage (acousticOutputGain, #56).
+                const float kOutputCalibration = 0.15f * acousticOutputGain();
                 rawOutL = pOutL * kOutputCalibration * fadeGain_;
                 rawOutR = pOutR * kOutputCalibration * fadeGain_;
             }
@@ -1341,6 +1374,12 @@ private:
     std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,4> driverProxyCabIR_{};
     std::array<size_t,4> driverProxyCabLength_{};
     bool builtinCab_=false;
+    // cabAcousticGain per CabType, evaluated once (std::pow is not constexpr).
+    inline static const std::array<float, 6> cabGain_ = [] {
+        std::array<float, 6> g{};
+        for (std::size_t i = 0; i < g.size(); ++i) g[i] = cabAcousticGain(static_cast<CabType>(i));
+        return g;
+    }();
     speaker::KlippelModel speaker_;
     speaker::ConeBreakup coneBreakup_;
     convolver::PartitionedConvolver cabConvolverL_;

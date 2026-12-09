@@ -170,11 +170,14 @@ void testRig1Bluesbreaker() {
     reportResult("Rig 1: GZ34 Tube Rectifier Dynamic Sag under Drive", sagPassed, sagMsg.str());
 
     // 3. Harmonic Saturation & THD
+    // 0.2 (70 mV at the pickup) instead of 0.08: the KT66 stage now has its real
+    // ~30 W headroom (#57); 0.08 only saturated it behind the former 380 V OT
+    // limiter (~10 W). Gate unchanged.
     rig.reset();
     std::vector<float> buffer(9600);
     for (size_t i = 0; i < buffer.size(); ++i) {
         const double t = static_cast<double>(i) / sampleRate;
-        const float in = 0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
+        const float in = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
         buffer[i] = rig.processSample(in);
     }
 
