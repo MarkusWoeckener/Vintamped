@@ -22,7 +22,7 @@ Abgleich mit einem Originalgeraet; ein Hoertest allein schliesst es nicht.
 
 | Modell | Stand | Erledigt | Offen |
 | :--- | :--- | :--- | :--- |
-| Blackface Deluxe AB763 | 88 % (7/8) | 1-7 | 8 |
+| Blackface Deluxe AB763 | 100 % (8/8) | 1-8 | - |
 | Tweed Bassman 5F6-A | 88 % (7/8) | 1-7 | 8 |
 | Bluesbreaker 1962 Tremolo | 75 % (6/8) | 1-5, 7 | 6, 8 |
 | AC30 Top Boost | 75 % (6/8) | 1-4, 6, 7 | 5, 8 |
@@ -45,7 +45,7 @@ Default, 2203). Pedal- und Box-Auswahl bleiben frei. Alte Sessions werden beim
 Laden migriert. Das Plugin zeigt in Kopf- und Fusszeile Version, Branch, Commit,
 lokale Aenderungen und Build-Zeit (PR #38).
 
-## Blackface Deluxe AB763: 88 % (7/8)
+## Blackface Deluxe AB763: 100 % (8/8)
 
 AB763 Deluxe Reverb, beide Kanaele. Werkspreset '65 Blackface laeuft ueber das
 gekoppelte AB763-Vorstufennetz, eine bauteiltreue 12AT7-Phasenumkehrstufe mit
@@ -63,7 +63,7 @@ dort aus. Kein Master, wie im Original. Box: Jensen C12N aus Herstellerkurve (#2
 Abnahmen durch Markus: ASIO/Reaper am 2026-12-08 fuer PR #26 (Paket 7), Hoertest
 der Erweiterung #30-#32 am 2026-12-08 (PR #36).
 
-Paket 8, Bauteile und Referenzabgleich (PR dieses Threads, Hoertest offen): 6V6GT an
+Paket 8, Bauteile und Referenzabgleich (PR #49, Hoerabnahme Markus 2026-12-09 auf e961dff): 6V6GT an
 die RCA-Tabelle gefittet (Anodenspannung als echte Schaltungsgroesse, Schirmgitterstrom
 aus dem Gesetz), Ausgangsuebertrager nach Hammond 1750H (Drop-in fuer 125A1A: 21,4 H,
 428 Ohm, Flusssaettigung), Biasnetz aus dem Schaltplan (470 Ohm, Diode, 25 uF, 10k-Poti,
@@ -72,13 +72,13 @@ Knoten A-D innerhalb 2 % der Spannungstabelle, Bias-Siebknoten -57 V gegen -55 V
 
 Markus hat am 2026-12-09 entschieden, dass fuer den AB763 der Abgleich gegen die
 Fender-Angaben als Referenzabgleich fuer Paket 8 zaehlt (kein Originalgeraet
-verfuegbar). Paket 8 ist damit erledigt, sobald sein Hoertest dieses PRs positiv ist.
+verfuegbar). Mit seiner Hoerabnahme ist Paket 8 erledigt.
 
 Grenzen: Lautsprecherlast ist der Herstellerkurven-Proxy; Tank und Roach sind nicht
 gegen ein Originalteil gemessen.
 Positionen, Quellen und Annahmen: `ab763-component-map.md`.
 
-Erledigt: 1, 2, 3, 4, 5, 6, 7. Offen: 8.
+Erledigt: 1, 2, 3, 4, 5, 6, 7, 8.
 
 ## Tweed Bassman 5F6-A: 88 % (7/8)
 

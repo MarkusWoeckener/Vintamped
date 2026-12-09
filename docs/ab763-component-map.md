@@ -222,5 +222,5 @@ Hochspannungsteil bei 0.2 mV.
   Heizwicklung und Netzschalter/Standby nicht modelliert.
 - **Kopplung Netzteil**: Laststroeme gehen mit einem Sample (5.2 us bei 192 kHz)
   Verzoegerung in die Siebkette ein.
-- **Hoerabnahme** von Paket 8 steht aus. Ein Abgleich gegen ein vermessenes Originalgeraet
+- **Hoerabnahme** von Paket 8: Markus, 2026-12-09 (e961dff, PR #49). Ein Abgleich gegen ein vermessenes Originalgeraet
   ist mangels Geraet nicht moeglich; der Referenzabgleich nutzt die Fender-Angaben (oben).
