@@ -46,6 +46,11 @@ public:
         double r11 = 22000.0, c8 = 8.0e-6;    // PI node
         double r10 = 22000.0, c4 = 8.0e-6;    // V1 290 V node
         double rTb = 10000.0, cTb = 32.0e-6;  // Top Boost node (OS/010)
+        // Vib/Trem section (V7 ECC83, V8 ECC82 MOD, V9 oscillator), not modelled as
+        // signal stages but fed from C40 through R42 22k on OS/065. Its DC current
+        // from the printed voltages: decoupled node = 140 V + 147k * 1.2 V / 2.2k
+        // (V7a) = 200 V + 22k * 18 V / 24.2k (V7b) = 218 V, so (320 - 218) V / 22k.
+        double vibTremCurrent = 4.6e-3;
     };
     struct Loads { double plate = 0, screen = 0, phaseInverter = 0, v1 = 0, topBoost = 0; };
     struct Rails { double raw = 0, screen = 0, phaseInverter = 0, v1 = 0, topBoost = 0, chokeCurrent = 0, rectifierCurrent = 0; };
@@ -98,7 +103,7 @@ public:
             // residuals
             const double qR = irect - L.plate - x[1];
             const double eL = x[0] - x[2] - p_.chokeOhm * x[1];
-            const double qS = x[1] - L.screen - (x[2] - x[3]) * g11 - (x[2] - x[4]) * g10 - (x[2] - x[5]) * gT;
+            const double qS = x[1] - L.screen - p_.vibTremCurrent - (x[2] - x[3]) * g11 - (x[2] - x[4]) * g10 - (x[2] - x[5]) * gT;
             const double qP = (x[2] - x[3]) * g11 - L.phaseInverter;
             const double q1 = (x[2] - x[4]) * g10 - L.v1;
             const double qT = (x[2] - x[5]) * gT - L.topBoost;
@@ -126,7 +131,7 @@ public:
         // commit histories (derivative terms at n+1)
         hist_[0] = irect - L.plate - x[1];
         hist_[1] = x[0] - x[2] - p_.chokeOhm * x[1];
-        hist_[2] = x[1] - L.screen - (x[2] - x[3]) * g11 - (x[2] - x[4]) * g10 - (x[2] - x[5]) * gT;
+        hist_[2] = x[1] - L.screen - p_.vibTremCurrent - (x[2] - x[3]) * g11 - (x[2] - x[4]) * g10 - (x[2] - x[5]) * gT;
         hist_[3] = (x[2] - x[3]) * g11 - L.phaseInverter;
         hist_[4] = (x[2] - x[4]) * g10 - L.v1;
         hist_[5] = (x[2] - x[5]) * gT - L.topBoost;
