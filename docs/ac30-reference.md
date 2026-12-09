@@ -88,7 +88,7 @@ tests use +-10 %. The PI cathode/tail sit at the edge of that: the nominal GE
 12AX7 table draws about 10 % more tail current at this operating point than the
 valve that was measured in 1964. Since the EL84 refit (#46) the EL84s draw 0.4 mA
 less, the rails rise by about 0.1 V and the tail lands at +10.0 %; that node is
-tested at 11 % until the tail current is fixed.
+tested at 11 % until the tail current is fixed (issue #53; Markus agreed 2026-12-09).
 
 The sheet prints the rating (30 W) and the EL84 cathode at that output, but no
 distortion figure. The test drives the stage to 30 W and checks the cathode there.
