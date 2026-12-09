@@ -161,9 +161,11 @@ Erledigt: 1, 2, 3, 4, 7. Offen: 5, 6, 8.
 ## Bluesbreaker BB-1: 63 % (5/8)
 
 Zwei verknuepfte Gain-Stufen, Dioden, Tone/Lastnetz modelliert; 162
-Teilnetzpruefungen. Op-Amp als idealer Verstaerker mit begrenzter Aussteuerung,
-vereinfachte Ausgangsimpedanz. Vollstaendige Referenzrevision/Bauteilzuordnung
-offen.
+Teilnetzpruefungen. Topologie nach EMS-Bausatzplan (Stand Marshall 1992):
+Eingang 10n/1M, Stufe-2-Eingang 2x 220n + 2x 4k7, 47 pF Rueckkopplung (#61).
+Versionsschalter auf dem Pedal: Serie (4k7/3k3, 47 pF) oder allererste Version
+(27k/33k, 10 pF). Op-Amp als idealer Verstaerker mit begrenzter Aussteuerung,
+vereinfachte Ausgangsimpedanz. Marshall-Originalplan liegt nicht vor.
 
 Erledigt: 2, 3, 4, 5, 7. Offen: 1, 6, 8.
 
@@ -171,21 +173,22 @@ Erledigt: 2, 3, 4, 5, 7. Offen: 1, 6, 8.
 
 288 passive Stock/Clean-Teilnetzfaelle geprueft. 22 nF im Modell gegen 27 nF in
 Orman-Trace noch abzugleichen. Ideale Buffer/vereinfachter Op-Amp, Clean-Mod
-zusaetzlich zum Original. Keine Gesamtgenauigkeitsquote.
+zusaetzlich zum Original (von Markus gewollt). Drive 500k A und Level 100k A mit
+Audio-Kennlinie (10 % in Mittelstellung, #60). Keine Gesamtgenauigkeitsquote.
 
 Erledigt: 2, 3, 4, 7. Offen: 1, 5, 6, 8.
 
 ## BOSS SD-1: 75 % (6/8)
 
 Roland Service Notes 03.03.1981 Blatt 2. Kopplung, asymmetrische Dioden, Tone und
-Lastnetz vorhanden. 144 passive Referenzfaelle; Buffer/Op-Amp idealisiert,
+Lastnetz vorhanden. Drive 1M A, Tone 20k W (#60). 144 passive Referenzfaelle; Buffer/Op-Amp idealisiert,
 Bias-/Schaltstufen nicht vollstaendig bauteilweise nachgewiesen.
 
 Erledigt: 1, 2, 3, 4, 5, 7. Offen: 6, 8.
 
 ## Fuzz Face Ge: 63 % (5/8)
 
-Gekoppelte Q1/Q2-KCL, Fuzz, Volume und belasteter Ausgang vorhanden. 54 passive
+Gekoppelte Q1/Q2-KCL, Fuzz, Volume (500k A, #60) und belasteter Ausgang vorhanden. 54 passive
 Faelle und 18 lokale KCL-Punkte. Feste 8,2k-Quellimpedanz statt vollstaendig
 dynamischem Pickup; Germaniumparameter ohne Exemplar-/Temperaturstreuung.
 

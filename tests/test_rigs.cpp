@@ -687,7 +687,9 @@ void testPedalToAmpInputImpedanceCoupling() {
     rig.setCustomRig(dsp::circuits::PedalType::FuzzFace,
                      dsp::circuits::PreampType::JCM800,
                      dsp::circuits::PowerampType::EL34_100W);
-    rig.setPedalLevel(0.40f);
+    // 500k A pot (issue #60): the wiper sits at half the track (r = 0.5, Rout ~125k, the
+    // worst case) at rotation ln(41)/ln(81) ~ 0.845.
+    rig.setPedalLevel(0.845f);
     const float rOutFF = rig.getCurrentPedalOutputImpedance();
     const float lossFF = specJCM.rLeak / (rOutFF + specJCM.rLeak);
 

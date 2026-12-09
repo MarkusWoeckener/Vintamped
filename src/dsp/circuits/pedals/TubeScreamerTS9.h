@@ -2,6 +2,7 @@
 
 #include "dsp/wdf/WDFNode.h"
 #include "dsp/wdf/WDFNonlinear.h"
+#include "dsp/circuits/pedals/PotTaper.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -21,7 +22,7 @@ namespace dsp::circuits::pedals {
  *    - Ground branch: Series combination of R3 = 4.7k and Cz = 47nF (fc = 720.5 Hz).
  *      Discretized via trapezoidal companion model with state sCz.
  *    - Feedback branch: Parallel combination of:
- *      - Variable feedback resistance Rfb = R4 (51k stock / 4.7k clean mod) + Drive * 500k (reverse-log)
+ *      - Variable feedback resistance Rfb = R6 (51k stock / 4.7k clean mod) + 500k audio (A) Drive pot
  *      - Feedback capacitor Cc = 51 pF (softens clipping edges & limits HF gain)
  *      - Antiparallel 1N4148 silicon diode pair (~0.6V threshold)
  *    - Solved via Newton-Raphson on the coupled Norton companion model.
@@ -247,7 +248,8 @@ private:
     }
 
     void updateClippingStage() noexcept {
-        const double driveTaper = 1.0 - std::pow(1.0 - static_cast<double>(drive_), 2.5);
+        // VR1 500k A (log): ElectroSmash TS808 parts list "500K Log".
+        const double driveTaper = taper::audio(static_cast<double>(drive_));
         const double rMin = cleanMod_ ? 4700.0 : 51000.0;
         rFeedback_ = rMin + driveTaper * 500000.0;
         Rp_ = (rFeedback_ * RCc_) / (rFeedback_ + RCc_);
@@ -306,7 +308,8 @@ private:
         constexpr double Rb = 510000.0;    // R13 (510 k)
 
         const double l = static_cast<double>(level_);
-        const double w = std::clamp(l * (0.20 + 0.80 * l), 1.0e-4, 0.9999);
+        // VR3 100k A (log).
+        const double w = std::clamp(taper::audio(l), 1.0e-4, 0.9999);
 
         const double R1 = (1.0 - w) * Rpot;
         const double R2 = w * Rpot;

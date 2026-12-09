@@ -372,6 +372,15 @@ public:
         return pedalTS9_.getCleanMod();
     }
 
+    /// Bluesbreaker factory version: false = later series, true = very first run (issue #61).
+    inline void setBluesbreakerFirstVersion(bool first) noexcept {
+        pedalBluesbreaker_.setVersion(first ? pedals::MarshallBluesbreaker::Version::First
+                                            : pedals::MarshallBluesbreaker::Version::Series);
+    }
+    [[nodiscard]] inline bool getBluesbreakerFirstVersion() const noexcept {
+        return pedalBluesbreaker_.getVersion() == pedals::MarshallBluesbreaker::Version::First;
+    }
+
     inline void setPreampType(PreampType preamp) noexcept {
         preampType_ = preamp;
         currentPreset_ = RigPreset::Custom;

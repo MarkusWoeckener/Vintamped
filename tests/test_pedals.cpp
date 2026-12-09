@@ -1,4 +1,5 @@
 #include "dsp/circuits/pedals/MarshallBluesbreaker.h"
+#include "dsp/circuits/pedals/PotTaper.h"
 #include "dsp/circuits/pedals/TubeScreamerTS9.h"
 #include "dsp/circuits/pedals/SuperOverdriveSD1.h"
 #include "dsp/circuits/pedals/FuzzFace.h"
@@ -114,95 +115,80 @@ void testMarshallBluesbreaker() {
     dsp::circuits::pedals::MarshallBluesbreaker bb{};
     bb.prepare(sampleRate);
 
+    auto evalAnalyticalGain = [sampleRate](double freq, float drive, float tone, float vol, bool firstRun = false) -> double {
+        const double omega = 2.0 * std::numbers::pi * freq;
+        const double T = 1.0 / sampleRate;
+        const std::complex<double> z = std::exp(std::complex<double>(0.0, omega * T));
+        const std::complex<double> z1 = 1.0 / z;
+        const std::complex<double> z2 = z1 * z1;
+
+        const double K = 2.0 * sampleRate;
+        const double K2 = K * K;
+        // Independent continuous-time reference from the schematic (EMS kit, issue #61);
+        // at 1 kHz the bilinear frequency warping is far below the 2 % gate.
+        using C = std::complex<double>;
+        const C s(0.0, omega);
+        // Input: C1 = 10nF into R2 = 1M
+        const C Hin = (s * 1.0e-2) / (1.0 + s * 1.0e-2);
+        // Stage 1: H = 1 + Zf / Zg, Zf = Rfb1 || 47pF, Zg = (4k7 || (3k3 + 10n)) + 10n
+        // (first run: 27k || (33k + 10n), 10 pF)
+        const double rDirect = firstRun ? 27000.0 : 4700.0;
+        const double rSer = firstRun ? 33000.0 : 3300.0;
+        const double cf = firstRun ? 10.0e-12 : 47.0e-12;
+        const double Rfb1 = static_cast<double>(drive) * 100000.0;
+        const C zSeries = rSer + 1.0 / (s * 10.0e-9);
+        const C zg = (rDirect * zSeries) / (rDirect + zSeries) + 1.0 / (s * 10.0e-9);
+        const C zf = Rfb1 / (1.0 + s * Rfb1 * cf);
+        const C H1 = 1.0 + zf / zg;
+
+        // Stage 2 (small-signal: diodes off, accounting for 4x 1N4148 zero-bias leakage)
+        // Input path from RV1 lug 3: 220n + 4k7 + 4k7 + 220n
+        const double rIn2 = static_cast<double>(1.0f - drive) * 100000.0 + 9400.0;
+        constexpr double R10 = 220000.0;
+        constexpr double R11 = 6800.0;
+        constexpr double Rth = R10 + R11;
+        constexpr double G0 = 2.0 * 2.52e-9 / (3.504 * 0.02585); // 2*Is / (eta*Vt)
+        const double Rf_eff = R10 / (1.0 + Rth * G0);
+        const C H2 = -Rf_eff / (rIn2 + 1.0 / (s * 110.0e-9));
+
+        // Stage 3 Tone
+        constexpr double R9 = 1000.0;
+        constexpr double P = 25000.0;
+        constexpr double R12 = 6800.0;
+        constexpr double C8 = 10.0e-9;
+        constexpr double C9 = 10.0e-9;
+        constexpr double Rvol = 100000.0;
+
+        const double w = static_cast<double>(tone);
+        const double wDiff = w - w * w;
+
+        const double beta1 = C8 * P * Rvol * w;
+        const double beta0 = Rvol;
+
+        const double alpha2 = C8 * C9 * Rvol * (P * P * wDiff + P * R12 + P * R9 * w + R12 * R9);
+        const double alpha1 = C8 * (P * P * wDiff + P * R12 + P * R9 * w + P * Rvol + R12 * R9 + R9 * Rvol)
+                            + C9 * Rvol * (P * (1.0 - w) + R12 + R9);
+        const double alpha0 = P * (1.0 - w) + R12 + R9 + Rvol;
+
+        const double A0_3 = alpha0 + K * alpha1 + K2 * alpha2;
+        const double invA0_3 = 1.0 / A0_3;
+
+        const double b0_3 = (beta0 + K * beta1) * invA0_3;
+        const double b1_3 = (2.0 * beta0) * invA0_3;
+        const double b2_3 = (beta0 - K * beta1) * invA0_3;
+        const double a1_3 = (2.0 * alpha0 - 2.0 * K2 * alpha2) * invA0_3;
+        const double a2_3 = (alpha0 - K * alpha1 + K2 * alpha2) * invA0_3;
+
+        const std::complex<double> H3 = (b0_3 + b1_3 * z1 + b2_3 * z2) / (1.0 + a1_3 * z1 + a2_3 * z2);
+
+        const float v2_vol = vol * vol;
+        const float r_vol = v2_vol * (0.20f + 0.80f * v2_vol);
+
+        return std::abs(Hin * H1 * H2 * H3) * r_vol;
+    };
+
     // 1. Independent Small-Signal Analytical Transfer Matrix (Discrete z-domain KCL)
     {
-        auto evalAnalyticalGain = [sampleRate](double freq, float drive, float tone, float vol) -> double {
-            const double omega = 2.0 * std::numbers::pi * freq;
-            const double T = 1.0 / sampleRate;
-            const std::complex<double> z = std::exp(std::complex<double>(0.0, omega * T));
-            const std::complex<double> z1 = 1.0 / z;
-            const std::complex<double> z2 = z1 * z1;
-
-            const double K = 2.0 * sampleRate;
-            const double K2 = K * K;
-            constexpr double R2 = 4700.0;
-            constexpr double R3 = 3300.0;
-            constexpr double C2 = 10.0e-9;
-            constexpr double C3 = 10.0e-9;
-            const double Rfb1 = static_cast<double>(drive) * 100000.0;
-
-            const double c2 = R2 * R3 * C2 * C3;
-            const double c1 = R2 * C3 + (R2 + R3) * C2;
-            const double d2 = (R2 + R3) * C2 * C3;
-            const double d1 = C3;
-
-            const double N2 = c2 + Rfb1 * d2;
-            const double N1 = c1 + Rfb1 * d1;
-            const double N0 = 1.0;
-
-            const double D2 = c2;
-            const double D1 = c1;
-            const double D0 = 1.0;
-
-            const double A0 = D0 + K * D1 + K2 * D2;
-            const double invA0 = 1.0 / A0;
-
-            const double b0_1 = (N0 + K * N1 + K2 * N2) * invA0;
-            const double b1_1 = (2.0 * N0 - 2.0 * K2 * N2) * invA0;
-            const double b2_1 = (N0 - K * N1 + K2 * N2) * invA0;
-            const double a1_1 = (2.0 * D0 - 2.0 * K2 * D2) * invA0;
-            const double a2_1 = (D0 - K * D1 + K2 * D2) * invA0;
-
-            const std::complex<double> H1 = (b0_1 + b1_1 * z1 + b2_1 * z2) / (1.0 + a1_1 * z1 + a2_1 * z2);
-
-            // Stage 2 (small-signal: diodes off, accounting for 4x 1N4148 zero-bias leakage)
-            const double rSeries2 = static_cast<double>(1.0f - drive) * 100000.0;
-            const double rIn2 = rSeries2 + 4700.0;
-            constexpr double C6 = 0.22e-6;
-            const double RC6 = 1.0 / (2.0 * C6 * sampleRate);
-            constexpr double R10 = 220000.0;
-            constexpr double R11 = 6800.0;
-            constexpr double Rth = R10 + R11;
-            constexpr double G0 = 2.0 * 2.52e-9 / (3.504 * 0.02585); // 2*Is / (eta*Vt)
-            const double Rf_eff = R10 / (1.0 + Rth * G0);
-
-            const std::complex<double> H2 = - Rf_eff * (1.0 - z1) / ((rIn2 + RC6) + (RC6 - rIn2) * z1);
-
-            // Stage 3 Tone
-            constexpr double R9 = 1000.0;
-            constexpr double P = 25000.0;
-            constexpr double R12 = 6800.0;
-            constexpr double C8 = 10.0e-9;
-            constexpr double C9 = 10.0e-9;
-            constexpr double Rvol = 100000.0;
-
-            const double w = static_cast<double>(tone);
-            const double wDiff = w - w * w;
-
-            const double beta1 = C8 * P * Rvol * w;
-            const double beta0 = Rvol;
-
-            const double alpha2 = C8 * C9 * Rvol * (P * P * wDiff + P * R12 + P * R9 * w + R12 * R9);
-            const double alpha1 = C8 * (P * P * wDiff + P * R12 + P * R9 * w + P * Rvol + R12 * R9 + R9 * Rvol)
-                                + C9 * Rvol * (P * (1.0 - w) + R12 + R9);
-            const double alpha0 = P * (1.0 - w) + R12 + R9 + Rvol;
-
-            const double A0_3 = alpha0 + K * alpha1 + K2 * alpha2;
-            const double invA0_3 = 1.0 / A0_3;
-
-            const double b0_3 = (beta0 + K * beta1) * invA0_3;
-            const double b1_3 = (2.0 * beta0) * invA0_3;
-            const double b2_3 = (beta0 - K * beta1) * invA0_3;
-            const double a1_3 = (2.0 * alpha0 - 2.0 * K2 * alpha2) * invA0_3;
-            const double a2_3 = (alpha0 - K * alpha1 + K2 * alpha2) * invA0_3;
-
-            const std::complex<double> H3 = (b0_3 + b1_3 * z1 + b2_3 * z2) / (1.0 + a1_3 * z1 + a2_3 * z2);
-
-            const float v2_vol = vol * vol;
-            const float r_vol = v2_vol * (0.20f + 0.80f * v2_vol);
-
-            return std::abs(H1 * H2 * H3) * r_vol;
-        };
 
         struct TestCase {
             double freq;
@@ -284,9 +270,11 @@ void testMarshallBluesbreaker() {
         }
 
         const auto harm = analyzeHarmonics(output, 1000.0, sampleRate, 10);
-        // Under 0.5V peak overdrive, 4-diode (2+2) soft clipping knee clamps output to ~1.60V peak
-        const bool passClipping = (harm.posPeak >= 1.50f && harm.posPeak <= 1.70f) &&
-                                  (std::abs(harm.negPeak) >= 1.50f && std::abs(harm.negPeak) <= 1.70f);
+        // Under 0.5V peak overdrive, 4-diode (2+2) soft clipping knee clamps output to ~1.35V peak.
+        // (Was ~1.60V with a single 4k7 / 220n stage-2 input; the schematic has 2 x 4k7 and
+        // 2 x 220n in series, which halves the diode current at full gain - issue #61.)
+        const bool passClipping = (harm.posPeak >= 1.27f && harm.posPeak <= 1.43f) &&
+                                  (std::abs(harm.negPeak) >= 1.27f && std::abs(harm.negPeak) <= 1.43f);
         const bool passSymmetry = (harm.asymmetry >= 0.96 && harm.asymmetry <= 1.04);
         std::ostringstream msgClip;
         msgClip << std::fixed << std::setprecision(3)
@@ -320,8 +308,9 @@ void testMarshallBluesbreaker() {
         for (int n = 0; n < 2400; ++n) { // 50 ms extreme overdrive burst
             (void)bb.processSample(5.0f);
         }
-        // Discard 500 samples (10.4 ms) discharge time, then verify return to baseline
-        for (int n = 0; n < 500; ++n) {
+        // Discharge: the input coupling C1 = 10nF / R2 = 1M has tau = 10 ms (issue #61), so the
+        // pedal needs ~20 tau after a 5 V step. Discard 200 ms, then verify return to baseline.
+        for (int n = 0; n < 9600; ++n) {
             (void)bb.processSample(0.0f);
         }
         bool passFinite = true;
@@ -336,13 +325,52 @@ void testMarshallBluesbreaker() {
             if (std::abs(out) > maxAc) maxAc = std::abs(out);
         }
         const double dcOffset = std::abs(sumDc / 2400.0);
-        const bool passRecovery = passFinite && (dcOffset < 0.002) && (maxAc >= 0.10f && maxAc <= 0.13f);
+        // Linear peak at 1 mV must return to the small-signal reference gain (+/- 13 %).
+        const double expAc = 0.001 * evalAnalyticalGain(1000.0, 1.0f, 0.5f, 1.0f);
+        const bool passRecovery = passFinite && (dcOffset < 0.002) &&
+                                  (maxAc >= 0.87 * expAc && maxAc <= 1.13 * expAc);
         std::ostringstream msgRec;
         msgRec << std::fixed << std::setprecision(4)
                << "DC offset = " << dcOffset * 1000.0 << " mV (< 2.0 mV expected), Linear AC peak = "
-               << maxAc << " V (expected in [0.10V, 0.13V])";
+               << maxAc << " V (expected " << expAc << " V +/- 13 %)";
         reportResult("Marshall Bluesbreaker Burst Overdrive Fast Recovery & Finite Stability",
                      passRecovery, msgRec.str());
+    }
+
+    // 2b. First production run (27k / 33k / 10 pF) vs later series (issue #61)
+    {
+        using V = dsp::circuits::pedals::MarshallBluesbreaker::Version;
+        double maxErr = 0.0;
+        double boostSeries = 0.0, boostFirst = 0.0;
+        for (const bool first : { false, true }) {
+            for (const float drive : { 0.25f, 1.0f }) {
+                for (const double f : { 200.0, 1000.0, 3000.0 }) {
+                    dsp::circuits::pedals::MarshallBluesbreaker p{};
+                    p.prepare(sampleRate);
+                    p.setVersion(first ? V::First : V::Series);
+                    p.setDrive(drive);
+                    p.setTone(0.5f);
+                    p.setVolume(1.0f);
+                    const int n0 = 9600, nm = 4800;
+                    double re = 0.0, im = 0.0;
+                    for (int n = 0; n < n0 + nm; ++n) {
+                        const double ph = 2.0 * std::numbers::pi * f * n / sampleRate;
+                        const float y = p.processSample(static_cast<float>(1.0e-4 * std::sin(ph)));
+                        if (n >= n0) { re += y * std::sin(ph); im += y * std::cos(ph); }
+                    }
+                    const double g = 2.0 * std::hypot(re, im) / nm / 1.0e-4;
+                    const double ref = evalAnalyticalGain(f, drive, 0.5f, 1.0f, first);
+                    maxErr = std::max(maxErr, std::abs(g / ref - 1.0));
+                    if (drive == 1.0f && f == 1000.0) (first ? boostFirst : boostSeries) = g;
+                }
+            }
+        }
+        const double diffDb = 20.0 * std::log10(boostSeries / boostFirst);
+        std::ostringstream msg;
+        msg << std::fixed << std::setprecision(3) << "Max error vs analytical (both versions) = "
+            << maxErr * 100.0 << " % (< 2 %), series vs first run at full gain, 1 kHz = " << diffDb << " dB";
+        reportResult("Marshall Bluesbreaker Factory Versions (Series / First Run) Small-Signal",
+                     maxErr < 0.02 && diffDb > 1.5, msg.str());
     }
 
     // 3. Dynamic Tone Control Treble Shaping (4 kHz Sweep)
@@ -501,7 +529,7 @@ void testTubeScreamerTS9() {
     reportResult("TS9 Symmetrical 1N4148 Diode-Pair ~0.43V Authentic Output Ceiling",
                  passClipping && passSymmetry, msgClip.str());
 
-    // Unity level verification at Level = 0.5 (authentic ~0.13V)
+    // Level = 0.5 verification (A taper: ~10 % of the full-level output)
     ts9.setLevel(0.5f);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
@@ -509,9 +537,12 @@ void testTubeScreamerTS9() {
         output[n] = ts9.processSample(vin);
     }
     const auto harmUnity = analyzeHarmonics(output, freq, sampleRate, 10);
-    const bool passUnity = (harmUnity.posPeak >= 0.10f && harmUnity.posPeak <= 0.20f);
-    reportResult("TS9 Unity Output at 12 O'Clock (~0.13V)", passUnity,
-                 "Peak+ = " + std::to_string(harmUnity.posPeak) + " V");
+    // 100k A level pot at 12 o'clock passes ~10 % of the track (issue #60): about a tenth
+    // of the full-level ceiling measured above.
+    const double unityRatio = static_cast<double>(harmUnity.posPeak) / std::max(static_cast<double>(harm.posPeak), 1.0e-6);
+    const bool passUnity = (unityRatio >= 0.085 && unityRatio <= 0.12);
+    reportResult("TS9 Level 12 O'Clock = ~10 % of Full Level (A Taper)", passUnity,
+                 "Peak+ = " + std::to_string(harmUnity.posPeak) + " V, ratio = " + std::to_string(unityRatio));
 
     // 2. 720 Hz Mid-Hump Frequency Analysis
     // Small-signal linear measurement (0.2 mV input to prevent clipping)
@@ -627,7 +658,7 @@ void testTubeScreamerTS9() {
             const C h_in = h_c1 * h_c2;
 
             const C z_z = 4700.0 + 1.0 / (s * 47.0e-9);
-            const double driveTaper = 1.0 - std::pow(1.0 - static_cast<double>(drive), 2.5);
+            const double driveTaper = dsp::circuits::pedals::taper::audio(static_cast<double>(drive));
             const double rMin = cleanMod ? 4700.0 : 51000.0;
             const double rFb = rMin + driveTaper * 500000.0;
 
@@ -664,7 +695,7 @@ void testTubeScreamerTS9() {
             const C h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
 
             const double l = static_cast<double>(level);
-            const double w_l = std::clamp(l * (0.20 + 0.80 * l), 1.0e-4, 0.9999);
+            const double w_l = std::clamp(dsp::circuits::pedals::taper::audio(l), 1.0e-4, 0.9999);
             const C z_l = 1.0 / (s * 100.0e-9) + 510000.0;
             const C low_l = (w_l * 100000.0 * z_l) / (w_l * 100000.0 + z_l);
             const C h_level = (low_l / (1.0 / (s * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l)) * (510000.0 / z_l);
@@ -850,7 +881,7 @@ void testTubeScreamerTS9() {
                     const C h_c2 = 10000.0 / (10000.0 + 1.0 / (s * 1.0e-6));
                     const C h_in = h_c1 * h_c2;
                     const C z_z = 4700.0 + 1.0 / (s * 47.0e-9);
-                    const double driveTaper = 1.0 - std::pow(0.5, 2.5);
+                    const double driveTaper = dsp::circuits::pedals::taper::audio(0.5);
                     const double rFb = 51000.0 + driveTaper * 500000.0;
                     constexpr double is_d = 2.52e-9, eta = 1.752, vt = 0.02585;
                     constexpr double gd0 = 2.0 * is_d / (eta * vt);
@@ -867,7 +898,7 @@ void testTubeScreamerTS9() {
                     const C h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
 
                     constexpr double l = 1.0;
-                    const double w_l = std::clamp(l * (0.20 + 0.80 * l), 1.0e-4, 0.9999);
+                    const double w_l = std::clamp(dsp::circuits::pedals::taper::audio(l), 1.0e-4, 0.9999);
                     const C z_l = 1.0 / (s * 100.0e-9) + 510000.0;
                     const C low_l = (w_l * 100000.0 * z_l) / (w_l * 100000.0 + z_l);
                     const C h_level = (low_l / (1.0 / (s * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l)) * (510000.0 / z_l);
@@ -932,7 +963,7 @@ void testTubeScreamerTS9() {
         const std::complex<double> h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
 
         constexpr double l = 1.0;
-        const double w_l = std::clamp(l * (0.20 + 0.80 * l), 1.0e-4, 0.9999);
+        const double w_l = std::clamp(dsp::circuits::pedals::taper::audio(l), 1.0e-4, 0.9999);
         const std::complex<double> z_l = 1.0 / (s * 100.0e-9) + 510000.0;
         const std::complex<double> low_l = (w_l * 100000.0 * z_l) / (w_l * 100000.0 + z_l);
         const std::complex<double> h_level = (low_l / (1.0 / (s * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l)) * (510000.0 / z_l);
@@ -1055,7 +1086,7 @@ void testSuperOverdriveSD1() {
         auto parallel = [](C a, C b) { return a * b / (a + b); };
 
         auto toneReference = [](C s, float tone) -> C {
-            const double w = 0.02 + 0.96 * static_cast<double>(tone);
+            const double w = 0.02 + 0.96 * dsp::circuits::pedals::taper::w(static_cast<double>(tone));
             const double p1 = w * 20000.0, p2 = (1.0 - w) * 20000.0;
             const C zg = 470.0 + 1.0 / (s * 27.0e-9), zf = 1.0 / (1.0 / 10000.0 + s * 10.0e-9);
             const C a = 1.0 / 10000.0 + s * 18.0e-9 + 1.0 / p1, b = -1.0 / p1, c = -(1.0 / p1 + 1.0 / p2), d = 1.0 / p1 + 1.0 / p2 + 1.0 / zg;
@@ -1070,7 +1101,7 @@ void testSuperOverdriveSD1() {
 
         auto sd1PhysicalTransfer = [&](double fs, double f, float drive, float tone, float level) -> C {
             const C s(0.0, 2.0 * fs * std::tan(std::numbers::pi * f / fs));
-            const double rf = 33000.0 + static_cast<double>(drive) * 1000000.0;
+            const double rf = 33000.0 + dsp::circuits::pedals::taper::audio(static_cast<double>(drive)) * 1000000.0;
             constexpr double gd = 2.52e-9 * (1.0 / (2.0 * 1.752 * 0.02585) + 1.0 / (1.752 * 0.02585));
             const C core = (1.0 + (rf / (1.0 + rf * gd)) / (4700.0 + 1.0 / (s * 47.0e-9))) * toneReference(s, tone);
             const C h1 = 480000.0 / (480000.0 + 1.0 / (s * 47.0e-9));
@@ -1280,7 +1311,7 @@ void testSuperOverdriveSD1() {
         };
 
         auto toneReference = [](C s, float tone) -> C {
-            const double w = 0.02 + 0.96 * static_cast<double>(tone);
+            const double w = 0.02 + 0.96 * dsp::circuits::pedals::taper::w(static_cast<double>(tone));
             const double p1 = w * 20000.0, p2 = (1.0 - w) * 20000.0;
             const C zg = 470.0 + 1.0 / (s * 27.0e-9), zf = 1.0 / (1.0 / 10000.0 + s * 10.0e-9);
             const C a = 1.0 / 10000.0 + s * 18.0e-9 + 1.0 / p1, b = -1.0 / p1, c = -(1.0 / p1 + 1.0 / p2), d = 1.0 / p1 + 1.0 / p2 + 1.0 / zg;
@@ -1330,7 +1361,7 @@ void testSuperOverdriveSD1() {
                     const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
 
                     const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
-                    const double rf = 33000.0 + 0.5 * 1000000.0;
+                    const double rf = 33000.0 + dsp::circuits::pedals::taper::audio(0.5) * 1000000.0;
                     constexpr double gd = 2.52e-9 * (1.0 / (2.0 * 1.752 * 0.02585) + 1.0 / (1.752 * 0.02585));
                     const C core = (1.0 + (rf / (1.0 + rf * gd)) / (4700.0 + 1.0 / (s * 47.0e-9))) * toneReference(s, 0.5f);
                     const C h1 = 480000.0 / (480000.0 + 1.0 / (s * 47.0e-9));
@@ -1502,7 +1533,7 @@ void testFuzzFace() {
                     fuzz.setLoadParameters(1.0e6f, 34000.0f, static_cast<float>(cin));
                     fuzz.setVolume(v);
                     const auto c = fuzz.reviewCoefficients();
-                    const double r = static_cast<double>(v * (0.574f + 0.426f * v));
+                    const double r = dsp::circuits::pedals::taper::audio(static_cast<double>(v));
                     for (double f : { 30.0, 100.0, 1000.0 }) {
                         const std::complex<double> s(0, 2.0 * fs * std::tan(std::numbers::pi * f / fs));
                         const std::complex<double> z1 = std::exp(std::complex<double>(0, - 2.0 * std::numbers::pi * f / fs));
@@ -1573,13 +1604,23 @@ void testFuzzFace() {
             double tol;
         };
 
-        // Derived from small-signal linearization across Fuzz & Volume
+        // Derived from small-signal linearization across Fuzz & Volume. Volume = 0.5 rows follow
+        // from the Volume = 1 rows through the 500k A pot divider (wiper at 10 %, issue #60):
+        // 470R + 10nF into the pot, lower leg loaded by the default 1M || 200 pF grid load.
+        const auto volumeTransfer = [](double r) {
+            using C = std::complex<double>;
+            const C s(0.0, 2.0 * std::numbers::pi * 1000.0);
+            const C zl = 1.0 / (1.0 / 1.0e6 + s * 200.0e-12);
+            const C zBot = 1.0 / (1.0 / (r * 500000.0) + 1.0 / zl);
+            return std::abs(zBot / (470.0 + 1.0 / (s * 10.0e-9) + (1.0 - r) * 500000.0 + zBot));
+        };
+        const double volHalf = volumeTransfer(dsp::circuits::pedals::taper::audio(0.5)) / volumeTransfer(1.0);
         const std::vector<FuzzPoint> matrix = {
-            { 0.0f, 0.5f,   1.69, 0.25 },
+            { 0.0f, 0.5f,   4.79 * volHalf, 0.40 * volHalf },
             { 0.0f, 1.0f,   4.79, 0.40 },
-            { 0.5f, 0.5f,   3.24, 0.35 },
+            { 0.5f, 0.5f,   9.18 * volHalf, 0.60 * volHalf },
             { 0.5f, 1.0f,   9.18, 0.60 },
-            { 1.0f, 0.5f,  39.87, 4.00 },
+            { 1.0f, 0.5f, 112.97 * volHalf, 8.00 * volHalf },
             { 1.0f, 1.0f, 112.97, 8.00 }
         };
 
@@ -1695,7 +1736,10 @@ void testFuzzFace() {
         const float zoutFull = fuzz.getOutputImpedance();
 
         const bool passMute = (zoutMute == 0.0f);
-        const bool passMid = (std::abs(zoutMid - 119401.5f) < 500.0f);
+        // 500k A pot at mid rotation: wiper at 10 % of the track (issue #60).
+        const double rMid = dsp::circuits::pedals::taper::audio(0.5);
+        const double zMidExp = rMid * 500000.0 * ((1.0 - rMid) * 500000.0 + 470.0) / (500000.0 + 470.0);
+        const bool passMid = (std::abs(zoutMid - zMidExp) < 500.0);
         const bool passFull = (std::abs(zoutFull - 469.6f) < 5.0f);
         const bool passReject0OhmBug = (zoutFull > 400.0f); // Rejects old unphysical 0 Ohm getter at volume=1
 
@@ -1997,11 +2041,33 @@ void testFullChainIntegration() {
 
 } // anonymous namespace
 
+// -----------------------------------------------------------------------------
+// Pot tapers (issue #60): A = 10 % at mid rotation, W point-symmetric
+// -----------------------------------------------------------------------------
+void testPotTapers() {
+    std::cout << "\n=== Pot Tapers ===\n";
+    namespace tp = dsp::circuits::pedals::taper;
+    bool pass = std::abs(tp::audio(0.5) - 0.1) < 1.0e-12 && tp::audio(0.0) == 0.0 && tp::audio(1.0) == 1.0;
+    double prev = -1.0;
+    for (int i = 0; i <= 100; ++i) {
+        const double x = i / 100.0;
+        const double a = tp::audio(x);
+        if (a < prev) pass = false;
+        prev = a;
+        if (std::abs(tp::w(x) + tp::w(1.0 - x) - 1.0) > 1.0e-12) pass = false; // point symmetry
+    }
+    pass = pass && std::abs(tp::w(0.5) - 0.5) < 1.0e-12 && std::abs(tp::w(0.25) - 0.05) < 1.0e-12;
+    std::ostringstream msg;
+    msg << "A(0.5) = " << tp::audio(0.5) << ", W(0.25) = " << tp::w(0.25) << ", W(0.75) = " << tp::w(0.75);
+    reportResult("Pot Tapers: A 10 % at Mid, W Point-Symmetric", pass, msg.str());
+}
+
 int main() {
     std::cout << "====================================================\n";
     std::cout << "  WDF GUITAR RIG - ANALOG & WDF PEDALS TESTS (C++20)\n";
     std::cout << "====================================================\n";
 
+    testPotTapers();
     testMarshallBluesbreaker();
     testTubeScreamerTS9();
     testSuperOverdriveSD1();

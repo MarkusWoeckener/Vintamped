@@ -2,6 +2,7 @@
 
 #include "dsp/wdf/WDFNode.h"
 #include "dsp/wdf/WDFNonlinear.h"
+#include "dsp/circuits/pedals/PotTaper.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -24,7 +25,7 @@ namespace dsp::circuits::pedals {
  *    - Ground branch: Series combination of R6 = 4.7k and C3 = 47nF (fc = 720.5 Hz).
  *      Discretized via trapezoidal companion model with state sCz.
  *    - Feedback branch: Parallel combination of:
- *      - Variable feedback resistance Rfb = R5 (33k) + Drive * 1M (linear B-taper VR1)
+ *      - Variable feedback resistance Rfb = R7 (33k) + 1M audio (A) Drive pot VR1
  *      - Asymmetric 3-diode clipping (D4 forward, D5+D6 series reverse 1S2473/1N4148 -> +1.3V / -0.65V)
  *      - Note: BOSS SD-1 schematic does NOT include a 100 pF clipping cap (unlike TS9);
  *        high-frequency roll-off is instead handled post-clipping by R7 (10k) and C4 (18nF).
@@ -207,7 +208,8 @@ private:
         c2_.setCutoff(R4 * C2, sampleRate_);
 
         // --- 1. Clipping Stage Components ---
-        rFeedback_ = 33000.0 + static_cast<double>(drive_) * 1000000.0;
+        // VR1 1M A (log), as in the GGG SD-1 replica parts list ("1M log").
+        rFeedback_ = 33000.0 + taper::audio(static_cast<double>(drive_)) * 1000000.0;
         clipper_.setPortResistance(static_cast<float>(rFeedback_));
 
         constexpr double Cz = 47.0e-9;
@@ -218,7 +220,8 @@ private:
 
         // --- 2. Joint Pre-Tone Low-Pass & Active Tone Stage ---
         {
-            const double w = (tone_ <= 0.001f) ? 0.02 : ((tone_ >= 0.999f) ? 0.98 : (0.02 + 0.96 * static_cast<double>(tone_)));
+            // VR3 20k W (EQ) taper; the network polynomials stay inside w in [0.02, 0.98].
+            const double w = 0.02 + 0.96 * taper::w(static_cast<double>(tone_));
 
             const double B2 = 2.7e-16*w*w*w - 5.4e-16*w*w + 2.63655e-16*w + 6.345e-18;
             const double B1 = 2.7e-12*w*w*w - 6.75e-12*w*w + 3.48655e-12*w + 5.6345e-13;

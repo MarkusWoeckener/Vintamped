@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/wdf/WDFNode.h"
+#include "dsp/circuits/pedals/PotTaper.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -103,6 +104,7 @@ public:
         lp_s1_ = 0.0f;
         out_s1_ = 0.0f;
         out_s2_ = 0.0f;
+        outPrev_ = 0.0f;
     }
 
     /**
@@ -152,7 +154,7 @@ public:
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
         constexpr float Rvol = 500000.0f;
         constexpr float Rs = 470.0f; // Thévenin source resistance from split collector tap (470R || (8.2k + ro))
-        const float r = std::clamp(volume_ * (0.574f + 0.426f * volume_), 0.0f, 1.0f);
+        const float r = static_cast<float>(taper::audio(static_cast<double>(volume_)));
         return (r * Rvol * ((1.0f - r) * Rvol + Rs)) / (Rvol + Rs);
     }
 
@@ -327,15 +329,21 @@ public:
         const float vLp = lp_b0_ * outputAC + lp_s1_;
         lp_s1_ = lp_b1_ * outputAC - lp_a1_ * vLp;
 
+        // The output network's numerator is b0 (1 - z^-2) = b0 (1 + z^-1)(1 - z^-1).
+        // Differencing first keeps any DC residue of the tap out of the volume-dependent
+        // states, so turning the Volume pot in silence does not click (Cout blocks the DC).
+        const float du = vLp - outPrev_;
+        outPrev_ = vLp;
+
         // Clean mute shortcut: zero output immediately if volume is muted
         if (volume_ <= 1.0e-6f) [[unlikely]] {
             return 0.0f;
         }
 
         // 5. Output AC coupling & Volume Potentiometer loaded by amplifier input (Direct Form II Transposed)
-        const float vOut = out_b0_ * vLp + out_s1_;
-        out_s1_ = out_b1_ * vLp - out_a1_ * vOut + out_s2_;
-        out_s2_ = out_b2_ * vLp - out_a2_ * vOut;
+        const float vOut = out_b0_ * du + out_s1_;
+        out_s1_ = out_b0_ * du - out_a1_ * vOut + out_s2_;
+        out_s2_ = -out_a2_ * vOut;
         return vOut;
     }
 
@@ -394,7 +402,8 @@ private:
         const double Rstop = static_cast<double>(rStopper_);
         const double Cin = static_cast<double>(cIn_);
 
-        const double r = static_cast<double>(std::clamp(volume_ * (0.574f + 0.426f * volume_), 0.0f, 1.0f));
+        // 500k A (log) volume pot.
+        const double r = taper::audio(static_cast<double>(volume_));
         if (r <= 1.0e-6) {
             out_b0_ = 0.0f;
             out_b1_ = 0.0f;
@@ -425,6 +434,7 @@ private:
     }
 
     double sampleRate_ = 48000.0;
+    float outPrev_ = 0.0f;
     float fuzz_ = 0.7f;
     float volume_ = 0.5f;
 

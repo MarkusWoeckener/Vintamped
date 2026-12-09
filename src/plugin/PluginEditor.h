@@ -73,6 +73,12 @@ private:
 class TS9ModToggleSwitch : public juce::ToggleButton {
 public:
     TS9ModToggleSwitch();
+    /// Reuse the mini toggle for other pedal switches (off/on labels, tooltip).
+    void setLabels(juce::String offLabel, juce::String onLabel);
+private:
+    juce::String offLabel_ { "STOCK" };
+    juce::String onLabel_ { "CLEAN" };
+public:
     void paintButton(juce::Graphics& g, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 };
 
@@ -246,6 +252,8 @@ private:
     // TS-9 Clean Mod Mini Toggle Switch
     TS9ModToggleSwitch ts9ModToggle_;
     std::unique_ptr<ButtonAttachment> ts9ModAttachment_;
+    TS9ModToggleSwitch bbVersionToggle_;
+    std::unique_ptr<ButtonAttachment> bbVersionAttachment_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WDFGuitarRigAudioProcessorEditor)
 };
