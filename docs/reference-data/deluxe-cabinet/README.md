@@ -12,5 +12,5 @@ Same method, generator and limits as `../v30-cabinet/README.md`.
   Sums of the series as cross-check: x 357193.7344, SPL 10970.29107151.
 - `thiele-small.json`: Jensen's 8-ohm T/S table. Not used by #21 (the electrical load
   model stays unchanged); kept for a later load-model ticket.
-- Output gain 3.1872801 (former synthetic Deluxe, left channel, 1 kHz, 48 kHz).
+- Output level since #56: C12N 1 kHz sensitivity (101.35 dB), one driver, see `RigManager::cabAcoustics` (replaced the former continuity gain 3.1872801).
 - Validation 2026-12-08: max 0.083 dB (80–8k), 0.379 dB (40–18k), spread 0.017 dB.

@@ -102,8 +102,11 @@ Beide Eingangskanaele/Loudness, gemeinsame Kathode und Mixer produktiv;
 High/Low/Parallelwahl. Zusatz-Master entfernt. Tremolo auf dem Normal-Kanal samt
 Speed/Intensity/Fussschalter seit 0.9.12, 680k-Treiber seit 0.9.13 abgeglichen;
 offene Alnico-2x12 mit Celestion-Blue-Kurvenproxy. Originalgeraetabgleich und
-vier schlecht lesbare Scanwerte offen (Mixer-C nominal 500 pF). Details:
-`releases/0.9.12.md`, `releases/0.9.13.md`,
+vier schlecht lesbare Scanwerte offen (Mixer-C nominal 500 pF). Seit #57
+Ausgangsuebertrager mit flussabhaengiger Kernsaettigung (Drake 784-103, 8 k;
+Kerndaten des Drop-in-Ersatzes Hammond 1750Q): ~31 W an 8 Ohm statt ~10 W hinter
+dem frueheren 380-V-Begrenzer. KT66-Endstufe selbst bleibt das Verhaltensmodell.
+Details: `releases/0.9.12.md`, `releases/0.9.13.md`,
 `reference-data/bluesbreaker-source-audit.md`.
 
 Erledigt: 1, 2, 3, 4, 5, 7. Offen: 6, 8.
@@ -208,6 +211,13 @@ Host-Rate erzeugt. Keine Mikrofon-, Gehaeuse- oder Raummessung; offene Rueckwand
 nicht nachgebildet. Quellen: `reference-data/*-cabinet/`. Die Celestion-Grafiken
 selbst bleiben aus Lizenzgruenden ausserhalb des Repos; URL und SHA-256 stehen in
 `source.json` (`reference-data/celestion-charts.md`, PR #41).
+
+Ausgangspegel (#56): Die Line-Ausgabe folgt der abgestrahlten Leistung, nicht der
+Lautsprecherspannung: Pegel ~ U / sqrt(Z_Last) * 10^((S_1kHz + 10 lg N) / 20) mit
+dem 1-kHz-Kennschalldruck der Herstellerkurve, N Treibern der Originalbox und der
+Nennlast der Endstufe (Bassman 4x 8 Ohm parallel = 2 Ohm, sonst 8 Ohm). Ersetzt die
+frueheren Uebernahmefaktoren der alten synthetischen IRs. Nur relative Pegel,
+kein absoluter Schalldruck (`tests/test_output_calibration.cpp`).
 
 ## Oversampling und Echtzeit
 

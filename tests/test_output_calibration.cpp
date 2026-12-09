@@ -1,0 +1,150 @@
+// Issues #56/#57: line output follows the radiated level, not the speaker voltage.
+//  1. The 1 kHz sensitivity each cabinet uses equals the manufacturer CSV the cabinet
+//     proxy is built from (read independently from docs/reference-data at run time).
+//  2. Gain = 10^((S1k + 10 log10 N - 100) / 20) * sqrt(8 / Zload) for every factory cab
+//     and amp load (Bassman 2 ohm, others 8 ohm); user IRs count as one 100 dB driver.
+//  3. End to end in RigManager: per amp, the 1 kHz fundamental at the output relative to
+//     the cab-bypass output (speaker voltage * 0.0015) equals that gain * 5 within 1 dB
+//     (the bypass path has no voice-coil back-EMF, which moves the AC30 by ~0.5 dB).
+//  4. Relative loudness of the original amps at full power follows the published
+//     ratings: Bassman (45 W, 4x P10Q) louder than Deluxe Reverb (22 W, 1x C12N).
+#include "dsp/circuits/RigManager.h"
+#include <cmath>
+#include <complex>
+#include <fstream>
+#include <iostream>
+#include <numbers>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#ifndef WDF_REFERENCE_DIR
+#define WDF_REFERENCE_DIR "docs/reference-data"
+#endif
+
+using namespace dsp::circuits;
+
+namespace {
+int failures = 0;
+void report(bool ok, const std::string& name, const std::string& detail) {
+    std::cout << (ok ? "  [PASS] " : "  [FAIL] ") << name << " - " << detail << "\n";
+    if (!ok) ++failures;
+}
+
+double csvAt1k(const std::string& rel) {
+    std::ifstream in(std::string(WDF_REFERENCE_DIR) + "/" + rel);
+    std::vector<std::pair<double, double>> p;
+    std::string line;
+    std::getline(in, line);
+    while (std::getline(in, line)) {
+        std::istringstream s(line);
+        double f = 0, db = 0;
+        char c = 0;
+        if (s >> f >> c >> db) p.emplace_back(f, db);
+    }
+    for (size_t k = 1; k < p.size(); ++k)
+        if (p[k].first >= 1000.0) {
+            const auto& a = p[k - 1];
+            const auto& b = p[k];
+            return a.second + std::log(1000.0 / a.first) / std::log(b.first / a.first) * (b.second - a.second);
+        }
+    return -1.0;
+}
+
+double fundamental(const std::vector<float>& x, size_t start, double f, double fs) {
+    std::complex<double> s = 0;
+    const size_t n = x.size() - start;
+    for (size_t i = start; i < x.size(); ++i) s += double(x[i]) * std::polar(1.0, -2 * std::numbers::pi * f * double(i) / fs);
+    return 2.0 * std::abs(s) / double(n);
+}
+
+double runAmp(RigPreset p, bool useEl34_100, bool bypass, float amp) {
+    auto rig = std::make_unique<RigManager>();
+    constexpr double fs = 48000;
+    rig->prepare(fs, 128);
+    rig->setRigPreset(p);
+    if (useEl34_100) rig->setPowerampType(PowerampType::EL34_100W);
+    rig->setReverbMixInstant(0.f);
+    rig->setCabBypass(bypass);
+    // 1 kHz = integer cycles over 48 samples
+    std::vector<float> y(48000);
+    std::vector<float> b(128);
+    for (size_t n = 0; n < y.size(); n += 128) {
+        for (size_t i = 0; i < 128; ++i) b[i] = amp * float(std::sin(2 * std::numbers::pi * 1000.0 * double(n + i) / fs));
+        rig->processBlock(b.data(), 128);
+        std::copy(b.begin(), b.end(), y.begin() + std::ptrdiff_t(n));
+    }
+    return fundamental(y, 24000, 1000.0, fs);
+}
+} // namespace
+
+int main() {
+    std::cout << "=== Output calibration (#56/#57) ===\n";
+    struct C { CabType cab; const char* name; const char* csv; int n; };
+    const C cabs[] = {
+        {CabType::Deluxe1x12, "Deluxe 1x C12N", "deluxe-cabinet/jensen-c12n-8ohm-response.csv", 1},
+        {CabType::Tweed4x10, "Tweed 4x P10Q", "bassman-cabinet/jensen-p10q-8ohm-response.csv", 4},
+        {CabType::Greenback4x12, "Greenback 4x G12M", "greenback-cabinet/celestion-g12m-greenback-8ohm-response.csv", 4},
+        {CabType::BlueAlnico2x12, "AC30 2x Blue", "celestion-blue-response.csv", 2},
+        {CabType::Vintage30_4x12, "4x V30", "v30-cabinet/celestion-v30-8ohm-response.csv", 4},
+        {CabType::BluesbreakerAlnico2x12, "Bluesbreaker 2x Blue", "celestion-blue-response.csv", 2},
+    };
+    for (const auto& c : cabs) {
+        const auto a = RigManager::cabAcoustics(c.cab);
+        const double csv = csvAt1k(c.csv);
+        std::ostringstream m;
+        m << c.name << ": used " << a.sensitivityDb << " dB x" << a.drivers << ", CSV " << csv << " dB";
+        report(std::abs(a.sensitivityDb - csv) < 0.05 && a.drivers == c.n, "1 kHz sensitivity from manufacturer curve", m.str());
+        const double expect = std::pow(10.0, (a.sensitivityDb + 10 * std::log10(double(c.n)) - 100.0) / 20.0);
+        const double got = RigManager::cabAcousticGain(c.cab);
+        std::ostringstream g;
+        g << c.name << ": gain " << got << " expected " << expect;
+        report(std::abs(20 * std::log10(got / expect)) < 0.01, "cabinet gain formula", g.str());
+    }
+
+    struct A { const char* name; RigPreset p; bool el34_100; double zLoad; CabType cab; };
+    const A amps[] = {
+        {"AB763", RigPreset::Blackface65, false, 8, CabType::Deluxe1x12},
+        {"Bassman 5F6-A", RigPreset::Tweed59, false, 2, CabType::Tweed4x10},
+        {"JTM45", RigPreset::Bluesbreaker62, false, 8, CabType::BluesbreakerAlnico2x12},
+        {"AC30", RigPreset::AC30Chime, false, 8, CabType::BlueAlnico2x12},
+        {"JCM800 2204", RigPreset::JCM800HighGain, false, 8, CabType::Vintage30_4x12},
+        {"JCM800 2203", RigPreset::JCM800HighGain, true, 8, CabType::Vintage30_4x12},
+    };
+    for (const auto& a : amps) {
+        const double withCab = runAmp(a.p, a.el34_100, false, 0.01f);
+        const double bypass = runAmp(a.p, a.el34_100, true, 0.01f);
+        // cab path: V * 0.05 * 0.15 * G; bypass: V * 0.0015 -> ratio 5 G
+        const double expect = 5.0 * RigManager::cabAcousticGain(a.cab) * std::sqrt(8.0 / a.zLoad);
+        const double errDb = 20 * std::log10(withCab / bypass / expect);
+        std::ostringstream m;
+        m << a.name << ": output/bypass " << withCab / bypass << ", expected " << expect << " (" << errDb << " dB)";
+        report(std::abs(errDb) < 1.0, "end-to-end output gain", m.str());
+    }
+
+    // Full power (input 1.0, volume 10): Bassman (45 W, 4x P10Q 97.2 dB) radiates more
+    // than the Deluxe Reverb (22 W, 1x C12N 101.3 dB): 119.7 vs 114.8 dB by the ratings.
+    auto fullPower = [](RigPreset p) {
+        auto rig = std::make_unique<RigManager>();
+        rig->prepare(48000, 128);
+        rig->setRigPreset(p);
+        rig->setGain(1.f);
+        rig->setNormalVolume(1.f);
+        rig->setReverbMixInstant(0.f);
+        std::vector<float> y(48000), b(128);
+        for (size_t n = 0; n < y.size(); n += 128) {
+            for (size_t i = 0; i < 128; ++i) b[i] = 0.3f * float(std::sin(2 * std::numbers::pi * 440.0 * double(n + i) / 48000.0));
+            rig->processBlock(b.data(), 128);
+            std::copy(b.begin(), b.end(), y.begin() + std::ptrdiff_t(n));
+        }
+        return fundamental(y, 24000, 440.0, 48000.0);
+    };
+    const double bassman = fullPower(RigPreset::Tweed59);
+    const double deluxe = fullPower(RigPreset::Blackface65);
+    std::ostringstream m;
+    m << "Bassman - AB763 at full power = " << 20 * std::log10(bassman / deluxe) << " dB (ratings: +4.9 dB)";
+    report(bassman > deluxe, "Bassman louder than Deluxe Reverb at full power", m.str());
+
+    std::cout << "OUTPUT CALIBRATION SUMMARY: " << failures << " FAILED\n";
+    return failures == 0 ? 0 : 1;
+}
