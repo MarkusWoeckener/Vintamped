@@ -24,7 +24,8 @@
 ### Highlights
 - **C++20 Audio-Engine:** Vollständig echtzeitsicher (`noexcept`, Zero-Heap-Allocations im Audio-Thread).
 - **Wave Digital Filters (WDF):** Nodal K-Method Solver für komplexe nichtlineare Schaltkreise mit Multiport-Adaptoren.
-- **AVX2 SIMD 2D-LUTs:** Vektorisierte bilineare Interpolation für Trioden- und Pentoden-Kennfelder (12AX7, EL34, 6L6GC, 6V6GT, KT66, EL84).
+- **C1-stetige Triodenkennlinien (#48, #51):** Koren-Trioden (12AX7, 12AT7) über das exakte Gesetz aus kubischen Hermite-Tabellen, GE-Herstellerkennfelder (12AX7, 12AY7) bikubisch (Hermite, PCHIP-Steigungen) statt bilinear; Ia, gm und gp ohne Knicke im Tabellenraster.
+- **AVX2 SIMD 2D-LUTs:** Vektorisierte bilineare Interpolation für Pentoden-Kennfelder (EL34, 6L6GC, 6V6GT, KT66, EL84).
 - **Röhren-Netzteildynamik:** Modellierung von GZ34 Röhren- und Halbleiter-Gleichrichtern mit dynamischem B+ Sag und Siebkettendynamik.
 - **3-Stufen Hybrid-Speaker:**
   1. Nichtlineare Klippel-Elektromechanik ($Bl(x), K_{ms}(x), L_e(x,i)$, Schwingspulenhub, thermische Kompression, Gegen-EMK).

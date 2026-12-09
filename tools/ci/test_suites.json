@@ -104,6 +104,9 @@
         "name": "triode_12ax7_tests"
       },
       {
+        "name": "triode_c1_tests"
+      },
+      {
         "name": "bassman_pi_tests"
       },
       {

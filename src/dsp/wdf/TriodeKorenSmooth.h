@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Triode12AX7.h"
+#include "TriodeKorenParameters.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,6 +51,24 @@ public:
         gp = c_ * dg * f - cgdf * kp_ * vgk * vpk * (h * h * h);
     }
 
+    /// As eval, plus the cross derivative gmp = d2Ia/(dVgk dVpk) (Newton predictors, issue #51).
+    inline void evalCross(double vgk, double vpk, double& ia, double& gm, double& gp, double& gmp) const noexcept {
+        if (!(vpk > 0.0)) { ia = gm = gp = gmp = 0.0; return; }
+        const double h = 1.0 / std::sqrt(kvb_ + vpk * vpk);
+        const double h3 = h * h * h;
+        const double x = kp_ * (invMu_ + vgk * h);
+        double f, df, d2f, g, dg;
+        t_->evalF2(x, ex_, f, df, d2f);
+        t_->evalG(vpk, ex_, g, dg);
+        const double cg = c_ * g, cgdf = cg * df;
+        const double dxdv = -kp_ * vgk * vpk * h3;
+        ia = cg * f;
+        gm = cgdf * kp_ * h;
+        gp = c_ * dg * f + cgdf * dxdv;
+        // gm = c*kp * G(v) * F'(x) * h(v), h' = -v*h^3
+        gmp = c_ * kp_ * (dg * df * h + g * d2f * dxdv * h - g * df * vpk * h3);
+    }
+
     [[nodiscard]] inline double current(double vgk, double vpk) const noexcept {
         double ia, gm, gp;
         eval(vgk, vpk, ia, gm, gp);
@@ -71,6 +89,17 @@ public:
     }
 
 private:
+    // softplus(x)^ex with first and second derivative, exact (libm).
+    static void softplusPow2(double x, double ex, double& f, double& df, double& d2f) noexcept {
+        const double ea = std::exp(-std::abs(x));
+        const double sp = std::max(x, 0.0) + std::log1p(ea);
+        const double sig = x >= 0.0 ? 1.0 / (1.0 + ea) : ea / (1.0 + ea);
+        if (!(sp > 0.0)) { f = df = d2f = 0.0; return; }
+        const double spe = std::pow(sp, ex - 1.0);
+        f = spe * sp;
+        df = ex * spe * sig;
+        d2f = ex * spe * (sig * (1.0 - sig) + (ex - 1.0) * sig * sig / sp);
+    }
     // softplus(x)^ex and its slope, exact (libm).
     static void softplusPow(double x, double ex, double& f, double& df) noexcept {
         const double ea = std::exp(-std::abs(x));
@@ -118,8 +147,20 @@ private:
             if (i > last) i = last;
             const double t = u - i;
             const double* p = c.data() + 4 * i;
+            // Estrin form: shorter dependency chain than Horner (the Newton loops are latency-bound).
+            const double t2 = t * t;
+            y = (p[0] + t * p[1]) + t2 * (p[2] + t * p[3]);
+            dy = ((p[1] + 2.0 * t * p[2]) + 3.0 * t2 * p[3]) * invStep;
+        }
+        inline void eval2(double x, double& y, double& dy, double& d2y) const noexcept {
+            const double u = (x - lo) * invStep;
+            int i = static_cast<int>(u);
+            if (i > last) i = last;
+            const double t = u - i;
+            const double* p = c.data() + 4 * i;
             y = p[0] + t * (p[1] + t * (p[2] + t * p[3]));
             dy = (p[1] + t * (2.0 * p[2] + 3.0 * t * p[3])) * invStep;
+            d2y = (2.0 * p[2] + 6.0 * t * p[3]) * invStep * invStep;
         }
     };
 
@@ -141,6 +182,11 @@ private:
             if (x >= kXLo && x < kXMid) [[likely]] { fFine.eval(x, y, dy); return; }
             if (x >= kXMid && x < kXHi) { fCoarse.eval(x, y, dy); return; }
             softplusPow(x, e, y, dy);
+        }
+        inline void evalF2(double x, double e, double& y, double& dy, double& d2y) const noexcept {
+            if (x >= kXLo && x < kXMid) [[likely]] { fFine.eval2(x, y, dy, d2y); return; }
+            if (x >= kXMid && x < kXHi) { fCoarse.eval2(x, y, dy, d2y); return; }
+            softplusPow2(x, e, y, dy, d2y);
         }
         inline void evalG(double v, double e, double& y, double& dy) const noexcept {
             if (v >= kVMid && v < kVHi) [[likely]] { gCoarse.eval(v, y, dy); return; }
