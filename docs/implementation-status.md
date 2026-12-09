@@ -22,7 +22,7 @@ Abgleich mit einem Originalgeraet; ein Hoertest allein schliesst es nicht.
 
 | Modell | Stand | Erledigt | Offen |
 | :--- | :--- | :--- | :--- |
-| Blackface Deluxe AB763 | 88 % (7/8) | 1-7 | 8 |
+| Blackface Deluxe AB763 | 100 % (8/8) | 1-8 | - |
 | Tweed Bassman 5F6-A | 88 % (7/8) | 1-7 | 8 |
 | Bluesbreaker 1962 Tremolo | 75 % (6/8) | 1-5, 7 | 6, 8 |
 | AC30 Top Boost | 75 % (6/8) | 1-4, 6, 7 | 5, 8 |
@@ -45,15 +45,15 @@ Default, 2203). Pedal- und Box-Auswahl bleiben frei. Alte Sessions werden beim
 Laden migriert. Das Plugin zeigt in Kopf- und Fusszeile Version, Branch, Commit,
 lokale Aenderungen und Build-Zeit (PR #38).
 
-## Blackface Deluxe AB763: 88 % (7/8)
+## Blackface Deluxe AB763: 100 % (8/8)
 
 AB763 Deluxe Reverb, beide Kanaele. Werkspreset '65 Blackface laeuft ueber das
 gekoppelte AB763-Vorstufennetz, eine bauteiltreue 12AT7-Phasenumkehrstufe mit
 820R/47R-Gegenkopplung im selben Newton-Schritt und das AB763-Netzteil (GZ34,
-32 uF, 4-H-Drossel, 10k/16uF-Siebkette, -35 V Bias); Sag entsteht aus der Schaltung
+32 uF, 4-H-Drossel, 10k/16uF-Siebkette); Sag entsteht aus der Schaltung
 (#13-#15, PR #26). Seit #30-#32 (PR #36) sind auch Normal-Kanal (V1a, eigene
 Treble/Bass/Volume, Eingang 1/2, Y-Kabel), Tremolo V5 (Phasenschieber-Oszillator,
-Treiber, Neon und LDR am Intensity-Poti, Fussschalter an -55 V) und der
+Treiber, Neon und LDR am Intensity-Poti, Fussschalter am Bias-Siebknoten) und der
 Original-Federhall (V3 12AT7 mit TR4 auf die 8-Ohm-Spule eines Accutronics
 4AB3C1B, dispersives Zweifedermodell auf Datenblattwerte kalibriert, Ruecklauf
 V4a, Reverb-Poti, Hallpedal) im Produktpfad. Damit sind alle Originalbedienelemente
@@ -63,11 +63,22 @@ dort aus. Kein Master, wie im Original. Box: Jensen C12N aus Herstellerkurve (#2
 Abnahmen durch Markus: ASIO/Reaper am 2026-12-08 fuer PR #26 (Paket 7), Hoertest
 der Erweiterung #30-#32 am 2026-12-08 (PR #36).
 
-Grenzen: 6V6-Kennlinie, Ausgangstrafo und Lautsprecherlast bleiben generisch;
-Tank und Roach sind nicht gegen ein Originalteil gemessen; Biasnetz ideal.
+Paket 8, Bauteile und Referenzabgleich (PR #49, Hoerabnahme Markus 2026-12-09 auf e961dff): 6V6GT an
+die RCA-Tabelle gefittet (Anodenspannung als echte Schaltungsgroesse, Schirmgitterstrom
+aus dem Gesetz), Ausgangsuebertrager nach Hammond 1750H (Drop-in fuer 125A1A: 21,4 H,
+428 Ohm, Flusssaettigung), Biasnetz aus dem Schaltplan (470 Ohm, Diode, 25 uF, 10k-Poti,
+10 k). Abgleich gegen Fender-Angaben: 25 W bei 5 % Klirr gegen 22 W (vorher ~6 W),
+Knoten A-D innerhalb 2 % der Spannungstabelle, Bias-Siebknoten -57 V gegen -55 V.
+
+Markus hat am 2026-12-09 entschieden, dass fuer den AB763 der Abgleich gegen die
+Fender-Angaben als Referenzabgleich fuer Paket 8 zaehlt (kein Originalgeraet
+verfuegbar). Mit seiner Hoerabnahme ist Paket 8 erledigt.
+
+Grenzen: Lautsprecherlast ist der Herstellerkurven-Proxy; Tank und Roach sind nicht
+gegen ein Originalteil gemessen.
 Positionen, Quellen und Annahmen: `ab763-component-map.md`.
 
-Erledigt: 1, 2, 3, 4, 5, 6, 7. Offen: 8.
+Erledigt: 1, 2, 3, 4, 5, 6, 7, 8.
 
 ## Tweed Bassman 5F6-A: 88 % (7/8)
 

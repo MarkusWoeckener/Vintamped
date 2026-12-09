@@ -38,7 +38,9 @@ namespace dsp::circuits::preamps {
  */
 class AB763Tremolo {
 public:
-    static constexpr double kBiasTap = -55.0;
+    static constexpr double kBiasTap = -55.0;   // nominal; the AB763 path feeds the simulated bias filter node
+    void setBiasTapVoltage(double v) noexcept { biasTap_ = v; }
+    double getBiasTapVoltage() const noexcept { return biasTap_; }
 
     AB763Tremolo() noexcept { setSpeed(0.5f); setIntensity(0.5f); }
 
@@ -137,6 +139,7 @@ public:
     [[nodiscard]] int getDecimation() const noexcept { return decimation_; }
 
 private:
+    double biasTap_ = kBiasTap;
     enum : int { P = 0, N3, N2, G, L, K1, K2, P2, M, N };
 
     static double audioTaper(double x) noexcept {
@@ -211,7 +214,7 @@ private:
             f[N3] = -iC3 + iC2 + gSpeed_ * vN3 + ig2;
             f[N2] = -iC2 + iC1 + gM * (vN2 - vL);
             f[G]  = -iC1 + gM * (vG - vL) + ig1;
-            f[L]  = gM * (vL - vN2) + gM * (vL - vG) + gSw * vL + gLb * (vL - kBiasTap);
+            f[L]  = gM * (vL - vN2) + gM * (vL - vG) + gSw * vL + gLb * (vL - biasTap_);
             f[K1] = gK1 * vK1 + iCk1 - ia1 - ig1;
             f[K2] = gK2 * vK2 + iCk2 - ia2 - ig2;
             f[P2] = gBuf * (vP2 - vb_) + ia2 - in;

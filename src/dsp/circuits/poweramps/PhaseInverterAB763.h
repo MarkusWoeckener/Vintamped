@@ -1,7 +1,8 @@
 #pragma once
 
 #include "dsp/wdf/Triode12AX7.h"
-#include "Poweramp6V6.h"
+#include "Tube6V6GT.h"
+#include "OutputTransformerFluxCore.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -49,17 +50,23 @@ public:
 
     /**
      * Output stage closing the 820R speaker feedback, solved inside the same
-     * Newton iteration as the PI: two 6V6GT (Poweramp6V6 law, explicit grid
-     * and screen voltages) and the trial output of the OutputTransformer:
-     * secondary = lp + c * (sat(0.5 * Zp * (ipB - ipA)) / n - lp) + emf.
-     * The tube on the 100k plate drives the OT's positive half so that the
-     * loop is negative feedback.
+     * Newton iteration as the PI: two 6V6GT (RCA-fitted Tube6V6GT law, explicit
+     * grid and screen voltages, anode voltage from the OT) and the 1750H/125A1A
+     * output transformer with its flux-dependent core (OutputTransformerFluxCore):
+     *   Vaa  = Zaa * (iD - iM(lambda)),  iD = (ipB - ipA)/2,  lambda trapezoidal
+     *   secondary = lp + c * (Vaa / n - lp) + emf
+     *   anode A = B+ - Rcu*ipA + n*secondary/2,  anode B = B+ - Rcu*ipB - n*secondary/2
+     * (Rcu = half the 428 Ohm primary DCR). The tube on the 100k plate drives
+     * the OT's positive half so that the loop is negative feedback.
      */
     struct OutputLoop {
         double plateSupply = 410.0, screenA = 405.0, screenB = 405.0;
-        double lpState = 0.0, lpCoeff = 1.0, halfPrimary = 3300.0, vSat = 320.0, invTurns = 1.0 / 28.7;
+        double lpState = 0.0, lpCoeff = 1.0, invTurns = 1.0 / 28.7, turns = 28.7;
+        double copperHalf = 214.0;
+        OutputTransformerFluxCore::LoopState core{};
         double emf = 0.0;   // load impedance x speaker back-EMF
     };
+    struct OutputState { double lambda = 0.0, primary = 0.0, screenCurrentA = 0.0, screenCurrentB = 0.0; };
 
     static constexpr double kR82k = 82.0e3, kR100k = 100.0e3, kRk = 470.0, kRtail = 22.0e3;
     static constexpr double kRgrid = 1.0e6, kRshunt = 47.0, kRfb = 820.0;
@@ -67,8 +74,9 @@ public:
     static constexpr double kRgridLaw = 1000.0;
 
     PhaseInverterAB763() noexcept : lut_(make12AT7SectionParams()) { prepare(192000.0); }
+    const OutputState& getOutputState() const noexcept { return outState_; }
 
-    void prepare(double rate) noexcept { (void)Poweramp6V6::GridTermTable::instance(); rate_ = std::max(1000.0, rate); gc_ = 2.0 * kCout * rate_; gc1_ = 2.0 * kCgrid2 * rate_; }
+    void prepare(double rate) noexcept { (void)Tube6V6GT::SpaceTable::instance(); rate_ = std::max(1000.0, rate); gc_ = 2.0 * kCout * rate_; gc1_ = 2.0 * kCgrid2 * rate_; }
 
     // Solve the DC operating point for the given rails and charge all caps.
     void reset(double supply, double bias) noexcept {
@@ -158,7 +166,8 @@ private:
     Result result_{}, dc_{};
     bool converged_ = false, dcMode_ = false;
     static constexpr double kTol = 1.0e-11;
-    double ipGuessA_ = -1.0, ipGuessB_ = -1.0;   // 6V6 load-line Newton starts
+    double ipGuessA_ = -1.0, ipGuessB_ = -1.0;   // 6V6 anode-copper Newton starts
+    OutputState outState_{};
     const OutputLoop* loop_ = nullptr;
     double residual_ = 0.0;
     int iterations_ = 0;
@@ -204,11 +213,17 @@ private:
         double ipA = 0.0, ipB = 0.0, sA = 0.0, sB = 0.0;
         double ia1 = 0, ia2 = 0, ig1 = 0, ig2 = 0;
         converged_ = false;
-        Poweramp6V6::ScreenTerm screenA, screenB;
-        if (loop_ != nullptr) {
-            screenA = Poweramp6V6::ScreenTerm::make(loop_->screenA);
-            screenB = Poweramp6V6::ScreenTerm::make(loop_->screenB);
-        }
+        double lambda = 0.0, vaa = 0.0, ig2A = 0.0, ig2B = 0.0;
+        // Both 6V6GT at the trial secondary S: anode bases B+ +- n*S/2.
+        auto valves = [&](double S) {
+            const auto& L = *loop_;
+            const double half = 0.5 * L.turns * S;
+            const auto a = Tube6V6GT::solveLoaded(o1.vgk, L.screenA, L.plateSupply + half, L.copperHalf, ipGuessA_);
+            const auto b = Tube6V6GT::solveLoaded(o2.vgk, L.screenB, L.plateSupply - half, L.copperHalf, ipGuessB_);
+            ipA = a.ia; ipB = b.ia; ipGuessA_ = ipA; ipGuessB_ = ipB;
+            sA = a.dIdVg; sB = b.dIdVg; ig2A = a.ig2; ig2B = b.ig2;
+            return std::array<double, 2>{a.dIdBase, b.dIdBase};
+        };
         auto evaluate = [&](const V6& x) {
             const double G2 = x[0], K = x[1], P1 = x[2], P2 = x[3], T = x[4], F = x[5], g1 = x[6], S = x[7];
             double gm1, gp1, gm2, gp2;
@@ -236,15 +251,14 @@ private:
             j[5][7] = -gfb;
             if (loop_ != nullptr) {
                 const auto& L = *loop_;
-                Poweramp6V6::compute6V6CurrentAtGridTabulated(o1.vgk, screenA, L.plateSupply, ipA, sA, ipGuessA_); ipGuessA_ = ipA;
-                Poweramp6V6::compute6V6CurrentAtGridTabulated(o2.vgk, screenB, L.plateSupply, ipB, sB, ipGuessB_); ipGuessB_ = ipB;
-                const double vsatDyn = std::max(L.vSat, 20.0);
-                const double v = L.halfPrimary * (ipB - ipA);
-                const double xr = v / vsatDyn, q = 1.0 + xr * xr, rq = 1.0 / std::sqrt(q);
-                const double thev = L.lpState + L.lpCoeff * (v * rq * L.invTurns - L.lpState);
-                const double K = L.lpCoeff * L.invTurns * rq / q * L.halfPrimary;   // d thev / d(ipB - ipA)
+                const auto dBase = valves(S);
+                double dVdiD = 0.0;
+                vaa = OutputTransformerFluxCore::solvePrimary(L.core, 0.5 * (ipB - ipA), lambda, dVdiD);
+                const double thev = L.lpState + L.lpCoeff * (vaa * L.invTurns - L.lpState);
+                const double K = L.lpCoeff * L.invTurns * 0.5 * dVdiD;   // d thev / d(ipB - ipA)
                 f[7] = S - thev - L.emf;
-                j[7][7] = 1.0;
+                // dipA/dS = +n/2 * dBaseA, dipB/dS = -n/2 * dBaseB
+                j[7][7] = 1.0 + K * 0.5 * L.turns * (dBase[0] + dBase[1]);
                 j[7][2] = K * sA * o1.dvgkdp;
                 j[7][3] = -K * sB * o2.dvgkdp;
             } else {
@@ -293,8 +307,9 @@ private:
                 o1 = output(x_[2], co1_, bias, o1.o);
                 o2 = output(x_[3], co2_, bias, o2.o);
                 if (loop_ != nullptr) {
-                    Poweramp6V6::compute6V6CurrentAtGridTabulated(o1.vgk, screenA, loop_->plateSupply, ipA, sA, ipGuessA_); ipGuessA_ = ipA;
-                    Poweramp6V6::compute6V6CurrentAtGridTabulated(o2.vgk, screenB, loop_->plateSupply, ipB, sB, ipGuessB_); ipGuessB_ = ipB;
+                    (void)valves(x_[7]);
+                    double dV = 0.0;
+                    vaa = OutputTransformerFluxCore::solvePrimary(loop_->core, 0.5 * (ipB - ipA), lambda, dV);
                 }
                 ++iterations_;
                 converged_ = true;
@@ -314,6 +329,7 @@ private:
         result_.supplyCurrent = ga1 * (vs - x_[2]) + ga2 * (vs - x_[3]);
         result_.secondary = x_[7];
         result_.plateCurrentA = ipA; result_.plateCurrentB = ipB;
+        if (loop_ != nullptr) outState_ = {lambda, vaa, ig2A, ig2B};
     }
 
     // Generated sparse LU (no pivoting) for the fixed Jacobian pattern; elimination order [6, 7, 0, 1, 2, 3, 4, 5].

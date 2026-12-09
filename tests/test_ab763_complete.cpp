@@ -142,22 +142,41 @@ void testSupplyAgainstDenseReference() {
           "max node error " + fmt(worst * 1e6, 4) + " uV, choke " + fmt(worstChoke * 1e9, 4) + " nA");
 }
 
-// The PI Newton uses the 6V6 law with a tabulated grid term; it must stay
+// The PI Newton uses the 6V6GT law with a tabulated space current; it must stay
 // within 1e-7 (current) and 1e-5 (slope) of the exact law.
 void testTabulated6V6Law() {
     double worst = 0, worstSlope = 0;
-    for (double vs : {300.0, 360.0, 405.0, 420.0}) {
-        const auto st = pa::Poweramp6V6::ScreenTerm::make(vs);
-        for (double vgk = -60.0; vgk < 10.0; vgk += 0.0037) {
-            double a, da, b, db;
-            pa::Poweramp6V6::compute6V6CurrentAtGridExact(vgk, vs, 410.0, a, da);
-            pa::Poweramp6V6::compute6V6CurrentAtGridTabulated(vgk, st, 410.0, b, db);
-            worst = std::max(worst, std::abs(a - b) / std::max(a, 1e-6));
-            worstSlope = std::max(worstSlope, std::abs(da - db) / std::max(std::abs(da), 1e-5));
-        }
+    const auto& t = pa::Tube6V6GT::SpaceTable::instance();
+    for (double e = -45.0; e < 75.0; e += 0.0037) {
+        double a, da, b, db;
+        pa::Tube6V6GT::spaceCurrentExact(e, a, da);
+        t.eval(e, b, db);
+        worst = std::max(worst, std::abs(a - b) / std::max(a, 1e-6));
+        worstSlope = std::max(worstSlope, std::abs(da - db) / std::max(std::abs(da), 1e-5));
     }
-    check(worst < 1e-7 && worstSlope < 1e-5, "Tabulated 6V6 grid term matches the exact law",
+    check(worst < 1e-7 && worstSlope < 1e-5, "Tabulated 6V6GT space current matches the exact law",
           "current " + std::to_string(worst) + ", slope " + std::to_string(worstSlope) + " (relative)");
+}
+
+// 6V6GT law against the RCA table values it was fitted to (docs/reference-data/6v6gt-rca).
+void test6V6AgainstRCA() {
+    struct Row { double va, vs, vg, ia, gm; };
+    const Row rows[] = {{180, 180, -8.5, 0.029, 0.0037}, {250, 250, -12.5, 0.045, 0.0041}, {315, 225, -13.0, 0.034, 0.00375}};
+    double worstI = 0, worstG = 0;
+    for (const auto& r : rows) {
+        const auto x = pa::Tube6V6GT::evaluate(r.vg, r.vs, r.va);
+        worstI = std::max(worstI, std::abs(x.ia / r.ia - 1));
+        worstG = std::max(worstG, std::abs(x.gm / r.gm - 1));
+    }
+    // Push-pull zero-signal pair currents (class AB1 rows).
+    const double ab1 = 2 * pa::Tube6V6GT::evaluate(-15.0, 250, 250).ia, ab2 = 2 * pa::Tube6V6GT::evaluate(-19.0, 285, 285).ia;
+    worstI = std::max({worstI, std::abs(ab1 / 0.070 - 1), std::abs(ab2 / 0.070 - 1)});
+    check(worstI < 0.035 && worstG < 0.07, "6V6GT law vs RCA table: zero-signal anode currents within 3.5 %, gm within 7 %",
+          "Ia " + fmt(100 * worstI, 2) + " %, gm " + fmt(100 * worstG, 2) + " %");
+    // Anode current must not depend on anode voltage below 0 V (no reverse current) and knee is monotone.
+    double prev = -1; bool mono = true;
+    for (double va = -20; va < 450; va += 0.5) { const double i = pa::Tube6V6GT::evaluate(-10, 300, va).ia; mono = mono && i >= prev - 1e-15 && i >= 0; prev = i; }
+    check(mono, "6V6GT anode current non-negative and monotone in the anode voltage");
 }
 
 // ---------------------------------------------------------------------------
@@ -178,10 +197,25 @@ void testIdleRails() {
     check(within(avg.b, 415.0, 0.05), "Node B (screens) vs chart 415 V", fmt(avg.b, 1) + " V");
     check(within(avg.c, 325.0, 0.05), "Node C (PI) vs chart 325 V", fmt(avg.c, 1) + " V");
     check(within(avg.d, 280.0, 0.05), "Node D (preamp) vs chart 280 V", fmt(avg.d, 1) + " V");
-    check(amp.getSupply().getRails().bias == -35.0, "Fixed bias rail -35 V");
+    // Bias network: wiper set to the printed -35 V (service adjustment), filter node predicted.
+    double w = 0, f = 0, wmin = 1e9, wmax = -1e9;
+    const int n = static_cast<int>(kRate / 60.0) * 4;
+    for (int k = 0; k < n; ++k) {
+        (void)amp.processSample(0.0f, 0.0f, pre);
+        const auto& b = amp.getBiasSupply();
+        w += b.getBias(); f += b.getFilter();
+        wmin = std::min(wmin, b.getBias()); wmax = std::max(wmax, b.getBias());
+    }
+    w /= n; f /= n;
+    check(std::abs(w + 35.0) < 0.1, "Bias wiper at the schematic's -35 V (bias pot set like a service adjustment)",
+          fmt(w, 2) + " V, pot " + fmt(amp.getBiasSupply().getPotPosition(), 3) + ", ripple " + fmt((wmax - wmin) * 1e3, 0) + " mV pp");
+    check(f < -48.0 && f > -66.0, "Bias filter node vs printed -55 V tremolo tap (prediction, +-20 % chart tolerance)",
+          fmt(f, 1) + " V");
     const double ip = amp.getQuiescentPlateCurrent();
     check(ip > 0.015 && ip < 0.035, "6V6 idle plate current per tube in a fixed-bias Deluxe range (15..35 mA)",
-          fmt(ip * 1e3, 2) + " mA");
+          fmt(ip * 1e3, 2) + " mA, screen " + fmt(amp.getQuiescentScreenCurrent() * 1e3, 2) + " mA");
+    const double pd = ip * (avg.a - 214.0 * ip);
+    check(pd < 12.0 * 1.0, "6V6 idle anode dissipation within the 12 W rating", fmt(pd, 2) + " W");
 }
 
 // ---------------------------------------------------------------------------
@@ -216,8 +250,7 @@ void testNegativeFeedback() {
         pa::PhaseInverterAB763 pi;
         pi.prepare(kRate);
         pi.reset(325.0, -35.0);
-        pa::OutputTransformer ot(6600.0f, 8.0f, 320.0f);
-        ot.setNominalSupplyVoltage(410.0f);
+        pa::OutputTransformerFluxCore ot(6600.0f, 8.0f, AB763Amplifier::kPrimaryInductance, AB763Amplifier::coreKneeFluxLinkage());
         ot.prepare(kRate);
         double peak = 0;
         bool ok = true;
@@ -225,23 +258,23 @@ void testNegativeFeedback() {
         for (int k = 0; k < n; ++k) {
             const double src = 0.05 * std::sin(2 * kPi * 1000.0 * k / kRate);
             pa::PhaseInverterAB763::OutputLoop L;
-            const auto o = ot.getLoopParameters(410.0f);
             L.plateSupply = 410.0; L.screenA = L.screenB = 405.0;
-            L.lpState = o.lp; L.lpCoeff = o.c; L.halfPrimary = o.halfPrimary; L.vSat = o.vSatDynamic; L.invTurns = o.invTurns;
+            L.lpState = ot.getLowpassState(); L.lpCoeff = ot.getLowpassCoeff();
+            L.turns = ot.getTurnsRatio(); L.invTurns = 1.0 / L.turns; L.copperHalf = 214.0;
+            L.core = ot.loopState();
             double out;
             if (closed) {
                 const auto& r = pi.solveClosedLoop(src, 100e3, 325.0, -35.0, L);
                 out = r.secondary;
+                ot.commitLoop(pi.getOutputState().lambda, pi.getOutputState().primary, out);
             } else {
                 const auto& r = pi.solveTrial(src, 100e3, 0.0, 325.0, -35.0);
-                double ia = 0, ib = 0, s = 0;
-                pa::Poweramp6V6::compute6V6CurrentAtGridExact(r.powerVgk1, 405.0, 410.0, ia, s);
-                pa::Poweramp6V6::compute6V6CurrentAtGridExact(r.powerVgk2, 405.0, 410.0, ib, s);
-                out = ot.peekSample(static_cast<float>(ib), static_cast<float>(ia), 410.0f);
+                const auto a = pa::Tube6V6GT::solveLoaded(r.powerVgk1, 405.0, 410.0, 214.0, -1.0, false);
+                const auto b = pa::Tube6V6GT::solveLoaded(r.powerVgk2, 405.0, 410.0, 214.0, -1.0, false);
+                out = ot.processSample(static_cast<float>(b.ia), static_cast<float>(a.ia));
             }
             ok = ok && pi.converged();
             pi.commit();
-            ot.commitLowpassState(out);
             if (k > n / 2) peak = std::max(peak, std::abs(out));
         }
         return std::make_pair(peak, ok);
@@ -271,19 +304,47 @@ void testCompleteAmp() {
     amp.reset(pre);
     const auto idle = averageRails(amp, pre, 2.0 / 60.0);
 
-    // Hum at idle: 120 Hz component of the secondary.
-    {
+    // Hum at idle. 120 Hz: HV supply ripple (full-wave GZ34), measured with the
+    // bias supply held ripple-free (diagnostic switch), because the bias
+    // sawtooth has its own 120 Hz harmonic. 60 Hz: the half-wave bias supply
+    // (one 25 uF after the diode, as on the schematic) reaches both 6V6 grids
+    // through the 220k returns; the PI's unequal 82k/100k plates make part of it
+    // differential. That is a property of the original circuit, gated as a
+    // prediction (about -55 dB below the rated output voltage).
+    auto hum = [&](bool idealBias, double& h60, double& h120, double& peak) {
+        preamps::BlackfacePreamp p2;
+        p2.prepare(kRate);
+        p2.setVolume(0.6f);
+        p2.setReverbFootswitch(false);
+        AB763Amplifier a2;
+        auto bp = a2.getBiasSupplyMutable().getParameters();
+        bp.ideal = idealBias;
+        a2.getBiasSupplyMutable().setParameters(bp);
+        a2.prepare(kRate);
+        a2.reset(p2);
+        (void)averageRails(a2, p2, 0.2);
         const int n = static_cast<int>(kRate * 0.5);
-        double re = 0, im = 0, peak = 0;
+        double re = 0, im = 0, re60 = 0, im60 = 0;
+        peak = 0;
         for (int k = 0; k < n; ++k) {
-            const double y = amp.processSample(0.0f, 0.0f, pre);
+            const double y = a2.processSample(0.0f, 0.0f, p2);
             re += y * std::cos(2 * kPi * 120.0 * k / kRate);
             im += y * std::sin(2 * kPi * 120.0 * k / kRate);
+            re60 += y * std::cos(2 * kPi * 60.0 * k / kRate);
+            im60 += y * std::sin(2 * kPi * 60.0 * k / kRate);
             peak = std::max(peak, std::abs(y));
         }
-        const double hum = 2.0 * std::hypot(re, im) / n;
-        check(hum < 1e-3 && peak < 5e-3, "Idle output: supply ripple stays below 1 mV at the 8 Ohm tap",
-              "120 Hz " + fmt(hum * 1e6, 1) + " uV, peak " + fmt(peak * 1e3, 3) + " mV");
+        h120 = 2.0 * std::hypot(re, im) / n;
+        h60 = 2.0 * std::hypot(re60, im60) / n;
+    };
+    {
+        double h60, h120, peak;
+        hum(true, h60, h120, peak);
+        check(h120 < 1e-3 && peak < 5e-3, "Idle output: HV supply ripple (120 Hz) below 1 mV at the 8 Ohm tap (ripple-free bias)",
+              "120 Hz " + fmt(h120 * 1e6, 1) + " uV, peak " + fmt(peak * 1e3, 3) + " mV");
+        hum(false, h60, h120, peak);
+        check(h60 < 0.1 && peak < 0.15, "Idle output: hum from the original half-wave bias supply below 100 mV (prediction)",
+              "60 Hz " + fmt(h60 * 1e3, 2) + " mV, 120 Hz " + fmt(h120 * 1e3, 2) + " mV, peak " + fmt(peak * 1e3, 1) + " mV");
     }
 
     // Full drive: sag must come from the circuit.
@@ -303,7 +364,7 @@ void testCompleteAmp() {
     check(amp.getFailures() == fails0, "Full drive: every sample converged", std::to_string(amp.getFailures() - fails0) + " failures");
     check(idle.a - minA > 20.0 && idle.d - minD > 5.0, "Full drive sags nodes A and D (GZ34 + ladder)",
           "A " + fmt(idle.a, 1) + " -> " + fmt(minA, 1) + " V, D " + fmt(idle.d, 1) + " -> " + fmt(minD, 1) + " V");
-    check(peakOut > 5.0 && peakOut < 25.0, "Full drive output in the range of a 22 W / 8 Ohm amp",
+    check(peakOut > 15.0 && peakOut < 30.0, "Full drive output in the range of a 22 W / 8 Ohm amp",
           fmt(peakOut, 2) + " V peak");
     // Newton stops at 1e-11 A residual; through the ~100k driving-point
     // resistance of node Z that is up to ~1 uV, so the gate is 5 uV.
@@ -323,6 +384,56 @@ void testCompleteAmp() {
     check(std::abs(after.plate - idle.a) < 6.0, "Node A recovers within 1.5 s after full drive",
           fmt(after.plate, 1) + " V (idle " + fmt(idle.a, 1) + " V, ripple included)");
     check(alt < 1e-5, "No sample-to-sample (Nyquist) residue after the burst", fmt(alt * 1e6, 3) + " uV");
+}
+
+// ---------------------------------------------------------------------------
+// 5b. Reference: rated output. Fender rates the AB763 Deluxe Reverb at 22 W
+//     RMS at 5 % THD into 8 Ohm (R. Robinette: "rated at 22 watts with 5 %
+//     total harmonic distortion"). The power section (PI, 6V6GT pair, 1750H/
+//     125A1A, feedback, GZ34 supply with sag, bias supply) is driven at the PI
+//     input by a clean 1 kHz source; the output level at which THD reaches 5 %
+//     must lie within +-20 % of 22 W (Fender's own chart tolerance; tube and
+//     mains spread). Before package 8 the generic 6V6/OT reached ~6 W.
+// ---------------------------------------------------------------------------
+void testRatedPower() {
+    preamps::BlackfacePreamp pre;
+    pre.prepare(kRate);
+    auto measure = [&](double a, double& thd, double& sagMin) {
+        AB763Amplifier amp;
+        amp.prepare(kRate);
+        amp.reset(pre);
+        const int n0 = static_cast<int>(kRate * 0.3), n = static_cast<int>(kRate * 0.1);
+        std::vector<double> y;
+        y.reserve(n);
+        sagMin = 1e9;
+        for (int k = 0; k < n0 + n; ++k) {
+            const double v = amp.processPowerSection(a * std::sin(2 * kPi * 1000.0 * k / kRate), 100e3, 0.0f);
+            if (k >= n0) { y.push_back(v); sagMin = std::min(sagMin, amp.getSupply().getRails().plate); }
+        }
+        double h[11] = {};
+        for (int m = 1; m <= 10; ++m) {
+            double re = 0, im = 0;
+            for (int k = 0; k < n; ++k) {
+                const double w = 0.5 - 0.5 * std::cos(2 * kPi * k / n);
+                re += w * y[k] * std::cos(2 * kPi * 1000.0 * m * k / kRate);
+                im += w * y[k] * std::sin(2 * kPi * 1000.0 * m * k / kRate);
+            }
+            h[m] = 4.0 * std::hypot(re, im) / n;
+        }
+        double hs = 0;
+        for (int m = 2; m <= 10; ++m) hs += h[m] * h[m];
+        thd = std::sqrt(hs) / h[1];
+        return h[1] * h[1] / (2.0 * 8.0);
+    };
+    // Bisection on the drive level for THD = 5 %.
+    double lo = 1.0, hi = 6.0, p = 0, thd = 0, sag = 0;
+    for (int it = 0; it < 14; ++it) {
+        const double mid = 0.5 * (lo + hi);
+        p = measure(mid, thd, sag);
+        if (thd < 0.05) lo = mid; else hi = mid;
+    }
+    check(p > 22.0 * 0.8 && p < 22.0 * 1.2, "Rated output: power at 5 % THD within +-20 % of Fender's 22 W",
+          fmt(p, 1) + " W at " + fmt(100 * thd, 2) + " % THD, node A sags to " + fmt(sag, 1) + " V");
 }
 
 // ---------------------------------------------------------------------------
@@ -413,10 +524,12 @@ int main() {
     std::cout << "=== AB763 Deluxe Reverb complete path (issues #13/#14) ===\n";
     testSupplyAgainstDenseReference();
     testTabulated6V6Law();
+    test6V6AgainstRCA();
     testIdleRails();
     testPhaseInverterDC();
     testNegativeFeedback();
     testCompleteAmp();
+    testRatedPower();
     testRouting();
     std::cout << (failures == 0 ? "ALL PASS\n" : "FAILURES: " + std::to_string(failures) + "\n");
     return failures == 0 ? 0 : 1;

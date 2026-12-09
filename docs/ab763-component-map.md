@@ -1,7 +1,8 @@
 # Fender AB763 Deluxe Reverb: Schaltplanposition -> Modell
 
 Stand: 2026-12-08, Issues #13 (gekoppeltes Netz im Produktpfad), #14 (Netzteil),
-#15 (diese Tabelle), #30 (Normal-Kanal), #31 (Tremolo), #32 (Original-Federhall). Fender-Schaltplaene tragen keine Bauteilnummern; die
+#15 (diese Tabelle), #30 (Normal-Kanal), #31 (Tremolo), #32 (Original-Federhall),
+Arbeitspaket 8 (6V6GT, Ausgangsuebertrager, Biasnetz, Referenzabgleich). Fender-Schaltplaene tragen keine Bauteilnummern; die
 Positionen sind daher als Roehrenstufe plus Funktion und gedruckter Wert
 angegeben.
 
@@ -15,8 +16,16 @@ angegeben.
   (Netzteilkondensatoren 2x16 uF an A, 16 uF an B/C/D, 10k-Siebwiderstaende).
 - **[L]** sluckey.com AB763-Layout (Zweitquelle fuer PI- und Netzteilwerte).
 - **[D]** Hammond 194A (Ersatz fuer Fender 125C3A): 4 H, 167 Ohm, 60 mA DC.
-- **[R]** RCA 6V6GT-Datenblatt, Klasse AB1 Gegentakt, Ruhewerte (Schirmgitter-
-  zu Anodenstrom 4 mA : 70 mA fuer das Paar).
+- **[R]** RCA 6V6GT, Betriebswerte-Tabelle (Klasse A1 180/250/315 V, Klasse AB1 Gegentakt
+  250 V/10k und 285 V/8k), tabelliert in TubePad (qsl.net/wd4nka/TOOLS/Manual/6v6gt.html).
+  Fit, Daten und Residuen: `reference-data/6v6gt-rca/`.
+- **[HM]** Hammond 1750H, Drop-in-Ersatz fuer den Fender 125A1A / 022640 (Hammond-Liste
+  1750-Serie; Zeichnung hammfg.com/files/parts/pdf/1750H.pdf): 6600 Ohm CT : 8 Ohm, 20 W,
+  Primaer-DCR 428 Ohm, Sekundaer-DCR 0.410 Ohm, Primaerinduktivitaet 21.4 H (1 kHz, 1 V),
+  Streuinduktivitaet 13.54 mH, 70 Hz - 15 kHz, Klirr < 1 % bei 70 Hz.
+- **[PT]** Hammond 290BX, Ersatz fuer den Deluxe-Reverb-Netztrafo (125P23B / 022749):
+  660 V CT, 138 mA, Biasabgriff 50 V (bei 120 VAC Netz).
+- **[DI]** 1N4007, SPICE-Modell (Is 7.03 nA, N 1.808).
 - **[K]** Koren-Parameter 12AT7 (mu 60, Kp 300, Kvb 300, Kg1 460, Ex 1.35).
 - **[A]** Accutronics Teilenummern- und Spulentabellen (amplifiedparts.com "Accutronics
   Products and Specifications", "Spring Reverb Tanks Explained and Compared"; sound-au.com
@@ -43,10 +52,28 @@ angegeben.
 | Knoten C (PI) | 16 uF | Ladder-Knoten C | [H] |
 | Widerstand C -> D | 10 k | Ladder | [S][H] |
 | Knoten D (Vorstufen) | 16 uF | Ladder-Knoten D | [H] |
-| Biasnetz (Bias-Gleichrichter, Balance-/Bias-Poti, Siebung) | -35 V | ideale Quelle `biasVoltage` | [S] |
+| Biasnetz | siehe Abschnitt Biasnetz | `AB763BiasSupply` | [S][PT] |
 
-Vorhergesagt (nicht gefittet), gemessen im Test `ab763_tests`:
-B 417.1 V, C 332.0 V, D 279.5 V gegen 415 / 325 / 280 V aus [S].
+Vorhergesagt (nicht gefittet), gemessen im Test `ab763_tests` (seit Paket 8 mit den
+Strömen der RCA-6V6GT und dem Biasnetz): A 417.0 V, B 414.4 V, C 330.1 V, D 277.9 V gegen
+~420 / 415 / 325 / 280 V aus [S]. Der Wicklungswiderstand (75 Ohm) wurde nicht neu gefittet.
+
+## Biasnetz (`poweramps/AB763BiasSupply.h`, Paket 8)
+
+| Schaltplanposition | Wert | Modell | Quelle |
+|---|---|---|---|
+| Biasabgriff des Netztrafos | nicht gedruckt | 50 VAC bei 120 VAC Netz (skaliert auf 117 VAC), Wicklung 11 Ohm (**Annahme**: 75 Ohm x 50/330) | [PT] |
+| Vorwiderstand "BIAS 470 1W" | 470 Ohm | in Reihe mit der Diode | [S] |
+| Gleichrichterdiode | Silizium | 1N4007-Shockley, Einweg, Newton nur waehrend der Leitphase | [S][DI] |
+| Siebelko "FILTER 25/50" | 25 uF | trapezoidal, Knoten F (= -55-V-Abgriff fuer das Tremolo) | [S] |
+| Bias-Poti "10K-L" | 10 k, Schleifer = "FIXED BIAS -35V" | Schleiferstellung so, dass W im Leerlauf -35 V hat (Serviceeinstellung) | [S] |
+| Widerstand "10K BIAS" | 10 k | vom Poti-Ende nach Masse | [S] |
+| 6V6-Gitterableitungen | 2 x 220 k an W | Strom (o1 + o2 - 2W)/220k aus dem vorigen Sample | [S] |
+
+Ergebnis (`ab763_tests`): Poti bei 0.23 (Anteil unterhalb des Schleifers), Knoten F -57.0 V
+gegen gedruckte -55 V (Vorhersage), Restwelligkeit am Schleifer 0.93 V Spitze-Spitze (60 Hz,
+Einweg). Der Tremolo-Fussschalter (2.2 M) liegt jetzt am simulierten Knoten F; seine Last
+(~25 uA) wird im Biasnetz vernachlaessigt.
 
 ## Vorstufe Vibrato-Kanal (`preamps/BlackfacePreamp.h`, `preamps/AB763CoupledSystem.h`)
 
@@ -99,7 +126,7 @@ Y-Kabel loeschen sie sich teilweise aus (Test `ab763_channels_tests`).
 | Phasenschieberkette | 0.02 uF, 0.01 uF, 0.01 uF (Anode -> Gitter) | trapezoidal |
 | SPEED | 3M-RA + 100 k nach Masse am 0.02/0.01-Knoten | Reverse-Audio 10 %/90 % |
 | Gitterableitungen | 2 x 1 M zum Fussschalterknoten | |
-| Vibrato-Pedal | geschlossen = an; offen: 2.2 M an -55 V | -55 V als ideale Quelle (Biasabgriff vor dem Bias-Poti) |
+| Vibrato-Pedal | geschlossen = an; offen: 2.2 M an -55 V | Siebknoten F des simulierten Biasnetzes (-57 V, vor dem Bias-Poti) |
 | V5b Treiber | Gitter am 0.02/0.01-Knoten, Kathode 100 k \|\| 25 uF, 10 M an B | |
 | Neonlampe + 100 k Last an B | Roach | Zuenden 70 V, Brennen 55 V + 5 k (Annahme, NE-2-Klasse [N]) |
 | LDR | Roach | 10 k bei 1 mA Neonstrom, Exponent 0.8, 5 M dunkel, 5 ms / 40 ms (Annahme [N]) |
@@ -145,27 +172,55 @@ Tank und koppelt schwach ueber die gemeinsame V4a/V4b-Kathode ein (wie im Origin
 | Gitterstopper 6V6 | 2 x 1.5 k | `kRstopper`, Gitterstrom quadratisch 1 k | [S][L] |
 | Roehre 12AT7 | beide Haelften | Koren-LUT, Parameter [K] | [K] |
 
-## Endstufe (`AB763Amplifier.h`, `poweramps/Poweramp6V6.h`)
+## Endstufe (`AB763Amplifier.h`, `poweramps/Tube6V6GT.h`, `poweramps/OutputTransformerFluxCore.h`)
 
-| Schaltplanposition | Wert | Modell |
-|---|---|---|
-| V8/V9 6V6GT Anoden | Knoten A | `compute6V6CurrentAtGridExact` (bestehendes generisches 6V6-Gesetz) |
-| 6V6-Schirmgitter | Knoten B | Strom = 4/70 des Anodenstroms [R] |
-| Ausgangstrafo 125A1A | 6.6 k : 8 Ohm | `OutputTransformer` (generisch, Saettigung 320 V) |
-| Lautsprecher 1 x 12" | 8 Ohm | bestehende Lautsprecher-/Boxenkette des Plugins |
-| Hallreverb-Treiber V3 12AT7 + Trafo, Tremolo V5 | an Knoten B | Strom aus `getDriverSupplyCurrent()` (V3 und V5) |
+| Schaltplanposition | Wert | Modell | Quelle |
+|---|---|---|---|
+| V8/V9 6V6GT | Knoten A ueber Primaerwicklung | `Tube6V6GT`: an die RCA-Tabelle gefittet (Anodenstroeme +-3 %, Steilheit +-5 %, Innenwiderstand +-5 %, Leistungen +-4 %); Knie und Anodensteigung skalieren mit der Schirmgitterspannung (Child-Gesetz), weil der Deluxe die Schirmgitter mit ~410 V weit ueber der Tabelle (bis 285 V) betreibt | [R] |
+| Anodenspannung | Knoten A - Kupfer - halbe Anode-Anode-Spannung | im PI-Newton: Anode = B+ - 214 Ohm x Ia -/+ n x Sekundaer / 2 | [HM] |
+| 6V6-Schirmgitter | Knoten B ueber 470 Ohm 1 W | Schirmgitterstrom aus dem Roehrengesetz, Spannungsabfall mit dem Strom des vorigen Samples | [S][R] |
+| Ausgangstrafo 125A1A | 6.6 k CT : 8 Ohm | `OutputTransformerFluxCore`: Lp 21.4 H, Kernknie aus 20 W und < 1 % bei 70 Hz, Primaer-DCR 428 Ohm (2 x 214), 16-kHz-Tiefpass | [HM] |
+| Lautsprecher 1 x 12" | 8 Ohm | bestehende Lautsprecher-/Boxenkette des Plugins (Jensen-C12N-Proxy, #21) | |
+| Hallreverb-Treiber V3 12AT7 + Trafo, Tremolo V5 | an Knoten B | Strom aus `getDriverSupplyCurrent()` (V3 und V5) | |
+
+Ruhepunkt: 27.4 mA Anode, 2.15 mA Schirmgitter je Roehre bei -35 V, 11.3 W Anodenverlust
+(Nennwert 12 W). Fender-Deluxe-Reverb laufen bekanntlich nahe am Grenzwert.
+
+## Referenzabgleich (Arbeitspaket 8, `ab763_tests`)
+
+| Groesse | Referenz | Modell | Anmerkung |
+|---|---|---|---|
+| Knoten A / B / C / D | ~420 / 415 / 325 / 280 V [S] | 417.0 / 414.4 / 330.1 / 277.9 V | nur A gefittet (Wicklungswiderstand) |
+| Bias Schleifer / Siebknoten | -35 / -55 V [S] | -35.0 (eingestellt) / -57.0 V | F ist Vorhersage |
+| Nennleistung bei 5 % Klirr, 8 Ohm | 22 W (Fender, nach Robinette) | 25.0 W (1 kHz, Leistungsteil mit Netzteilsag) | Gate +-20 % |
+| Frueheres generisches Modell | | ~6 W | |
+
+Die Leistung misst `processPowerSection` (PI-Eingang aus einer sauberen Quelle, alle
+Stufen ab dem PI einschliesslich Netzteil und Bias). Die Vorstufe ist ausgenommen, weil
+ihre bilineare 12AX7-Tabelle bei kleinen Pegeln einen von der Versorgungsspannung
+abhaengigen k2-Anteil erzeugt (bis 5 % bei Knoten D = 278 V, Issue #48).
+
+Brumm im Leerlauf (Vorhersage): 34 mV bei 60 Hz am 8-Ohm-Abgriff (etwa -55 dB unter der
+Nennausgangsspannung). Ursache ist die Einweg-Biasversorgung mit nur einem 25-uF-Elko: die
+Restwelligkeit erreicht beide 6V6-Gitter, und die ungleichen PI-Anoden (82k/100k) machen
+einen Teil davon gegenphasig. Mit welligkeitsfreiem Bias bleibt der 120-Hz-Anteil aus dem
+Hochspannungsteil bei 0.2 mV.
 
 ## Offen (nicht oder nur ersatzweise modelliert)
 
 - **Tank und Roach**: nicht gegen ein Originalteil gemessen. Federlaufzeiten (welche zwei),
   Dispersion, Hochtonabklingen, Saettigungsform, Neon- und LDR-Kennwerte sind Annahmen auf
   Datenblattbasis (siehe oben). TR4 Primaer-DC 1.5 k und 25 H bleiben Ersatzwerte.
-- **Biasnetz**: ideale -35-V-Quelle statt Biasgleichrichter mit Siebung und
-  Balance-/Bias-Poti; der -55-V-Abgriff fuer das Tremolo ist ebenfalls ideal.
-- **6V6GT-Kennlinie, Ausgangstrafo, Lautsprecher**: bestehende generische
-  Modelle; Schirmgitterstrom ueber festes Verhaeltnis statt Tetrodengesetz.
+- **6V6GT**: keine digitalisierte Kennlinienschar; Knieform aus Leistungs- und
+  Maximalstromangaben der Tabelle. Steuergitterstrom generisch (1 mA bei 1 V).
+- **Ausgangstrafo**: Werte des Hammond 1750H (Drop-in), nicht des Originals vermessen;
+  Sekundaer-DCR 0.41 Ohm und Streuinduktivitaet nur ueber den 16-kHz-Tiefpass.
+- **Biasabgriff**: Spannung aus dem Ersatztrafo (Hammond 290BX), Wicklungswiderstand
+  angenommen; Tremolo-Last am Biasnetz vernachlaessigt.
+- **Lautsprecher**: Proxy aus Herstellerkurven (#21), kein vermessenes Original.
 - **Netztrafo**: Wicklungswiderstand gefittet, keine Streuinduktivitaet;
   Heizwicklung und Netzschalter/Standby nicht modelliert.
 - **Kopplung Netzteil**: Laststroeme gehen mit einem Sample (5.2 us bei 192 kHz)
   Verzoegerung in die Siebkette ein.
-- **Originalgeraetabgleich und Hoerabnahme** stehen aus (Arbeitspaket 8).
+- **Hoerabnahme** von Paket 8: Markus, 2026-12-09 (e961dff, PR #49). Ein Abgleich gegen ein vermessenes Originalgeraet
+  ist mangels Geraet nicht moeglich; der Referenzabgleich nutzt die Fender-Angaben (oben).
