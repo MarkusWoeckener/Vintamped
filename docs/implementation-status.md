@@ -70,8 +70,12 @@ aus dem Gesetz), Ausgangsuebertrager nach Hammond 1750H (Drop-in fuer 125A1A: 21
 10 k). Abgleich gegen Fender-Angaben: 25 W bei 5 % Klirr gegen 22 W (vorher ~6 W),
 Knoten A-D innerhalb 2 % der Spannungstabelle, Bias-Siebknoten -57 V gegen -55 V.
 
+Markus hat am 2026-12-09 entschieden, dass fuer den AB763 der Abgleich gegen die
+Fender-Angaben als Referenzabgleich fuer Paket 8 zaehlt (kein Originalgeraet
+verfuegbar). Paket 8 ist damit erledigt, sobald sein Hoertest dieses PRs positiv ist.
+
 Grenzen: Lautsprecherlast ist der Herstellerkurven-Proxy; Tank und Roach sind nicht
-gegen ein Originalteil gemessen; ein Abgleich mit einem Originalgeraet fehlt.
+gegen ein Originalteil gemessen.
 Positionen, Quellen und Annahmen: `ab763-component-map.md`.
 
 Erledigt: 1, 2, 3, 4, 5, 6, 7. Offen: 8.
