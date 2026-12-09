@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/wdf/Triode12AX7.h"
+#include "dsp/wdf/TriodeKorenSmooth.h"
 #include "dsp/circuits/ToneStack.h"
 #include "dsp/circuits/preamps/AB763CoupledSystem.h"
 #include "dsp/circuits/preamps/AB763Tremolo.h"
@@ -51,7 +52,8 @@ private:
  * Used for the AB763 V2a input stage, whose plate drives the tone stack directly. Grid,
  * cathode and plate are solved simultaneously (Newton, trapezoidal cathode capacitor), so the
  * stage has no float dead band or period-2 residue that the supply ripple could excite.
- * Same 12AX7 Koren LUT and quadratic 1k grid-conduction law as the other preamp stages.
+ * 12AX7 Koren law via the C1 TriodeKorenSmooth (issue #48) and the quadratic 1k grid-conduction
+ * law, as in the coupled AB763 preamp network.
  */
 class AB763TriodeStage {
 public:
@@ -93,7 +95,7 @@ private:
     double ra_, rk_, ck_, rg_;
     double gc_ = 0.0, capV_ = 0.0, capI_ = 0.0, vb_ = 280.0, vp0_ = 180.0, ia0_ = 0.0;
     std::array<double, 3> x_{0.0, 1.0, 180.0};   // grid, cathode, plate
-    wdf::Triode2DLUT lut_{};
+    wdf::TriodeKorenSmooth tube_{};
 
     void solve(double vin, int limit) noexcept {
         const double gg = 1.0 / rg_, gk = 1.0 / rk_, ga = 1.0 / ra_;
@@ -101,7 +103,7 @@ private:
         for (int it = 0; it < limit; ++it) {
             const double vg = x_[0], vk = x_[1], vp = x_[2];
             double ia, gm, gp;
-            lut_.lookupIaAndDerivativesDouble(vg - vk, std::max(vp - vk, 0.0), ia, gm, gp);
+            tube_.eval(vg - vk, std::max(vp - vk, 0.0), ia, gm, gp);
             const double v = vg - vk;
             const double ig = v > 0.0 ? v * v / 1000.0 : 0.0, s = v > 0.0 ? 2.0 * v / 1000.0 : 0.0;
             const double f0 = gg * (vg - vin) + ig;

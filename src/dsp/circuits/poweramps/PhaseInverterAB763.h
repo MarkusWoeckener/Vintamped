@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/wdf/Triode12AX7.h"
+#include "dsp/wdf/TriodeKorenSmooth.h"
 #include "Tube6V6GT.h"
 #include "OutputTransformerFluxCore.h"
 #include <algorithm>
@@ -73,7 +74,7 @@ public:
     static constexpr double kCgrid2 = 0.1e-6, kCout = 0.1e-6, kRpower = 220.0e3, kRstopper = 1.5e3;
     static constexpr double kRgridLaw = 1000.0;
 
-    PhaseInverterAB763() noexcept : lut_(make12AT7SectionParams()) { prepare(192000.0); }
+    PhaseInverterAB763() noexcept : tube_(make12AT7SectionParams()) { prepare(192000.0); }
     const OutputState& getOutputState() const noexcept { return outState_; }
 
     void prepare(double rate) noexcept { (void)Tube6V6GT::SpaceTable::instance(); rate_ = std::max(1000.0, rate); gc_ = 2.0 * kCout * rate_; gc1_ = 2.0 * kCgrid2 * rate_; }
@@ -158,7 +159,7 @@ public:
 private:
     using V6 = std::array<double, 8>;
     using M6 = std::array<V6, 8>;
-    wdf::Triode2DLUT lut_;
+    wdf::TriodeKorenSmooth tube_;
     double rate_ = 192000.0, gc_ = 0.0, gc1_ = 0.0;
     Cap c1_{}, co1_{}, co2_{};
     V6 x_{}, committed_{}, previous_{};
@@ -227,8 +228,8 @@ private:
         auto evaluate = [&](const V6& x) {
             const double G2 = x[0], K = x[1], P1 = x[2], P2 = x[3], T = x[4], F = x[5], g1 = x[6], S = x[7];
             double gm1, gp1, gm2, gp2;
-            lut_.lookupIaAndDerivativesDouble(g1 - K, P1 - K, ia1, gm1, gp1);
-            lut_.lookupIaAndDerivativesDouble(G2 - K, P2 - K, ia2, gm2, gp2);
+            tube_.eval(g1 - K, P1 - K, ia1, gm1, gp1);
+            tube_.eval(G2 - K, P2 - K, ia2, gm2, gp2);
             const double v1 = g1 - K, v2 = G2 - K;
             ig1 = v1 > 0 ? v1 * v1 / kRgridLaw : 0.0; const double s1 = v1 > 0 ? 2 * v1 / kRgridLaw : 0.0;
             ig2 = v2 > 0 ? v2 * v2 / kRgridLaw : 0.0; const double s2 = v2 > 0 ? 2 * v2 / kRgridLaw : 0.0;

@@ -170,7 +170,7 @@ Tank und koppelt schwach ueber die gemeinsame V4a/V4b-Kathode ein (wie im Origin
 | Auskopplung zu den 6V6 | 2 x 0.1 uF | `kCout` | [S][L] |
 | Gitterableitung 6V6 zum Bias | 2 x 220 k | `kRpower` | [S][L] |
 | Gitterstopper 6V6 | 2 x 1.5 k | `kRstopper`, Gitterstrom quadratisch 1 k | [S][L] |
-| Roehre 12AT7 | beide Haelften | Koren-LUT, Parameter [K] | [K] |
+| Roehre 12AT7 | beide Haelften | Koren-Gesetz (`TriodeKorenSmooth`, C1), Parameter [K] | [K] |
 
 ## Endstufe (`AB763Amplifier.h`, `poweramps/Tube6V6GT.h`, `poweramps/OutputTransformerFluxCore.h`)
 
@@ -196,9 +196,18 @@ Ruhepunkt: 27.4 mA Anode, 2.15 mA Schirmgitter je Roehre bei -35 V, 11.3 W Anode
 | Frueheres generisches Modell | | ~6 W | |
 
 Die Leistung misst `processPowerSection` (PI-Eingang aus einer sauberen Quelle, alle
-Stufen ab dem PI einschliesslich Netzteil und Bias). Die Vorstufe ist ausgenommen, weil
-ihre bilineare 12AX7-Tabelle bei kleinen Pegeln einen von der Versorgungsspannung
-abhaengigen k2-Anteil erzeugt (bis 5 % bei Knoten D = 278 V, Issue #48).
+Stufen ab dem PI einschliesslich Netzteil und Bias). Die Vorstufe ist ausgenommen, damit
+die Messung nur den Leistungsteil bewertet.
+
+Roehrengesetz der Vorstufe und des PI (Issue #48): Alle AB763-Trioden (V1a, V2a, V1b, V2b,
+V4a, V4b, V5, PI-12AT7) werten das Koren-Gesetz ueber `wdf::TriodeKorenSmooth` aus:
+`Ia = c * Vpk^Ex * softplus(x)^Ex`, beide Faktoren aus kubischen Hermite-Tabellen mit exakten
+Knotensteigungen (C1-stetig, relativ < 1e-7 zum exakten Gesetz, Steigungen < 1e-6). Die
+fruehere bilineare 256x256-Tabelle war nur C0; ihre Knicke im 1,96-V-Anodenraster liessen
+den Kleinsignalklirr am PI-Eingang mit der Versorgung schwanken (k2 0,1 ... 4,9 % ueber
+Knoten D = 270 ... 285 V). Jetzt: k2 0,206 ... 0,215 %, k3 < 0,002 %, Verstaerkung
+0,2007 ... 0,2036 V bei 10 mV / 1 kHz, VOLUME 0,3 (Gate in `ab763_tests`). Der
+Hall-Treiber V3 (`wdf::TriodeStage`, 12AT7 parallel) nutzt weiter die Tabelle.
 
 Brumm im Leerlauf (Vorhersage): 34 mV bei 60 Hz am 8-Ohm-Abgriff (etwa -55 dB unter der
 Nennausgangsspannung). Ursache ist die Einweg-Biasversorgung mit nur einem 25-uF-Elko: die
