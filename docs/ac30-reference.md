@@ -71,22 +71,31 @@ Sag, rail ripple and bias shift come only from these parts; there is no sag curv
 
 | Quantity | Printed | Model |
 |---|---|---|
-| 320 V node | 320 V | 319.6 V |
-| V1 node | 290 V | 297.4 V |
-| Top Boost node | 290 V | 277.5 V |
-| PI anodes | 230 V | 226.8 V |
-| PI cathodes | 56.5 V | 62.0 V (+9.7 %) |
-| PI tail | 55 V | 60.4 V (+9.9 %) |
-| EL84 cathode, quiescent | 10 V | 10.5 V |
-| EL84 cathode at 30 W | 12.5 V | 11.9 V at 34 W (5 % THD) |
-| V1 cathode / anode | 1.6 / 170 V | 1.50 / 180 V |
+| 320 V node | 320 V | 319.9 V |
+| V1 node | 290 V | 297.7 V |
+| Top Boost node | 290 V | 277.9 V |
+| PI anodes | 230 V | 227.0 V |
+| PI cathodes | 56.5 V | 62.1 V (+9.8 %) |
+| PI tail | 55 V | 60.5 V (+10.0 %, tested at 11 %) |
+| EL84 cathode, quiescent | 10 V | 10.4 V |
+| EL84 cathode at 30 W | 12.5 V | 11.7 V at 30 W |
+| V1 cathode / anode | 1.6 / 170 V | 1.50 / 180.0 V |
 | V2a anode, V2b cathode | 180 / 180 V | 185.8 / 185.4 V |
-| Rated output | 30 W | 34 W at 5 % THD |
+| Rated output | 30 W | 30 W at 5.6 % THD; 39.7 W at full drive (11 % THD) |
 
 The printed values are valve-voltmeter readings without a stated tolerance; the
 tests use +-10 %. The PI cathode/tail sit at the edge of that: the nominal GE
 12AX7 table draws about 10 % more tail current at this operating point than the
-valve that was measured in 1964.
+valve that was measured in 1964. Since the EL84 refit (#46) the EL84s draw 0.4 mA
+less, the rails rise by about 0.1 V and the tail lands at +10.0 %; that node is
+tested at 11 % until the tail current is fixed (issue #53; Markus agreed 2026-12-09).
+
+The sheet prints the rating (30 W) and the EL84 cathode at that output, but no
+distortion figure. The test drives the stage to 30 W and checks the cathode there.
+The old definition "power at 5 % THD" is not usable: the crossover distortion of
+this zero-NFB stage sits at 5-6 % over a wide middle range, so that point jumped
+from 33 W to 18 W with the #46 refit while the power at any given drive stayed
+the same (full drive 39.8 W before, 39.7 W after).
 
 The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
 5 kHz) matches an independent complex nodal calculation of the same netlist within
@@ -128,13 +137,14 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   stoppers limits the grid current, not the law: kGridK x0.25 / x4 changes the
   output by -37 / -42 dB or less (null, resistive and voice-coil load) and the
   cathode bias by 0.2 V or less (`docs/reference-data/ac30-spice/sensitivity.py`).
-- The EL84 law is also checked under drive against the Philips push-pull tables
-  (2x EL84, 8k a-a, 250 V and 300 V; `tests/test_ac30_output.cpp`). Class AB with
-  Rk 130 R (cathode bias, as in the AC30): anode current per valve within 6 %,
-  output power within 6.7 %, quiescent screen current within 2.6 %; under full drive
-  the screen current is up to 27 % high. Class B with fixed bias exposes a real
-  deviation near cutoff: quiescent anode current 32-44 % high and output power
-  19-23 % high (issue #46, needs a refit and a listening test).
+- The EL84 law is fitted to the Mullard sheets and the Philips push-pull tables
+  (2x EL84, 8k a-a, 250 V and 300 V; issue #46) and checked in
+  `tests/test_ac30_output.cpp`. Class AB with Rk 130 R (cathode bias, as in the
+  AC30): anode current per valve within 6.4 %, output power within 7.1 %,
+  quiescent screen current within 4.3 %, under full drive the screen current up to
+  21 % high. Class B with fixed bias (near cutoff): anode current within 7.3 %
+  (before #46: 32-44 % high). Class B output power stays about 20 % high; Mullard's
+  own anode family implies the same, so the two sheets disagree there.
 - Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the V1 coupling
   load is not fed back into the V1 solve.
 - Pot taper: the project's audio-log approximation (w^3).

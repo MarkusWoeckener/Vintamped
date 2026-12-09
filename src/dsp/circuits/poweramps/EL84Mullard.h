@@ -7,30 +7,36 @@
 namespace dsp::circuits::poweramps {
 
 /**
- * @brief EL84 output pentode law fitted to the Mullard EL84 Issue 1 data sheets.
+ * @brief EL84 output pentode law fitted to the Mullard EL84 Issue 1 data sheets
+ *        and the Philips EL84 push-pull tables.
  *
- * Source: Mullard "EL84 Output Pentode", Issue 1, sheets 454-1 .. 454-4 (scans
- * published at voxac30.org.uk/vox_ac30_mullard_el84.html). Fit data, pixel
- * calibration and residuals: docs/reference-data/el84-mullard/.
+ * Sources: Mullard "EL84 Output Pentode", Issue 1, sheets 454-1 .. 454-4 (scans
+ * published at voxac30.org.uk/vox_ac30_mullard_el84.html); Philips EL84 sheet 4
+ * (3.3.1955), push-pull operating characteristics class AB / class B. Fit data,
+ * script and residuals: docs/reference-data/el84-mullard/.
  *
- * Anchors (sheet 454-1/454-2 table values; Markus' rule for power valves:
- * table values are the reference, curve families only shape the knee):
- *   Va=Vg2=250 V, Vg1=-7.3 V : Ia 48 mA, Ig2 5.5 mA, gm 11.3 mA/V, ra 38 k
- *   Va=250, Vg2=210, Vg1=-6.4: Ia 36 mA, Ig2 3.9 mA
- *   Va=Vg2=250, Vg1=-8.4     : Ia 36 mA, Ig2 4.1 mA
- *   push-pull Rk=130 (two valves), 250/250 V: Ia0 2x31, Ig2 2x3.5 mA
- *   push-pull Rk=130, 300/300 V           : Ia0 2x36, Ig2 2x4 mA
- * Knee shape: sheet 454-3 anode family (Vg2=250 V) and 454-4 transfer curves.
+ * Table values are the reference (Markus' rule for power valves); curve families
+ * only shape the knee:
+ *   Mullard 454-1: Va=Vg2=250 V, Vg1=-7.3 V: Ia 48 mA, Ig2 5.5 mA, gm 11.3 mA/V, ra 38 k;
+ *                  Va=250, Vg2=210, Vg1=-6.4: Ia 36, Ig2 3.9; Va=Vg2=250, Vg1=-8.4: Ia 36, Ig2 4.1
+ *   Mullard 454-2: push-pull Rk=130 (two valves), 250 V: 2x31 / 2x3.5 mA; 300 V: 2x36 / 2x4 mA
+ *   Philips sheet 4: two valves, 8k a-a, class AB (Rk 130) and class B (fixed bias
+ *                  -11.6 V / -14.7 V), quiescent and driven (Ia, Ig2, Wo)
+ * Knee shape: Mullard 454-3 anode family (Vg2=250 V) and 454-4 transfer curves.
  *
  * Law (all voltages relative to cathode):
- *   E   = Vg1 + Vg2/mu,  Es = s*ln(1+exp(E/s))
+ *   E   = Vg1 + Vg2/mu + c,  Es = s*ln(1+exp(E/s))
  *   Ik  = G*Es^ex                               (space current)
  *   kn  = (2/pi)*atan(Va/kvb)                   (anode knee)
  *   Ia  = Ik*(1-r0)*kn*(1+Va/Vl)
- *   Ig2 = Ik*(1-(1-r0)*kn)                      (current not taken by the anode goes to g2)
- * Result: table anchors within 2.2 %, gm 11.32 mA/V, ra 44 k (sheet 38 k),
- * 454-3 readings within 3.5 mA (reading uncertainty 2.5 mA), push-pull
- * quiescent within 1 mA.
+ *   Ig2 = Ik*(r0 + kd*(1-r0)*(1-kn))
+ * Issue #46 added the offset c and the screen share kd (kd fitted to 1.009, i.e.
+ * Ia+Ig2 = Ik within 1 %) and took the Philips tables into the fit: before, the
+ * law carried 32-44 % too much current near cutoff (class B quiescent).
+ * Result: 454-1 Ia within 1.7 %, Ig2 within 4.8 %, gm 11.75 mA/V, ra 31 k (sheet
+ * 38 k), 454-3 readings within 5.3 mA; Philips class AB Ia within 6.4 %, power
+ * within 7.1 %; class B Ia within 7.3 %, power 20 % high (Mullard's 454-3 family
+ * itself implies about 12.5 W where Philips prints 11 W).
  *
  * Control-grid current is not on the sheets. Neither Mullard 454-1..4 nor the
  * Philips EL84 sheets (1955/57) nor Tesla (1959) publish positive-grid curves;
@@ -45,13 +51,15 @@ namespace dsp::circuits::poweramps {
  * (docs/reference-data/ac30-spice/sensitivity.py).
  */
 struct EL84Mullard {
-    static constexpr double kMu = 19.847952054913552;
-    static constexpr double kG = 0.0038620033773185897;
-    static constexpr double kEx = 1.479989279359479;
-    static constexpr double kS = 2.580745789845475;
-    static constexpr double kR0 = 0.0836253866053511;
-    static constexpr double kKvb = 11.221184654678433;
-    static constexpr double kVl = 2586.9307191159105;
+    static constexpr double kMu = 20.620027527817157;
+    static constexpr double kG = 0.002704188650159398;
+    static constexpr double kEx = 1.5601762699807593;
+    static constexpr double kS = 1.7330996870982192;
+    static constexpr double kR0 = 0.09136926016621562;
+    static constexpr double kKvb = 10.114796425400812;
+    static constexpr double kVl = 1538.5055539546574;
+    static constexpr double kC = 1.3422825242567398;   // V, cutoff offset (issue #46)
+    static constexpr double kKd = 1.009026439195584;  // screen share of the knee current (issue #46)
     static constexpr double kGridK = 1.0e-3; // A/V^2 per valve, generic boundary
     static constexpr double kVaSoft = 0.25;  // V, smoothing of the anode-voltage clamp at 0 V
 
@@ -64,7 +72,7 @@ struct EL84Mullard {
     /// vg = Vg1k, vs = Vg2k, va = Vak (single valve).
     [[nodiscard]] static inline Result evaluate(double vg, double vs, double va) noexcept {
         Result r;
-        const double e = vg + vs / kMu;
+        const double e = vg + vs / kMu + kC;
         const double z = e / kS;
         double es, des; // Es and dEs/dE
         if (z > 30.0) { es = e; des = 1.0; }
@@ -92,11 +100,11 @@ struct EL84Mullard {
         r.dIa_dVg = dik * a;
         r.dIa_dVs = dik * a / kMu;
         r.dIa_dVa = ik * dA;
-        const double b = 1.0 - (1.0 - kR0) * kn;
+        const double b = kR0 + kKd * (1.0 - kR0) * (1.0 - kn);
         r.ig2 = ik * b;
         r.dIs_dVg = dik * b;
         r.dIs_dVs = dik * b / kMu;
-        r.dIs_dVa = -ik * (1.0 - kR0) * dkn;
+        r.dIs_dVa = -ik * kKd * (1.0 - kR0) * dkn;
         return r;
     }
 
