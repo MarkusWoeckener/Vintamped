@@ -84,9 +84,17 @@ public:
         double fu = a0s * dP0 + a1s * dP1 + b0s * dQ0 + b1s * dQ1;
         double fv = da0s * P0 + da1s * P1 + db0s * Q0 + db1s * Q1;
         double fuv = da0s * dP0 + da1s * dP1 + db0s * dQ0 + db1s * dQ1;
-        // Linear continuation beyond the upper table edges (value and gradient continuous).
-        if (u > uc) { f += fu * (u - uc); fuv = 0.0; }
-        if (v > vc) { f += fv * (v - vc); fuv = 0.0; }
+        // Linear continuation beyond the upper table edges: f = F(edge) + grad F(edge) . (outside
+        // distance). Its derivatives are taken of that expression, so the Jacobian stays consistent:
+        // beyond one edge the edge gradient still varies along that edge (mixed term), beyond both
+        // the corner gradient is constant.
+        const double du = u - uc, dv = v - vc;
+        if (du > 0.0 || dv > 0.0) {
+            f += fu * du + fv * dv;
+            if (du > 0.0 && dv > 0.0) { fuv = 0.0; }
+            else if (dv > 0.0) { fu += fuv * dv; }   // f = F(u,vc) + Fv(u,vc)*dv
+            else { fv += fuv * du; }                  // f = F(uc,v) + Fu(uc,v)*du
+        }
         if (!(f > 0.0)) { ia = gm = gp = gmp = 0.0; return; }
         ia = f;
         gm = fu * kUg;

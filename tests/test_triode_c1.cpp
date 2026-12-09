@@ -207,6 +207,23 @@ void testManufacturerTable(const std::string& name, const dsp::wdf::TriodeKorenP
             bad += !(std::isfinite(i) && std::isfinite(m) && std::isfinite(g) && i >= 0);
             worstNeg = std::min({worstNeg, m, g});
         }
+    // 4. Outside the table the returned slopes are the derivatives of the returned current
+    //    (consistent Jacobian for the Newton solvers), checked by central differences.
+    double worstFd = 0;
+    for (double vg : {-12.83, -4.0, -1.0, 0.0, 3.0, 7.5, 9.0})
+        for (double vp : {120.0, 350.0, 520.0, 550.0, 700.0}) {
+            if (vg <= 6.0 && vp <= 500.0) continue;
+            double i, m, g;
+            lut.lookupIaAndDerivativesDouble(vg, vp, i, m, g);
+            const double hg = 1e-4, hp = 1e-3;
+            const double fdm = (lut.lookupIaDouble(vg + hg, vp) - lut.lookupIaDouble(vg - hg, vp)) / (2 * hg);
+            const double fdp = (lut.lookupIaDouble(vg, vp + hp) - lut.lookupIaDouble(vg, vp - hp)) / (2 * hp);
+            if (i <= 0) continue;
+            const double scale = std::max({std::abs(m), std::abs(fdm), 1e-6});
+            const double scaleP = std::max({std::abs(g), std::abs(fdp), 1e-7});
+            worstFd = std::max({worstFd, std::abs(m - fdm) / scale, std::abs(g - fdp) / scaleP});
+        }
+    check(worstFd < 1e-4, name + ": edge continuation slopes match finite differences", fmt(worstFd * 1e6, 2) + "e-6 relative");
     check(bad == 0 && worstNeg > -1e-7, name + ": current finite and non-negative, gm/gp not below -1e-7 S",
           std::to_string(bad) + " bad points, most negative slope " + fmt(worstNeg * 1e9, 2) + " nS");
 }
