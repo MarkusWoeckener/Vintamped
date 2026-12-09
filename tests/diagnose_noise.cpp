@@ -11,7 +11,7 @@ int main() {
     dsp::circuits::RigManager rig;
     rig.prepare(sampleRate, 64);
 
-    auto testPreset = [&](const std::string& name, dsp::circuits::RigPreset preset) {
+    auto testPreset = [&](const std::string& name, dsp::circuits::RigPreset preset, double rippleHz = 0.0) {
         rig.reset();
         rig.setRigPreset(preset);
 
@@ -71,7 +71,19 @@ int main() {
                     double nearestH = std::round(h);
                     double diff = std::abs(h - nearestH) * 82.41;
                     bool isHarmonic = (diff < 3.0);
-                    if (!isHarmonic) {
+                    // Supply-ripple intermodulation (#56, Markus 2026-12-09): the
+                    // full-wave rectified HT ripple (2x mains) modulates the output
+                    // stage, so the original amp shows sidebands n*f0 +/- ripple and
+                    // +/- 2*ripple. Circuit behaviour, not a numerical artefact. Only
+                    // presets whose supply is simulated from the mains pass rippleHz.
+                    bool isRippleSideband = false;
+                    if (rippleHz > 0.0) {
+                        for (double k : {-2.0, -1.0, 1.0, 2.0}) {
+                            const double g = (f - k * rippleHz) / 82.41;
+                            if (std::abs(g - std::round(g)) * 82.41 < 3.0) isRippleSideband = true;
+                        }
+                    }
+                    if (!isHarmonic && !isRippleSideband) {
                         parasiticCount++;
                         if (db > maxParasiticDb) {
                             maxParasiticDb = db;
@@ -96,7 +108,8 @@ int main() {
     testPreset("Rig 4: JCM800 High Gain", dsp::circuits::RigPreset::JCM800HighGain);
     testPreset("Rig 3: Blackface 65", dsp::circuits::RigPreset::Blackface65);
     testPreset("Rig 1: Bluesbreaker 62", dsp::circuits::RigPreset::Bluesbreaker62);
-    testPreset("Rig 2: Bassman 59", dsp::circuits::RigPreset::Tweed59);
+    // 5F6-A supply runs from 60 Hz mains (BassmanPowerSupply mainsHz): 120 Hz ripple.
+    testPreset("Rig 2: Bassman 59", dsp::circuits::RigPreset::Tweed59, 120.0);
 
     std::cout << "\nALL 5 PRESETS PASSED CLEAN SPECTRUM CHECK!\n";
     return 0;
