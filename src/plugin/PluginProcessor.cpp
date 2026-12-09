@@ -51,16 +51,25 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     modelMemory_.loadFactorySettingsForActiveModels();
     apvts_.addParameterListener("rig_preset", this);
     apvts_.addParameterListener("pedal_type", this);
+    for (const char* id : plugin_memory::kAmpParams) apvts_.addParameterListener(id, this);
+    for (const char* id : plugin_memory::kPedalParams) apvts_.addParameterListener(id, this);
 }
 
 WDFGuitarRigAudioProcessor::~WDFGuitarRigAudioProcessor() {
     apvts_.removeParameterListener("rig_preset", this);
     apvts_.removeParameterListener("pedal_type", this);
+    for (const char* id : plugin_memory::kAmpParams) apvts_.removeParameterListener(id, this);
+    for (const char* id : plugin_memory::kPedalParams) apvts_.removeParameterListener(id, this);
     cancelPendingUpdate();
 }
 
-void WDFGuitarRigAudioProcessor::parameterChanged(const juce::String&, float) {
+void WDFGuitarRigAudioProcessor::parameterChanged(const juce::String& parameterID, float) {
     if (restoringState_.load()) return;
+    if (parameterID != "rig_preset" && parameterID != "pedal_type") {
+        modelMemory_.controlChanged(parameterID); // lock-free; may be the audio thread
+        return;
+    }
+    modelMemory_.selectionChanged();
     if (juce::MessageManager::existsAndIsCurrentThread()) {
         modelMemory_.syncActiveModels();
     } else {
@@ -371,10 +380,12 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const bool ampPending = modelMemory_.ampWithControls() != rigPresetIdx;
     const bool pedalPending = modelMemory_.pedalWithControls() != pedalTypeIdx;
     auto amp = [&](std::atomic<float>* param, int index) {
-        return ampPending ? modelMemory_.ampTarget(rigPresetIdx, index) : param->load(std::memory_order_relaxed);
+        return ampPending && !modelMemory_.ampControlAutomated(index)
+            ? modelMemory_.ampTarget(rigPresetIdx, index) : param->load(std::memory_order_relaxed);
     };
     auto pedal = [&](std::atomic<float>* param, int index) {
-        return pedalPending ? modelMemory_.pedalTarget(pedalTypeIdx, index) : param->load(std::memory_order_relaxed);
+        return pedalPending && !modelMemory_.pedalControlAutomated(index)
+            ? modelMemory_.pedalTarget(pedalTypeIdx, index) : param->load(std::memory_order_relaxed);
     };
     const int jcm800Model = static_cast<int>(std::round(amp(jcm800ModelParam_, plugin_memory::kIdx<ampParamIndex("jcm800_model")>)));
     const int cabTypeIdx = static_cast<int>(std::round(amp(cabTypeParam_, plugin_memory::kIdx<ampParamIndex("cab_type")>)));

@@ -84,7 +84,41 @@ class ModelMemory {
 public:
     static constexpr const char* kNodeType = "MODEL_MEMORY";
 
-    explicit ModelMemory(juce::AudioProcessorValueTreeState& apvts) : apvts_(apvts) {}
+    explicit ModelMemory(juce::AudioProcessorValueTreeState& apvts) : apvts_(apvts) {
+        for (size_t i = 0; i < kAmpParams.size(); ++i) ampBoundary_.raw[i] = apvts_.getRawParameterValue(kAmpParams[i]);
+        for (size_t i = 0; i < kPedalParams.size(); ++i) pedalBoundary_.raw[i] = apvts_.getRawParameterValue(kPedalParams[i]);
+    }
+
+    // ---- Any thread (lock-free), from the processor's parameter listener -----
+    // A host may switch the amp/pedal and then automate its controls before the
+    // message thread loads the new model. The leaving model's controls are captured
+    // at the switch itself, and controls changed afterwards belong to the incoming
+    // model: they are neither saved for the old model nor overwritten by the memory.
+
+    /// rig_preset or pedal_type just changed (called before the switch is handled).
+    void selectionChanged() {
+        // Back on the model that still holds the controls (A -> B -> A before the
+        // message thread ran): nothing to save or load, forget the boundary.
+        if (activeAmpIndex() != lastAmp_.load(std::memory_order_acquire)) ampBoundary_.capture();
+        else ampBoundary_.clear();
+        if (activePedalIndex() != lastPedal_.load(std::memory_order_acquire)) pedalBoundary_.capture();
+        else pedalBoundary_.clear();
+    }
+
+    /// A model control just changed (any thread).
+    void controlChanged(const juce::String& id) {
+        if (loading_.load(std::memory_order_acquire)) return;
+        if (activeAmpIndex() != lastAmp_.load(std::memory_order_acquire)) ampBoundary_.markAutomated(kAmpParams, id);
+        if (activePedalIndex() != lastPedal_.load(std::memory_order_acquire)) pedalBoundary_.markAutomated(kPedalParams, id);
+    }
+
+    /// True if a control of the incoming (not yet loaded) model was set after the switch.
+    [[nodiscard]] bool ampControlAutomated(int index) const noexcept {
+        return ampBoundary_.automated[static_cast<size_t>(index)].load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool pedalControlAutomated(int index) const noexcept {
+        return pedalBoundary_.automated[static_cast<size_t>(index)].load(std::memory_order_relaxed);
+    }
 
     /// A fresh instance starts with the factory settings of its amp and pedal.
     void loadFactorySettingsForActiveModels() {
@@ -112,20 +146,22 @@ public:
     void syncActiveModels() {
         const int amp = activeAmpIndex();
         if (const int last = lastAmp_.load(); last != amp) {
-            if (last >= 0) store(ampKey(last), kAmpParams);
+            if (last >= 0) store(ampKey(last), kAmpParams, ampBoundary_);
             refreshTargets();
             const auto newAmp = plugin_amp::ampFromIndex(amp);
-            load(ampKey(amp), kAmpParams, [newAmp](const char* id) { return ampFactoryValue(newAmp, id); });
+            load(ampKey(amp), kAmpParams, ampBoundary_, [newAmp](const char* id) { return ampFactoryValue(newAmp, id); });
+            ampBoundary_.clear();
             lastAmp_.store(amp, std::memory_order_release);
         }
         const int pedal = activePedalIndex();
         if (const int last = lastPedal_.load(); last != pedal) {
-            if (last > 0) store(pedalKey(last), kPedalParams);
+            if (last > 0) store(pedalKey(last), kPedalParams, pedalBoundary_);
             refreshTargets();
             if (pedal > 0) {
                 const auto newPedal = static_cast<dsp::circuits::PedalType>(pedal);
-                load(pedalKey(pedal), kPedalParams, [newPedal](const char* id) { return pedalFactoryValue(newPedal, id); });
+                load(pedalKey(pedal), kPedalParams, pedalBoundary_, [newPedal](const char* id) { return pedalFactoryValue(newPedal, id); });
             }
+            pedalBoundary_.clear();
             lastPedal_.store(pedal, std::memory_order_release);
         }
     }
@@ -221,26 +257,58 @@ private:
     }
 
     template <size_t N>
-    void store(const juce::String& key, const std::array<const char*, N>& ids) {
+    struct Boundary {
+        std::array<std::atomic<float>*, N> raw{};
+        std::array<std::atomic<float>, N> outgoing{};   // leaving model's controls at the switch
+        std::array<std::atomic<bool>, N> automated{};   // set after the switch: incoming model's
+        std::atomic<bool> captured{false};
+
+        void capture() {
+            if (captured.load(std::memory_order_acquire)) return; // first switch of a pending chain
+            for (size_t i = 0; i < N; ++i) {
+                outgoing[i].store(raw[i] != nullptr ? raw[i]->load(std::memory_order_relaxed) : 0.0f, std::memory_order_relaxed);
+                automated[i].store(false, std::memory_order_relaxed);
+            }
+            captured.store(true, std::memory_order_release);
+        }
+        void markAutomated(const std::array<const char*, N>& ids, const juce::String& id) {
+            for (size_t i = 0; i < N; ++i)
+                if (id == ids[i]) { automated[i].store(true, std::memory_order_relaxed); return; }
+        }
+        void clear() {
+            for (auto& a : automated) a.store(false, std::memory_order_relaxed);
+            captured.store(false, std::memory_order_release);
+        }
+    };
+
+    template <size_t N>
+    void store(const juce::String& key, const std::array<const char*, N>& ids, const Boundary<N>& boundary) {
         auto n = node();
         auto entry = n.getChildWithName(key);
         if (!entry.isValid()) {
             entry = juce::ValueTree(key);
             n.appendChild(entry, nullptr);
         }
-        for (const char* id : ids) {
-            if (const auto* raw = apvts_.getRawParameterValue(id)) entry.setProperty(id, raw->load(), nullptr);
+        const bool captured = boundary.captured.load(std::memory_order_acquire);
+        for (size_t i = 0; i < N; ++i) {
+            const float v = captured ? boundary.outgoing[i].load(std::memory_order_relaxed)
+                                     : (boundary.raw[i] != nullptr ? boundary.raw[i]->load() : 0.0f);
+            entry.setProperty(ids[i], v, nullptr);
         }
     }
 
     template <size_t N, typename Factory>
-    void load(const juce::String& key, const std::array<const char*, N>& ids, Factory factory) {
+    void load(const juce::String& key, const std::array<const char*, N>& ids, const Boundary<N>& boundary, Factory factory) {
         const auto entry = node().getChildWithName(key);
-        for (const char* id : ids) {
+        loading_.store(true, std::memory_order_release);
+        for (size_t i = 0; i < N; ++i) {
+            if (boundary.automated[i].load(std::memory_order_relaxed)) continue; // host already set it
+            const char* id = ids[i];
             const float value = entry.isValid() && entry.hasProperty(id)
                 ? static_cast<float>(entry.getProperty(id)) : factory(id);
             set(id, value);
         }
+        loading_.store(false, std::memory_order_release);
     }
 
     template <size_t N, typename Factory>
@@ -284,6 +352,9 @@ private:
     juce::AudioProcessorValueTreeState& apvts_;
     std::array<std::array<std::atomic<float>, kAmpParams.size()>, plugin_amp::kNumAmps> ampTargets_{};
     std::array<std::array<std::atomic<float>, kPedalParams.size()>, kNumPedals + 1> pedalTargets_{};
+    Boundary<kAmpParams.size()> ampBoundary_;
+    Boundary<kPedalParams.size()> pedalBoundary_;
+    std::atomic<bool> loading_{false};
     std::atomic<int> lastAmp_{-1};
     std::atomic<int> lastPedal_{0};
 };

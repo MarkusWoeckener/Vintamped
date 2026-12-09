@@ -836,6 +836,38 @@ void testPerModelMemory() {
                      pending && ref > 1e-4 && diff < 1e-4 * ref, "max diff " + std::to_string(diff) + ", peak " + std::to_string(ref));
     }
 
+    // Host switches the pedal/amp and automates a control before the message thread
+    // runs: the automated value belongs to the incoming model (Codex review #70).
+    {
+        auto r = std::make_unique<WDFGuitarRigAudioProcessor>();
+        pedal(*r, PedalType::TS9); set(*r, "pedal_drive", 0.9f);
+        amp(*r, RigPreset::AC30Chime); set(*r, "gain", 0.7f);
+        std::thread host([&] {
+            pedal(*r, PedalType::SD1); set(*r, "pedal_drive", 0.2f);
+            amp(*r, RigPreset::JCM800HighGain); set(*r, "master", 0.33f);
+        });
+        host.join();
+        r->flushPendingModelSwitch();
+        float remembered = 0.0f;
+        reportResult("Control automated after a deferred pedal switch stays with the new pedal",
+                     near(value(*r, "pedal_drive"), 0.2f) &&
+                     r->getModelMemory().rememberedPedalValue(int(PedalType::TS9), "pedal_drive", remembered) && near(remembered, 0.9f));
+        const auto jcm = dsp::circuits::getPresetConfig(RigPreset::JCM800HighGain);
+        reportResult("Control automated after a deferred amp switch stays with the new amp",
+                     near(value(*r, "master"), 0.33f) && near(value(*r, "gain"), jcm.gain) &&
+                     r->getModelMemory().rememberedAmpValue(int(RigPreset::AC30Chime), "gain", remembered) && near(remembered, 0.7f) &&
+                     r->getModelMemory().rememberedAmpValue(int(RigPreset::AC30Chime), "master", remembered) &&
+                     near(remembered, dsp::circuits::getPresetConfig(RigPreset::AC30Chime).powerampMaster));
+        // A -> B -> A before the message thread runs: nothing is saved or loaded.
+        set(*r, "pedal_drive", 0.44f);
+        std::thread back([&] { pedal(*r, PedalType::Bluesbreaker); pedal(*r, PedalType::SD1); });
+        back.join();
+        r->flushPendingModelSwitch();
+        reportResult("Switch away and back before the message thread keeps the controls",
+                     near(value(*r, "pedal_drive"), 0.44f) &&
+                     !r->getModelMemory().rememberedPedalValue(int(PedalType::Bluesbreaker), "pedal_drive", remembered));
+    }
+
     // Switching via host automation on a non-message thread is applied later on the
     // message thread, never inside processBlock().
     {
