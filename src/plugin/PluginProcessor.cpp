@@ -46,6 +46,47 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     reverbMixParam_ = apvts_.getRawParameterValue("reverb_mix");
     reverbDwellParam_ = apvts_.getRawParameterValue("reverb_dwell");
     reverbTypeParam_ = apvts_.getRawParameterValue("reverb_type");
+
+    // A fresh instance starts with the factory controls of its default amp.
+    const int initialAmp = static_cast<int>(std::round(rigPresetParam_->load()));
+    ampWithControls_.store(initialAmp);
+    applySmartPresetDefaults(plugin_amp::ampFromIndex(initialAmp));
+    apvts_.addParameterListener("rig_preset", this);
+}
+
+WDFGuitarRigAudioProcessor::~WDFGuitarRigAudioProcessor() {
+    apvts_.removeParameterListener("rig_preset", this);
+    cancelPendingUpdate();
+}
+
+void WDFGuitarRigAudioProcessor::parameterChanged(const juce::String& parameterID, float newValue) {
+    if (parameterID != "rig_preset") return;
+    // Factory controls are set with setValueNotifyingHost, which must not run on the
+    // audio thread (host automation of rig_preset arrives there). Apply them on the
+    // message thread; when already there (menu, tests), apply right away.
+    pendingAmp_.store(static_cast<int>(std::round(newValue)));
+    if (juce::MessageManager::existsAndIsCurrentThread()) {
+        cancelPendingUpdate();
+        handleAsyncUpdate();
+    } else {
+        triggerAsyncUpdate();
+    }
+}
+
+void WDFGuitarRigAudioProcessor::handleAsyncUpdate() {
+    const int newAmp = pendingAmp_.exchange(-1);
+    if (newAmp < 0) return;
+    const int previousAmp = ampWithControls_.load();
+    if (previousAmp == newAmp) return;
+    // Mark the amp only once its controls are set: until then processBlock runs
+    // the new amp with its factory controls (see effectiveAmpControls).
+    onAmpChanged(previousAmp, newAmp);
+    ampWithControls_.store(newAmp);
+}
+
+void WDFGuitarRigAudioProcessor::onAmpChanged(int /*previousAmp*/, int newAmp) {
+    // Issue #68 (per-model memory) hooks in here.
+    applySmartPresetDefaults(plugin_amp::ampFromIndex(newAmp));
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::createParameterLayout() {
@@ -251,10 +292,6 @@ void WDFGuitarRigAudioProcessor::prepareToPlay(double sampleRate, int samplesPer
     const double validSampleRate = std::max(sampleRate, 1000.0);
     const size_t validBlockSize = static_cast<size_t>(std::max(samplesPerBlock, 64));
 
-    if (lastRigPreset_ >= 0) {
-        presetParametersToPreserve_.store(
-            static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed))));
-    }
     lastRigPreset_ = -1;
 
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
@@ -343,7 +380,16 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const int rigPresetIdx = static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed)));
     const int pedalTypeIdx = static_cast<int>(std::round(pedalTypeParam_->load(std::memory_order_relaxed)));
     const int jcm800Model = static_cast<int>(std::round(jcm800ModelParam_->load(std::memory_order_relaxed)));
-    const int cabTypeIdx = static_cast<int>(std::round(cabTypeParam_->load(std::memory_order_relaxed)));
+    // Between an amp change and the message thread setting that amp's controls
+    // (host automation, offline render), the DSP already runs the new amp with its
+    // factory controls, so the rendered sound does not depend on message-thread
+    // timing (issue #67). The parameters themselves are set on the message thread.
+    const bool factoryPending = ampWithControls_.load(std::memory_order_acquire) != rigPresetIdx;
+    const auto factory = dsp::circuits::getPresetConfig(plugin_amp::ampFromIndex(rigPresetIdx));
+    auto amp = [factoryPending](std::atomic<float>* param, float factoryValue) {
+        return factoryPending ? factoryValue : param->load(std::memory_order_relaxed);
+    };
+    const int cabTypeIdx = static_cast<int>(std::round(amp(cabTypeParam_, static_cast<float>(factory.cab))));
 
     const bool pedalBypass = (pedalBypassParam_->load(std::memory_order_relaxed) > 0.5f);
     const float pedalDrive = pedalDriveParam_->load(std::memory_order_relaxed);
@@ -351,18 +397,18 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float pedalLevel = pedalLevelParam_->load(std::memory_order_relaxed);
     const bool pedalTS9Mod = (pedalTS9ModParam_->load(std::memory_order_relaxed) > 0.5f);
     const bool bbFirstVersion = (bbVersionParam_->load(std::memory_order_relaxed) > 0.5f);
-    const float gain = gainParam_->load(std::memory_order_relaxed);
-    const float bass = bassParam_->load(std::memory_order_relaxed);
-    const float middle = middleParam_->load(std::memory_order_relaxed);
-    const float treble = trebleParam_->load(std::memory_order_relaxed);
-    const float presence = presenceParam_->load(std::memory_order_relaxed);
-    const float sagAmount = sagAmountParam_->load(std::memory_order_relaxed);
-    const float master = masterParam_->load(std::memory_order_relaxed);
+    const float gain = amp(gainParam_, factory.gain);
+    const float bass = amp(bassParam_, factory.bass);
+    const float middle = amp(middleParam_, factory.middle);
+    const float treble = amp(trebleParam_, factory.treble);
+    const float presence = amp(presenceParam_, factory.presence);
+    const float sagAmount = amp(sagAmountParam_, factory.sag);
+    const float master = amp(masterParam_, factory.powerampMaster);
     const bool cabBypass = (cabBypassParam_->load(std::memory_order_relaxed) > 0.5f);
     const bool oversamplingEnabled = (oversamplingParam_->load(std::memory_order_relaxed) > 0.5f);
-    const float reverbMix = reverbMixParam_->load(std::memory_order_relaxed);
-    const float reverbDwell = reverbDwellParam_->load(std::memory_order_relaxed);
-    const int reverbTypeIdx = static_cast<int>(std::round(reverbTypeParam_->load(std::memory_order_relaxed)));
+    const float reverbMix = amp(reverbMixParam_, factory.reverbMix);
+    const float reverbDwell = amp(reverbDwellParam_, factory.reverbDwell);
+    const int reverbTypeIdx = static_cast<int>(std::round(amp(reverbTypeParam_, static_cast<float>(factory.reverbType))));
     const auto reverbType = static_cast<dsp::circuits::ReverbType>(std::clamp(reverbTypeIdx, 0, 1));
 
     // Dynamic Host Latency Compensation Update on Oversampling Toggle
@@ -379,12 +425,9 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const auto powerampType = plugin_amp::powerampFor(rigPreset, jcm800Model);
     const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 5));
 
-    const bool preservePresetParameters =
-        presetParametersToPreserve_.exchange(-1) == rigPresetIdx;
+    // Only the DSP follows an amp change here; the factory controls are set on the
+    // message thread (parameterChanged), never in processBlock (issue #67).
     if (rigPresetIdx != lastRigPreset_) {
-        if (!preservePresetParameters) {
-            applySmartPresetDefaults(rigPreset);
-        }
         for (auto& rig : rigManagers_) rig.setRigPreset(rigPreset);
         lastRigPreset_ = rigPresetIdx;
     }
@@ -394,16 +437,17 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
 
     for (auto& rig : rigManagers_) {
-        rig.setBassmanPowerSwitches(bassmanPowerParam_->load(std::memory_order_relaxed)>.5f,
-                                   bassmanStandbyPlayParam_->load(std::memory_order_relaxed)>.5f,
-                                   static_cast<int>(std::round(bassmanGroundParam_->load(std::memory_order_relaxed))));
+        // Factory values here mirror applySmartPresetDefaults().
+        rig.setBassmanPowerSwitches(amp(bassmanPowerParam_, 1.f)>.5f,
+                                   amp(bassmanStandbyPlayParam_, 1.f)>.5f,
+                                   static_cast<int>(std::round(amp(bassmanGroundParam_, 0.f))));
         rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
-        rig.setTremolo(tremoloSpeedParam_->load(),tremoloIntensityParam_->load(),tremoloEnabledParam_->load()>.5f);
-        rig.setTargetNormalVolume(normalVolumeParam_->load(std::memory_order_relaxed));
-        rig.setInputChannel(static_cast<int>(std::round(inputChannelParam_->load(std::memory_order_relaxed))));
-        rig.setNormalTreble(normalTrebleParam_->load(std::memory_order_relaxed));
-        rig.setNormalBass(normalBassParam_->load(std::memory_order_relaxed));
-        rig.setReverbFootswitch(reverbPedalParam_->load(std::memory_order_relaxed)>.5f);
+        rig.setTremolo(amp(tremoloSpeedParam_, .5f),amp(tremoloIntensityParam_, .5f),amp(tremoloEnabledParam_, 0.f)>.5f);
+        rig.setTargetNormalVolume(amp(normalVolumeParam_, factory.gain));
+        rig.setInputChannel(static_cast<int>(std::round(amp(inputChannelParam_, 0.f))));
+        rig.setNormalTreble(amp(normalTrebleParam_, factory.treble));
+        rig.setNormalBass(amp(normalBassParam_, factory.bass));
+        rig.setReverbFootswitch(amp(reverbPedalParam_, 1.f)>.5f);
     }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
@@ -452,6 +496,8 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
 void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPreset preset) {
     if (preset == dsp::circuits::RigPreset::Custom) return;
     // The model switch is part of the amp, not a sweet-spot default: keep it.
+    // The pedal (type, bypass, knobs, switches) is a separate unit and stays as it
+    // is (issue #67). The original cab and the built-in reverb belong to the amp.
 
     auto setParam = [this](const char* id, float val) {
         if (auto* param = apvts_.getParameter(id)) {
@@ -478,7 +524,6 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
     setParam("presence", cfg.presence);
     setParam("sag_amount", cfg.sag);
     setParam("master", cfg.powerampMaster);
-    setParam("pedal_type", static_cast<float>(cfg.pedal));
     setParam("cab_type", static_cast<float>(cfg.cab));
     setParam("reverb_mix", cfg.reverbMix);
     setParam("reverb_dwell", cfg.reverbDwell);
@@ -514,9 +559,16 @@ void WDFGuitarRigAudioProcessor::setStateInformation(const void* data, int sizeI
             }
         }
         migrateLegacyAmpSelection(state);
+        // The restored controls belong to the restored amp: mark them before the
+        // parameters change, so the rig_preset listener applies no factory defaults.
+        if (const auto rig = state.getChildWithProperty("id", "rig_preset"); rig.isValid()) {
+            ampWithControls_.store(static_cast<int>(plugin_amp::ampFromIndex(
+                static_cast<int>(std::round(static_cast<float>(rig.getProperty("value", 0.0f)))))));
+        } else {
+            ampWithControls_.store(0);
+        }
+        pendingAmp_.store(-1);
         apvts_.replaceState(state);
-        presetParametersToPreserve_.store(
-            static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed))));
     }
 }
 
