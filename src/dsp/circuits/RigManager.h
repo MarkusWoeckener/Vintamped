@@ -525,8 +525,8 @@ public:
     // * sqrt(8 / Zload): one 100 dB/1 W/1 m driver on an 8-ohm load keeps the former
     // line scale. S1k = 1 kHz level of the manufacturer curve the cabinet proxy is
     // built from (docs/reference-data/*-cabinet/), N = drivers in the original box.
-    // Zload = nominal load of the amp's own output stage (Bassman 4x 8-ohm P10Q in
-    // parallel = 2 ohm; all other models drive their 8-ohm tap). User IRs carry no
+    // Zload = nominal load of the active output stage (6L6/5881: Bassman 4x 8-ohm P10Q
+    // in parallel = 2 ohm; all other stages drive their 8-ohm tap). User IRs carry no
     // sensitivity: they count as one 100 dB driver. Relative levels only, no
     // absolute SPL; a 2203 at full power stays below the safety limiter knee.
     static constexpr double kAcousticReferenceDb = 100.0;
@@ -547,12 +547,14 @@ public:
         return static_cast<float>(std::pow(10.0, (a.sensitivityDb + 10.0 * std::log10(static_cast<double>(a.drivers))
                                                   - kAcousticReferenceDb) / 20.0));
     }
-    /// Nominal speaker load of the selected amp's output stage (ohm).
-    [[nodiscard]] float ampLoadOhms() const noexcept { return isCompleteBassman() ? 2.0f : 8.0f; }
+    /// Nominal speaker load of the active output stage (ohm): the 6L6/5881 stage
+    /// (complete Bassman and modular Poweramp6L6 alike) drives a 2-ohm secondary,
+    /// every other stage its 8-ohm tap.
+    [[nodiscard]] float ampLoadOhms() const noexcept { return powerampType_ == PowerampType::_6L6_45W ? 2.0f : 8.0f; }
     /// Gain from speaker terminal voltage to line output, without the fixed 0.05 * 0.15 line scale.
     [[nodiscard]] float acousticOutputGain() const noexcept {
         const float cabGain = builtinCab_ ? cabGain_[static_cast<std::size_t>(cabType_)] : 1.0f;
-        return cabGain * (isCompleteBassman() ? 2.0f : 1.0f); // sqrt(8 / Zload)
+        return cabGain * (powerampType_ == PowerampType::_6L6_45W ? 2.0f : 1.0f); // sqrt(8 / Zload)
     }
 
     [[nodiscard]] inline RigPreset getRigPreset() const noexcept { return currentPreset_; }

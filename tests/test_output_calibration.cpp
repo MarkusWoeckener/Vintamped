@@ -111,6 +111,19 @@ int main() {
         {"JCM800 2204", RigPreset::JCM800HighGain, false, 8, CabType::Vintage30_4x12},
         {"JCM800 2203", RigPreset::JCM800HighGain, true, 8, CabType::Vintage30_4x12},
     };
+    // Function-level: the load follows the active power stage, also in a modular rig
+    // (6L6 stage behind a non-Bassman preamp still drives its 2-ohm secondary).
+    {
+        auto rig = std::make_unique<RigManager>();
+        rig->prepare(48000, 128);
+        rig->setCustomRig(PedalType::None, PreampType::JCM800, PowerampType::_6L6_45W);
+        rig->setCabType(CabType::Tweed4x10);
+        const double g = rig->acousticOutputGain();
+        const double expect = RigManager::cabAcousticGain(CabType::Tweed4x10) * 2.0;
+        std::ostringstream m;
+        m << "JCM800 preamp + 6L6 stage: load " << rig->ampLoadOhms() << " ohm, gain " << g << " expected " << expect;
+        report(rig->ampLoadOhms() == 2.0f && std::abs(g / expect - 1.0) < 1e-5, "modular 6L6 rig uses the 2-ohm load", m.str());
+    }
     for (const auto& a : amps) {
         const double withCab = runAmp(a.p, a.el34_100, false, 0.01f);
         const double bypass = runAmp(a.p, a.el34_100, true, 0.01f);
