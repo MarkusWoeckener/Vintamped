@@ -2,12 +2,12 @@ import sys
 amp=float(sys.argv[1]); raw,scr,pi=[float(x) for x in open(sys.argv[2]).readline().split()[2::2]]
 a=11.180339887498949
 el84="""
-.param mu=19.847952054913552 G=0.0038620033773185897 ex=1.479989279359479 S=2.580745789845475 r0=0.0836253866053511 kvb=11.221184654678433 vl=2586.9307191159105
+.param mu=20.620027527817157 G=0.002704188650159398 ex=1.5601762699807593 S=1.7330996870982192 r0=0.09136926016621562 kvb=10.114796425400812 vl=1538.5055539546574 c=1.3422825242567398 kd=1.009026439195584
 .func spl(x,s) {s*(ln(1+exp(min(x/s,30)))+max(x/s-30,0))}
-.func ik(vg,vs) {G*exp(ex*ln(max(spl(vg+vs/mu,S),1e-30)))}
+.func ik(vg,vs) {G*exp(ex*ln(max(spl(vg+vs/mu+c,S),1e-30)))}
 .func kn(va) {(2/3.141592653589793)*atan(spl(va,0.25)/kvb)}
 .func iA(vg,vs,va) {ik(vg,vs)*(1-r0)*kn(va)*(1+spl(va,0.25)/vl)}
-.func iS(vg,vs,va) {ik(vg,vs)*(1-(1-r0)*kn(va))}
+.func iS(vg,vs,va) {ik(vg,vs)*(r0+kd*(1-r0)*(1-kn(va)))}
 """
 net=f"""* AC30 PI + output stage, same device laws as the C++ model
 {el84}
