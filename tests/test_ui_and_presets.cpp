@@ -12,6 +12,7 @@
 #include <vector>
 #include <cmath>
 #include <cassert>
+#include <thread>
 
 namespace {
 
@@ -691,6 +692,168 @@ void testOriginalDualChannels() {
     }
 }
 
+// =============================================================================
+// Issue #68: every amp and every pedal keeps its last settings; reset per model
+// =============================================================================
+void testPerModelMemory() {
+    std::cout << "\n--- Per-model memory & reset (issue #68) ---\n";
+    using dsp::circuits::RigPreset;
+    using dsp::circuits::PedalType;
+    auto value = [](WDFGuitarRigAudioProcessor& p, const char* id) { return p.getAPVTS().getRawParameterValue(id)->load(); };
+    auto set = [](WDFGuitarRigAudioProcessor& p, const char* id, float v) {
+        auto* x = p.getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+    auto near = [](float a, float b) { return std::abs(a - b) < 1e-5f; };
+    auto amp = [&](WDFGuitarRigAudioProcessor& p, RigPreset r) { set(p, "rig_preset", float(int(r))); };
+    auto pedal = [&](WDFGuitarRigAudioProcessor& p, PedalType t) { set(p, "pedal_type", float(int(t))); };
+
+    auto p = std::make_unique<WDFGuitarRigAudioProcessor>();
+    const auto bf = dsp::circuits::getPresetConfig(RigPreset::Blackface65);
+    reportResult("Fresh instance starts at the active amp's factory settings",
+                 near(value(*p, "reverb_mix"), bf.reverbMix) && near(value(*p, "master"), bf.powerampMaster));
+
+    // Bassman Gain 8 -> AC30 -> Bassman: gain is 8 again.
+    amp(*p, RigPreset::Tweed59);
+    set(*p, "gain", 0.8f); set(*p, "treble", 0.31f); set(*p, "cab_type", 2.0f); set(*p, "bassman_ground", 1.0f);
+    // An active pedal with its own settings: amp switching must not touch it.
+    pedal(*p, PedalType::TS9);
+    set(*p, "pedal_drive", 0.9f); set(*p, "pedal_level", 0.6f); set(*p, "pedal_ts9_mod", 1.0f); set(*p, "pedal_bypass", 0.0f);
+    amp(*p, RigPreset::AC30Chime);
+    const auto ac = dsp::circuits::getPresetConfig(RigPreset::AC30Chime);
+    reportResult("First visit of an amp loads its factory settings",
+                 near(value(*p, "gain"), ac.gain) && near(value(*p, "cab_type"), float(int(ac.cab))));
+    set(*p, "gain", 0.2f);
+    amp(*p, RigPreset::JCM800HighGain);
+    set(*p, "jcm800_model", float(plugin_amp::kJCM800_2203));
+    amp(*p, RigPreset::Tweed59);
+    reportResult("Bassman Gain 8 -> AC30 -> Bassman restores gain 8",
+                 near(value(*p, "gain"), 0.8f) && near(value(*p, "treble"), 0.31f) &&
+                 near(value(*p, "cab_type"), 2.0f) && near(value(*p, "bassman_ground"), 1.0f));
+    reportResult("Amp switches leave the pedal unchanged",
+                 near(value(*p, "pedal_type"), float(int(PedalType::TS9))) && near(value(*p, "pedal_drive"), 0.9f) &&
+                 near(value(*p, "pedal_level"), 0.6f) && near(value(*p, "pedal_ts9_mod"), 1.0f) && near(value(*p, "pedal_bypass"), 0.0f));
+    amp(*p, RigPreset::AC30Chime);
+    reportResult("AC30 shows its own last settings", near(value(*p, "gain"), 0.2f));
+    amp(*p, RigPreset::JCM800HighGain);
+    reportResult("JCM800 keeps its model switch (2203)", near(value(*p, "jcm800_model"), float(plugin_amp::kJCM800_2203)));
+    amp(*p, RigPreset::Tweed59);
+
+    // TS9 Drive 9 -> Fuzz Face (own values) -> TS9: drive is 9 again.
+    const float gainBefore = value(*p, "gain");
+    pedal(*p, PedalType::FuzzFace);
+    reportResult("First visit of a pedal loads its factory settings",
+                 near(value(*p, "pedal_drive"), 0.5f) && near(value(*p, "pedal_ts9_mod"), 0.0f));
+    set(*p, "pedal_drive", 0.15f);
+    pedal(*p, PedalType::TrebleBooster);
+    reportResult("Treble Booster starts at its one-wiper form (level 1)", near(value(*p, "pedal_level"), 1.0f));
+    pedal(*p, PedalType::TS9);
+    reportResult("TS9 Drive 9 -> Fuzz Face -> TS9 restores drive 9",
+                 near(value(*p, "pedal_drive"), 0.9f) && near(value(*p, "pedal_level"), 0.6f) && near(value(*p, "pedal_ts9_mod"), 1.0f));
+    reportResult("Pedal switches leave the amp unchanged",
+                 near(value(*p, "gain"), gainBefore) && near(value(*p, "rig_preset"), float(int(RigPreset::Tweed59))));
+    pedal(*p, PedalType::None);
+    pedal(*p, PedalType::FuzzFace);
+    reportResult("Pedal memory survives a detour over None", near(value(*p, "pedal_drive"), 0.15f));
+    pedal(*p, PedalType::TS9);
+
+    // Reset only touches the active model.
+    p->resetActivePedal();
+    reportResult("Pedal reset sets the active pedal to factory",
+                 near(value(*p, "pedal_drive"), 0.5f) && near(value(*p, "pedal_ts9_mod"), 0.0f) && near(value(*p, "pedal_bypass"), 0.0f));
+    p->resetActiveAmp();
+    const auto tw = dsp::circuits::getPresetConfig(RigPreset::Tweed59);
+    reportResult("Amp reset sets the active amp to factory",
+                 near(value(*p, "gain"), tw.gain) && near(value(*p, "cab_type"), float(int(tw.cab))) && near(value(*p, "bassman_ground"), 0.0f));
+    float remembered = 0.0f;
+    reportResult("Reset keeps the other models' memories",
+                 p->getModelMemory().rememberedAmpValue(int(RigPreset::AC30Chime), "gain", remembered) && near(remembered, 0.2f) &&
+                 p->getModelMemory().rememberedPedalValue(int(PedalType::FuzzFace), "pedal_drive", remembered) && near(remembered, 0.15f));
+
+    // Save/load restores all memories and the active selection.
+    set(*p, "gain", 0.66f); set(*p, "pedal_drive", 0.77f);
+    juce::MemoryBlock saved; p->getStateInformation(saved);
+    auto q = std::make_unique<WDFGuitarRigAudioProcessor>();
+    amp(*q, RigPreset::JCM800HighGain); pedal(*q, PedalType::SD1); set(*q, "gain", 0.11f);
+    q->setStateInformation(saved.getData(), int(saved.getSize()));
+    reportResult("Loading restores the active amp, pedal and their values exactly",
+                 near(value(*q, "rig_preset"), float(int(RigPreset::Tweed59))) && near(value(*q, "pedal_type"), float(int(PedalType::TS9))) &&
+                 near(value(*q, "gain"), 0.66f) && near(value(*q, "pedal_drive"), 0.77f));
+    amp(*q, RigPreset::AC30Chime); pedal(*q, PedalType::FuzzFace);
+    reportResult("Loading restores the memories of the other models",
+                 near(value(*q, "gain"), 0.2f) && near(value(*q, "pedal_drive"), 0.15f));
+    amp(*q, RigPreset::Tweed59); pedal(*q, PedalType::TS9);
+    reportResult("Loaded active model keeps its values after a round trip",
+                 near(value(*q, "gain"), 0.66f) && near(value(*q, "pedal_drive"), 0.77f));
+
+    // A project saved before #68 has no memory: active models take the loaded values,
+    // every other model starts at its factory settings.
+    {
+        std::unique_ptr<juce::XmlElement> xml(juce::AudioProcessor::getXmlFromBinary(saved.getData(), int(saved.getSize())));
+        if (auto* mem = xml->getChildByName(plugin_memory::ModelMemory::kNodeType)) xml->removeChildElement(mem, true);
+        juce::MemoryBlock legacy; juce::AudioProcessor::copyXmlToBinary(*xml, legacy);
+        auto r = std::make_unique<WDFGuitarRigAudioProcessor>();
+        r->setStateInformation(legacy.getData(), int(legacy.getSize()));
+        const bool active = near(value(*r, "gain"), 0.66f) && near(value(*r, "pedal_drive"), 0.77f);
+        amp(*r, RigPreset::AC30Chime); pedal(*r, PedalType::FuzzFace);
+        reportResult("Old project without memory loads; others start at factory",
+                     active && near(value(*r, "gain"), ac.gain) && near(value(*r, "pedal_drive"), 0.5f));
+    }
+
+    // An automated switch renders with the new model's remembered controls before the
+    // message thread loads them, exactly like the same switch made in the menu.
+    {
+        auto render = [&](bool fromAudioThread) {
+            auto q = std::make_unique<WDFGuitarRigAudioProcessor>();
+            q->setPlayConfigDetails(1, 2, 48000, 128);
+            q->prepareToPlay(48000, 128);
+            amp(*q, RigPreset::JCM800HighGain); set(*q, "gain", 0.9f); set(*q, "cab_type", 1.0f); set(*q, "master", 0.3f);
+            pedal(*q, PedalType::TS9); set(*q, "pedal_drive", 0.85f); set(*q, "pedal_bypass", 0.0f);
+            pedal(*q, PedalType::SD1); set(*q, "pedal_drive", 0.1f);
+            amp(*q, RigPreset::Blackface65); set(*q, "gain", 0.2f);
+            auto switchBoth = [&] { amp(*q, RigPreset::JCM800HighGain); pedal(*q, PedalType::TS9); };
+            if (fromAudioThread) { std::thread t(switchBoth); t.join(); } else { switchBoth(); }
+            juce::AudioBuffer<float> b(2, 128); juce::MidiBuffer m; std::vector<float> out;
+            for (int blk = 0; blk < 40; ++blk) {
+                for (int i = 0; i < 128; ++i) {
+                    const float x = 0.3f * std::sin(2.0f * 3.14159265f * 196.0f * float(blk * 128 + i) / 48000.0f);
+                    b.setSample(0, i, x); b.setSample(1, i, x);
+                }
+                q->processBlock(b, m);
+                for (int i = 0; i < 128; ++i) out.push_back(b.getSample(0, i));
+            }
+            const bool stillPending = fromAudioThread ? !near(value(*q, "gain"), 0.9f) : true;
+            q->releaseResources();
+            return std::pair{out, stillPending};
+        };
+        const auto [viaMenu, unused] = render(false);
+        const auto [viaAutomation, pending] = render(true);
+        double diff = 0.0, ref = 0.0;
+        for (size_t i = 0; i < viaMenu.size(); ++i) {
+            diff = std::max(diff, double(std::abs(viaMenu[i] - viaAutomation[i])));
+            ref = std::max(ref, double(std::abs(viaMenu[i])));
+        }
+        juce::ignoreUnused(unused);
+        reportResult("Automated switch renders with the remembered amp and pedal controls",
+                     pending && ref > 1e-4 && diff < 1e-4 * ref, "max diff " + std::to_string(diff) + ", peak " + std::to_string(ref));
+    }
+
+    // Switching via host automation on a non-message thread is applied later on the
+    // message thread, never inside processBlock().
+    {
+        auto r = std::make_unique<WDFGuitarRigAudioProcessor>();
+        r->setPlayConfigDetails(1, 2, 48000.0, 128); r->prepareToPlay(48000.0, 128);
+        amp(*r, RigPreset::Tweed59); set(*r, "gain", 0.8f); amp(*r, RigPreset::Blackface65);
+        std::thread host([&] { amp(*r, RigPreset::Tweed59); });
+        host.join();
+        juce::AudioBuffer<float> buffer(2, 128); juce::MidiBuffer midi; buffer.clear();
+        r->processBlock(buffer, midi);
+        const bool untouchedByAudio = !near(value(*r, "gain"), 0.8f);
+        r->flushPendingModelSwitch();
+        reportResult("Automated amp switch loads memory on the message thread only",
+                     untouchedByAudio && near(value(*r, "gain"), 0.8f));
+        r->releaseResources();
+    }
+}
+
 } // namespace
 
 int main() {
@@ -720,6 +883,7 @@ int main() {
         testRangemasterOriginalControlAndRelease();
         testOriginalDualChannels();
         testAmpChangeKeepsPedal();
+        testPerModelMemory();
         std::cout << "testAPVTSStateSaveRestore() done." << std::endl;
 
         std::cout << "Running testPedalBypassParameterAndState()..." << std::endl;

@@ -188,6 +188,8 @@ private:
     void syncRangemasterControl();
     void syncBassmanSwitchLabels();
     juce::TextButton ampStatusButton_, pedalStatusButton_;
+    // Issue #68: reset only the active amp / pedal to its factory settings.
+    juce::TextButton ampResetButton_{"RESET"}, pedalResetButton_{"RESET"};
     juce::Label releaseLabel_;
     KnobControl rangemasterKnob_;
 

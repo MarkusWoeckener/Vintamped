@@ -975,6 +975,17 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
         b->setTooltip("Abgeschlossene Arbeitspakete. Keine Bauteil- oder Klangtreuequote. Anklicken fuer alle Modelle und offene Punkte.");
         addAndMakeVisible(b);
     }
+    for (auto* b : { &ampResetButton_, &pedalResetButton_ }) {
+        b->setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2a2d34));
+        b->setColour(juce::TextButton::textColourOffId, juce::Colour(0xfff0f2f5));
+        addAndMakeVisible(b);
+    }
+    ampResetButton_.setName("Amp Reset");
+    ampResetButton_.setTooltip("Setzt nur diesen Amp auf seine Werkseinstellung zurueck. Die gemerkten Einstellungen der anderen Amps bleiben.");
+    ampResetButton_.onClick = [this] { processor_.resetActiveAmp(); updateContextualUI(); };
+    pedalResetButton_.setName("Pedal Reset");
+    pedalResetButton_.setTooltip("Setzt nur dieses Pedal auf seine Werkseinstellung zurueck. Die gemerkten Einstellungen der anderen Pedale bleiben.");
+    pedalResetButton_.onClick = [this] { processor_.resetActivePedal(); updateContextualUI(); };
     setupKnob(rangemasterKnob_, "pedal_drive", "BOOST");
     rangemasterKnob_.attachment.reset();
     rangemasterKnob_.slider.setName("Rangemaster Boost");
@@ -1115,12 +1126,12 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     // Preset selection change listener
     rigPresetBox_.comboBox.onChange = [this] {
         // The attachment sets rig_preset; the processor applies the amp's factory
-        // controls itself (onAmpChanged), so host automation behaves the same.
+        // controls itself (per-model memory, issue #68), so host automation behaves the same.
         updateContextualUI();
     };
 
     // ComboBox change listeners for immediate responsive UI feedback
-    pedalTypeBox_.comboBox.onChange = [this] { updateContextualUI(); };
+    pedalTypeBox_.comboBox.onChange = [this] { processor_.syncModelMemory(); updateContextualUI(); };
 
     // Enable Resizability and constrain aspect ratio (980 x 520 base canvas, high-accessibility default 1350 x 716)
     setResizable(true, true);
@@ -2053,6 +2064,12 @@ void WDFGuitarRigAudioProcessorEditor::resized()
                                 static_cast<int>(cardPedalW - 20.0f * scale),
                                 static_cast<int>(pSwitchH));
 
+    // Pedal reset sits at the right end of the pedal's title tab.
+    pedalResetButton_.setVisible(pedalType != dsp::circuits::PedalType::None);
+    pedalResetButton_.setBounds(static_cast<int>(cardPedalX + cardPedalW - 62.0f * scale),
+                                static_cast<int>(lowerCardY + 4.0f * scale),
+                                static_cast<int>(54.0f * scale), static_cast<int>(pTabH - 4.0f * scale));
+
     if (pedalType == dsp::circuits::PedalType::TS9) {
         const float modW = 68.0f * scale;
         const float modH = 20.0f * scale;
@@ -2085,6 +2102,11 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     const float faceX = cardAmpX + frameSide;
     const float faceY = lowerCardY + frameTop;
     const float faceW = cardAmpW - frameSide * 2.0f;
+
+    // Amp reset sits top right on the amp card, beside the handle.
+    ampResetButton_.setBounds(static_cast<int>(cardAmpX + cardAmpW - 76.0f * scale),
+                              static_cast<int>(lowerCardY + 12.0f * scale),
+                              static_cast<int>(62.0f * scale), static_cast<int>(22.0f * scale));
 
     const float fTabH = 22.0f * scale;
     const float ampControlsAreaY = faceY + fTabH + 4.0f * scale;

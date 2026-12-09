@@ -5,6 +5,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "dsp/circuits/RigManager.h"
+#include "ModelMemory.h"
 
 #include <array>
 #include <atomic>
@@ -42,13 +43,16 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
-    /// Factory controls of one amp: amp knobs/switches, its original cab and reverb.
-    /// Never touches the pedal section (issue #67). Message thread only.
+    /// Writes the factory settings of an amp into the amp controls (not the pedal).
     void applySmartPresetDefaults(dsp::circuits::RigPreset preset);
 
-    /// The one place an amp change lands, always on the message thread (menu,
-    /// host automation, editor). Not called when a saved state is restored.
-    void onAmpChanged(int previousAmp, int newAmp);
+    /// Per-model memory (issue #68). Message thread only.
+    void syncModelMemory() { modelMemory_.syncActiveModels(); }
+    void resetActiveAmp() { modelMemory_.resetActiveAmp(); }
+    void resetActivePedal() { modelMemory_.resetActivePedal(); }
+    /// Runs a pending automated amp/pedal switch now (message thread; tests).
+    void flushPendingModelSwitch() { handleUpdateNowIfNeeded(); }
+    [[nodiscard]] const plugin_memory::ModelMemory& getModelMemory() const noexcept { return modelMemory_; }
 
     [[nodiscard]] juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts_; }
 
@@ -57,6 +61,9 @@ public:
 private:
     static void migrateLegacyAmpSelection(juce::ValueTree& state);
 
+    // Amp/pedal selection changed: save the leaving model, load the new one.
+    // Host automation may call this on the audio thread, so the switch itself
+    // always runs on the message thread (never in processBlock()).
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     void handleAsyncUpdate() override;
 
@@ -98,13 +105,10 @@ private:
     std::atomic<float>* reverbDwellParam_ = nullptr;
     std::atomic<float>* reverbTypeParam_ = nullptr;
 
-    int lastRigPreset_ = -1; // audio thread: amp the rigs were last switched to
-    // Amp whose factory controls the parameters currently hold (or that a restored
-    // state selected). An amp change applies defaults only when it differs, so
-    // restoring a project or restarting audio never overwrites saved controls.
-    std::atomic<int> ampWithControls_{0};
-    // Amp change seen off the message thread (host automation), applied asynchronously.
-    std::atomic<int> pendingAmp_{-1};
+    plugin_memory::ModelMemory modelMemory_{apvts_};
+    std::atomic<bool> restoringState_{false};
+
+    int lastRigPreset_ = -1;
     bool lastOversamplingEnabled_ = false;
 
     // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
