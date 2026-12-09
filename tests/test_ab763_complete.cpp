@@ -4,6 +4,7 @@
 // boundaries: docs/ab763-component-map.md.
 #include "dsp/circuits/AB763Amplifier.h"
 #include "dsp/circuits/RigManager.h"
+#include "dsp/wdf/TriodeKorenSmooth.h"
 
 #include <algorithm>
 #include <array>
@@ -28,6 +29,11 @@ void check(bool ok, const std::string& label, const std::string& detail = "") {
 std::string fmt(double v, int prec = 3) {
     char b[64];
     std::snprintf(b, sizeof b, "%.*f", prec, v);
+    return b;
+}
+std::string sci(double v) {
+    char b[64];
+    std::snprintf(b, sizeof b, "%.2e", v);
     return b;
 }
 constexpr double kRate = 192000.0;   // 48 kHz host x 4 oversampling
@@ -156,6 +162,79 @@ void testTabulated6V6Law() {
     }
     check(worst < 1e-7 && worstSlope < 1e-5, "Tabulated 6V6GT space current matches the exact law",
           "current " + std::to_string(worst) + ", slope " + std::to_string(worstSlope) + " (relative)");
+}
+
+// Issue #48: the AB763 triodes use the C1 Koren evaluator; it must match the exact
+// law (libm) within 1e-7 relative in current and 1e-6 in both slopes.
+void testSmoothKorenLaw() {
+    const dsp::wdf::TriodeKorenParameters sets[2] = {dsp::wdf::make12AX7Params(), pa::make12AT7SectionParams()};
+    for (int s = 0; s < 2; ++s) {
+        const dsp::wdf::TriodeKorenSmooth tube(sets[s]);
+        double wI = 0, wG = 0, wP = 0;
+        for (double vg = -40.0; vg <= 8.0; vg += 0.0371)
+            for (double vp = 0.05; vp <= 700.0; vp += vp < 20 ? 0.0613 : 0.977) {
+                double a, ga, pa_, b, gb, pb;
+                tube.evalExact(vg, vp, a, ga, pa_);
+                tube.eval(vg, vp, b, gb, pb);
+                if (a < 1e-15) continue;
+                wI = std::max(wI, std::abs(a - b) / a);
+                wG = std::max(wG, std::abs(ga - gb) / std::max(std::abs(ga), 1e-12));
+                // gp can cross zero (positive grid, low anode): scale by the 1/rp of the point
+                wP = std::max(wP, std::abs(pa_ - pb) / std::max(std::abs(pa_), 1e-3 * std::abs(ga)));
+            }
+        check(wI < 1e-7 && wG < 1e-6 && wP < 1e-6,
+              std::string("C1 Koren evaluator matches the exact law (") + (s ? "12AT7 PI" : "12AX7") + ")",
+              "Ia " + sci(wI) + ", gm " + sci(wG) + ", gp " + sci(wP) + " (relative)");
+    }
+}
+
+// Issue #48: small-signal distortion at the PI input must not depend on where the
+// operating point sits in a table cell. Vibrato channel, VOLUME 0.3, 10 mV / 1 kHz,
+// Thevenin voltage at the PI grid, node D swept 270 ... 285 V in 0.25 V steps.
+struct Harmonics { double h1 = 0, k2 = 0, k3 = 0; };
+Harmonics preampHarmonics(double vd) {
+    preamps::BlackfacePreamp pre;
+    pre.setVolume(0.3f);
+    pre.setReverb(0.0f);
+    pre.setTremolo(0.5f, 0.0f, false);
+    pre.setInputChannel(0);
+    pre.prepare(kRate);
+    pre.setNominalSupplyVoltage(vd);
+    pre.setSupplyVoltage(vd);
+    const int period = static_cast<int>(kRate / 1000.0);
+    const int settle = period * 300, measure = period * 50;
+    double re[4]{}, im[4]{};
+    for (int n = 0; n < settle + measure; ++n) {
+        const double ph = 2.0 * kPi * 1000.0 * n / kRate;
+        (void)pre.processSample(static_cast<float>(0.01 * std::sin(ph)));
+        if (n < settle) continue;
+        const double y = pre.getPIGridSourceVoltage();
+        for (int h = 1; h <= 3; ++h) { re[h] += y * std::cos(h * ph); im[h] += y * std::sin(h * ph); }
+    }
+    auto mag = [&](int h) { return 2.0 * std::hypot(re[h], im[h]) / measure; };
+    return {mag(1), mag(2) / mag(1), mag(3) / mag(1)};
+}
+
+void testSupplyIndependentSmallSignal() {
+    std::vector<Harmonics> r;
+    double k2min = 1, k2max = 0, k3max = 0, gmin = 1e9, gmax = 0, curv = 0;
+    for (double vd = 270.0; vd <= 285.0 + 1e-9; vd += 0.25) {
+        r.push_back(preampHarmonics(vd));
+        const auto& h = r.back();
+        k2min = std::min(k2min, h.k2); k2max = std::max(k2max, h.k2); k3max = std::max(k3max, h.k3);
+        gmin = std::min(gmin, h.h1); gmax = std::max(gmax, h.h1);
+    }
+    // Smoothness: second difference of k2 over 0.25 V steps (a 2 V table ripple shows as
+    // second differences of the order of the k2 swing itself).
+    for (size_t i = 1; i + 1 < r.size(); ++i) curv = std::max(curv, std::abs(r[i + 1].k2 - 2 * r[i].k2 + r[i - 1].k2));
+    std::cout << "    node D 270/277.8/285 V: k2 " << fmt(100 * r.front().k2, 3) << " / " << fmt(100 * r[31].k2, 3) << " / "
+              << fmt(100 * r.back().k2, 3) << " %, k3 max " << fmt(100 * k3max, 3) << " %\n";
+    check(k2max - k2min < 0.002 && curv < 5e-5 && k3max < 0.002,
+          "Small-signal k2/k3 at the PI input are smooth over node D 270-285 V (#48)",
+          "k2 " + fmt(100 * k2min, 3) + "-" + fmt(100 * k2max, 3) + " %, max 2nd diff " + fmt(100 * curv, 4) +
+          " %, k3 max " + fmt(100 * k3max, 3) + " %");
+    check((gmax - gmin) / gmin < 0.03, "Small-signal gain varies smoothly with node D (#48)",
+          fmt(gmin, 4) + " ... " + fmt(gmax, 4) + " V");
 }
 
 // 6V6GT law against the RCA table values it was fitted to (docs/reference-data/6v6gt-rca).
@@ -524,6 +603,8 @@ int main() {
     std::cout << "=== AB763 Deluxe Reverb complete path (issues #13/#14) ===\n";
     testSupplyAgainstDenseReference();
     testTabulated6V6Law();
+    testSmoothKorenLaw();
+    testSupplyIndependentSmallSignal();
     test6V6AgainstRCA();
     testIdleRails();
     testPhaseInverterDC();

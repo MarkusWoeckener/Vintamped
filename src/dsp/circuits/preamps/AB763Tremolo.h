@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/wdf/Triode12AX7.h"
+#include "dsp/wdf/TriodeKorenSmooth.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -193,8 +194,8 @@ private:
             const double vP = x_[P], vN3 = x_[N3], vN2 = x_[N2], vG = x_[G], vL = x_[L];
             const double vK1 = x_[K1], vK2 = x_[K2], vP2 = x_[P2], vM = x_[M];
             double ia1, gm1, gp1, ia2, gm2, gp2;
-            lut_.lookupIaAndDerivativesDouble(vG - vK1, std::max(vP - vK1, 0.0), ia1, gm1, gp1);
-            lut_.lookupIaAndDerivativesDouble(vN3 - vK2, std::max(vP2 - vK2, 0.0), ia2, gm2, gp2);
+            tube_.eval(vG - vK1, std::max(vP - vK1, 0.0), ia1, gm1, gp1);
+            tube_.eval(vN3 - vK2, std::max(vP2 - vK2, 0.0), ia2, gm2, gp2);
             if (vP - vK1 <= 0.0) gp1 = 0.0;
             if (vP2 - vK2 <= 0.0) gp2 = 0.0;
             const double ig1 = gridCurrent(vG - vK1), sg1 = gridSlope(vG - vK1);
@@ -283,7 +284,7 @@ private:
     double light_ = 0.0, gLdr_ = 1.0 / 5.0e6;
     std::array<double, N> x_{};
     std::array<double, 5> h_{};
-    wdf::Triode2DLUT lut_{};
+    wdf::TriodeKorenSmooth tube_{};
 };
 
 } // namespace dsp::circuits::preamps

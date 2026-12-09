@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/wdf/Triode12AX7.h"
+#include "dsp/wdf/TriodeKorenSmooth.h"
 #include <algorithm>
 #include <cmath>
 
@@ -302,7 +303,7 @@ public:
             const double Vgk1 = Vg1 - VkA;
             const double Vpk1 = std::max(Vp1 - VkA, 0.0);
             double Ia1 = 0.0, dIa_dVgk1 = 0.0, dIa_dVpk1 = 0.0;
-            lut_.lookupIaAndDerivativesDouble(Vgk1, Vpk1, Ia1, dIa_dVgk1, dIa_dVpk1);
+            tube_.eval(Vgk1, Vpk1, Ia1, dIa_dVgk1, dIa_dVpk1);
             const double Ig1 = gridCurrent(Vgk1);
             const double dIg1 = gridConductance(Vgk1);
 
@@ -310,7 +311,7 @@ public:
             const double Vgk2 = Vg2 - VkA;
             const double Vpk2 = std::max(Vp2 - VkA, 0.0);
             double Ia2 = 0.0, dIa_dVgk2 = 0.0, dIa_dVpk2 = 0.0;
-            lut_.lookupIaAndDerivativesDouble(Vgk2, Vpk2, Ia2, dIa_dVgk2, dIa_dVpk2);
+            tube_.eval(Vgk2, Vpk2, Ia2, dIa_dVgk2, dIa_dVpk2);
             const double Ig2 = gridCurrent(Vgk2);
             const double dIg2 = gridConductance(Vgk2);
 
@@ -318,7 +319,7 @@ public:
             const double Vgka = Vga - VkE;
             const double Vpka = std::max(Vpa - VkE, 0.0);
             double Iaa = 0.0, dIa_dVgka = 0.0, dIa_dVpka = 0.0;
-            lut_.lookupIaAndDerivativesDouble(Vgka, Vpka, Iaa, dIa_dVgka, dIa_dVpka);
+            tube_.eval(Vgka, Vpka, Iaa, dIa_dVgka, dIa_dVpka);
             const double Iga = gridCurrent(Vgka);
             const double dIga = gridConductance(Vgka);
 
@@ -326,7 +327,7 @@ public:
             const double Vgkb = Vg - VkE;
             const double Vpkb = std::max(Vpb - VkE, 0.0);
             double Iab = 0.0, dIa_dVgkb = 0.0, dIa_dVpkb = 0.0;
-            lut_.lookupIaAndDerivativesDouble(Vgkb, Vpkb, Iab, dIa_dVgkb, dIa_dVpkb);
+            tube_.eval(Vgkb, Vpkb, Iab, dIa_dVgkb, dIa_dVpkb);
             const double Igb = gridCurrent(Vgkb);
             const double dIgb = gridConductance(Vgkb);
 
@@ -503,25 +504,25 @@ public:
             const double Vgk1 = Vg1 - VkA;
             const double Vpk1 = std::max(Vp1 - VkA, 0.0);
             double Ia1 = 0.0, gmEnd1 = 0.0, gpEnd1 = 0.0;
-            lut_.lookupIaAndDerivativesDouble(Vgk1, Vpk1, Ia1, gmEnd1, gpEnd1);
+            tube_.eval(Vgk1, Vpk1, Ia1, gmEnd1, gpEnd1);
             const double Ig1 = gridCurrent(Vgk1);
 
             const double Vgk2 = Vg2 - VkA;
             const double Vpk2 = std::max(Vp2 - VkA, 0.0);
             double Ia2 = 0.0, gmEnd2 = 0.0, gpEnd2 = 0.0;
-            lut_.lookupIaAndDerivativesDouble(Vgk2, Vpk2, Ia2, gmEnd2, gpEnd2);
+            tube_.eval(Vgk2, Vpk2, Ia2, gmEnd2, gpEnd2);
             const double Ig2 = gridCurrent(Vgk2);
 
             const double Vgka = Vga - VkE;
             const double Vpka = std::max(Vpa - VkE, 0.0);
             double Iaa = 0.0, gmEnda = 0.0, gpEnda = 0.0;
-            lut_.lookupIaAndDerivativesDouble(Vgka, Vpka, Iaa, gmEnda, gpEnda);
+            tube_.eval(Vgka, Vpka, Iaa, gmEnda, gpEnda);
             const double Iga = gridCurrent(Vgka);
 
             const double Vgkb = Vg - VkE;
             const double Vpkb = std::max(Vpb - VkE, 0.0);
             double Iab = 0.0, gmEndb = 0.0, gpEndb = 0.0;
-            lut_.lookupIaAndDerivativesDouble(Vgkb, Vpkb, Iab, gmEndb, gpEndb);
+            tube_.eval(Vgkb, Vpkb, Iab, gmEndb, gpEndb);
             const double Igb = gridCurrent(Vgkb);
             ikA_prev_ = Ia1 + Ig1 + Ia2 + Ig2;
             ikE_prev_ = Iaa + Iga + Iab + Igb;
@@ -691,10 +692,8 @@ public:
         double vp = 187.0;
 
         for (int iter = 0; iter < 50; ++iter) {
-            const float Vgk = static_cast<float>(-vk);
-            const float Vpk = static_cast<float>(vp - vk);
-            float Ia = 0.0f, dIa_dVgk = 0.0f, dIa_dVpk = 0.0f;
-            lut_.lookupIaAndDerivatives(Vgk, Vpk, Ia, dIa_dVgk, dIa_dVpk);
+            double Ia = 0.0, dIa_dVgk = 0.0, dIa_dVpk = 0.0;
+            tube_.eval(-vk, std::max(vp - vk, 0.0), Ia, dIa_dVgk, dIa_dVpk);
 
             const double F_p = (vp - Vd_) / Ra + Ia;
             const double F_k = vk / Rk - 2.0 * Ia;
@@ -717,11 +716,11 @@ public:
 
         vp0_ = vp;
         vk0_ = vk;
-        ia0_ = lut_.lookupIa(static_cast<float>(-vk0_), static_cast<float>(vp0_ - vk0_));
+        ia0_ = tube_.current(-vk0_, vp0_ - vk0_);
     }
 
 private:
-    // Same quadratic 1k grid-conduction law as Triode2DLUT, in double precision
+    // Same quadratic 1k grid-conduction law as Triode2DLUT::computeGridCurrent, in double precision
     // so the coupled Newton solve can meet its 1 uV step tolerance.
     // Generated sparse LU (no pivoting) for the fixed Jacobian pattern; elimination order [0, 1, 2, 3, 4, 5, 6, 7, 8].
     // Returns false (inputs untouched) if a pivot is zero/non-finite; caller falls back to the pivoted solve.
@@ -969,7 +968,7 @@ private:
     bool havePrevious_ = false;
     float vOutSend_ = 0.0f;
 
-    wdf::Triode2DLUT lut_{wdf::make12AX7Params()};
+    wdf::TriodeKorenSmooth tube_{wdf::make12AX7Params()};
     wdf::TriodeStage defaultDriverStage_{22800.0f, 2200.0f, 25.0e-6f, 1000000.0f, 410.0f, 100.0e-9f, 22800.0f,
                                          wdf::make12AT7ParallelParams(), 1500.0f};
 
