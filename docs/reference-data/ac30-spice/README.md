@@ -21,6 +21,17 @@ Result 2026-12-08 (192 kHz, 110 Hz sine, last 0.5 s of 1 s):
 | 10 V | 27.44 / 27.45 V | 0.02 % | 19.52 / 19.53 V | 9.5 % / 9.5 % |
 | 40 V | 27.29 / 27.29 V | 0.02 % | 21.43 / 21.43 V | 3.4 % / 3.4 % |
 
+Re-run 2026-12-09 with the #46 EL84 law (offset `c`, screen share `kd`; same
+setup). ngspice 42 from Debian aborts at the first time step for the 3 V and 10 V
+drives ("timestep too small", node MIX), with the old law as well, so those two
+were replaced by 15 V and 20 V:
+
+| Drive | Peak model / SPICE | RMS difference | EL84 cathode mean | Time near 0 V (<5 % peak) |
+|---|---|---|---|---|
+| 15 V | 27.20 / 27.21 V | 0.02 % | 19.60 / 19.61 V | 7.6 % / 7.6 % |
+| 20 V | 27.18 / 27.19 V | 0.02 % | 20.06 / 20.07 V | 6.3 % / 6.3 % |
+| 40 V | 27.15 / 27.15 V | 0.02 % | 20.57 / 20.57 V | 3.5 % / 3.5 % |
+
 So the crossover gap at high drive (bias shift of the shared cathode from 11 V
 to 16-21 V plus grid blocking on the 0.15 uF / 220k coupling) is what this
 circuit does with these laws, not a solver artefact. Still open: the EL84

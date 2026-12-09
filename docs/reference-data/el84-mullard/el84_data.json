@@ -17,5 +17,18 @@
   "-8": [[300,42.9],[250,41.4],[200,40.1],[150,38.4],[110,37.9],[60,33.8],[50,32.1],[40,30.6],[30,29.5],[25,27],[20,25],[15,23],[10,20]],
   "-10":[[300,24.8],[250,24],[200,23],[150,22],[110,21],[60,17.2],[40,16.4],[30,15.7],[25,14.9],[20,13.8],[15,12.6],[10,10.4],[5,6.4]]
  },
- "reading_uncertainty_mA": 2.5
+ "reading_uncertainty_mA": 2.5,
+ "philips_pushpull_sheet4_1955": {
+  "source": "Philips EL84 sheet 4 (3.3.1955), operating characteristics, two valves in push-pull, Raa 8k a-a. Vi per grid (rms), Ia/Ig2 per valve (mA), Wo (W). Class AB: common cathode resistor Rk, Va/Vg2 from ground. Class B: fixed bias, cathode at 0 V. Read in PR #45.",
+  "rows": [
+   {"cls":"AB","Vb":250,"Rk":130,"bias":0,"Vi":0,"Ia":31,"Ig2":3.5,"Wo":0},
+   {"cls":"AB","Vb":250,"Rk":130,"bias":0,"Vi":8,"Ia":37.5,"Ig2":7.5,"Wo":11},
+   {"cls":"AB","Vb":300,"Rk":130,"bias":0,"Vi":0,"Ia":36,"Ig2":4.0,"Wo":0},
+   {"cls":"AB","Vb":300,"Rk":130,"bias":0,"Vi":10,"Ia":46,"Ig2":11,"Wo":17},
+   {"cls":"B","Vb":250,"Rk":0,"bias":11.6,"Vi":0,"Ia":10,"Ig2":1.1,"Wo":0},
+   {"cls":"B","Vb":250,"Rk":0,"bias":11.6,"Vi":8,"Ia":37.5,"Ig2":7.5,"Wo":11},
+   {"cls":"B","Vb":300,"Rk":0,"bias":14.7,"Vi":0,"Ia":7.5,"Ig2":0.8,"Wo":0},
+   {"cls":"B","Vb":300,"Rk":0,"bias":14.7,"Vi":10,"Ia":46,"Ig2":11,"Wo":17}
+  ]
+ }
 }
