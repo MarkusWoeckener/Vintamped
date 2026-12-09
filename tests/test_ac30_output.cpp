@@ -192,12 +192,10 @@ void testQuiescent() {
         {"PI anode pin 1 (230 V)", o.plate1, 230.0},
         {"PI anode pin 6 (230 V)", o.plate2, 230.0},
         {"PI cathodes (56.5 V)", o.cathode, 56.5},
-        // Known deviation: the nominal GE 12AX7 table draws about 10 % more tail current
-        // here than the valve measured in 1964 (docs/ac30-reference.md). Since the #46
-        // EL84 refit the EL84s draw 0.4 mA less, the rails rise by ~0.1 V and the tail
-        // lands at +10.0 %. Tolerance 11 % for this node only, until the 12AX7 tail
-        // current is fixed in the phase inverter.
-        {"PI tail R15 (55 V)", o.tail, 55.0, 0.11},
+        // The nominal GE 12AX7 table draws somewhat more tail current here than the
+        // valve measured in 1964 (docs/ac30-reference.md); the Vib/Trem section's DC
+        // load on C40 (issue #53) brings the tail inside the common 10 %.
+        {"PI tail R15 (55 V)", o.tail, 55.0},
         {"EL84 cathode R24 (quiescent 10 V)", pa->getCathodeVoltage(), 10.0},
         {"V1 cathode R4 (1.6 V)", pre->getV1aCathodeVoltage(), 1.6},
         {"V1 anode (170 V)", pre->getV1aPlateVoltageDC(), 170.0},
