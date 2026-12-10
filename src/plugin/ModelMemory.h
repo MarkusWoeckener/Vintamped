@@ -22,13 +22,13 @@
 namespace plugin_memory {
 
 /// Controls that belong to an amp (its panel, its built-in reverb and its cabinet).
-inline constexpr std::array<const char*, 23> kAmpParams{
+inline constexpr std::array<const char*, 21> kAmpParams{
     "gain", "bass", "middle", "treble", "presence", "sag_amount", "master",
     "volume_normal", "amp_input", "treble_normal", "bass_normal", "reverb_footswitch",
     "tremolo_speed", "tremolo_intensity", "tremolo_enabled",
     "bassman_power", "bassman_standby_play", "bassman_ground",
     "jcm800_model",
-    "cab_type", "reverb_mix", "reverb_dwell", "reverb_type"};
+    "cab_type", "reverb_mix"};
 
 /// Controls that belong to a pedal. The footswitch (pedal_bypass) is not a pedal
 /// setting: it stays as it is when the pedal changes.
@@ -66,8 +66,6 @@ template <int I> requires (I >= 0) inline constexpr int kIdx = I;
     if (id == "jcm800_model") return static_cast<float>(plugin_amp::kBritLead2204);
     if (id == "cab_type") return static_cast<float>(cfg.cab);
     if (id == "reverb_mix") return cfg.reverbMix;
-    if (id == "reverb_dwell") return cfg.reverbDwell;
-    if (id == "reverb_type") return static_cast<float>(cfg.reverbType);
     return 0.0f;
 }
 

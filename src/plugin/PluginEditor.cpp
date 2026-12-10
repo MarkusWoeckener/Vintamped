@@ -922,11 +922,8 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupKnob(sagKnob_, "sag_amount", "SAG");
     setupKnob(masterKnob_, "master", "MASTER");
 
-    // Setup Reverb Controls (studio spring reverb, modelled on the AKG BX20E1)
-    setupKnob(reverbDwellKnob_, "reverb_dwell", "DWELL (INACTIVE)");
-    setupKnob(reverbMixKnob_, "reverb_mix", "REVERB (STUDIO)");
-    setupComboBox(reverbTypeBox_, "reverb_type", "REVERB MODEL",
-                  { "Studio Spring" });
+    // REVERB pot of amps with a reverb in the original circuit (AB763)
+    setupKnob(reverbMixKnob_, "reverb_mix", "REVERB");
 
     // Setup Cab Bypass Toggle Button
     cabBypassButton_.setButtonText("CAB BYPASS");
@@ -2032,21 +2029,12 @@ void VintampedAudioProcessorEditor::resized()
     tweedGroundBox_.comboBox.setBounds(int(faceX+2*(switchWidth+switchGap)),int(switchY),int(switchWidth),switchHeight);
 
     if (hasReverb) {
-        // --- 7-Slot Layout: Blackface '65 Deluxe Reverb ---
-        // Slots: [GAIN (Volume)] [TREBLE] [BASS] [REVERB TANK BOX] [DWELL] [REVERB (Mix)] [MASTER]
         hideKnob(middleKnob_);
         hideKnob(presenceKnob_);
 
         // --- 9-Slot Layout: Blackface '65 Deluxe Reverb, original front panel ---
         // Normal: [VOLUME] [TREBLE] [BASS]  Vibrato: [VOLUME] [TREBLE] [BASS] [REVERB] [SPEED] [INTENSITY].
-        // REVERB is the amp's own reverb pot (4AB3C1B tank). No master, no dwell control,
-        // no tank selector on the original.
-        reverbTypeBox_.comboBox.setVisible(false);
-        reverbTypeBox_.comboBox.setEnabled(false);
-        reverbTypeBox_.label.setVisible(false);
-        reverbTypeBox_.comboBox.setBounds(0, 0, 0, 0);
-        reverbTypeBox_.label.setBounds(0, 0, 0, 0);
-        hideKnob(reverbDwellKnob_);
+        // REVERB is the amp's own reverb pot (4AB3C1B tank). No master on the original.
 
         const float colSpacing = 8.0f * scale;
         const float totalColWidth = faceW - 20.0f * scale;
@@ -2058,13 +2046,7 @@ void VintampedAudioProcessorEditor::resized()
         for (int i = 0; i < 9; ++i) showAndLayoutKnob(*controls[i], startX + i * (colW + colSpacing), colW);
         hideKnob(masterKnob_);
     } else {
-        // Amps without onboard spring reverb: hide reverb controls
-        reverbTypeBox_.comboBox.setVisible(false);
-        reverbTypeBox_.comboBox.setEnabled(false);
-        reverbTypeBox_.label.setVisible(false);
-        reverbTypeBox_.comboBox.setBounds(0, 0, 0, 0);
-        reverbTypeBox_.label.setBounds(0, 0, 0, 0);
-        hideKnob(reverbDwellKnob_);
+        // Amps without a reverb in the original circuit have no REVERB control.
         hideKnob(reverbMixKnob_);
 
         if (dual) {
@@ -2136,7 +2118,6 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
 
     gainKnob_.label.setText(getGainKnobLabel(), juce::dontSendNotification);
     normalVolumeKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::BritKT66 ? "LOUDNESS II" : "NORMAL VOL", juce::dontSendNotification);
-    reverbMixKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::BlackfaceAB763 ? "REVERB" : "REVERB (STUDIO)", juce::dontSendNotification);
     bassKnob_.label.setText(getBassKnobLabel(), juce::dontSendNotification);
     middleKnob_.label.setText(getMiddleKnobLabel(), juce::dontSendNotification);
     trebleKnob_.label.setText(getTrebleKnobLabel(), juce::dontSendNotification);
@@ -2174,10 +2155,7 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
     styleAmpKnob(presenceKnob_);
     styleAmpKnob(sagKnob_);
     styleAmpKnob(masterKnob_);
-    styleAmpKnob(reverbDwellKnob_);
     styleAmpKnob(reverbMixKnob_);
-
-    reverbTypeBox_.label.setColour(juce::Label::textColourId, ampLabelCol);
 
     // 3. Pedal Knobs Styling
     const auto pedalKnobStyle = getPedalKnobStyle();

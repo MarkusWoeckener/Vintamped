@@ -307,6 +307,63 @@ void testRigManager() {
     const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 375;
     std::cout << "INFO  AB763 complete path, all features on: " << fmt(us, 1) << " us per 128-sample block (deadline 2667 us)\n";
 }
+
+// The coupled V1b/V2b/V4/V3 network on its own (48 kHz): the 3.3M || 10pF dry branch and the
+// V3 reverb driver grid on the send node.
+void testCoupledNetwork() {
+    constexpr double sr = 48000.0;
+    preamps::AB763CoupledSystem net;
+    net.prepare(sr);
+
+    // Dry branch: 3.3M || 10pF lifts the highs at the PI grid (+2..+9 dB at 10 kHz vs 1 kHz).
+    auto peakAt = [&](double f) {
+        net.reset();
+        float peak = 0.0f;
+        for (int i = 0; i < 7200; ++i) {
+            const float in = static_cast<float>(0.05 * std::sin(2.0 * kPi * f * i / sr));
+            const float out = net.processSample(0.0f, in, 0.0f).vPI;
+            if (i >= 2400) peak = std::max(peak, std::abs(out));
+        }
+        return peak;
+    };
+    const double boost = db(peakAt(10000.0) / peakAt(1000.0));
+    check(boost >= 2.0 && boost <= 9.0, "Dry branch 3.3M || 10pF lifts 10 kHz", fmt(boost, 2) + " dB");
+
+    // Small signal: V3 grid follows the send node 1:1 (no grid stopper).
+    net.reset();
+    double maxRatioError = 0.0, peakSend = 0.0;
+    for (int i = 0; i < 4800; ++i) {
+        const float in = static_cast<float>(0.10 * std::sin(2.0 * kPi * 1000.0 * i / sr));
+        const float vSend = net.processSample(0.0f, in, 0.0f).vSend;
+        const float vGrid = net.getDefaultDriverStage().getGridVoltage();
+        peakSend = std::max(peakSend, static_cast<double>(std::abs(vSend)));
+        if (std::abs(vSend) > 1.0e-4f) maxRatioError = std::max(maxRatioError, static_cast<double>(std::abs(vGrid / vSend - 1.0f)));
+    }
+    check(maxRatioError < 1.0e-5 && peakSend > 0.01, "V3 grid follows the send node",
+          "ratio error " + fmt(maxRatioError, 7) + ", peak send " + fmt(peakSend) + " V");
+
+    // Large signal: V3 grid conducts into the send node, solved together with it (KCL).
+    net.reset();
+    double maxKcl = 0.0, maxGridError = 0.0, peakIg = 0.0, peakSendLarge = 0.0;
+    for (int i = 0; i < 4800; ++i) {
+        const float in = static_cast<float>(2.0 * std::sin(2.0 * kPi * 250.0 * i / sr));
+        const double hs = net.getIhistCsend(), h20 = net.getIhistC20n(), hd = net.getIhistCdry();
+        const float vSend = net.processSample(0.0f, in, 0.0f).vSend;
+        const auto& v3 = net.getDefaultDriverStage();
+        const double ig = v3.getGridCurrent();
+        const double s = net.getVs();
+        const double d = net.getAD2P2() * (net.getVp2() - net.getDCPlateVoltage()) + net.getAD2S() * s
+                       + net.getAD2G() * net.getVg() + (-h20 + hs + hd) / net.getGD2();
+        const double capCurrent = net.getGCsend() * (d - s) - hs;
+        maxKcl = std::max(maxKcl, std::abs(-capCurrent + s / 1e6 + ig));
+        maxGridError = std::max(maxGridError, std::abs(s - v3.getCathodeVoltage() - v3.getVgk()));
+        peakIg = std::max(peakIg, ig);
+        peakSendLarge = std::max(peakSendLarge, static_cast<double>(vSend));
+    }
+    check(peakIg > 1.0e-5 && peakSendLarge > 5.9 && maxKcl < 1e-7 && maxGridError < 1e-5,
+          "V3 grid conduction solved with the send node",
+          "peak send " + fmt(peakSendLarge) + " V, peak Ig " + fmt(peakIg * 1e3) + " mA, KCL " + fmt(maxKcl * 1e9, 3) + " nA, grid " + fmt(maxGridError * 1e6, 3) + " uV");
+}
 } // namespace
 
 int main() {
@@ -317,6 +374,7 @@ int main() {
     testReverbInAmp();
     testCompleteAmpWithTank();
     testRigManager();
+    testCoupledNetwork();
     std::cout << (failures == 0 ? "ALL PASS\n" : "FAILURES: " + std::to_string(failures) + "\n");
     return failures == 0 ? 0 : 1;
 }

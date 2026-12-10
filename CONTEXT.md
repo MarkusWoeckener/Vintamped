@@ -60,6 +60,8 @@
   `reverb_dwell`, `reverb_type`, `output_db`, `volume_normal`, `amp_input`, `tremolo_speed`,
   `tremolo_intensity`, `tremolo_enabled`, `bassman_power`, `bassman_standby_play`,
   `bassman_ground`, `treble_normal`, `bass_normal`, `reverb_footswitch`.
+  `reverb_dwell` and `reverb_type` have no effect; they stay registered so that saved
+  projects load and the host parameter list keeps its order.
   IDs are stored by hosts and are never renamed, even where they carry old working names
   (`jcm800_model`, `pedal_ts9_mod`, `bassman_*`); `tools/check_trademarks.py` allows exactly
   these.

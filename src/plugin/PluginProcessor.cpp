@@ -44,8 +44,6 @@ VintampedAudioProcessor::VintampedAudioProcessor()
     cabTypeParam_ = apvts_.getRawParameterValue("cab_type");
     oversamplingParam_ = apvts_.getRawParameterValue("oversampling_enabled");
     reverbMixParam_ = apvts_.getRawParameterValue("reverb_mix");
-    reverbDwellParam_ = apvts_.getRawParameterValue("reverb_dwell");
-    reverbTypeParam_ = apvts_.getRawParameterValue("reverb_type");
 
     // A fresh instance starts with the factory settings of its amp and pedal.
     modelMemory_.loadFactorySettingsForActiveModels();
@@ -238,7 +236,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
         true
     ));
 
-    // 18. Reverb Mix (0.0 .. 1.0, def: 0.0)
+    // 18. Reverb Mix (0.0 .. 1.0, def: 0.0): the REVERB pot of amps with a reverb in the
+    // original circuit (AB763). The other amps have no reverb and ignore it.
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "reverb_mix", 1 },
         "Reverb Mix",
@@ -246,7 +245,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
         0.0f
     ));
 
-    // 19. Reverb Dwell (0.0 .. 1.0, def: 0.50)
+    // 19./20. reverb_dwell and reverb_type have no effect. They stay registered so that
+    // saved projects load and the host parameter list keeps its order.
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "reverb_dwell", 1 },
         "Reverb Dwell",
@@ -254,7 +254,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
         0.50f
     ));
 
-    // 20. Reverb Type
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "reverb_type", 1 },
         "Reverb Type",
@@ -332,7 +331,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       float gain, float bass, float middle, float treble,
                       float presence, float sagAmount, float master,
                       bool cabBypass, dsp::circuits::CabType cabType,
-                      float reverbMix, float reverbDwell, dsp::circuits::ReverbType reverbType) noexcept {
+                      float reverbMix) noexcept {
     rig.setOversamplingEnabled(oversamplingEnabled);
     rig.setPedalType(pedalType);
     rig.setPedalBypass(pedalBypass);
@@ -351,8 +350,6 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setCabBypass(cabBypass);
     rig.setCabType(cabType);
     rig.setTargetReverbMix(reverbMix);
-    rig.setTargetReverbDwell(reverbDwell);
-    rig.setReverbType(reverbType);
 }
 } // namespace
 
@@ -410,9 +407,6 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const bool cabBypass = (cabBypassParam_->load(std::memory_order_relaxed) > 0.5f);
     const bool oversamplingEnabled = (oversamplingParam_->load(std::memory_order_relaxed) > 0.5f);
     const float reverbMix = amp(reverbMixParam_, plugin_memory::kIdx<ampParamIndex("reverb_mix")>);
-    const float reverbDwell = amp(reverbDwellParam_, plugin_memory::kIdx<ampParamIndex("reverb_dwell")>);
-    const int reverbTypeIdx = static_cast<int>(std::round(amp(reverbTypeParam_, plugin_memory::kIdx<ampParamIndex("reverb_type")>)));
-    const auto reverbType = static_cast<dsp::circuits::ReverbType>(std::clamp(reverbTypeIdx, 0, 1));
 
     // Dynamic Host Latency Compensation Update on Oversampling Toggle
     if (oversamplingEnabled != lastOversamplingEnabled_) {
@@ -456,7 +450,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
                      pedalDrive, pedalTone, pedalLevel, pedalGreenOD9Mod, bbFirstVersion,
                      gain, bass, middle, treble, presence, sagAmount,
                      master, cabBypass, cabType,
-                     reverbMix, reverbDwell, reverbType);
+                     reverbMix);
 
     // A guitar amp has one input. A stereo track (e.g. a mono guitar input on a
     // REAPER track) used to run one full rig per channel on the same signal, which

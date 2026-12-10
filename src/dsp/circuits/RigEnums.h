@@ -66,14 +66,6 @@ enum class CabType {
 };
 
 /**
- * @brief Available Physical Spring Reverb Tank Types.
- */
-enum class ReverbType {
-    Tank4AB3C1B, // Classic 2-Spring Vintage Tank (Fender Blackface)
-    Tank9AB3C1B  // Lush 3-Spring Tank
-};
-
-/**
  * @brief Unified configuration definition for factory amplifier rig sweet-spots.
  */
 struct PresetConfig {
@@ -91,9 +83,7 @@ struct PresetConfig {
     float powerampMaster = 0.75f;
     float masterDb = 0.0f;
 
-    float reverbMix = 0.0f;
-    float reverbDwell = 0.50f;
-    ReverbType reverbType = ReverbType::Tank4AB3C1B;
+    float reverbMix = 0.0f; // REVERB pot; only amps with a reverb in the original circuit use it
 };
 
 [[nodiscard]] inline constexpr PresetConfig getPresetConfig(RigPreset preset) noexcept {
@@ -106,7 +96,7 @@ struct PresetConfig {
                 .cab = CabType::Blackface1x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f,
-                .reverbMix = 0.25f, .reverbDwell = 0.50f, .reverbType = ReverbType::Tank4AB3C1B
+                .reverbMix = 0.25f
             };
         case RigPreset::Tweed59:
             return {
