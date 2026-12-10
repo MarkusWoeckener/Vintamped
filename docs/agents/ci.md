@@ -1,22 +1,19 @@
-# CI gate (GitHub Actions paused)
+# CI gate (local runs)
 
-Since 2026-12-08 GitHub Actions is disabled for this repository (billing problem on
-the account). The workflow `.github/workflows/ci.yml` stays in the repo unchanged, so
-it works again as soon as Actions is re-enabled in
-Settings → Actions → General.
-
-Until then, the "Windows CI green" gate is replaced by local runs of the same steps.
-A PR's description must state where and how it was tested.
+GitHub Actions is disabled for this repository. The workflow `.github/workflows/ci.yml`
+stays in the repo and runs again when Actions is enabled in Settings → Actions → General.
+The gate is a local run of the same steps. A PR's description states where and how it was
+tested.
 
 ## Accuracy suite (every PR)
 
 Run on the maintainer's Windows PC with clang-cl (Visual Studio toolset `ClangCL`, `/fp:strict`),
-mirroring the `accuracy` job. Since #66 clang-cl is the Windows compiler for tests,
-benchmarks and the deployed plugin: it runs the DSP about 15 % faster than MSVC with the
+mirroring the `accuracy` job. clang-cl is the Windows compiler for tests, benchmarks and
+the deployed plugin: it runs the DSP about 15 % faster than MSVC with the
 same strict floating-point semantics (no FP contraction, no fast-math). It needs the Visual
 Studio components "C++ Clang Compiler for Windows" and "MSBuild support for LLVM (clang-cl)
 toolset". Run the CMake calls from PowerShell: Git Bash rewrites `/O2` into a path. Without
-`-T ClangCL` the same commands build with MSVC, which still works.
+`-T ClangCL` the same commands build with MSVC.
 
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBUILD_PLUGIN=OFF -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2"
@@ -25,12 +22,12 @@ python tools/ci/run_tests.py --suite accuracy --build-dir build/Release --log-di
 ```
 
 Requires Python with numpy. Do not add `/DNDEBUG`: several gates are `assert()`s.
-The suite starts with `trademark_check` (`tools/check_trademarks.py`, issue #80): it fails
+The suite starts with `trademark_check` (`tools/check_trademarks.py`): it fails
 when a trademark model or manufacturer name appears in an identifier, a key-like string or
 a file name under `src/`, `tests/`, `tools/`, `cmake/` or `CMakeLists.txt`. Comments and
 prose strings may still cite the originals. In the documentation (`README.md`, `CONTEXT.md`,
 `AGENTS.md`, `THIRD_PARTY_NOTICES.md`, `docs/`) it checks file names, Markdown headings (an
-amp or pedal mark only inside "(after the ...)") and local machine paths (issue #81);
+amp or pedal mark only inside "(after the ...)") and local machine paths;
 `docs/reference-data/` is source data and is not checked. New code uses the neutral names (Tweed 5F6-A,
 Brit KT66, Brit Lead, Class-A 30, Green OD 9, ...); `tools/trademarks/rename_rules.py`
 holds the full old-to-new list.
@@ -56,7 +53,7 @@ on the same machine, not only against the stored baseline.
 
 ## Profile-guided build (PGO, deployed plugin)
 
-Since #66 the plugin for listening tests and releases is built with clang-cl PGO. The
+The plugin for listening tests and releases is built with clang-cl PGO. The
 script makes an instrumented build, trains it with `bench_cpu_models` (all amps, pedal
 chains, events and full-drive scenarios at 48 and 96 kHz), merges the profile with
 `llvm-profdata` and builds the requested targets with it. PGO only changes code layout,
@@ -74,6 +71,6 @@ above unless a PR is about PGO itself.
 
 ## Merge rule
 
-Auto-merge (non-sound-changing PRs, Codex comments worked) now needs the local
-accuracy suite to pass instead of green Windows CI. Sound-changing PRs still wait for
-the maintainer's listening test.
+PRs that do not change the sound are merged once the Codex review comments are handled
+and the local accuracy suite passes. Sound-changing PRs wait for the maintainer's
+listening test.

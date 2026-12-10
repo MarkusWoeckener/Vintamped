@@ -17,22 +17,24 @@ Issues are tracked as GitHub Issues. See `docs/agents/issue-tracker.md`.
 Canonical triage vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
 
 ### CI
-GitHub Actions is paused; the CI gate is run locally. See `docs/agents/ci.md`.
+The CI gate is run locally. See `docs/agents/ci.md`.
 
 ### Domain docs
-Single-context layout (`CONTEXT.md` + `docs/adr/` at root). See `docs/agents/domain.md`.
+`CONTEXT.md`, `docs/architecture.md`, `docs/models.md`. See `docs/agents/domain.md`.
 
 ## Rules for every change
 
 - Simulate the original circuit with its original controls only. No controls the original
-  does not have (for example no master volume on an amp that has none). Agreed exceptions
-  are documented in `docs/implementation-status.md`.
+  does not have (for example no master volume on an amp that has none). The one agreed
+  exception is the CLEAN MOD switch of the Green OD 9 (`docs/models.md`).
 - Use the neutral model names (Tweed, Brit KT66, Blackface, Class-A 30, Brit Lead, Green OD 9,
   ...). Manufacturer and model trademarks may appear only as source citations in comments
   and docs. `tools/check_trademarks.py` enforces this and runs first in the accuracy suite.
 - Never loosen an accuracy limit to make a test pass. Known-red tests are listed with a
   reason in `tools/ci/test_suites.json`.
-- Docs are written in English.
+- Docs are written in English and describe only the current state of the plugin: no
+  development or bug history, no lists of what is missing, no status scores. Open work
+  goes into GitHub issues.
 
 ## Deployment after a plugin build
 

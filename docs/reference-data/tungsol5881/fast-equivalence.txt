@@ -1,5 +1,0 @@
-prepare_seconds 0.0853025
-dense_jacobian_failures 0
-100000 domain points: g[-100,20] p[0,1000] s[1,600]; limit max(1%,0.2mA) 
-failures 0 max_ia_error_A 0.000436986 max_is_error_A 0.000215455 max_limit_ratio 0.168752
-worst -44.6766 75.6742 536.639 0.0719565 0.0719554 0.000131952 

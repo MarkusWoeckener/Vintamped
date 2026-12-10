@@ -1,6 +1,6 @@
 # Issue tracker: GitHub Issues
 
-Issues for this repo live as GitHub Issues in `MarkusWoeckener/WDFGuitarRig` (since 2026-12-07).
+Issues for this repo live as GitHub Issues in `MarkusWoeckener/WDFGuitarRig`.
 
 ## Conventions
 

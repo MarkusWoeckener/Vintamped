@@ -1,41 +1,72 @@
-# Original Bassman power/bias supply implementation
+# Tweed 4x10 power and bias supply (`TweedPowerSupply.h`)
 
-2026-11-01. New `TweedPowerSupply.h` and `test_tweed_supply.cpp` frozen after `results.txt` passed. Parent owns amplifier integration and delivery.
+Topology: Fender Bassman 5F6-A schematic (scan SHA-256
+`5ad1f6e4df855d96db011d65efaf2669b4ca5a80379ada4ba5f53476fd92b34c`). Tests:
+`tests/test_tweed_supply.cpp`; reference output: `results.txt`.
 
-## Implemented topology and boundaries
+## Topology
 
-Sole topology source: Fender BASSMAN Model 5F6-A, I-EG, `task/work/verification-2317/bassman-original.gif`, SHA256 `5ad1f6e4df855d96db011d65efaf2669b4ca5a80379ada4ba5f53476fd92b34c`.
+Two GZ34 anodes on opposite 325 VAC secondary halves (117 VAC primary). The rectifier cathode
+has its own 50 nF capacitor before the Standby switch. Standby connects that node to the two
+parallel 20 uF reservoir capacitors at the output-transformer centre tap. The choke feeds the
+20 uF screen rail, followed by the 4700 ohm / 20 uF phase-inverter filter and the
+10 kohm / 8 uF preamp filter. A separate half-wave bias rectifier feeds 8 uF, 15 k, 8 uF and
+56 k. Sag, ripple and bias shift come only from these branches.
 
-Two GZ34 anodes see opposite 325VAC secondary halves. Cathode has its separate 50nF capacitor **before** Standby. The switch connects this cathode node to the two parallel20uF reservoir capacitors and OT center-tap rail. Actual choke connects reservoir to the20uF screen rail. The4700R/20uF PI and10000R/8uF preamp filters follow. Separate half-wave bias rectification feeds8uF,15k,8uF and56k. No empirical sag envelope replaces any of these branches.
+POWER removes transformer excitation (heater outputs 0 V). STANDBY keeps heaters and bias
+powered and opens the cathode/reservoir connection. GROUND selects which mains conductor the
+original 50 nF chassis capacitor connects to (before POWER and the fuse); with the ideal
+isolated transformer it changes the chassis-capacitor current, not the differential audio.
 
-Power disables transformer excitation; heater boundary outputs become0V instead of5V/6.3V. Standby leaves heater and bias excitation intact and opens the original cathode/reservoir connection. Ground selects the original50nF capacitor between chassis and the upper or lower mains conductor **before** Power/fuse. With the explicitly declared ideal isolated transformer/chassis boundary, it changes chassis-capacitor current, not differential audio; no synthetic hum is injected.
+Seven filter capacitors and the choke use trapezoidal companions. Closing Standby conserves
+the cathode/reservoir charge and keeps the choke current. The mains voltage of the GROUND
+capacitor is differentiated analytically; a switch-voltage step enters as its exact charge
+over one sample.
 
-Seven filter-capacitor states and the choke are discretized by trapezoidal companions. Ideal Standby closure conserves cathode/reservoir charge and adjusts the choke's new initial voltage while preserving its current. The known sinusoidal mains voltage is differentiated analytically for the Ground capacitor; a switch-voltage impulse is represented by its exact charge integrated over one sample. This avoids the alternating numerical current produced by trapezoidal differentiation with a discontinuous prescribed-voltage source.
+## Component values and their sources
 
-## Explicit source uncertainties
+- 325 VAC per HV half and 117 VAC primary are printed on the schematic. Default mains
+  frequency 60 Hz; 50 Hz is supported.
+- 50 VAC bias tap and 4 H choke: values of modern replacement parts (Hammond 290DX for the
+  8087 power transformer, https://www.hammfg.com/part/290DX; 14684 choke replacements). The
+  original parts' winding resistance, regulation and core law are not published; their loss
+  parameters default to 0 ohm.
+- Bias diode: the schematic gives no type. The model uses an ideal one-way rectifier with
+  optional forward drop and conducting resistance as parameters. With 50 VAC and the ideal
+  diode the bias settles near -55 V (printed: -48 V).
+- GZ34 emission is a warm-cathode parameter (default 1); there is no warm-up time constant.
 
--325VAC per HV half and117VAC nominal primary are printed. Default60Hz is the nominal excitation setting;50Hz is supported/tested.
--50VAC bias tap and4H choke are corroborated by modern replacement manufacturers, not measured original8087/14684 specimens.
--Original transformer winding resistance, regulation and core law, and original choke DCR/core law, are not established. Their configurable loss defaults are ideal0ohms. No fitted100ohm value is disguised as an original component measurement.
--The pinned bias diode has no readable type or part number. Default is an ideal one-way rectifier; optional forward drop and conducting resistance are explicit model parameters. No unverified named silicon diode is substituted. Under the declared50VAC/ideal-diode boundary, bias settles near-55V in the example rather than the printed-48V. Do not tune both unknown tap voltage and diode drop solely to force that annotation.
--GZ34 emission is an explicit warm-cathode boundary (default1). Heater voltage exists separately; no guessed warm-up/cool-down time constant, transformer leakage, capacitor leakage/ESR, fuse-blow or fault scenario is claimed. These do not require additional UI controls.
+The rails take the actual tube currents of the amp each sample (positive = leaving the rail;
+bias loads may be negative). There is no rail clipping.
 
-The circuit's sample loads must be actual currents from the amp. Positive values leave the named rail; bias loads may be negative. Fixed current sources can mathematically discharge rails below ground and are not a substitute for voltage-dependent tube loads. No hidden rail clipping masks such an external-boundary error.
+## GZ34 law
 
-## GZ34 primary evidence
+Mullard GZ34 issue 2, https://frank.pocnet.net/sheets/129/g/GZ34_Mullard.pdf (not stored
+here, see `../third-party-sources.md`; SHA-256
+`7a4fbc1e7658b9210eb97cb844de56a50119a0c93b4d3573e4fd25213fccc918`). The page 3 anode curve is
+sampled in `sample-gz34.py` / `gz34-digitized.json` (four fit points, six held-out points):
 
-Mullard GZ34 Issue2: https://frank.pocnet.net/sheets/129/g/GZ34_Mullard.pdf
+`Ia = 0.004043457197815738 * Va^1.5` A for positive anode-cathode voltage, zero otherwise.
 
-Source PDF `gz34-mullard.pdf` (not in the repo, see `../third-party-sources.md`), SHA256 `7a4fbc1e7658b9210eb97cb844de56a50119a0c93b4d3573e4fd25213fccc918`. Page3 anode curve is sampled in `sample-gz34.py`/`gz34-digitized.json`: four fit points and six held-out points, original pixel positions/axis calibration retained. The law is `Ia=0.004043457197815738*Va*sqrt(Va)` amperes for positive anode/cathode voltage, zero otherwise. Six held-out points meet5% or5.5mA pixel-reading allowance. Highest absolute error9.674mA is at249.107mA (3.884%). Near26mA, graphical uncertainty dominates relative error. The law beyond the plotted approximately0.75A range is an extrapolation, not a measured overload characteristic.
+All six held-out points are within 5 % or 5.5 mA (largest error 9.7 mA at 249 mA, 3.9 %).
+Above the plotted ~0.75 A the law is an extrapolation. The source resistance is solved
+separately (`Vtotal = Vtube + R*Ia`). The six capacitor-input operating points of the
+Mullard sheet (60 uF) come out at 322/373/424/475/550/627 V against 330/380/430/480/560/
+640 V, all within 5 %.
 
-Explicit source resistance is solved separately (`Vtotal=Vtube+R*Ia`). Independent Mullard page1 capacitor-input operating points,60uF and the listed anode resistances, give321.94/373.02/424.12/475.24/550.07/626.79V versus330/380/430/480/560/640V. All six are within5%; none is a fitted Bassman supply target.
+## API
 
-Modern corroboration only: https://www.hammfg.com/part/290DX (8087 replacement,325-0-325VAC,50V bias); https://shin-ei.com/ASTRON-FENDER-TRIAD-CHOKE and https://www.mercurymagnetics.com/search/choke/?s=choke (14684 replacements,4H, differing current ratings).
+`solveTrial(Loads{plate, screen, phaseInverter, preamp, bias}, chassisVoltage = 0)` does not
+advance histories or phase; `commit()` advances once; `processSample` combines both. Rail
+order: plate, screen, phaseInverter, preamp, bias, rectifier. `reset(Rails initial,
+chokeCurrent, phase)` sets the initial capacitor voltages; `reset()` starts uncharged.
+`setSwitches(powerOn, standbyPlay, groundPosition)` with ground 0 = upper, 1 = lower
+conductor.
 
-## API and validation
+## Checks (`results.txt`)
 
-`solveTrial(Loads{plate,screen,phaseInverter,preamp,bias}, chassisVoltage=0)` does not advance histories or phase. `commit()` advances once. `processSample` combines them. Rails order is plate,screen,phaseInverter,preamp,bias,rectifier. `reset(Rails initial, chokeCurrent, phase)` explicitly supplies initial capacitor voltages; zero-argument reset starts uncharged. `setSwitches(powerOn,standbyPlay,groundPosition)` uses Ground0=upper conductor,1=lower conductor.
-
-Final independent full9-variable MNA reference includes all seven capacitor nodes, choke current and bias-rectifier current, without the product's inverse/Norton reduction. Across load variation, Standby open/close and Power-off: max node difference0.196microvolt, KCL2.47e-12A, voltage constraints1.25e-11V. Trial/commit state comparison passes. In the representative passive-load test, Standby lowers plate435V to300V in200ms while raw cathode remains460V and bias remains-55V. Power-off preserves the pre-switch Ground-capacitor current2.205mA RMS at117VAC/60Hz while heaters turn off and bias decays. Ground selection leaves differential rails bit-identical.
-
-192000 supply samples took approximately16.5ms, excluding the amplifier.50Hz/192kHz startup and evolution have zero solver failures. Tests preserve source uncertainty instead of widening acceptance around a nominal voltage target.
+An independent 9-variable MNA solution (all seven capacitor nodes, choke current, bias
+rectifier current) matches the product solver within 0.2 uV (KCL 2.5e-12 A) across load
+changes, Standby and Power-off. In the passive-load example Standby lowers the plate rail
+from 435 V to 300 V in 200 ms while the rectifier cathode stays at 460 V and the bias at
+-55 V.

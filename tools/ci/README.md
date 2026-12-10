@@ -21,8 +21,8 @@ timing gates that depend on the machine).
 
 ## Known-red tests
 
-`test_suites.json` → `known_red` lists tests that already fail at the 0.9.20
-baseline, with the exit codes of that recorded failure. They are shown in the
+`test_suites.json` → `known_red` lists tests with a documented known deviation, with
+the reason and the expected exit code. They are shown in the
 job summary but do not fail CI. Every other failure, a different exit code
 (e.g. a crash), a timeout or a missing executable does. When a known-red test starts passing, the
 summary says so; remove it from the list then.
@@ -54,7 +54,7 @@ sample rate it measures:
   50 ms after each event (covers the 20 ms parameter ramps) is reported per
   event type, separately from the steady-state runs. Event runs last at least
   five full cycles (10.25 s, input looped), so every pedal is switched in once.
-- **hot**: full drive (#66): the Tweed 4x10 and the Blackface '65 with gain/volume,
+- **hot**: full drive: the Tweed 4x10 and the Blackface '65 with gain/volume,
   treble and master at maximum, alone and behind each pedal with drive and level at
   maximum; reports p99/max and the number of blocks over the deadline.
 

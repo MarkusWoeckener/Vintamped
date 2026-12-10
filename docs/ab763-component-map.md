@@ -1,11 +1,8 @@
 # Blackface '65 Reverb (AB763): schematic position -> model
 
-State: 2026-12-10. Issues #13 (coupled network in the product path), #14 (power supply),
-#15 (this table), #30 (Normal channel), #31 (tremolo), #32 (original spring reverb),
-work package 8 (6V6GT, output transformer, bias network, reference comparison), #48
-(C1-continuous triode law). The model follows the Fender AB763 Deluxe Reverb schematic.
-That schematic carries no component reference numbers, so positions are given as tube
-stage plus function and printed value.
+The model follows the Fender AB763 Deluxe Reverb schematic. That schematic carries no
+component reference numbers, so positions are given as tube stage plus function and printed
+value.
 
 ## References
 
@@ -55,11 +52,11 @@ stage plus function and printed value.
 | Node D (preamp) | 16 uF | ladder node D | [H] |
 | Bias network | see section "Bias network" | `AB763BiasSupply` | [S][PT] |
 
-Predicted (not fitted), measured in test `ab763_tests` (since package 8 with the currents of
-the RCA 6V6GT and the bias network): A 417.0 V, B 414.4 V, C 330.1 V, D 277.9 V against
-~420 / 415 / 325 / 280 V from [S]. The winding resistance (75 ohm) was not refitted.
+Result in `ab763_tests` (with the currents of the RCA 6V6GT and the bias network): A 417.0 V,
+B 414.4 V, C 330.1 V, D 277.9 V against ~420 / 415 / 325 / 280 V from [S]. Only the winding
+resistance (75 ohm) is fitted.
 
-## Bias network (`poweramps/AB763BiasSupply.h`, package 8)
+## Bias network (`poweramps/AB763BiasSupply.h`)
 
 | Schematic position | Value | Model | Source |
 |---|---|---|---|
@@ -73,8 +70,8 @@ the RCA 6V6GT and the bias network): A 417.0 V, B 414.4 V, C 330.1 V, D 277.9 V 
 
 Result (`ab763_tests`): pot at 0.23 (share below the wiper), node F -57.0 V against the
 printed -55 V (prediction), ripple at the wiper 0.93 V peak-to-peak (60 Hz, half-wave). The
-tremolo footswitch (2.2 M) now sits at the simulated node F; its load (~25 uA) is neglected
-in the bias network.
+tremolo footswitch (2.2 M) sits at the simulated node F; its load (~25 uA) is neglected in the
+bias network.
 
 ## Preamp, Vibrato channel (`preamps/BlackfacePreamp.h`, `preamps/AB763CoupledSystem.h`)
 
@@ -90,22 +87,22 @@ in the bias network.
 | Reverb send to V3 | 500 pF, 1 M | Csend / Rsend (V3 grid loads the network) |
 | Dry path to V4b | 3.3 M \|\| 10 pF | Rdry / Cdry |
 | V4a plate, output coupling | 100 k, 0.003 uF | Crev |
-| Reverb pot, wet path | 100 k, 470 k | REVERB control, tank into V4a (#32) |
+| Reverb pot, wet path | 100 k, 470 k | REVERB control, tank into V4a |
 | V4b grid leak | 220 k | in the network |
 | V4a / V4b shared cathode | 820 ohm \|\| 25 uF | node E |
 | V4b plate, output coupling | 100 k, 0.1 uF | node X |
-| Tremolo intensity with LDR | 50k RA, LDR at the wiper | node X to ground (#31) |
+| Tremolo intensity with LDR | 50k RA, LDR at the wiper | node X to ground |
 | Mixing resistors | 220 k (Vibrato), 220 k (Normal) | node Y |
 | Normal channel V1b output coupling | 0.047 uF | C47n, node N1 |
 | PI input capacitor | 0.001 uF | Cpi, node Z |
 | Plate resistors V1b, V2b, V4a, V4b | 100 k to node D | `getSupplyCurrent()` feeds node D |
 
-In the complete path node Z is no longer terminated with 1 M to ground: the PI solves its
+Node Z is not terminated with 1 M to ground: the PI solves its
 input grid against the Thevenin equivalent of the network (`getVzOpen`,
 `getZDrivingPointResistance`) and returns the current through the 1 M return to the tail
 plus grid current (`commitOutputNetwork`).
 
-## Normal channel (`preamps/BlackfacePreamp.h`, #30)
+## Normal channel (`preamps/BlackfacePreamp.h`)
 
 | Schematic position | Value | Model |
 |---|---|---|
@@ -119,7 +116,7 @@ Input selection in the plugin: Vibrato 1, Normal 1, both (Y cable), Vibrato 2, N
 Normal (V1a, V1b) and Vibrato (V2a, V2b, V4b) arrive at the mixing resistors in opposite
 phase; with a Y cable they partly cancel (test `ab763_channels_tests`).
 
-## Tremolo V5 12AX7 (`preamps/AB763Tremolo.h`, #31)
+## Tremolo V5 12AX7 (`preamps/AB763Tremolo.h`)
 
 | Schematic position | Value | Model |
 |---|---|---|
@@ -139,18 +136,18 @@ assumption against Robinette's table (345 V driver plate, 17 V cathode, 0.17 mA)
 415 - 17 - 55 = 343 V. There is no data sheet for the original roach; neon and LDR values are
 the largest uncertainty.
 
-## Spring reverb (`preamps/AB763CoupledSystem.h`, `reverb/SpringTank4AB3C1B.h`, #32)
+## Spring reverb (`preamps/AB763CoupledSystem.h`, `reverb/SpringTank4AB3C1B.h`)
 
 | Schematic position | Value | Model | Source |
 |---|---|---|---|
-| V3 12AT7, both halves in parallel | 2.2 k \|\| 25 uF, 1 M grid, 500 pF | existing driver in the network, plate now at node B | [S] |
-| TR4 125A20B | 53.385 : 1, 1.5 k primary DC, 25 H | unchanged (substitute values) | code |
+| V3 12AT7, both halves in parallel | 2.2 k \|\| 25 uF, 1 M grid, 500 pF | driver stage in the network, plate at node B | [S] |
+| TR4 125A20B | 53.385 : 1, 1.5 k primary DC, 25 H | substitute values (no data for the original) | assumption |
 | Tank input coil (secondary load) | 8 ohm @ 1 kHz | 0.81 ohm + 1.27 mH reflected to the primary (R-L branch) | [A] |
 | Tank 4AB3C1B | 2 springs, long | one waveguide per spring, 33 ms and 41 ms (assumption: which two of the three delays), 40 stretched all-passes a = 0.6, crossover 4.4 kHz, T60 3.4 s (low) / 1.7 s (4.4 kHz) | [A][V] |
 | Transfer | 6.5 mV typ. at 28 mA | 0.232 V/A, RMS mean at 1 kHz | [A] |
 | Input transducer saturation | 10 dB headroom | tanh at 125 mA peak (shape assumed) | [A] |
 | Output coil -> V4a grid | 2250 ohm, 220 k leak | voltage source (220 k >> coil impedance), 200 Hz high-pass | [A][S] |
-| Reverb pot, 470 k | 100k L | the plugin's REVERB control (the generic plate/spring reverb is off for this amp) | [S] |
+| Reverb pot, 470 k | 100k L | the plugin's REVERB control | [S] |
 | Reverb pedal | open = on, closed grounds the V4a grid | `setReverbFootswitch` | [S] |
 
 The tank runs at 48 kHz at most (at 4x: 6 kHz anti-alias low-pass, averaging, linear
@@ -183,35 +180,31 @@ original).
 | Plate voltage | node A - copper - half the plate-to-plate voltage | in the PI Newton: plate = B+ - 214 ohm x Ia -/+ n x secondary / 2 | [HM] |
 | 6V6 screens | node B through 470 ohm 1 W | screen current from the tube law, voltage drop with the previous sample's current | [S][R] |
 | Output transformer 125A1A | 6.6 k CT : 8 ohm | `OutputTransformerFluxCore`: Lp 21.4 H, core knee from 20 W and < 1 % at 70 Hz, primary DCR 428 ohm (2 x 214), 16 kHz low-pass | [HM] |
-| Speaker 1 x 12" | 8 ohm | the plugin's speaker/cabinet chain (C12N proxy, #21) | |
+| Speaker 1 x 12" | 8 ohm | the plugin's speaker/cabinet chain (C12N proxy) | |
 | Reverb driver V3 12AT7 + transformer, tremolo V5 | at node B | current from `getDriverSupplyCurrent()` (V3 and V5) | |
 
 Idle point: 27.4 mA plate, 2.15 mA screen per tube at -35 V, 11.3 W plate dissipation
 (rating 12 W). Original AB763 amps are known to run close to the limit.
 
-## Reference comparison (work package 8, `ab763_tests`)
+## Comparison with the manufacturer's figures (`ab763_tests`)
 
 | Quantity | Reference | Model | Note |
 |---|---|---|---|
 | Node A / B / C / D | ~420 / 415 / 325 / 280 V [S] | 417.0 / 414.4 / 330.1 / 277.9 V | only A fitted (winding resistance) |
 | Bias wiper / filter node | -35 / -55 V [S] | -35.0 (set) / -57.0 V | F is a prediction |
 | Rated power at 5 % distortion, 8 ohm | 22 W (manufacturer figure, per Robinette) | 25.0 W (1 kHz, power section with supply sag) | gate +-20 % |
-| Earlier generic model | | ~6 W | |
 
 Power is measured by `processPowerSection` (PI input from a clean source, all stages from the
 PI on including supply and bias). The preamp is excluded so that the measurement only rates
 the power section.
 
-Tube law of preamp and PI (issue #48): all AB763 triodes (V1a, V2a, V1b, V2b, V4a, V4b, V5,
-PI 12AT7) evaluate the Koren law through `wdf::TriodeKorenSmooth`:
+Tube law of preamp and PI: all AB763 triodes (V1a, V2a, V1b, V2b, V4a, V4b, V5, PI 12AT7 and
+the reverb driver V3) evaluate the Koren law through `wdf::TriodeKorenSmooth`:
 `Ia = c * Vpk^Ex * softplus(x)^Ex`, both factors from cubic Hermite tables with exact node
-slopes (C1-continuous, relative error < 1e-7 to the exact law, slopes < 1e-6). The earlier
-bilinear 256x256 table was only C0; its kinks on the 1.96 V plate grid made the small-signal
-distortion at the PI input vary with the supply (k2 0.1 ... 4.9 % across node D =
-270 ... 285 V). Now: k2 0.206 ... 0.215 %, k3 < 0.002 %, gain 0.2007 ... 0.2036 V at
-10 mV / 1 kHz, VOLUME 0.3 (gate in `ab763_tests`). Since #51 the reverb driver V3
-(`wdf::TriodeStage`, 12AT7 in parallel) also evaluates the C1 law, like all other models
-(`Triode2DLUT` forwards Koren tubes to `TriodeKorenSmooth`).
+slopes (C1-continuous, relative error < 1e-7 to the exact law, slopes < 1e-6). The
+small-signal distortion at the PI input is therefore independent of the supply: across node
+D = 270 ... 285 V, k2 0.206 ... 0.215 %, k3 < 0.002 %, gain 0.2007 ... 0.2036 V at 10 mV /
+1 kHz, VOLUME 0.3 (gate in `ab763_tests`).
 
 Idle hum (prediction): 34 mV at 60 Hz at the 8 ohm tap (about -55 dB below rated output
 voltage). The cause is the half-wave bias supply with a single 25 uF capacitor: the ripple
@@ -219,22 +212,19 @@ reaches both 6V6 grids, and the unequal PI plates (82k/100k) turn part of it int
 differential signal. With a ripple-free bias the 120 Hz share from the high-voltage section
 stays at 0.2 mV.
 
-## Open (not modelled, or only by substitutes)
+## Assumed and substitute values
 
-- **Tank and roach**: not measured against an original part. Spring delays (which two),
-  dispersion, treble decay, saturation shape, neon and LDR values are data-sheet based
-  assumptions (see above). TR4 primary DC 1.5 k and 25 H remain substitute values.
-- **6V6GT**: no digitized curve family; knee shape from the power and maximum-current
-  figures of the table. Control-grid current is generic (1 mA at 1 V).
-- **Output transformer**: values of the Hammond 1750H (drop-in), not measured on the
-  original; secondary DCR 0.41 ohm and leakage inductance only through the 16 kHz low-pass.
-- **Bias tap**: voltage from the replacement transformer (Hammond 290BX), winding resistance
+- **Tank and roach:** spring delays (which two of the three), dispersion, treble decay,
+  saturation shape, neon and LDR values come from data sheets and typical values (see above);
+  TR4 primary DC 1.5 k and 25 H are substitute values.
+- **6V6GT:** fitted to the table values; the knee shape follows from the power and
+  maximum-current figures. Control-grid current is generic (1 mA at 1 V).
+- **Output transformer:** values of the Hammond 1750H (drop-in replacement); secondary DCR
+  0.41 ohm and leakage inductance enter through the 16 kHz low-pass.
+- **Bias tap:** voltage from the replacement transformer (Hammond 290BX), winding resistance
   assumed; tremolo load on the bias network neglected.
-- **Speaker**: proxy from manufacturer curves (#21), not a measured original.
-- **Power transformer**: winding resistance fitted, no leakage inductance; heater winding
-  and mains switch/standby not modelled.
-- **Supply coupling**: load currents enter the filter chain with a one-sample delay
-  (5.2 us at 192 kHz).
-- **Listening acceptance** of package 8: 2026-12-09 (e961dff, PR #49). A comparison against a
-  measured original amp is not possible without one; the reference comparison uses the
-  original manufacturer's figures (above).
+- **Speaker:** proxy from the manufacturer curve.
+- **Power transformer:** winding resistance fitted, no leakage inductance; heater winding and
+  mains switch/standby are not part of the model.
+- **Supply coupling:** load currents enter the filter chain with a one-sample delay (5.2 us at
+  192 kHz).
