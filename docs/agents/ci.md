@@ -10,16 +10,22 @@ A PR's description must state where and how it was tested.
 
 ## Accuracy suite (every PR)
 
-Run on Markus' Windows PC (MSVC, `/fp:strict`), mirroring the `accuracy` job:
+Run on Markus' Windows PC with clang-cl (Visual Studio toolset `ClangCL`, `/fp:strict`),
+mirroring the `accuracy` job. Since #66 clang-cl is the Windows compiler for tests,
+benchmarks and the deployed plugin: it runs the DSP about 15 % faster than MSVC with the
+same strict floating-point semantics (no FP contraction, no fast-math). It needs the Visual
+Studio components "C++ Clang Compiler for Windows" and "MSBuild support for LLVM (clang-cl)
+toolset". Run the CMake calls from PowerShell: Git Bash rewrites `/O2` into a path. Without
+`-T ClangCL` the same commands build with MSVC, which still works.
 
 ```
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_PLUGIN=OFF -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2"
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBUILD_PLUGIN=OFF -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2"
 cmake --build build --config Release --parallel
 python tools/ci/run_tests.py --suite accuracy --build-dir build/Release --log-dir ci-logs/accuracy
 ```
 
 Requires Python with numpy. Do not add `/DNDEBUG`: several gates are `assert()`s.
-A Linux build (GCC/Clang) in the cloud is a useful pre-check, but Windows/MSVC
+A Linux build (GCC/Clang) in the cloud is a useful pre-check, but Windows/clang-cl
 remains the reference for the gate.
 
 ## Plugin suite and CPU benchmark (PRs touching DSP or the plugin)
@@ -27,7 +33,7 @@ remains the reference for the gate.
 Mirrors the `plugin` job, on the Windows PC:
 
 ```
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_PLUGIN=ON -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2"
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBUILD_PLUGIN=ON -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2"
 cmake --build build --config Release --parallel --target ui_presets_tests buffer_stress_tests denormal_rt_tests bench_cpu_models
 python tools/ci/run_tests.py --suite plugin --build-dir build/Release --log-dir ci-logs/plugin
 build/Release/bench_cpu_models.exe ci-logs/plugin/bench.json 8 3 48000,96000

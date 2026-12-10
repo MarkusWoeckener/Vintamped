@@ -6,10 +6,16 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Enable SIMD / AVX2 optimization with strict floating-point semantics (Candidate D)
+# MSVC and clang-cl share the MSVC command line (MSVC is TRUE for both). clang-cl
+# maps /fp:strict to strict IEEE semantics without FP contraction, like MSVC, and
+# /arch:AVX2 enables AVX2 and FMA. Windows builds use clang-cl since #66 (about
+# 15 % faster DSP than MSVC on the reference PC); MSVC still builds.
 if(MSVC)
     add_compile_options(/W4 /arch:AVX2 /fp:strict)
+    set(WDF_DSP_OPT_FLAGS /O2 /arch:AVX2 /fp:strict)
 else()
     add_compile_options(-Wall -Wextra -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+    set(WDF_DSP_OPT_FLAGS -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # Global Include directories
@@ -420,8 +426,7 @@ if(BUILD_PLUGIN)
     )
 
     target_compile_options(WDFGuitarRig PUBLIC
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off>
-        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
+        ${WDF_DSP_OPT_FLAGS}
     )
 
     target_compile_definitions(WDFGuitarRig PRIVATE
@@ -475,8 +480,7 @@ if(BUILD_PLUGIN)
         src/dsp
     )
     target_compile_options(cpu_throughput_tests PRIVATE
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off>
-        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
+        ${WDF_DSP_OPT_FLAGS}
     )
     target_link_libraries(cpu_throughput_tests PRIVATE
         wdf_build_info
@@ -497,8 +501,7 @@ if(BUILD_PLUGIN)
         src/dsp
     )
     target_compile_options(denormal_rt_tests PRIVATE
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off>
-        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
+        ${WDF_DSP_OPT_FLAGS}
     )
     target_link_libraries(denormal_rt_tests PRIVATE
         wdf_build_info
@@ -518,11 +521,7 @@ if(BUILD_PLUGIN)
         src
         src/dsp
     )
-    if(MSVC)
-        target_compile_options(acceptance_tests PRIVATE /O2 /arch:AVX2 /fp:strict)
-    else()
-        target_compile_options(acceptance_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
-    endif()
+    target_compile_options(acceptance_tests PRIVATE ${WDF_DSP_OPT_FLAGS})
     target_link_libraries(acceptance_tests PRIVATE
         wdf_build_info
         juce::juce_audio_utils
@@ -542,8 +541,7 @@ if(BUILD_PLUGIN)
         src/dsp
     )
     target_compile_options(bench_cpu_models PRIVATE
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off>
-        $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:strict>
+        ${WDF_DSP_OPT_FLAGS}
     )
     target_link_libraries(bench_cpu_models PRIVATE
         wdf_build_info
