@@ -12,7 +12,7 @@ Used rows:
 - Class AB1, push-pull pair: 250/250/-15 V into 10k (10 W) and 285/285/-19 V into 8k
   (14 W): zero- and max-signal pair currents, power.
 
-Markus' rule for power valves applies: the table values are the reference. No anode
+the maintainer's rule for power valves applies: the table values are the reference. No anode
 curve family was digitised; the knee shape is set by the stated powers and max-signal
 currents (`fit.py` simulates the single-ended and push-pull load lines with an ideal
 transformer and a grid drive whose peak equals the bias).

@@ -20,7 +20,7 @@ Files:
   Vg1 = (x - 771.5) / 33.48 V, Ia = (1196.5 - y) / 8.375 mA. Two Ia points at
   Vg1 = -5.3 V are the Ig2 trace picked up by the scan; `fit.py` drops them.
 - `fit.py` / `fit_params.json`: weighted least squares (scipy, `python3 fit.py`,
-  about a minute). Table values carry the highest weight (Markus' rule for power
+  about a minute). Table values carry the highest weight (the maintainer's rule for power
   valves: table values are the reference, curve families only shape the knee).
   The Philips rows are solved like `el84PushPull()` in `tests/test_class_a30_output.cpp`
   (two valves, ideal 8k a-a transformer). The accuracy gates of that test enter

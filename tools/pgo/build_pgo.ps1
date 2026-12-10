@@ -1,11 +1,12 @@
-# Profile-guided clang-cl build of WDFGuitarRig (#66).
+# Profile-guided clang-cl build of Vintamped (#66).
 #
 # 1. Instrumented build of bench_cpu_models (WDF_PGO=GENERATE) in <BuildDir>-gen.
 # 2. Training: the bench runs every amp, pedal chain, event and full-drive scenario
 #    at 48 and 96 kHz and writes .profraw files.
 # 3. llvm-profdata merges them into <BuildDir>-gen/pgo/wdf.profdata.
 # 4. Optimised build (WDF_PGO=USE) of the requested targets in <BuildDir>.
-#    The default target Vintamped_All deploys the plugin after the build.
+#    The default target Vintamped_All deploys the plugin after the build when deploy
+#    folders are configured (VINTAMPED_DEPLOY_*, see AGENTS.md).
 #
 # Run from the repository root in PowerShell (Git Bash rewrites /O2 into a path):
 #   powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1

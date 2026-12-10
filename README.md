@@ -1,229 +1,272 @@
 # Vintamped
 
-*Vintage Amp & Pedal Simulation* (VST3 `Vintamped.vst3`, Standalone `Vintamped.exe`)
+*Vintage Amp & Pedal Simulation* (VST3 `Vintamped.vst3`, standalone `Vintamped.exe`)
 
-**High-Performance Real-Time Physical Circuit & Hybrid-Speaker Guitar Simulation**  
-*Developed in Modern C++20 with AVX2/FMA SIMD Acceleration, Zero-Latency Convolution, and JUCE 7 Plugin Integration.*
-
----
-
-## Inhaltsverzeichnis
-1. [Projektübersicht](#projektübersicht)
-2. [Architektur & Kerntechnologien](#architektur--kerntechnologien)
-3. [Die 5 Amps](#die-5-amps)
-4. [Rechenzeit](#rechenzeit)
-5. [Projektstruktur](#projektstruktur)
-6. [Bauanleitung & Testausführung](#bauanleitung--testausführung)
-7. [Audio-Demo-Renderer Tool](#audio-demo-renderer-tool)
-8. [Vorbilder](#vorbilder)
-9. [Lizenz, Marken & Entwicklungsprinzipien](#lizenz-marken--entwicklungsprinzipien)
+**Real-time physical circuit simulation of vintage guitar amps, pedals and speakers**  
+*C++20 with AVX2/FMA SIMD, zero-latency convolution and a JUCE 7 plugin.*
 
 ---
 
-## Projektübersicht
+## Contents
+1. [Overview](#overview)
+2. [Architecture & core technology](#architecture--core-technology)
+3. [The five amps](#the-five-amps)
+4. [CPU cost](#cpu-cost)
+5. [Project structure](#project-structure)
+6. [Building & testing](#building--testing)
+7. [Audio demo renderer](#audio-demo-renderer)
+8. [Original circuits](#original-circuits)
+9. [Licence, trademarks & development principles](#licence-trademarks--development-principles)
 
-Vintamped ist eine vollintegrierte, echtzeitfähige Gitarrenverstärker- und Lautsprechersimulation. Kern des Projekts ist die physikalisch akkurate Modellierung historischer Röhrenschaltungen und Lautsprecher ohne statistische Black-Box-Neuronalnetze, sondern durch exakte Zustandsraum- und Wave-Digital-Filter-Methoden.
+---
+
+## Overview
+
+Vintamped is a real-time guitar amp and speaker simulation. It models historical tube circuits
+and speakers component by component with wave digital filters and nodal (state-space)
+solvers, not with statistical black-box neural networks. Each model follows a published
+schematic of an original circuit; the sources and every assumption are documented.
 
 ### Highlights
-- **C++20 Audio-Engine:** Vollständig echtzeitsicher (`noexcept`, Zero-Heap-Allocations im Audio-Thread).
-- **Wave Digital Filters (WDF):** Nodal K-Method Solver für komplexe nichtlineare Schaltkreise mit Multiport-Adaptoren.
-- **C1-stetige Triodenkennlinien (#48, #51):** Koren-Trioden (12AX7, 12AT7) über das exakte Gesetz aus kubischen Hermite-Tabellen, GE-Herstellerkennfelder (12AX7, 12AY7) bikubisch (Hermite, PCHIP-Steigungen) statt bilinear; Ia, gm und gp ohne Knicke im Tabellenraster.
-- **AVX2 SIMD 2D-LUTs:** Vektorisierte bilineare Interpolation für Pentoden-Kennfelder (EL34, 6L6GC, 6V6GT, KT66, EL84).
-- **Röhren-Netzteildynamik:** Modellierung von GZ34 Röhren- und Halbleiter-Gleichrichtern mit dynamischem B+ Sag und Siebkettendynamik.
-- **3-Stufen Hybrid-Speaker:**
-  1. Nichtlineare Klippel-Elektromechanik ($Bl(x), K_{ms}(x), L_e(x,i)$, Schwingspulenhub, thermische Kompression, Gegen-EMK).
-  2. Modale Papiermembran-Resonanzsynthese (Cone Breakup).
-  3. Latenzfreier Partitioned FFT-Convolver (Head FIR + Tail Overlap-Save FFT mit AVX2/FMA).
-- **Bidirektionale Kopplung:** Rückführung der Lautsprecher-Gegen-EMK (Back-EMF) in die Gegenkopplungsschleife (NFB) der Endstufe.
-- **JUCE 7 APVTS:** VST3 und Standalone; das Plugin zeigt Version, Commit und Build-Zeit des geladenen Builds.
+- **C++20 audio engine:** real-time safe (`noexcept`, no heap allocation in the audio thread).
+- **Wave digital filters (WDF):** nodal K-method solvers for nonlinear circuits with multiport
+  adaptors; coupled Newton solvers where stages interact (preamp, phase inverter, output
+  stage, supply).
+- **C1-continuous triode characteristics (#48, #51):** Koren triodes (12AX7, 12AT7) through the
+  exact law from cubic Hermite tables; manufacturer curve sets (GE 12AX7, 12AY7) bicubic
+  (Hermite, PCHIP slopes) instead of bilinear; Ia, gm and gp without kinks on the table grid.
+- **Power tubes:** EL34, 5881/6L6, 6V6GT, KT66 and EL84 fitted to manufacturer tables; output
+  transformers with flux-dependent core saturation.
+- **Tube supply dynamics:** GZ34 tube and silicon rectifiers, chokes and filter chains from
+  the schematics; sag comes from these components, not from an envelope.
+- **Three-stage hybrid speaker:**
+  1. Nonlinear electromechanics ($Bl(x), K_{ms}(x), L_e(x,i)$, voice-coil excursion, thermal
+     compression, back-EMF).
+  2. Modal cone resonance synthesis (cone breakup).
+  3. Zero-latency partitioned FFT convolver (head FIR + tail overlap-save FFT with AVX2/FMA)
+     with cabinet proxies generated from published speaker curves.
+- **Bidirectional coupling:** the speaker back-EMF feeds back into the output stage and its
+  negative feedback loop.
+- **JUCE 7 APVTS:** VST3 and standalone; settings remembered per amp and per pedal; the plugin
+  shows version, commit and build time of the loaded build.
 
 ---
 
-## Architektur & Kerntechnologien
+## Architecture & core technology
 
 ```
-[Guitar Input] ──► [Pedal WDF] ──► [Preamp + Tone Stack WDF] ──► [Poweramp + Sag WDF]
+[Guitar input] ──► [Pedal WDF] ──► [Preamp + tone stack WDF] ──► [Power amp + supply WDF]
                                                                         │ ▲
-                                                     (Drive Voltage)    │ │ (Back-EMF Feedback)
+                                                     (drive voltage)    │ │ (back-EMF feedback)
                                                                         ▼ │
-[Audio Output] ◄── [Partitioned Convolver] ◄── [Cone Breakup] ◄── [Klippel Speaker]
+[Audio output] ◄── [Partitioned convolver] ◄── [Cone breakup] ◄── [Nonlinear speaker]
 ```
 
-### 1. Wave Digital Filters (WDF)
-- **Lineare Elemente:** Widerstände, Kondensatoren, Spulen, ideale Übertrager, Potentiometer mit logarithmischer Kennlinie.
-- **Nichtlineare Elemente:** Diodenpaare (Lambert-W / Wright Omega Iteration), Triodenstufen mit Miller-Effekt und Kathoden-Bypass-Dynamik.
-- **Adaptoren:** Parallel- und Serien-3-Port-Adaptoren mit reflexionsfreiem Port für modulare Schachtelung.
+### 1. Wave digital filters (WDF)
+- **Linear elements:** resistors, capacitors, inductors, ideal transformers, potentiometers
+  with the original tapers.
+- **Nonlinear elements:** diode pairs (Lambert W / Wright omega iteration), triode stages with
+  Miller effect and cathode bypass dynamics, germanium and silicon transistors.
+- **Adaptors:** parallel and series three-port adaptors with a reflection-free port for
+  modular nesting.
 
-### 2. AVX2 Vektor-Beschleunigung
-- 2D Look-Up Tables mit 256x256 Stützstellen für Gitterstrom- und Anodenstrom-Gleichungen ($V_{gk}, V_{pk} \to I_a, I_g$).
-- SIMD-Vektorisierung der Convolver-Frequenzmultiplikationen und Head-Partition-FIR-Filterung.
+### 2. Oversampling and smoothing
+- The amp core runs at 176.4/192 kHz: 4x oversampling at 44.1/48 kHz, 2x at 88.2/96 kHz, with
+  minimum-phase IIR half-band filters (latency 3.44 or 2.29 samples).
+- Control changes are smoothed; WDF port resistances are updated every 16 samples
+  (ADR 0001, 0002).
 
-### 3. Zero-Latency Partitioned Convolver
-- **Head Partition ($B = 64$ Samples):** Direkte Zeitbereichs-FIR-Faltung für deterministisch **0 Samples Latenz**.
-- **Tail Partitions ($B = 64$ Samples, FFT-Größe $N = 128$):** Parallele Overlap-Save FFT-Faltung im Frequenzbereich.
+### 3. Zero-latency partitioned convolver
+- **Head partition ($B = 64$ samples):** direct time-domain FIR for **0 samples latency**.
+- **Tail partitions:** overlap-save FFT convolution in the frequency domain.
+
+Design decisions are recorded in [docs/adr](docs/adr); the domain vocabulary is in
+[CONTEXT.md](CONTEXT.md).
 
 ---
 
-## Die 5 Amps
+## The five amps
 
-Jeder Amp ist eine Originalschaltung mit festem Vor- und Endstufenpfad. Es gibt keine
-freien Preamp/Poweramp-Kombinationen und kein "Custom"-Rig; Werksvarianten waehlt der
-Amp im eigenen Panel (Brit Lead '81: Schalter MODELL 2204/2203). Pedal und Box sind frei
-waehlbar. Stand je Modell (8 Arbeitspakete): [docs/implementation-status.md](docs/implementation-status.md).
+Every amp is one original circuit with a fixed preamp and power-amp path. There are no free
+preamp/power-amp combinations; factory variants are chosen in the amp's own panel (Brit Lead
+'81: switch MODEL 2204/2203). Pedal and cabinet are freely selectable. Each amp has only the
+controls of its original. Status per model (8 work packages):
+[docs/implementation-status.md](docs/implementation-status.md).
 
-| Amp | Schaltung | Endstufe / Netzteil | Werksbox (Herstellerkurven-Proxy) | Stand |
+| Amp | Circuit | Output stage / supply | Factory cabinet (manufacturer-curve proxy) | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Blackface '65 Reverb** | AB763, beide Kanaele, Tremolo V5, Federhall Typ 4AB3C1B | 2x 6V6, 12AT7-PI, GZ34-Netzteil | Blackface 1x12 | 7/8 |
-| **Tweed '59 4x10** | 5F6-A, beide Kanaele, Power/Standby/Ground | 2x 5881, GZ34-Netzteil, Ersatztrafo-Proxy | Tweed 4x10 | 7/8 |
-| **Brit KT66 Tremolo '62** | 1962-Combo mit Tremolo | 2x KT66, GZ34 | 2x12 Alnico offen | 6/8 |
-| **Class-A 30 Treble '63** | Werkszeichnungen OS/065 iss. 4 + Treble-Boost OS/010 iss. 3 | 4x EL84 Kathodenbias, GZ34-Netzteil | Brit Alnico 2x12 | 6/8 |
-| **Brit Lead '81** | 2204 (Referenz) oder 2203 | 2x EL34 / 4x EL34, flussabhaengige Kernsaettigung | Brit 60W 4x12 | 5/8 |
+| **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 | 8/8 |
+| **Tweed '59 4x10** | 5F6-A, both channels, POWER/STANDBY/GROUND | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 | 7/8 |
+| **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back | 6/8 |
+| **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3 | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 | 6/8 |
+| **Brit Lead '81** | 2204 (reference) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 | 5/8 |
 
-Kein Amp ist gegen ein Originalgeraet gemessen. Pedale: Brit Blues OD, Green OD 9,
-Yellow Asym OD, Round Fuzz Ge, Treble Booster. Welche Originalschaltungen untersucht
-wurden, steht unter [Vorbilder](#vorbilder).
+No amp has been measured against an original unit. Pedals: Brit Blues OD, Green OD 9, Yellow
+Asym OD, Round Fuzz Ge, Treble Booster. The original circuits that were studied are listed
+under [Original circuits](#original-circuits).
 
 ---
 
-## Rechenzeit
+## CPU cost
 
-Massstab ist die Abnahme ueber ASIO auf Markus' Rechner (Focusrite, 48 kHz/128 Samples,
-Frist 2,667 ms; bei 96 kHz 1,333 ms). Alle fuenf Amps sind so abgenommen.
+The criterion is a test over ASIO at 48 kHz/128 samples (deadline 2.667 ms; at 96 kHz
+1.333 ms). All five amps have passed it on the maintainer's PC. Windows builds use clang-cl;
+release and listening-test builds of the plugin use profile-guided optimisation
+(`tools/pgo/build_pgo.ps1`), which makes the DSP about 15 % (clang-cl) plus 8-14 % (PGO) faster
+than the MSVC build behind the table below. At full drive behind a pedal the Tweed 4x10 reaches
+a p99 of about 72 % of the 48 kHz deadline there.
 
-Richtwerte des CPU-Benchmarks (`bench_cpu_models`, GitHub-Runner `windows-2022`, MSVC,
-ohne ASIO; Baseline `tools/ci/cpu-baseline-windows.json`, erstellt vor PR #34/#36, die
-Brit Lead '81 bzw. Blackface '65 um einige Prozent verteuern), Block 128:
+Reference values of the CPU benchmark (`bench_cpu_models`, GitHub runner `windows-2022`, MSVC,
+no ASIO; baseline `tools/ci/cpu-baseline-windows.json`, recorded before PRs #34/#36, which make
+the Brit Lead '81 and the Blackface '65 a few percent more expensive), block 128:
 
-| Szenario | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
+| Scenario | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
 | :--- | :--- | :--- |
-| Teuerster Amp allein | Class-A 30 628 / 814 us, Tweed 4x10 533 / 897 us | Class-A 30 316 / 416 us, Tweed 4x10 254 / 443 us |
-| Guenstigster Amp | Brit Lead '81 (2204) 315 / 414 us | Brit Lead '81 (2204) 162 / 226 us |
-| Schlechteste Pedal+Tweed-4x10-Kette | Treble Booster 735 / 1365 us | SD-1 362 / 628 us |
-| Groesste Spitze nach Regler-/Preset-/Pedalwechsel | 1645 us (Pedalwechsel, Tweed 4x10) | 968 us (Pedalwechsel, Tweed 4x10) |
+| Most expensive amp alone | Class-A 30 628 / 814 us, Tweed 4x10 533 / 897 us | Class-A 30 316 / 416 us, Tweed 4x10 254 / 443 us |
+| Cheapest amp | Brit Lead '81 (2204) 315 / 414 us | Brit Lead '81 (2204) 162 / 226 us |
+| Worst pedal + Tweed 4x10 chain | Treble Booster 735 / 1365 us | Yellow Asym OD 362 / 628 us |
+| Largest peak after a control/preset/pedal change | 1645 us (pedal change, Tweed 4x10) | 968 us (pedal change, Tweed 4x10) |
 
-Latenz durch Oversampling: 3,44 Samples bei 4x (44,1/48 kHz), 2,29 Samples bei 2x
-(88,2/96 kHz). Die Faltung der Box ist latenzfrei.
+Oversampling latency: 3.44 samples at 4x (44.1/48 kHz), 2.29 samples at 2x (88.2/96 kHz). The
+cabinet convolution adds no latency.
 
 ---
 
-## Projektstruktur
+## Project structure
 
 ```
-WDFGuitarRig/
-├── CMakeLists.txt              # Build: Tests, Benchmark, Demo-Tool, JUCE-Plugin (VST3/Standalone)
+.
+├── CMakeLists.txt              # build: tests, benchmark, demo tool, JUCE plugin (VST3/standalone)
 ├── src/
 │   ├── dsp/
-│   │   ├── circuits/           # RigManager und Amp-Gesamtschaltungen
-│   │   │   ├── pedals/         # Overdrive-, Fuzz- und Treble-Booster-Schaltungen
-│   │   │   ├── preamps/        # Vorstufen (AB763, 5F6-A, 1962, OS/065, 2203/2204), Tremolos
-│   │   │   ├── poweramps/      # 6V6, 5881/6L6, KT66, EL84, EL34 (2203/2204), PIs, Netzteile
-│   │   │   └── reverb/         # Federhall (Typ 4AB3C1B/9AB3C1B), Hall-IRs
-│   │   ├── convolver/          # Partitionierte Faltung, Box-Proxys aus Herstellerkurven
-│   │   ├── speaker/            # Lautsprecherlast, Cone Breakup
-│   │   └── wdf/                # WDF-Primitive, Roehren, Dioden, Adaptoren
-│   └── plugin/                 # JUCE Processor/Editor, Amp-Auswahl, Umsetzungsstand, Build-Info
-├── tests/                      # Test-Programme (Suiten in tools/ci/test_suites.json), CPU-Benchmark
-├── tools/                      # Demo-Renderer, Kurven-Digitalisierer, CI-Skripte
-└── docs/                       # Status, Referenzen, ADRs, Release-Notes (docs/releases)
+│   │   ├── circuits/           # RigManager and complete amp circuits
+│   │   │   ├── pedals/         # overdrive, fuzz and treble booster circuits
+│   │   │   ├── preamps/        # preamps (AB763, 5F6-A, 1962, OS/065, 2203/2204), tremolos
+│   │   │   ├── poweramps/      # 6V6, 5881/6L6, KT66, EL84, EL34 (2203/2204), PIs, supplies
+│   │   │   └── reverb/         # spring reverb (type 4AB3C1B/9AB3C1B), reverb IRs
+│   │   ├── convolver/          # partitioned convolution, cabinet proxies from speaker curves
+│   │   ├── speaker/            # speaker load, cone breakup
+│   │   ├── utils/              # smoothing
+│   │   └── wdf/                # WDF primitives, tubes, diodes, adaptors, oversampler
+│   └── plugin/                 # JUCE processor/editor, amp models, per-model memory, build info
+├── tests/                      # test programs (suites in tools/ci/test_suites.json), CPU benchmark
+├── tools/                      # demo renderer, curve digitiser, CI scripts, PGO build, trademark check
+└── docs/                       # status, component maps, ADRs, reference data, release notes
 ```
 
 ---
 
-## Bauanleitung & Testausführung
+## Building & testing
 
-GitHub Actions ist derzeit abgeschaltet; Tests laufen lokal. Befehle fuer die
-Accuracy- und Plugin-Suite sowie den CPU-Benchmark: [docs/agents/ci.md](docs/agents/ci.md).
+Requirements: CMake 3.22+, a C++20 compiler (Windows: Visual Studio 2022 with clang-cl; Linux:
+GCC or Clang), Python 3 with numpy for the test runner. JUCE 7.0.12 is fetched by CMake. ASIO
+support in the standalone is optional (`-DWDF_ASIO_SDK_DIR=<path to the ASIO SDK>`).
 
 ```bash
-# Nur DSP und Tests (ohne Plugin)
+# DSP and tests only (no plugin)
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_PLUGIN=OFF
 cmake --build build -j
 python tools/ci/run_tests.py --suite accuracy --build-dir build --log-dir ci-logs/accuracy
 ```
 
-Bekannt rote Tests stehen mit Begruendung in `tools/ci/test_suites.json` (`known_red`).
-Genauigkeitsgrenzen werden nie gelockert, um einen Test gruen zu bekommen.
+```powershell
+# Windows plugin build with clang-cl (run from PowerShell)
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBUILD_PLUGIN=ON -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2"
+cmake --build build --config Release --target Vintamped_All
+# or the profile-guided build used for releases
+powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1
+```
+
+On Linux the plugin targets need the GTK, WebKit and ALSA development packages and
+`-DCMAKE_CXX_FLAGS="-DJUCE_WEB_BROWSER=0 -DJUCE_USE_CURL=0"`. Copying the built plugin to
+your plugin folders after a build is optional; see `AGENTS.md` (`VINTAMPED_DEPLOY_*`).
+
+GitHub Actions is currently paused; tests run locally. Commands for the accuracy and plugin
+suites and the CPU benchmark: [docs/agents/ci.md](docs/agents/ci.md). The accuracy suite
+starts with `tools/check_trademarks.py`. Known-red tests are listed with a reason in
+`tools/ci/test_suites.json` (`known_red`). Accuracy limits are never loosened to make a test
+pass.
 
 ---
 
-## Audio-Demo-Renderer Tool
+## Audio demo renderer
 
-Das Tool `tools/render_demo.cpp` (CMake-Target `render_demo`) generiert ein 5-Sekunden langes, dynamisches Gitarrensignal (Powerchord E2-A2-D3-G3 mit Saitenobertönen und Sustain-Decay) und rendert es verlustfrei in 24-Bit PCM WAV-Dateien für alle 5 Rig-Presets:
+`tools/render_demo.cpp` (CMake target `render_demo`) generates a 5-second guitar signal
+(power chord E2-A2-D3-G3 with string harmonics and sustain decay) and renders it to 24-bit PCM
+WAV files for all five amps:
 
 ```bash
 cmake --build build --target render_demo
 ./build/render_demo
 ```
 
-### Erzeugte Audio-Dateien
-1. `output_brit_kt66_62.wav` – Brit KT66 Tremolo '62 (KT66 + GZ34)
-2. `output_tweed59.wav` – Tweed '59 4x10 (5F6-A + 5881)
-3. `output_blackface65.wav` – Blackface '65 Reverb (AB763, 6V6 + Bright-Cap)
-4. `output_brit_lead.wav` – Brit Lead '81 (Werkspreset)
-5. `output_class_a30.wav` – Class-A 30 Treble '63 (Class-A EL84, ohne Gegenkopplung)
-
-Die Dateinamen folgen noch den internen Codenamen (Umbenennung: Issue #80).
+Output files:
+1. `output_brit_kt66_62.wav` - Brit KT66 Tremolo '62 (KT66 + GZ34)
+2. `output_tweed59.wav` - Tweed '59 4x10 (5F6-A + 5881)
+3. `output_blackface65.wav` - Blackface '65 Reverb (AB763, 6V6 + bright cap)
+4. `output_brit_lead.wav` - Brit Lead '81 (factory preset)
+5. `output_class_a30.wav` - Class-A 30 Treble '63 (class-A EL84, no negative feedback)
 
 ---
 
-## Vorbilder
+## Original circuits
 
-Die Modelle simulieren die Schaltungen folgender Originalgeraete. Die Herstellernamen
-stehen hier nur, um zu beschreiben, welche Schaltung untersucht wurde (siehe
-[Markenhinweis](#markenhinweis)).
+The models simulate the circuits of the following original units. Manufacturer and product
+names appear here only to describe which circuit was studied (see the
+[trademark notice](#trademark-notice)).
 
-| Name im Plugin | Originalschaltung (Vorbild) |
+| Name in the plugin | Original circuit studied |
 | :--- | :--- |
-| Blackface '65 Reverb | Fender Deluxe Reverb, Schaltung AB763 |
-| Tweed '59 4x10 | Fender Bassman, Schaltung 5F6-A |
-| Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker"-Combo |
-| Class-A 30 Treble '63 | Vox AC30 (JMI) mit Top-Boost, Zeichnungen OS/065 + OS/010 |
-| Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 (50 W) bzw. 2203 (100 W) |
-| Brit Blues OD | Marshall Bluesbreaker-Pedal (BB-1) |
+| Blackface '65 Reverb | Fender Deluxe Reverb, circuit AB763 |
+| Tweed '59 4x10 | Fender Bassman, circuit 5F6-A |
+| Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo |
+| Class-A 30 Treble '63 | Vox AC30 (JMI) with Top Boost, drawings OS/065 + OS/010 |
+| Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 (50 W) and 2203 (100 W) |
+| Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) |
 | Green OD 9 | Ibanez Tube Screamer TS9 |
 | Yellow Asym OD | Boss SD-1 Super OverDrive |
-| Round Fuzz Ge | Arbiter/Dallas Fuzz Face (Germanium) |
+| Round Fuzz Ge | Arbiter/Dallas Fuzz Face (germanium) |
 | Treble Booster | Dallas Rangemaster Treble Booster (OC44) |
-| Box Blackface 1x12 | 1x12 mit Jensen C12N |
-| Box Tweed 4x10 | 4x10 mit Jensen P10Q |
-| Box Brit 25W 4x12 | 4x12 mit Celestion G12M "Greenback" |
-| Box Brit Alnico 2x12 | 2x12 mit Celestion Alnico Blue |
-| Box Brit 60W 4x12 | 4x12 mit Celestion Vintage 30 |
-| Box 2x12 Alnico offen | offene 2x12 mit Celestion Alnico Blue (1962-Combo) |
-| Hall Typ 4AB3C1B / 9AB3C1B | Accutronics-Federhallspiralen dieser Typen |
+| Cabinet Blackface 1x12 | 1x12 with Jensen C12N |
+| Cabinet Tweed 4x10 | 4x10 with Jensen P10Q |
+| Cabinet Brit 25W 4x12 | 4x12 with Celestion G12M "Greenback" |
+| Cabinet Brit Alnico 2x12 | 2x12 with Celestion Alnico Blue |
+| Cabinet Brit 60W 4x12 | 4x12 with Celestion Vintage 30 |
+| Cabinet 2x12 Alnico open back | open 2x12 with Celestion Alnico Blue (1962 combo) |
+| Reverb type 4AB3C1B / 9AB3C1B | Accutronics spring reverb tanks of these types |
 
-Die Boxen sind Proxys aus veroeffentlichten Herstellerkurven, keine gemessenen
-Impulsantworten der Originale.
+The cabinets are proxies built from published manufacturer curves, not measured impulse
+responses of the originals.
 
 ---
 
-## Lizenz, Marken & Entwicklungsprinzipien
+## Licence, trademarks & development principles
 
-### Lizenz
+### Licence
 
 Copyright (C) 2026 Markus Woeckener.
 
-Dieses Programm ist freie Software: Es darf unter den Bedingungen der GNU General
-Public License Version 3, wie von der Free Software Foundation veroeffentlicht,
-weitergegeben und/oder veraendert werden. Es wird OHNE JEDE GEWAEHRLEISTUNG
-bereitgestellt, sogar ohne die implizite Gewaehrleistung der MARKTFAEHIGKEIT oder der
-EIGNUNG FUER EINEN BESTIMMTEN ZWECK. Den vollstaendigen Lizenztext enthaelt
-[LICENSE](LICENSE).
+This program is free software: you can redistribute it and/or modify it under the terms of
+the GNU General Public License as published by the Free Software Foundation, version 3. It is
+distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. The full licence text is in [LICENSE](LICENSE).
 
-Verwendete Fremdsoftware (JUCE, VST3-SDK, optional ASIO-SDK) und deren Lizenzen:
+Third-party software used (JUCE, VST3 SDK, optional ASIO SDK) and its licences:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-### Markenhinweis
+### Trademark notice
 
-Alle genannten Produkt- und Herstellernamen sind Marken ihrer jeweiligen Inhaber. Es
-besteht keine Verbindung zu diesen Herstellern und keine Billigung durch sie. Die Namen
-dienen nur zur Beschreibung der Schaltungen, deren Klang untersucht wurde.
+All product and manufacturer names mentioned are trademarks of their respective owners.
+Vintamped is not affiliated with, endorsed by or sponsored by any of these manufacturers. The
+names are used only to describe the circuits whose sound was studied.
 
-VST ist eine Marke der Steinberg Media Technologies GmbH, eingetragen in Europa und
-anderen Laendern. ASIO ist eine Marke der Steinberg Media Technologies GmbH.
+VST is a trademark of Steinberg Media Technologies GmbH, registered in Europe and other
+countries. ASIO is a trademark of Steinberg Media Technologies GmbH.
 
-### Entwicklungsprinzipien
+### Development principles
 
-- **YAGNI:** Minimaler, hochoptimierter Diff ohne spekulative Abstraktionen.
-- **DRY:** Wiederverwendung von WDF-Primitiven und SIMD-Kerneln.
-- **Clean-Code:** C++20 Standard-Bordmittel vor externen Abhaengigkeiten.
+- **Original circuits only:** each model follows a documented schematic with its original
+  controls; deviations and assumptions are written down.
+- **YAGNI:** minimal, focused changes without speculative abstractions.
+- **DRY:** reuse of WDF primitives and SIMD kernels.
+- **Clean code:** C++20 standard facilities before external dependencies.

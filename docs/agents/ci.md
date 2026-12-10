@@ -10,7 +10,7 @@ A PR's description must state where and how it was tested.
 
 ## Accuracy suite (every PR)
 
-Run on Markus' Windows PC with clang-cl (Visual Studio toolset `ClangCL`, `/fp:strict`),
+Run on the maintainer's Windows PC with clang-cl (Visual Studio toolset `ClangCL`, `/fp:strict`),
 mirroring the `accuracy` job. Since #66 clang-cl is the Windows compiler for tests,
 benchmarks and the deployed plugin: it runs the DSP about 15 % faster than MSVC with the
 same strict floating-point semantics (no FP contraction, no fast-math). It needs the Visual
@@ -28,7 +28,10 @@ Requires Python with numpy. Do not add `/DNDEBUG`: several gates are `assert()`s
 The suite starts with `trademark_check` (`tools/check_trademarks.py`, issue #80): it fails
 when a trademark model or manufacturer name appears in an identifier, a key-like string or
 a file name under `src/`, `tests/`, `tools/`, `cmake/` or `CMakeLists.txt`. Comments and
-prose strings may still cite the originals. New code uses the neutral names (Tweed 5F6-A,
+prose strings may still cite the originals. In the documentation (`README.md`, `CONTEXT.md`,
+`AGENTS.md`, `THIRD_PARTY_NOTICES.md`, `docs/`) it checks file names, Markdown headings (an
+amp or pedal mark only inside "(after the ...)") and local machine paths (issue #81);
+`docs/reference-data/` is source data and is not checked. New code uses the neutral names (Tweed 5F6-A,
 Brit KT66, Brit Lead, Class-A 30, Green OD 9, ...); `tools/trademarks/rename_rules.py`
 holds the full old-to-new list.
 A Linux build (GCC/Clang) in the cloud is a useful pre-check, but Windows/clang-cl
@@ -36,7 +39,8 @@ remains the reference for the gate.
 
 ## Plugin suite and CPU benchmark (PRs touching DSP or the plugin)
 
-Mirrors the `plugin` job, on the Windows PC:
+Mirrors the `plugin` job, on the Windows PC (`acceptance_tests` additionally checks the
+deploy folders configured with `VINTAMPED_DEPLOY_*`, see `AGENTS.md`):
 
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBUILD_PLUGIN=ON -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2"
@@ -60,7 +64,7 @@ inlining and branch weights; the output is bit-identical to the plain build (che
 all bench scenarios).
 
 ```
-powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1                 # builds and deploys Vintamped_All
+powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1                 # builds Vintamped_All (deploys if configured)
 powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1 -Targets bench_cpu_models
 ```
 
@@ -72,4 +76,4 @@ above unless a PR is about PGO itself.
 
 Auto-merge (non-sound-changing PRs, Codex comments worked) now needs the local
 accuracy suite to pass instead of green Windows CI. Sound-changing PRs still wait for
-Markus' listening test.
+the maintainer's listening test.

@@ -27,7 +27,7 @@
   "runtime-validation.txt": "d64af81f303ba9b1e5f3c6f77832fadd07d55d743395928c7ca80534cdf41c67",
   "tung-sol-5881-archive.pdf": "b9fdc643bb11b52ccc2fae074f36eec73a0ce7f7e5ecc22d666ec170bfda7e3c",
   "ul-knee.png": "45efab1a16a42d108d91729654c5e3581885fd010c05cc1af2e3641b792bbc9d",
-  "D:\\DevProjects\\WDFGuitarRig\\src\\dsp\\wdf\\TungSol5881.h": "8e69d90811a9dec0e2fdc9a38130de3b1c214a8757142a1e1b0e4e95ebb90315",
-  "D:\\DevProjects\\WDFGuitarRig\\src\\dsp\\wdf\\TungSol5881Fast.h": "16651677b5d650bc2641a51866570476c8cff15e887e4420c1cc68b48383d0a8",
-  "D:\\DevProjects\\WDFGuitarRig\\tests\\test_5881_curves.cpp": "53046b5b1d7c8c7af2aae5b188e0997e1cdb5a22958082871871cfe7f6384c29"
+  "src/dsp/wdf/TungSol5881.h": "8e69d90811a9dec0e2fdc9a38130de3b1c214a8757142a1e1b0e4e95ebb90315",
+  "src/dsp/wdf/TungSol5881Fast.h": "16651677b5d650bc2641a51866570476c8cff15e887e4420c1cc68b48383d0a8",
+  "tests/test_5881_curves.cpp": "53046b5b1d7c8c7af2aae5b188e0997e1cdb5a22958082871871cfe7f6384c29"
 }

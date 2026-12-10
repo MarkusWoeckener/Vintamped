@@ -1,236 +1,240 @@
-# Fender AB763 Deluxe Reverb: Schaltplanposition -> Modell
+# Blackface '65 Reverb (AB763): schematic position -> model
 
-Stand: 2026-12-08, Issues #13 (gekoppeltes Netz im Produktpfad), #14 (Netzteil),
-#15 (diese Tabelle), #30 (Normal-Kanal), #31 (Tremolo), #32 (Original-Federhall),
-Arbeitspaket 8 (6V6GT, Ausgangsuebertrager, Biasnetz, Referenzabgleich). Fender-Schaltplaene tragen keine Bauteilnummern; die
-Positionen sind daher als Roehrenstufe plus Funktion und gedruckter Wert
-angegeben.
+State: 2026-12-10. Issues #13 (coupled network in the product path), #14 (power supply),
+#15 (this table), #30 (Normal channel), #31 (tremolo), #32 (original spring reverb),
+work package 8 (6V6GT, output transformer, bias network, reference comparison), #48
+(C1-continuous triode law). The model follows the Fender AB763 Deluxe Reverb schematic.
+That schematic carries no component reference numbers, so positions are given as tube
+stage plus function and printed value.
 
-## Referenzen
+## References
 
-- **[S]** Fender Deluxe Reverb AB763, Schaltplan, mit Spannungsangaben
-  (Annotation R. Robinette, robrobinette.com, "Fender Deluxe Reverb AB763").
-  Bezugsspannungen dort: A ~420 V, B 415 V, C 325 V, D 280 V, Bias -35 V.
-  Fender-Spannungstabellen haben +-20 % Toleranz.
-- **[H]** Hoffman Amps, AB763 Deluxe Reverb Layout/Stueckliste
-  (Netzteilkondensatoren 2x16 uF an A, 16 uF an B/C/D, 10k-Siebwiderstaende).
-- **[L]** sluckey.com AB763-Layout (Zweitquelle fuer PI- und Netzteilwerte).
-- **[D]** Hammond 194A (Ersatz fuer Fender 125C3A): 4 H, 167 Ohm, 60 mA DC.
-- **[R]** RCA 6V6GT, Betriebswerte-Tabelle (Klasse A1 180/250/315 V, Klasse AB1 Gegentakt
-  250 V/10k und 285 V/8k), tabelliert in TubePad (qsl.net/wd4nka/TOOLS/Manual/6v6gt.html).
-  Fit, Daten und Residuen: `reference-data/6v6gt-rca/`.
-- **[HM]** Hammond 1750H, Drop-in-Ersatz fuer den Fender 125A1A / 022640 (Hammond-Liste
-  1750-Serie; Zeichnung hammfg.com/files/parts/pdf/1750H.pdf): 6600 Ohm CT : 8 Ohm, 20 W,
-  Primaer-DCR 428 Ohm, Sekundaer-DCR 0.410 Ohm, Primaerinduktivitaet 21.4 H (1 kHz, 1 V),
-  Streuinduktivitaet 13.54 mH, 70 Hz - 15 kHz, Klirr < 1 % bei 70 Hz.
-- **[PT]** Hammond 290BX, Ersatz fuer den Deluxe-Reverb-Netztrafo (125P23B / 022749):
-  660 V CT, 138 mA, Biasabgriff 50 V (bei 120 VAC Netz).
-- **[DI]** 1N4007, SPICE-Modell (Is 7.03 nA, N 1.808).
-- **[K]** Koren-Parameter 12AT7 (mu 60, Kp 300, Kvb 300, Kg1 460, Ex 1.35).
-- **[A]** Accutronics Teilenummern- und Spulentabellen (amplifiedparts.com "Accutronics
-  Products and Specifications", "Spring Reverb Tanks Explained and Compared"; sound-au.com
-  "Care and Feeding of Spring Reverb Tanks", Tabellen 1, 3, 4): 4AB3C1B = Typ 4, Eingang A
-  8 Ohm @ 1 kHz (0.81 Ohm DC, 1.27 mH, 28 mA RMS Nennstrom), Ausgang B 2250 Ohm (200 Ohm DC,
-  270 mH, typ. 6.5 mV RMS), Abklingcode 3 = lang 2.75-4.0 s, Federlaufzeiten 33/37/41 ms,
-  10 dB Aussteuerreserve ueber Nennstrom.
+- **[S]** AB763 Deluxe Reverb schematic with voltage annotations
+  (annotated by R. Robinette, robrobinette.com, "Fender Deluxe Reverb AB763").
+  Reference voltages there: A ~420 V, B 415 V, C 325 V, D 280 V, bias -35 V.
+  The original voltage charts have a +-20 % tolerance.
+- **[H]** Hoffman Amps, AB763 Deluxe Reverb layout / parts list
+  (filter capacitors 2x16 uF at A, 16 uF at B/C/D, 10k dropping resistors).
+- **[L]** sluckey.com AB763 layout (second source for PI and supply values).
+- **[D]** Hammond 194A (replacement for the original 125C3A choke): 4 H, 167 ohm, 60 mA DC.
+- **[R]** RCA 6V6GT typical-operation table (class A1 180/250/315 V, class AB1 push-pull
+  250 V/10k and 285 V/8k), tabulated in TubePad (qsl.net/wd4nka/TOOLS/Manual/6v6gt.html).
+  Fit, data and residuals: `reference-data/6v6gt-rca/`.
+- **[HM]** Hammond 1750H, drop-in replacement for the original 125A1A / 022640 output
+  transformer (Hammond 1750 series list; drawing hammfg.com/files/parts/pdf/1750H.pdf):
+  6600 ohm CT : 8 ohm, 20 W, primary DCR 428 ohm, secondary DCR 0.410 ohm, primary inductance
+  21.4 H (1 kHz, 1 V), leakage inductance 13.54 mH, 70 Hz - 15 kHz, distortion < 1 % at 70 Hz.
+- **[PT]** Hammond 290BX, replacement for the original power transformer (125P23B / 022749):
+  660 V CT, 138 mA, 50 V bias tap (at 120 VAC mains).
+- **[DI]** 1N4007 SPICE model (Is 7.03 nA, N 1.808).
+- **[K]** Koren parameters 12AT7 (mu 60, Kp 300, Kvb 300, Kg1 460, Ex 1.35).
+- **[A]** Accutronics part-number and coil tables (amplifiedparts.com "Accutronics Products
+  and Specifications", "Spring Reverb Tanks Explained and Compared"; sound-au.com "Care and
+  Feeding of Spring Reverb Tanks", tables 1, 3, 4): 4AB3C1B = type 4, input A 8 ohm @ 1 kHz
+  (0.81 ohm DC, 1.27 mH, 28 mA RMS rated current), output B 2250 ohm (200 ohm DC, 270 mH,
+  typ. 6.5 mV RMS), decay code 3 = long 2.75-4.0 s, spring delays 33/37/41 ms, 10 dB headroom
+  above rated current.
 - **[V]** Valimaki, Parker, Abel, "Parametric spring reverberation effect", JAES 58 (7/8), 2010
-  (gestreckte Allpasskaskade als Dispersionsmodell).
-- **[N]** Neon-Glimmlampen NE-2-Klasse (Herstellerdaten, z. B. NE-2U: Zuenden 75-135 V,
-  Brennspannung 60-105 V bei 2 mA); CdS-Optokoppler Vactrol VTL5C1/C3/C4 (Ansprech-/Abfallzeiten).
+  (stretched all-pass cascade as dispersion model).
+- **[N]** NE-2 class neon lamps (manufacturer data, e.g. NE-2U: striking 75-135 V, maintaining
+  60-105 V at 2 mA); CdS optocouplers Vactrol VTL5C1/C3/C4 (rise/fall times).
 
-## Netzteil (`poweramps/AB763PowerSupply.h`)
+## Power supply (`poweramps/AB763PowerSupply.h`)
 
-| Schaltplanposition | Wert | Modell | Quelle |
+| Schematic position | Value | Model | Source |
 |---|---|---|---|
-| Netztrafo 125P1A, Hochspannung | 330-0-330 VAC (117 VAC Netz) | `highVoltageRms`, `mainsRms` | [S] |
-| Netztrafo, Wicklungswiderstand | nicht gedruckt | `windingResistance` = 75 Ohm, **gefittet** auf Knoten A = 420 V | [S] |
-| Gleichrichter V7 GZ34 | Roehre | `TweedPowerSupply::gz34Anode` (beide Anoden) | Bassman-Modell |
-| Knoten A, Siebelko | 2 x 16 uF parallel | 32 uF, trapezoidal | [H] |
-| Drossel 125C3A | 4 H, 167 Ohm | `chokeHenries`, `chokeResistance` | [D] |
-| Knoten B (Schirmgitter, V3-Treibertrafo) | 16 uF | Ladder-Knoten B | [H] |
-| Widerstand B -> C | 10 k | Ladder | [S][H] |
-| Knoten C (PI) | 16 uF | Ladder-Knoten C | [H] |
-| Widerstand C -> D | 10 k | Ladder | [S][H] |
-| Knoten D (Vorstufen) | 16 uF | Ladder-Knoten D | [H] |
-| Biasnetz | siehe Abschnitt Biasnetz | `AB763BiasSupply` | [S][PT] |
+| Power transformer 125P1A, high voltage | 330-0-330 VAC (117 VAC mains) | `highVoltageRms`, `mainsRms` | [S] |
+| Power transformer, winding resistance | not printed | `windingResistance` = 75 ohm, **fitted** to node A = 420 V | [S] |
+| Rectifier V7 GZ34 | tube | `TweedPowerSupply::gz34Anode` (both anodes) | Tweed 4x10 model |
+| Node A, filter capacitor | 2 x 16 uF parallel | 32 uF, trapezoidal | [H] |
+| Choke 125C3A | 4 H, 167 ohm | `chokeHenries`, `chokeResistance` | [D] |
+| Node B (screens, V3 driver transformer) | 16 uF | ladder node B | [H] |
+| Resistor B -> C | 10 k | ladder | [S][H] |
+| Node C (PI) | 16 uF | ladder node C | [H] |
+| Resistor C -> D | 10 k | ladder | [S][H] |
+| Node D (preamp) | 16 uF | ladder node D | [H] |
+| Bias network | see section "Bias network" | `AB763BiasSupply` | [S][PT] |
 
-Vorhergesagt (nicht gefittet), gemessen im Test `ab763_tests` (seit Paket 8 mit den
-Strömen der RCA-6V6GT und dem Biasnetz): A 417.0 V, B 414.4 V, C 330.1 V, D 277.9 V gegen
-~420 / 415 / 325 / 280 V aus [S]. Der Wicklungswiderstand (75 Ohm) wurde nicht neu gefittet.
+Predicted (not fitted), measured in test `ab763_tests` (since package 8 with the currents of
+the RCA 6V6GT and the bias network): A 417.0 V, B 414.4 V, C 330.1 V, D 277.9 V against
+~420 / 415 / 325 / 280 V from [S]. The winding resistance (75 ohm) was not refitted.
 
-## Biasnetz (`poweramps/AB763BiasSupply.h`, Paket 8)
+## Bias network (`poweramps/AB763BiasSupply.h`, package 8)
 
-| Schaltplanposition | Wert | Modell | Quelle |
+| Schematic position | Value | Model | Source |
 |---|---|---|---|
-| Biasabgriff des Netztrafos | nicht gedruckt | 50 VAC bei 120 VAC Netz (skaliert auf 117 VAC), Wicklung 11 Ohm (**Annahme**: 75 Ohm x 50/330) | [PT] |
-| Vorwiderstand "BIAS 470 1W" | 470 Ohm | in Reihe mit der Diode | [S] |
-| Gleichrichterdiode | Silizium | 1N4007-Shockley, Einweg, Newton nur waehrend der Leitphase | [S][DI] |
-| Siebelko "FILTER 25/50" | 25 uF | trapezoidal, Knoten F (= -55-V-Abgriff fuer das Tremolo) | [S] |
-| Bias-Poti "10K-L" | 10 k, Schleifer = "FIXED BIAS -35V" | Schleiferstellung so, dass W im Leerlauf -35 V hat (Serviceeinstellung) | [S] |
-| Widerstand "10K BIAS" | 10 k | vom Poti-Ende nach Masse | [S] |
-| 6V6-Gitterableitungen | 2 x 220 k an W | Strom (o1 + o2 - 2W)/220k aus dem vorigen Sample | [S] |
+| Bias tap of the power transformer | not printed | 50 VAC at 120 VAC mains (scaled to 117 VAC), winding 11 ohm (**assumption**: 75 ohm x 50/330) | [PT] |
+| Series resistor "BIAS 470 1W" | 470 ohm | in series with the diode | [S] |
+| Rectifier diode | silicon | 1N4007 Shockley, half-wave, Newton only while conducting | [S][DI] |
+| Filter capacitor "FILTER 25/50" | 25 uF | trapezoidal, node F (= -55 V tap for the tremolo) | [S] |
+| Bias pot "10K-L" | 10 k, wiper = "FIXED BIAS -35V" | wiper position chosen so that W is at -35 V at idle (service setting) | [S] |
+| Resistor "10K BIAS" | 10 k | from the pot end to ground | [S] |
+| 6V6 grid leaks | 2 x 220 k at W | current (o1 + o2 - 2W)/220k from the previous sample | [S] |
 
-Ergebnis (`ab763_tests`): Poti bei 0.23 (Anteil unterhalb des Schleifers), Knoten F -57.0 V
-gegen gedruckte -55 V (Vorhersage), Restwelligkeit am Schleifer 0.93 V Spitze-Spitze (60 Hz,
-Einweg). Der Tremolo-Fussschalter (2.2 M) liegt jetzt am simulierten Knoten F; seine Last
-(~25 uA) wird im Biasnetz vernachlaessigt.
+Result (`ab763_tests`): pot at 0.23 (share below the wiper), node F -57.0 V against the
+printed -55 V (prediction), ripple at the wiper 0.93 V peak-to-peak (60 Hz, half-wave). The
+tremolo footswitch (2.2 M) now sits at the simulated node F; its load (~25 uA) is neglected
+in the bias network.
 
-## Vorstufe Vibrato-Kanal (`preamps/BlackfacePreamp.h`, `preamps/AB763CoupledSystem.h`)
+## Preamp, Vibrato channel (`preamps/BlackfacePreamp.h`, `preamps/AB763CoupledSystem.h`)
 
-| Schaltplanposition | Wert | Modell |
+| Schematic position | Value | Model |
 |---|---|---|
-| Input 1, Gitterwiderstaende | 2 x 68 k (parallel 34 k), 1 M Gitterableitung | `AB763TriodeStage` V2a, Rg 34 k |
-| V2a 12AX7 Anode / Kathode | 100 k / 1.5 k \|\| 25 uF | `AB763TriodeStage` (Newton, double) |
-| Klangregelung | 100 k Slope, 250 pF, 0.1 uF, 0.047 uF, Treble 250 k, Bass 250 k, Mitte fest 6.8 k (kein Middle-Poti) | `ToneStack` Blackface |
-| Volume + Bright | 1 M, 47 pF | Volume-Teiler mit Bright-Kondensator |
-| V2b 12AX7 Anode | 100 k | `AB763CoupledSystem` |
-| V1b / V2b gemeinsame Kathode | 820 Ohm \|\| 25 uF | Knoten A im gekoppelten Netz |
-| V2b Auskopplung | 0.02 uF | C20n |
-| Hallsendung zu V3 | 500 pF, 1 M | Csend / Rsend (V3-Gitter belastet Netz) |
-| Trockenzweig zu V4b | 3.3 M \|\| 10 pF | Rdry / Cdry |
-| V4a Anode, Auskopplung | 100 k, 0.003 uF | Crev |
-| Reverb-Poti, Nasszweig | 100 k, 470 k | REVERB-Regler, Tank auf V4a (#32) |
-| V4b Gitterableitung | 220 k | im Netz |
-| V4a / V4b gemeinsame Kathode | 820 Ohm \|\| 25 uF | Knoten E |
-| V4b Anode, Auskopplung | 100 k, 0.1 uF | Knoten X |
-| Tremolo-Intensity mit LDR | 50k-RA, LDR am Schleifer | Knoten X nach Masse (#31) |
-| Mischwiderstaende | 220 k (Vibrato), 220 k (Normal) | Knoten Y |
-| Normal-Kanal V1b Auskopplung | 0.047 uF | C47n, Knoten N1 |
-| PI-Eingangskondensator | 0.001 uF | Cpi, Knoten Z |
-| Anodenwiderstaende V1b, V2b, V4a, V4b | 100 k an Knoten D | `getSupplyCurrent()` speist Knoten D |
+| Input 1, grid resistors | 2 x 68 k (34 k parallel), 1 M grid leak | `AB763TriodeStage` V2a, Rg 34 k |
+| V2a 12AX7 plate / cathode | 100 k / 1.5 k \|\| 25 uF | `AB763TriodeStage` (Newton, double) |
+| Tone stack | 100 k slope, 250 pF, 0.1 uF, 0.047 uF, treble 250 k, bass 250 k, fixed middle 6.8 k (no middle pot) | `ToneStack` Blackface |
+| Volume + bright | 1 M, 47 pF | volume divider with bright capacitor |
+| V2b 12AX7 plate | 100 k | `AB763CoupledSystem` |
+| V1b / V2b shared cathode | 820 ohm \|\| 25 uF | node A of the coupled network |
+| V2b output coupling | 0.02 uF | C20n |
+| Reverb send to V3 | 500 pF, 1 M | Csend / Rsend (V3 grid loads the network) |
+| Dry path to V4b | 3.3 M \|\| 10 pF | Rdry / Cdry |
+| V4a plate, output coupling | 100 k, 0.003 uF | Crev |
+| Reverb pot, wet path | 100 k, 470 k | REVERB control, tank into V4a (#32) |
+| V4b grid leak | 220 k | in the network |
+| V4a / V4b shared cathode | 820 ohm \|\| 25 uF | node E |
+| V4b plate, output coupling | 100 k, 0.1 uF | node X |
+| Tremolo intensity with LDR | 50k RA, LDR at the wiper | node X to ground (#31) |
+| Mixing resistors | 220 k (Vibrato), 220 k (Normal) | node Y |
+| Normal channel V1b output coupling | 0.047 uF | C47n, node N1 |
+| PI input capacitor | 0.001 uF | Cpi, node Z |
+| Plate resistors V1b, V2b, V4a, V4b | 100 k to node D | `getSupplyCurrent()` feeds node D |
 
-Knoten Z ist im Komplettpfad nicht mehr mit 1 M nach Masse abgeschlossen: der
-PI loest sein Eingangsgitter mit dem Thevenin-Ersatz des Netzes
-(`getVzOpen`, `getZDrivingPointResistance`) und gibt den Strom ueber die
-1-M-Rueckfuehrung zum Tail sowie Gitterstrom zurueck (`commitOutputNetwork`).
+In the complete path node Z is no longer terminated with 1 M to ground: the PI solves its
+input grid against the Thevenin equivalent of the network (`getVzOpen`,
+`getZDrivingPointResistance`) and returns the current through the 1 M return to the tail
+plus grid current (`commitOutputNetwork`).
 
-## Normal-Kanal (`preamps/BlackfacePreamp.h`, #30)
+## Normal channel (`preamps/BlackfacePreamp.h`, #30)
 
-| Schaltplanposition | Wert | Modell |
+| Schematic position | Value | Model |
 |---|---|---|
-| Input 1 / Input 2 | 2 x 68 k, 1 M | Eingang 1: 34 k, 1 M; Eingang 2: Teiler V/2, 136 k (`setInputChannel`, RigManager-Eingangsnetz) |
-| V1a 12AX7 Anode / Kathode | 100 k / 1.5 k \|\| 25 uF | `AB763TriodeStage` (wie V2a), Knoten D |
-| Klangregelung | 100 k Slope, 250 pF, 0.1 uF, 0.047 uF, 6.8 k, Treble/Bass 250k-A | eigener `ToneStack` Blackface (NORMAL TREBLE/BASS) |
-| Volume | 1M-A, **kein** Bright-Kondensator | Teiler volume^2 auf das V1b-Gitter |
-| V1b, 0.047 uF, 220 k | siehe Vorstufe Vibrato-Kanal | bestehend im gekoppelten Netz |
+| Input 1 / Input 2 | 2 x 68 k, 1 M | input 1: 34 k, 1 M; input 2: divider V/2, 136 k (`setInputChannel`, RigManager input network) |
+| V1a 12AX7 plate / cathode | 100 k / 1.5 k \|\| 25 uF | `AB763TriodeStage` (like V2a), node D |
+| Tone stack | 100 k slope, 250 pF, 0.1 uF, 0.047 uF, 6.8 k, treble/bass 250k A | own Blackface `ToneStack` (NORMAL TREBLE/BASS) |
+| Volume | 1M A, **no** bright capacitor | divider volume^2 onto the V1b grid |
+| V1b, 0.047 uF, 220 k | see Vibrato channel preamp | already part of the coupled network |
 
-Eingangswahl im Plugin: Vibrato 1, Normal 1, beide (Y-Kabel), Vibrato 2, Normal 2. Normal
-(V1a, V1b) und Vibrato (V2a, V2b, V4b) kommen gegenphasig an den Mischwiderstaenden an; mit
-Y-Kabel loeschen sie sich teilweise aus (Test `ab763_channels_tests`).
+Input selection in the plugin: Vibrato 1, Normal 1, both (Y cable), Vibrato 2, Normal 2.
+Normal (V1a, V1b) and Vibrato (V2a, V2b, V4b) arrive at the mixing resistors in opposite
+phase; with a Y cable they partly cancel (test `ab763_channels_tests`).
 
 ## Tremolo V5 12AX7 (`preamps/AB763Tremolo.h`, #31)
 
-| Schaltplanposition | Wert | Modell |
+| Schematic position | Value | Model |
 |---|---|---|
-| V5a Oszillator Anode / Kathode | 220 k an Knoten B / 2.7 k \|\| 25 uF | Newton, 9 Knoten, ~12 kHz Unterrate |
-| Phasenschieberkette | 0.02 uF, 0.01 uF, 0.01 uF (Anode -> Gitter) | trapezoidal |
-| SPEED | 3M-RA + 100 k nach Masse am 0.02/0.01-Knoten | Reverse-Audio 10 %/90 % |
-| Gitterableitungen | 2 x 1 M zum Fussschalterknoten | |
-| Vibrato-Pedal | geschlossen = an; offen: 2.2 M an -55 V | Siebknoten F des simulierten Biasnetzes (-57 V, vor dem Bias-Poti) |
-| V5b Treiber | Gitter am 0.02/0.01-Knoten, Kathode 100 k \|\| 25 uF, 10 M an B | |
-| Neonlampe + 100 k Last an B | Roach | Zuenden 70 V, Brennen 55 V + 5 k (Annahme, NE-2-Klasse [N]) |
-| LDR | Roach | 10 k bei 1 mA Neonstrom, Exponent 0.8, 5 M dunkel, 5 ms / 40 ms (Annahme [N]) |
-| INTENSITY | 50k-RA ueber Knoten X, LDR am Schleifer nach Masse | Rang-1-Update der Netzmatrix je Sample |
+| V5a oscillator plate / cathode | 220 k to node B / 2.7 k \|\| 25 uF | Newton, 9 nodes, ~12 kHz sub-rate |
+| Phase-shift chain | 0.02 uF, 0.01 uF, 0.01 uF (plate -> grid) | trapezoidal |
+| SPEED | 3M RA + 100 k to ground at the 0.02/0.01 node | reverse audio 10 %/90 % |
+| Grid leaks | 2 x 1 M to the footswitch node | |
+| Vibrato pedal | closed = on; open: 2.2 M to -55 V | filter node F of the simulated bias network (-57 V, before the bias pot) |
+| V5b driver | grid at the 0.02/0.01 node, cathode 100 k \|\| 25 uF, 10 M to B | |
+| Neon lamp + 100 k load to B | "roach" | strike 70 V, maintain 55 V + 5 k (assumption, NE-2 class [N]) |
+| LDR | "roach" | 10 k at 1 mA neon current, exponent 0.8, 5 M dark, 5 ms / 40 ms (assumption [N]) |
+| INTENSITY | 50k RA across node X, LDR from the wiper to ground | rank-1 update of the network matrix per sample |
 
-Ergebnis aus der Schaltung: 4.2 Hz (SPEED 0) bis 11.5 Hz (SPEED 10), 7.8 Hz in Mittelstellung;
-Modulationstiefe bei INTENSITY 10 etwa 10 dB, bei 5 etwa 6 dB. Gegenprobe zur Neonannahme:
-Robinettes Tabelle 345 V Treiberanode, 17 V Kathode (0.17 mA): 415 - 17 - 55 = 343 V. Fuer die
-Fender-Roach gibt es kein Datenblatt; Neon- und LDR-Werte sind die groesste Unsicherheit.
+Result from the circuit: 4.2 Hz (SPEED 0) to 11.5 Hz (SPEED 10), 7.8 Hz at mid position;
+modulation depth about 10 dB at INTENSITY 10, about 6 dB at 5. Cross-check of the neon
+assumption against Robinette's table (345 V driver plate, 17 V cathode, 0.17 mA):
+415 - 17 - 55 = 343 V. There is no data sheet for the original roach; neon and LDR values are
+the largest uncertainty.
 
-## Federhall (`preamps/AB763CoupledSystem.h`, `reverb/SpringTank4AB3C1B.h`, #32)
+## Spring reverb (`preamps/AB763CoupledSystem.h`, `reverb/SpringTank4AB3C1B.h`, #32)
 
-| Schaltplanposition | Wert | Modell | Quelle |
+| Schematic position | Value | Model | Source |
 |---|---|---|---|
-| V3 12AT7, beide Haelften parallel | 2.2 k \|\| 25 uF, 1 M Gitter, 500 pF | bestehender Treiber im Netz, Anode jetzt an Knoten B | [S] |
-| TR4 125A20B | 53.385 : 1, 1.5 k Primaer-DC, 25 H | wie bisher (Ersatzwerte) | Code |
-| Tank-Eingangsspule (Sekundaerlast) | 8 Ohm @ 1 kHz | 0.81 Ohm + 1.27 mH, auf die Primaerseite gespiegelt (R-L-Zweig) | [A] |
-| Tank 4AB3C1B | 2 Federn, lang | Wellenleiter je Feder, 33 ms und 41 ms (Annahme: welche zwei der drei Laufzeiten), 40 gestreckte Allpaesse a = 0.6, Uebergang 4.4 kHz, T60 3.4 s (tief) / 1.7 s (4.4 kHz) | [A][V] |
-| Uebertragung | 6.5 mV typ. bei 28 mA | 0.232 V/A, RMS-Mittel bei 1 kHz | [A] |
-| Saettigung Eingangswandler | 10 dB Reserve | tanh bei 125 mA Spitze (Form angenommen) | [A] |
-| Ausgangsspule -> V4a-Gitter | 2250 Ohm, 220 k Ableitung | Spannungsquelle (220 k >> Spulenimpedanz), 200 Hz Hochpass | [A][S] |
-| Reverb-Poti, 470 k | 100k-L | REVERB-Regler des Plugins (beim AB763 ist das AKG BX20 aus) | [S] |
-| Reverb-Pedal | offen = an, geschlossen erdet V4a-Gitter | `setReverbFootswitch` | [S] |
+| V3 12AT7, both halves in parallel | 2.2 k \|\| 25 uF, 1 M grid, 500 pF | existing driver in the network, plate now at node B | [S] |
+| TR4 125A20B | 53.385 : 1, 1.5 k primary DC, 25 H | unchanged (substitute values) | code |
+| Tank input coil (secondary load) | 8 ohm @ 1 kHz | 0.81 ohm + 1.27 mH reflected to the primary (R-L branch) | [A] |
+| Tank 4AB3C1B | 2 springs, long | one waveguide per spring, 33 ms and 41 ms (assumption: which two of the three delays), 40 stretched all-passes a = 0.6, crossover 4.4 kHz, T60 3.4 s (low) / 1.7 s (4.4 kHz) | [A][V] |
+| Transfer | 6.5 mV typ. at 28 mA | 0.232 V/A, RMS mean at 1 kHz | [A] |
+| Input transducer saturation | 10 dB headroom | tanh at 125 mA peak (shape assumed) | [A] |
+| Output coil -> V4a grid | 2250 ohm, 220 k leak | voltage source (220 k >> coil impedance), 200 Hz high-pass | [A][S] |
+| Reverb pot, 470 k | 100k L | the plugin's REVERB control (the generic plate/spring reverb is off for this amp) | [S] |
+| Reverb pedal | open = on, closed grounds the V4a grid | `setReverbFootswitch` | [S] |
 
-Der Tank laeuft mit hoechstens 48 kHz (bei 4x: Anti-Alias-Tiefpass 6 kHz, Mittelwert, lineare
-Interpolation, Tiefpass). Der Fender-Treiber treibt 100-600 mA in die Spule, weit ueber den
-Nennstrom; der Wet-Anteil haengt daher an der Saettigungsannahme. Auch bei REVERB 0 laeuft der
-Tank und koppelt schwach ueber die gemeinsame V4a/V4b-Kathode ein (wie im Original).
+The tank runs at 48 kHz at most (at 4x: 6 kHz anti-alias low-pass, averaging, linear
+interpolation, low-pass). The original driver pushes 100-600 mA into the coil, far above the
+rated current, so the wet level depends on the saturation assumption. Even at REVERB 0 the
+tank keeps running and couples in weakly through the shared V4a/V4b cathode (as in the
+original).
 
-## Phasenumkehrstufe V6 12AT7 (`poweramps/PhaseInverterAB763.h`)
+## Phase inverter V6 12AT7 (`poweramps/PhaseInverterAB763.h`)
 
-| Schaltplanposition | Wert | Modell | Quelle |
+| Schematic position | Value | Model | Source |
 |---|---|---|---|
-| Anodenwiderstaende | 82 k / 100 k an Knoten C | `kR82k`, `kR100k` | [S][L] |
-| Gemeinsame Kathode | 470 Ohm | `kRk` | [S][L] |
-| Tail | 22 k zum Gegenkopplungsknoten | `kRtail` | [S][L] |
-| Gitterableitungen beider Gitter | 1 M zum Tail-Knoten | `kRgrid` (Bootstrap) | [S][L] |
-| Gitter 2 nach Gegenkopplungsknoten | 0.1 uF | `kCgrid2` | [S][L] |
-| Gegenkopplungsknoten nach Masse | 47 Ohm | `kRshunt` | [S][L] |
-| Gegenkopplung vom 8-Ohm-Abgriff | 820 Ohm | `kRfb`, im Newton ohne Einheitsverzoegerung | [S][L] |
-| Auskopplung zu den 6V6 | 2 x 0.1 uF | `kCout` | [S][L] |
-| Gitterableitung 6V6 zum Bias | 2 x 220 k | `kRpower` | [S][L] |
-| Gitterstopper 6V6 | 2 x 1.5 k | `kRstopper`, Gitterstrom quadratisch 1 k | [S][L] |
-| Roehre 12AT7 | beide Haelften | Koren-Gesetz (`TriodeKorenSmooth`, C1), Parameter [K] | [K] |
+| Plate resistors | 82 k / 100 k to node C | `kR82k`, `kR100k` | [S][L] |
+| Shared cathode | 470 ohm | `kRk` | [S][L] |
+| Tail | 22 k to the feedback node | `kRtail` | [S][L] |
+| Grid leaks of both grids | 1 M to the tail node | `kRgrid` (bootstrap) | [S][L] |
+| Grid 2 to feedback node | 0.1 uF | `kCgrid2` | [S][L] |
+| Feedback node to ground | 47 ohm | `kRshunt` | [S][L] |
+| Feedback from the 8 ohm tap | 820 ohm | `kRfb`, inside the Newton step without unit delay | [S][L] |
+| Coupling to the 6V6s | 2 x 0.1 uF | `kCout` | [S][L] |
+| 6V6 grid leaks to bias | 2 x 220 k | `kRpower` | [S][L] |
+| 6V6 grid stoppers | 2 x 1.5 k | `kRstopper`, quadratic grid current 1 k | [S][L] |
+| Tube 12AT7 | both halves | Koren law (`TriodeKorenSmooth`, C1), parameters [K] | [K] |
 
-## Endstufe (`AB763Amplifier.h`, `poweramps/Tube6V6GT.h`, `poweramps/OutputTransformerFluxCore.h`)
+## Output stage (`AB763Amplifier.h`, `poweramps/Tube6V6GT.h`, `poweramps/OutputTransformerFluxCore.h`)
 
-| Schaltplanposition | Wert | Modell | Quelle |
+| Schematic position | Value | Model | Source |
 |---|---|---|---|
-| V8/V9 6V6GT | Knoten A ueber Primaerwicklung | `Tube6V6GT`: an die RCA-Tabelle gefittet (Anodenstroeme +-3 %, Steilheit +-5 %, Innenwiderstand +-5 %, Leistungen +-4 %); Knie und Anodensteigung skalieren mit der Schirmgitterspannung (Child-Gesetz), weil der Deluxe die Schirmgitter mit ~410 V weit ueber der Tabelle (bis 285 V) betreibt | [R] |
-| Anodenspannung | Knoten A - Kupfer - halbe Anode-Anode-Spannung | im PI-Newton: Anode = B+ - 214 Ohm x Ia -/+ n x Sekundaer / 2 | [HM] |
-| 6V6-Schirmgitter | Knoten B ueber 470 Ohm 1 W | Schirmgitterstrom aus dem Roehrengesetz, Spannungsabfall mit dem Strom des vorigen Samples | [S][R] |
-| Ausgangstrafo 125A1A | 6.6 k CT : 8 Ohm | `OutputTransformerFluxCore`: Lp 21.4 H, Kernknie aus 20 W und < 1 % bei 70 Hz, Primaer-DCR 428 Ohm (2 x 214), 16-kHz-Tiefpass | [HM] |
-| Lautsprecher 1 x 12" | 8 Ohm | bestehende Lautsprecher-/Boxenkette des Plugins (Jensen-C12N-Proxy, #21) | |
-| Hallreverb-Treiber V3 12AT7 + Trafo, Tremolo V5 | an Knoten B | Strom aus `getDriverSupplyCurrent()` (V3 und V5) | |
+| V8/V9 6V6GT | node A through the primary winding | `Tube6V6GT`: fitted to the RCA table (plate currents +-3 %, transconductance +-5 %, plate resistance +-5 %, power +-4 %); knee and plate slope scale with screen voltage (Child law), because the amp runs the screens at ~410 V, far above the table (up to 285 V) | [R] |
+| Plate voltage | node A - copper - half the plate-to-plate voltage | in the PI Newton: plate = B+ - 214 ohm x Ia -/+ n x secondary / 2 | [HM] |
+| 6V6 screens | node B through 470 ohm 1 W | screen current from the tube law, voltage drop with the previous sample's current | [S][R] |
+| Output transformer 125A1A | 6.6 k CT : 8 ohm | `OutputTransformerFluxCore`: Lp 21.4 H, core knee from 20 W and < 1 % at 70 Hz, primary DCR 428 ohm (2 x 214), 16 kHz low-pass | [HM] |
+| Speaker 1 x 12" | 8 ohm | the plugin's speaker/cabinet chain (C12N proxy, #21) | |
+| Reverb driver V3 12AT7 + transformer, tremolo V5 | at node B | current from `getDriverSupplyCurrent()` (V3 and V5) | |
 
-Ruhepunkt: 27.4 mA Anode, 2.15 mA Schirmgitter je Roehre bei -35 V, 11.3 W Anodenverlust
-(Nennwert 12 W). Fender-Deluxe-Reverb laufen bekanntlich nahe am Grenzwert.
+Idle point: 27.4 mA plate, 2.15 mA screen per tube at -35 V, 11.3 W plate dissipation
+(rating 12 W). Original AB763 amps are known to run close to the limit.
 
-## Referenzabgleich (Arbeitspaket 8, `ab763_tests`)
+## Reference comparison (work package 8, `ab763_tests`)
 
-| Groesse | Referenz | Modell | Anmerkung |
+| Quantity | Reference | Model | Note |
 |---|---|---|---|
-| Knoten A / B / C / D | ~420 / 415 / 325 / 280 V [S] | 417.0 / 414.4 / 330.1 / 277.9 V | nur A gefittet (Wicklungswiderstand) |
-| Bias Schleifer / Siebknoten | -35 / -55 V [S] | -35.0 (eingestellt) / -57.0 V | F ist Vorhersage |
-| Nennleistung bei 5 % Klirr, 8 Ohm | 22 W (Fender, nach Robinette) | 25.0 W (1 kHz, Leistungsteil mit Netzteilsag) | Gate +-20 % |
-| Frueheres generisches Modell | | ~6 W | |
+| Node A / B / C / D | ~420 / 415 / 325 / 280 V [S] | 417.0 / 414.4 / 330.1 / 277.9 V | only A fitted (winding resistance) |
+| Bias wiper / filter node | -35 / -55 V [S] | -35.0 (set) / -57.0 V | F is a prediction |
+| Rated power at 5 % distortion, 8 ohm | 22 W (manufacturer figure, per Robinette) | 25.0 W (1 kHz, power section with supply sag) | gate +-20 % |
+| Earlier generic model | | ~6 W | |
 
-Die Leistung misst `processPowerSection` (PI-Eingang aus einer sauberen Quelle, alle
-Stufen ab dem PI einschliesslich Netzteil und Bias). Die Vorstufe ist ausgenommen, damit
-die Messung nur den Leistungsteil bewertet.
+Power is measured by `processPowerSection` (PI input from a clean source, all stages from the
+PI on including supply and bias). The preamp is excluded so that the measurement only rates
+the power section.
 
-Roehrengesetz der Vorstufe und des PI (Issue #48): Alle AB763-Trioden (V1a, V2a, V1b, V2b,
-V4a, V4b, V5, PI-12AT7) werten das Koren-Gesetz ueber `wdf::TriodeKorenSmooth` aus:
-`Ia = c * Vpk^Ex * softplus(x)^Ex`, beide Faktoren aus kubischen Hermite-Tabellen mit exakten
-Knotensteigungen (C1-stetig, relativ < 1e-7 zum exakten Gesetz, Steigungen < 1e-6). Die
-fruehere bilineare 256x256-Tabelle war nur C0; ihre Knicke im 1,96-V-Anodenraster liessen
-den Kleinsignalklirr am PI-Eingang mit der Versorgung schwanken (k2 0,1 ... 4,9 % ueber
-Knoten D = 270 ... 285 V). Jetzt: k2 0,206 ... 0,215 %, k3 < 0,002 %, Verstaerkung
-0,2007 ... 0,2036 V bei 10 mV / 1 kHz, VOLUME 0,3 (Gate in `ab763_tests`). Seit #51 wertet
-auch der Hall-Treiber V3 (`wdf::TriodeStage`, 12AT7 parallel) das C1-Gesetz aus, wie alle
-anderen Modelle (`Triode2DLUT` leitet Koren-Roehren an `TriodeKorenSmooth` weiter).
+Tube law of preamp and PI (issue #48): all AB763 triodes (V1a, V2a, V1b, V2b, V4a, V4b, V5,
+PI 12AT7) evaluate the Koren law through `wdf::TriodeKorenSmooth`:
+`Ia = c * Vpk^Ex * softplus(x)^Ex`, both factors from cubic Hermite tables with exact node
+slopes (C1-continuous, relative error < 1e-7 to the exact law, slopes < 1e-6). The earlier
+bilinear 256x256 table was only C0; its kinks on the 1.96 V plate grid made the small-signal
+distortion at the PI input vary with the supply (k2 0.1 ... 4.9 % across node D =
+270 ... 285 V). Now: k2 0.206 ... 0.215 %, k3 < 0.002 %, gain 0.2007 ... 0.2036 V at
+10 mV / 1 kHz, VOLUME 0.3 (gate in `ab763_tests`). Since #51 the reverb driver V3
+(`wdf::TriodeStage`, 12AT7 in parallel) also evaluates the C1 law, like all other models
+(`Triode2DLUT` forwards Koren tubes to `TriodeKorenSmooth`).
 
-Brumm im Leerlauf (Vorhersage): 34 mV bei 60 Hz am 8-Ohm-Abgriff (etwa -55 dB unter der
-Nennausgangsspannung). Ursache ist die Einweg-Biasversorgung mit nur einem 25-uF-Elko: die
-Restwelligkeit erreicht beide 6V6-Gitter, und die ungleichen PI-Anoden (82k/100k) machen
-einen Teil davon gegenphasig. Mit welligkeitsfreiem Bias bleibt der 120-Hz-Anteil aus dem
-Hochspannungsteil bei 0.2 mV.
+Idle hum (prediction): 34 mV at 60 Hz at the 8 ohm tap (about -55 dB below rated output
+voltage). The cause is the half-wave bias supply with a single 25 uF capacitor: the ripple
+reaches both 6V6 grids, and the unequal PI plates (82k/100k) turn part of it into a
+differential signal. With a ripple-free bias the 120 Hz share from the high-voltage section
+stays at 0.2 mV.
 
-## Offen (nicht oder nur ersatzweise modelliert)
+## Open (not modelled, or only by substitutes)
 
-- **Tank und Roach**: nicht gegen ein Originalteil gemessen. Federlaufzeiten (welche zwei),
-  Dispersion, Hochtonabklingen, Saettigungsform, Neon- und LDR-Kennwerte sind Annahmen auf
-  Datenblattbasis (siehe oben). TR4 Primaer-DC 1.5 k und 25 H bleiben Ersatzwerte.
-- **6V6GT**: keine digitalisierte Kennlinienschar; Knieform aus Leistungs- und
-  Maximalstromangaben der Tabelle. Steuergitterstrom generisch (1 mA bei 1 V).
-- **Ausgangstrafo**: Werte des Hammond 1750H (Drop-in), nicht des Originals vermessen;
-  Sekundaer-DCR 0.41 Ohm und Streuinduktivitaet nur ueber den 16-kHz-Tiefpass.
-- **Biasabgriff**: Spannung aus dem Ersatztrafo (Hammond 290BX), Wicklungswiderstand
-  angenommen; Tremolo-Last am Biasnetz vernachlaessigt.
-- **Lautsprecher**: Proxy aus Herstellerkurven (#21), kein vermessenes Original.
-- **Netztrafo**: Wicklungswiderstand gefittet, keine Streuinduktivitaet;
-  Heizwicklung und Netzschalter/Standby nicht modelliert.
-- **Kopplung Netzteil**: Laststroeme gehen mit einem Sample (5.2 us bei 192 kHz)
-  Verzoegerung in die Siebkette ein.
-- **Hoerabnahme** von Paket 8: Markus, 2026-12-09 (e961dff, PR #49). Ein Abgleich gegen ein vermessenes Originalgeraet
-  ist mangels Geraet nicht moeglich; der Referenzabgleich nutzt die Fender-Angaben (oben).
+- **Tank and roach**: not measured against an original part. Spring delays (which two),
+  dispersion, treble decay, saturation shape, neon and LDR values are data-sheet based
+  assumptions (see above). TR4 primary DC 1.5 k and 25 H remain substitute values.
+- **6V6GT**: no digitized curve family; knee shape from the power and maximum-current
+  figures of the table. Control-grid current is generic (1 mA at 1 V).
+- **Output transformer**: values of the Hammond 1750H (drop-in), not measured on the
+  original; secondary DCR 0.41 ohm and leakage inductance only through the 16 kHz low-pass.
+- **Bias tap**: voltage from the replacement transformer (Hammond 290BX), winding resistance
+  assumed; tremolo load on the bias network neglected.
+- **Speaker**: proxy from manufacturer curves (#21), not a measured original.
+- **Power transformer**: winding resistance fitted, no leakage inductance; heater winding
+  and mains switch/standby not modelled.
+- **Supply coupling**: load currents enter the filter chain with a one-sample delay
+  (5.2 us at 192 kHz).
+- **Listening acceptance** of package 8: 2026-12-09 (e961dff, PR #49). A comparison against a
+  measured original amp is not possible without one; the reference comparison uses the
+  original manufacturer's figures (above).

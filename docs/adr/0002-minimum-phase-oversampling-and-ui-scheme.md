@@ -1,23 +1,35 @@
-# ADR 0002: Minimum Phase Oversampling, 16-Sample Sub-Sampling & Single-View UI
+# ADR 0002: Minimum-Phase Oversampling, 16-Sample Sub-Sampling & Single-View UI
 
-* **Status:** Accepted
-* **Datum:** 2026-08-28
+* **Status:** Accepted; decisions 3 and 4 superseded (see note)
+* **Date:** 2026-08-28
 
-## Kontext
-Gitarristen reagieren extrem sensibel auf Latenzen über 1.5–2 ms im Signalweg. Lineare Phase-Oversampling-Filter erzeugen 32–64 Samples Gruppenlaufzeit. Zudem erfordert die DAW-Automation ein klares, flaches Parametersystem ohne verwirrende Unterstrukturen.
+## Context
+Guitarists are very sensitive to latency above 1.5-2 ms in the signal path. Linear-phase
+oversampling filters add 32-64 samples of group delay. DAW automation also needs a clear,
+flat parameter scheme without nested structures.
 
-## Entscheidungen
-1. **Minimum-Phase IIR Halfband Oversampling:**
-   * 4x Oversampling mit IIR Halfband-Filtern (Direct Form II Transposed) mit minimaler Latenz (< 0.2 ms / ~8 Samples) für maximales Realtime-Spielgefühl.
-2. **16-Sample Sub-Sampling Intervall:**
-   * Glättungsintervall für WDF-Portwiderstände und Adaptor-Scattering-Matrizen auf exakt 16 Samples fixiert (~0.33 ms @ 48 kHz).
-3. **Single-View Rack/Amp Interface:**
-   * Übersichtliche Frontpanel-Bedienung: Rig-Selector, Input/Gain, 3-Band Tone Stack (Bass, Mid, Treble), Presence, Master, Cab/IR-Wahlschalter und Oversampling-Toggle.
-4. **Flache APVTS Parameter-IDs:**
-   * Schema: `rig_type`, `amp_gain`, `amp_bass`, `amp_mid`, `amp_treble`, `amp_presence`, `amp_master`, `cab_bypass`, `cab_ir_select`, `oversampling_enabled`.
+## Decisions
+1. **Minimum-phase IIR half-band oversampling:**
+   * 4x oversampling with IIR half-band filters (direct form II transposed) for minimum
+     latency (< 0.2 ms) and the best real-time playing feel.
+2. **16-sample sub-sampling interval:**
+   * The smoothing interval for WDF port resistances and adaptor scattering matrices is fixed
+     at 16 samples (~0.33 ms at 48 kHz).
+3. **Single-view rack/amp interface:**
+   * Front-panel style controls: rig selector, input/gain, 3-band tone stack, presence,
+     master, cabinet/IR selector and oversampling toggle.
+4. **Flat APVTS parameter IDs.**
 
-## Konsequenzen
-* **Vorteile:**
-  * Maximale Direktheit beim Anschlag (kein spürbares Latenz-Gefühl).
-  * Volle DAW-Automationskompatibilität ohne Verschachtelung.
-  * Klare, einfache UI-Bedienung ohne Tab-Wechsel.
+## Consequences
+* **Pros:**
+  * Direct attack response without noticeable latency.
+  * Full DAW automation compatibility without nesting.
+  * Simple UI without tabs.
+
+## Notes (current state)
+* Since PR #23 the 4x decimator is a proper half-band low-pass (> 70 dB stop-band
+  attenuation from 30 kHz); reported latency 3.44 samples.
+* Decision 3: each amp now shows only the controls of its original circuit (no generic
+  presence/master where the original has none, issue #39 / PR #40).
+* Decision 4: the parameter IDs in use are listed in `CONTEXT.md`. IDs are never renamed,
+  because hosts store them in projects.

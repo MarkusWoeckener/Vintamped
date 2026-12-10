@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fail when a trademark model or manufacturer name appears in an identifier,
 a key-like string or a file name under src/, tests/, tools/, cmake/ or CMakeLists.txt
-(issue #80).
+(issue #80), or where the public documentation would use it as the name of one of
+our own models (issue #81).
 
 Comments and prose strings (strings with spaces) may name the originals as source
 citations, e.g. "Fender 5F6-A schematic"; the plugin's own visible texts are covered
@@ -10,6 +11,16 @@ by testNeutralNamesKeepSavedState. Allowed on purpose:
   * paths into docs/reference-data (source data keeps its folder names),
   * URLs,
   * lines marked "trademark-check: allow".
+
+Documentation (README.md, CONTEXT.md, AGENTS.md, THIRD_PARTY_NOTICES.md, docs/):
+  * file names must not carry a mark,
+  * Markdown headings must not name an amp or pedal mark, except inside a source
+    citation of the form "(after the ...)", e.g. "## Green OD 9 (after the TS9 schematic)";
+    part makers (tubes, transformers, speakers) may be cited,
+  * no local machine paths (drive letters other than C:, or C:/Users).
+Body text may name the originals as sources ("after the Fender AB763 schematic").
+docs/reference-data/ holds source data about the originals and keeps its historical
+folder and file names; it is not checked.
 
 Usage: python tools/check_trademarks.py   (exit 0 = clean, 1 = findings)
 """
@@ -78,6 +89,56 @@ def check_file(rel: str, findings: list) -> None:
             findings.append(f'{rel}:{line_no}: {m.group(0)}')
 
 
+DOC_SCOPE = ('README.md', 'CONTEXT.md', 'AGENTS.md', 'THIRD_PARTY_NOTICES.md', 'docs/')
+REFERENCE_DATA = 'docs/reference-data/'
+# Marks of the amps and pedals our models are modelled on. Part makers (tubes,
+# transformers, speakers) may appear in doc headings as part citations.
+MODEL_MARKS = [
+    'fender', 'bassman', 'deluxe', 'marshall', 'jcm', 'jtm', 'bluesbreaker', 'plexi', 'vox', 'ac30',
+    'topboost', 'ibanez', 'tubescreamer', 'screamer', 'ts9', 'ts808', 'boss', 'sd1', 'superoverdrive',
+    'dallas', 'arbiter', 'fuzzface', 'rangemaster', 'hiwatt', 'mesaboogie', 'klon', 'ampeg', 'guitarrig',
+]
+MODEL_MARK_RE = re.compile('|'.join(MODEL_MARKS), re.I)
+HEADING = re.compile(r'^\s{0,3}#{1,6}\s')
+CITATION = re.compile(r'\(after [^)]*\)', re.I)
+LOCAL_PATH = re.compile(r'(?<![A-Za-z])(?:[D-Zd-z]:[\\/]|[Cc]:[\\/]Users\b)')
+
+
+def doc_hits(text: str) -> list:
+    squashed = re.sub(r'[^A-Za-z0-9]', '', NOT_MARKS.sub('', text))
+    return sorted({m.group(0) for m in MODEL_MARK_RE.finditer(squashed)})
+
+
+def check_doc(rel: str, findings: list) -> None:
+    if rel.startswith(REFERENCE_DATA):
+        return  # source data about the originals, named after its sources
+    for part in rel.split('/'):
+        if hits(part.replace('-', '_').replace('.', '_')):
+            findings.append(f'{rel}: file name carries a trademark ({part})')
+            break
+    if not rel.endswith('.md'):
+        return
+    try:
+        lines = (ROOT / rel).read_text(encoding='utf-8').splitlines()
+    except (UnicodeDecodeError, FileNotFoundError):
+        return
+    in_code = False
+    for no, line in enumerate(lines, 1):
+        if line.lstrip().startswith('```'):
+            in_code = not in_code
+            continue
+        if ALLOW in line:
+            continue
+        if LOCAL_PATH.search(line):
+            findings.append(f'{rel}:{no}: local machine path')
+        if in_code or not HEADING.match(line):
+            continue
+        found = doc_hits(CITATION.sub('', line))
+        if found:
+            findings.append(f'{rel}:{no}: heading names a trademark ({", ".join(found)}); '
+                            'use the neutral model name, cite the original as "(after the ...)"')
+
+
 def main() -> int:
     files = subprocess.run(['git', 'ls-files', *SCOPE], cwd=ROOT, capture_output=True, text=True,
                            check=True).stdout.split('\n')
@@ -85,6 +146,12 @@ def main() -> int:
     for rel in files:
         if rel and not rel.startswith(EXCLUDE):
             check_file(rel, findings)
+    docs = subprocess.run(['git', 'ls-files', *DOC_SCOPE], cwd=ROOT, capture_output=True, text=True,
+                          check=True).stdout.split('\n')
+    for rel in docs:
+        if rel:
+            check_doc(rel, findings)
+    files += docs
     for f in findings:
         print(f)
     print(f'check_trademarks: {len(findings)} finding(s) in {len(files)} files')

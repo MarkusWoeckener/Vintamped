@@ -12,7 +12,7 @@ namespace dsp::circuits::preamps {
  * @brief Vox AC30/6 Brilliant channel with Top Boost (JMI OS/065 issue 4, 11-9-64,
  *        plus the OS/010 issue 3 Top Boost unit, 15-2-65).
  *
- * Reference values (see docs/ac30-reference.md for the full position list):
+ * Reference values (see docs/class-a30-reference.md for the full position list):
  *  - V1 ECC83, Brilliant input: 68k grid stopper (R1/R2), 1M (R3), anode R5 220k
  *    from the 290 V node (170 V printed; R5 was 100k before 7-2-61), shared
  *    cathode R4 1k5 || C1 25 uF (1.6 V printed). One triode of the pair carries the

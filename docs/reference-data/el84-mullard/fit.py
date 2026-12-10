@@ -11,7 +11,7 @@ Law (voltages relative to cathode, same as the C++ code):
   Ia  = Ik*(1-r0)*kn*(1+Vp/Vl)
   Ig2 = Ik*(r0 + kd*(1-r0)*(1-kn))
 
-What the fit weighs (Markus' rule: table values are the reference, curve
+What the fit weighs (the maintainer's rule: table values are the reference, curve
 families only shape the knee):
   - Mullard 454-1 table points, 454-2 push-pull quiescent (Rk 130), gm, ra.
   - Philips push-pull tables (class AB Rk 130 and class B fixed bias, with and

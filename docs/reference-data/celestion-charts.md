@@ -24,7 +24,7 @@ Re-adding the images needs Celestion's written permission. Record it here if obt
 ## How to verify a chart locally
 
 Open the URL in a browser that can reach celestion.com (the cloud container and the
-device VM are blocked by the network policy; the built-in browser on Markus' PC works),
+device VM are blocked by the network policy; the built-in browser on the maintainer's PC works),
 save the image outside git and compare its SHA-256 with the value in `source.json`.
 Keep local copies under a name ending in `-chart-original.jpg`; `.gitignore` excludes it.
 

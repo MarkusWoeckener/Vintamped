@@ -1,6 +1,6 @@
 # Issue tracker: GitHub Issues
 
-Issues for this repo live as GitHub Issues in `MarkusWoeckener/WDFGuitarRig` (since 2026-12-07). Older specs and tickets in `.scratch/` stay as historical reference.
+Issues for this repo live as GitHub Issues in `MarkusWoeckener/WDFGuitarRig` (since 2026-12-07).
 
 ## Conventions
 

@@ -695,10 +695,30 @@ bool checkDeploy() {
     const std::string builtVst3 = "build/Vintamped_artefacts/Release/VST3/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
     const std::string builtExe  = "build/Vintamped_artefacts/Release/Standalone/Vintamped.exe";
 
-    const std::string destVst3_1 = "D:/Audio/VST-Plugins/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
-    const std::string destVst3_2 = "D:/Audio/VST-Plugins/VST3/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
-    const std::string destVst3_3 = "C:/Program Files/Common Files/VST3/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
-    const std::string destExe    = "D:/Audio/VST-Plugins/Vintamped.exe";
+#ifndef VINTAMPED_DEPLOY_CHECK_VST3
+#define VINTAMPED_DEPLOY_CHECK_VST3 ""
+#endif
+#ifndef VINTAMPED_DEPLOY_CHECK_EXE
+#define VINTAMPED_DEPLOY_CHECK_EXE ""
+#endif
+    // Destinations come from the CMake deploy settings (VINTAMPED_DEPLOY_*).
+    std::vector<std::string> destVst3;
+    {
+        std::string list = VINTAMPED_DEPLOY_CHECK_VST3;
+        size_t start = 0;
+        while (start < list.size()) {
+            const size_t bar = list.find('|', start);
+            const size_t end = (bar == std::string::npos) ? list.size() : bar;
+            if (end > start) destVst3.push_back(list.substr(start, end - start));
+            start = end + 1;
+        }
+    }
+    const std::string destExe = VINTAMPED_DEPLOY_CHECK_EXE;
+
+    if (destVst3.empty() && destExe.empty()) {
+        std::cout << "  No deploy destinations configured (VINTAMPED_DEPLOY_*); check skipped.\n";
+        return true;
+    }
 
     bool allDeployPass = true;
 
@@ -710,13 +730,13 @@ bool checkDeploy() {
         if (!match) allDeployPass = false;
     };
 
-    checkTarget("Destination 1 (D:/Audio/VST-Plugins)", builtVst3, destVst3_1);
-    checkTarget("Destination 2 (D:/Audio/VST-Plugins/VST3)", builtVst3, destVst3_2);
-    checkTarget("Destination 3 (C:/Program Files/Common Files/VST3)", builtVst3, destVst3_3);
-    checkTarget("Destination 4 (Standalone D:/Audio/VST-Plugins/Vintamped.exe)", builtExe, destExe);
+    for (size_t i = 0; i < destVst3.size(); ++i)
+        checkTarget("VST3 destination " + std::to_string(i + 1), builtVst3, destVst3[i]);
+    if (!destExe.empty())
+        checkTarget("Standalone destination", builtExe, destExe);
 
-    reportResult("DEPLOY: Standard Destination Bit-Exact Synchronization", allDeployPass,
-                 allDeployPass ? "All 3 VST3 locations and Standalone match built Release binaries bit-for-bit" : "Deployment mismatch");
+    reportResult("DEPLOY: Configured Destination Bit-Exact Synchronization", allDeployPass,
+                 allDeployPass ? "All configured VST3 and Standalone destinations match the built Release binaries bit-for-bit" : "Deployment mismatch");
     return allDeployPass;
 }
 

@@ -161,7 +161,7 @@
       "reason": "Red at 0.9.20 baseline: generic 12AX7 Koren LUT error, harmonic ratio and overdrive bound gates."
     },
     "tetrode_5881_tests": {
-      "reason": "Red at 0.9.20 baseline: manufacturer holdout 27 (Ia, Vg 0 V) outside limit; documented in docs/status-2026-11-01.md."
+      "reason": "Red at 0.9.20 baseline: manufacturer holdout 27 (Ia, Vg 0 V) outside limit (nominal 5881 curve, see docs/implementation-status.md)."
     },
     "tetrode_5881_fast_tests": {
       "reason": "Same documented 5881 manufacturer holdout as tetrode_5881_tests."
