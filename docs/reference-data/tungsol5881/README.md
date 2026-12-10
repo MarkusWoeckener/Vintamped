@@ -15,7 +15,7 @@ The direct model uses local shape-preserving cubic manufacturer curves and analy
 ## Manufacturer evidence
 
 Original: Tung-Sol 5881, 1 June 1962, https://frank.pocnet.net/sheets/127/5/5881.pdf.
-Retained PDF SHA256 b9fdc643bb11b52ccc2fae074f36eec73a0ce7f7e5ecc22d666ec170bfda7e3c.
+Source PDF SHA256 (file not in the repo, see `../third-party-sources.md`) b9fdc643bb11b52ccc2fae074f36eec73a0ce7f7e5ecc22d666ec170bfda7e3c.
 
 Page4 upper: plate families at screen250V and Vg=0 screen-current trace. Page4 lower: zero-grid plate curves at screen50/100/150/200/250/300V. Page6: UL plate family, Vs=228+0.43*Vp. UL operating points constrain the device; the Bassman circuit is not converted to ultralinear.
 

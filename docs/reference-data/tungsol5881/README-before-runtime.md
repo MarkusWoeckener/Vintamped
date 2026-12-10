@@ -5,7 +5,7 @@
 ## Sources and data
 
 Original: Tung-Sol 5881, 1 June 1962, https://frank.pocnet.net/sheets/127/5/5881.pdf.
-Retained PDF SHA256 b9fdc643bb11b52ccc2fae074f36eec73a0ce7f7e5ecc22d666ec170bfda7e3c.
+Source PDF SHA256 (file not in the repo, see `../third-party-sources.md`) b9fdc643bb11b52ccc2fae074f36eec73a0ce7f7e5ecc22d666ec170bfda7e3c.
 
 Page 4 upper: fixed 250V screen plate families and Vg=0 screen-current trace.
 Page 4 lower: Vg=0, screen50/100/150/200/250/300V.

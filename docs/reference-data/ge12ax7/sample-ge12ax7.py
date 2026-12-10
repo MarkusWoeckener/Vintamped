@@ -4,6 +4,7 @@ from scipy.ndimage import binary_opening
 import numpy as np,json,math,hashlib
 p=Path(__file__).resolve().parent
 image=p/'ge12ax7-3.png'
+if not image.exists(): raise SystemExit(f'{image} missing: render page 3 of the GE PDF locally, see docs/reference-data/third-party-sources.md')
 a=np.array(Image.open(image).convert('L'))<130
 clean=a & ~binary_opening(a,structure=np.ones((1,35))) & ~binary_opening(a,structure=np.ones((35,1)))
 # Visually labelled curves Ec=0,-0.5,-1,... except near-axis g0 omission at730.

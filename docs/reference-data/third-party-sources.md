@@ -1,0 +1,49 @@
+# Third-party source documents: why the files are not in the repo
+
+The tube, transformer and loudspeaker models are fitted to manufacturer data sheets and
+web pages. The repo keeps everything that was **derived** from them (digitized points,
+axis calibration, fits, validation results, own plots) and, for every original document,
+its URL, size and SHA-256. The original PDFs, page renders/crops and saved web pages are
+not kept (issue #79). Those documents are copyrighted by their publishers or by the
+archives that scanned them; redistributing them with a public repo or a released plugin
+is not covered by any licence we have. Values read off a chart are facts used for
+measurement, so the derived data stays. The same rule already applies to the Celestion
+charts (`celestion-charts.md`).
+
+## How to verify a source locally
+
+Download the URL in a browser, keep the file outside git (or under the same file name in
+its folder: `.gitignore` excludes these names) and compare its SHA-256 with the table.
+Scripts that sample an image (`ge12ax7/sample-ge12ax7.py`) need the local copy and stop
+with a pointer to this file when it is missing. Tests and the plugin build never need it.
+
+## Removed files
+
+| Former path | Source URL | Bytes | SHA-256 |
+|---|---|---:|---|
+| `bassman-cabinet/p10q.html` | https://www.jensentone.com/vintage-alnico/p10q | 78185 | `88f84f1c1179ada1b0213072c6abd44260f1dd15b8943e65254d4b555eb7c458` |
+| `bassman-cabinet/p10q-specification.html` | https://www.jensentone.com/specification-sheet/35 | 46340 | `d1d67f6a26e4810cb2f057b8ead45a8cca171a3603cf41c5c577a9cd77a5a556` |
+| `bassman-transformer/1750K.pdf` | https://www.hammfg.com/files/parts/pdf/1750K.pdf | 276242 | `2336197d5a936ca3eb22a94481a1136c012600e42810c402352e4222202e84ae` |
+| `bassman-supply/gz34-mullard.pdf` | https://frank.pocnet.net/sheets/129/g/GZ34_Mullard.pdf | 1212124 | `7a4fbc1e7658b9210eb97cb844de56a50119a0c93b4d3573e4fd25213fccc918` |
+| `ge12ax7/ge-12ax7.pdf` | https://www.r-type.org/pdfs/12ax7.pdf | 298923 | `ae9eb5dd074f32684a711df996322553e4697a40083d04c5a77aabdbbc5c1f60` |
+| `ge12ax7/ge12ax7-3.png` | render of page 3 of `ge-12ax7.pdf` | 173456 | `25c344184c7da228d7662ea6fbbb278b14d8cce427d12ca347923ea271b8f3e2` |
+| `tungsol5881/tung-sol-5881-archive.pdf` | https://frank.pocnet.net/sheets/127/5/5881.pdf | 352929 | `b9fdc643bb11b52ccc2fae074f36eec73a0ce7f7e5ecc22d666ec170bfda7e3c` |
+| `tungsol5881/archive-4.png` | render of page 4 of the 5881 PDF | 119901 | `6e3d432a8197ac7a6f866a83c5c7a161dfd534a656959f0d2f8c566a0235d267` |
+| `tungsol5881/archive-6.png` | render of page 6 of the 5881 PDF | 105225 | `088901165b6aa260d9247df990f608add468517c0a544e4c2e2b331e9f9561da` |
+| `tungsol5881/fixed-knee.png` | crop of the 5881 PDF plate curves | 160198 | `2c69eb01691c2f8852cf4067be9232eb3a06978c9d58a36cfc870dd55513ca31` |
+| `tungsol5881/ul-knee.png` | crop of the 5881 PDF plate curves | 163171 | `45efab1a16a42d108d91729654c5e3581885fd010c05cc1af2e3641b792bbc9d` |
+| `tungsol5881/capacitance/tung-sol-6l6-6l6g.pdf` | https://archives.doctsf.com/documents/afficher_document.php?num_doc=85528&num_fic=1 | 311542 | `4eaea173b8718b3c7eea60f9d116cbdc5083d72fc5a17b71719380a15e4eec49` |
+| `tungsol5881/capacitance/page1.png` | render of page 1 of `tung-sol-6l6-6l6g.pdf` | 162030 | `40872f5b7ad4cc14dace4cf4853b16317733017b64e2540c670ed002fe0b47a3` |
+| `tungsol5881/capacitance/tung-sol-capacitance-definitions-page19.pdf` | page 19 of https://w140.com/tekwiki/images/8/85/Technical_Data_of_Tung-Sol_Electron_Tubes_%281948%29.pdf | 30418 | `e0154fc2ffa8290768a35dbfaecb70be7b44fbeb61651667e03dfccdbc14344e` |
+| `tungsol5881/capacitance/manual-symbols-19.png` | render of that page 19 | 122512 | `83155af1f84e4a58160d688a816873b36d3f7c698f1119969a9f021c57afa2b8` |
+
+Hashes recorded in older manifests (`bassman-cabinet/manifest.json`,
+`bassman-supply/manifest.json`, `tungsol5881/manifest.json`, `source.json` files) stay as
+they are: they still identify the exact document each fit was made from.
+
+Kept on purpose: `bassman-cabinet/p10q-source-response.png` and
+`bassman-cabinet/validated-response.png` are our own plots of the digitized data, not
+copies of a manufacturer graphic.
+
+The files remain in the history of the private working repository; the public release is
+created as a fresh snapshot (issue #82).
