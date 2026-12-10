@@ -2,7 +2,6 @@
 
 #include "ReleaseInfo.h"
 #include "BuildInfo.h"
-#include "ImplementationStatus.h"
 #include "AmpModels.h"
 
 namespace {
@@ -819,13 +818,6 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     releaseLabel_.setColour(juce::Label::textColourId, juce::Colours::white);
     releaseLabel_.setColour(juce::Label::backgroundColourId, juce::Colours::black);
     addAndMakeVisible(releaseLabel_);
-    for(auto* b : { &ampStatusButton_, &pedalStatusButton_ }) {
-        b->setColour(juce::TextButton::buttonColourId, juce::Colour(0xff26384b));
-        b->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-        b->onClick = [this] { showImplementationStatus(); };
-        b->setTooltip("Abgeschlossene Arbeitspakete. Keine Bauteil- oder Klangtreuequote. Anklicken fuer alle Modelle und offene Punkte.");
-        addAndMakeVisible(b);
-    }
     legalInfoButton_.setName("Legal Info");
     legalInfoButton_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff26384b));
     legalInfoButton_.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
@@ -1819,8 +1811,6 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     const float scale = w / 980.0f;
 
     const int footerY = int(h - 67.0f * scale);
-    pedalStatusButton_.setBounds(int(14*scale), footerY, int(265*scale), int(29*scale));
-    ampStatusButton_.setBounds(int(289*scale), footerY, int(547*scale), int(29*scale));
     legalInfoButton_.setBounds(int(846*scale), footerY, int(120*scale), int(29*scale));
     releaseLabel_.setFont(juce::Font(16.0f * scale, juce::Font::bold));
     releaseLabel_.setBounds(int(14*scale), footerY + int(33*scale), int(w - 28*scale), int(28*scale));
@@ -2222,15 +2212,6 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
     pedalDriveKnob_.slider.setVisible(!rangemaster); pedalDriveKnob_.label.setVisible(!rangemaster);
     pedalLevelKnob_.slider.setVisible(!rangemaster); pedalLevelKnob_.label.setVisible(!rangemaster);
     syncRangemasterControl();
-    const int pedalIndex = static_cast<int>(pedalType);
-    if(pedalIndex > 0 && pedalIndex <= 5) {
-        const auto& status = implementation::models[static_cast<size_t>(pedalIndex + 4)];
-        pedalStatusButton_.setButtonText("Pedal: " + juce::String(status.percent()) + "% Umsetzung - Details");
-    } else pedalStatusButton_.setButtonText("Kein Pedal - Modellstatus anzeigen");
-    const int ampIndex = static_cast<int>(getCurrentPreampType());
-    const auto& status = implementation::models[static_cast<size_t>(std::clamp(ampIndex,0,4))];
-    ampStatusButton_.setButtonText(juce::String(status.name) + ": Umsetzung " + juce::String(status.percent()) + "% (" + juce::String(status.completed()) + "/8) - Details");
-
     pedalBypassButton_.repaint();
 
     const bool isTS9 = (pedalType == dsp::circuits::PedalType::TS9);
@@ -2872,13 +2853,15 @@ KnobStyle WDFGuitarRigAudioProcessorEditor::getPedalKnobStyle() const noexcept {
 }
 
 
+// Product name chosen in #73 (also PRODUCT_NAME since #77).
+static constexpr const char* kLegalProductName = "Vintamped";
 juce::String WDFGuitarRigAudioProcessorEditor::getBuildBadge() const {
     // Short form for the header: version, commit, '*' = built with local changes.
     return juce::String("v" WDF_RELEASE_VERSION " | ") + juce::String::fromUTF8(wdf::build::gitCommit())
         + (wdf::build::gitDirty() ? "*" : "");
 }
 juce::String WDFGuitarRigAudioProcessorEditor::getReleaseIdentity() const {
-    return juce::String("Geladen: WDF " WDF_RELEASE_VERSION " | Stand: ")
+    return juce::String("Geladen: ") + kLegalProductName + " " WDF_RELEASE_VERSION " | Stand: "
         + juce::String::fromUTF8(wdf::build::gitBranch()) + " @ " + juce::String::fromUTF8(wdf::build::gitCommit())
         + (wdf::build::gitDirty() ? " + lokale Aenderungen" : "")
         + " | Build: " + juce::String::fromUTF8(wdf::build::buildTime());
@@ -2895,31 +2878,6 @@ void WDFGuitarRigAudioProcessorEditor::syncBassmanSwitchLabels() {
     bassmanStandbyButton_.setButtonText(bassmanStandbyButton_.getToggleState()?"STANDBY: SPIEL":"STANDBY: RUHE");
 }
 void WDFGuitarRigAudioProcessorEditor::timerCallback() { syncRangemasterControl(); syncBassmanSwitchLabels(); }
-juce::String WDFGuitarRigAudioProcessorEditor::getImplementationReport() const {
-    juce::String text = getReleaseIdentity() + "\n\nUMSETZUNG: erledigte Arbeitspakete / 8, gleich gewichtet.\nKeine Bauteilquote, Klangtreue oder physikalische Genauigkeit.\nTeilweise umgesetzt = offen. Vollstaendige Bauteilzuordnung fehlt noch.\n\n";
-    for(const auto& m : implementation::models) {
-        text += juce::String(m.name) + " - " + juce::String(m.percent()) + "% (" + juce::String(m.completed()) + "/8)\n";
-        for(size_t i=0;i<m.done.size();++i) text += juce::String(m.done[i] ? "[OK] " : "[OFFEN] ") + implementation::criteria[i] + "\n";
-        text += juce::String("Grenzen: ") + m.notes + "\n\n";
-    }
-    text += "Echtzeit: 48kHz/128 im begrenzten Messlauf; keine Garantie fuer jede Rechnerlast.\n96kHz/128 und Gesamt-Hoerabnahme offen. Details: docs/implementation-status.md";
-    return text;
-}
-void WDFGuitarRigAudioProcessorEditor::showImplementationStatus() {
-    auto content = std::make_unique<juce::TextEditor>();
-    content->setMultiLine(true); content->setReadOnly(true); content->setScrollbarsShown(true);
-    content->setFont(juce::Font(18.0f));
-    content->setColour(juce::TextEditor::backgroundColourId, juce::Colours::black);
-    content->setColour(juce::TextEditor::textColourId, juce::Colours::white);
-    content->setText(getImplementationReport()); content->setSize(920,650);
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned(content.release()); options.dialogTitle = "WDF - Umsetzung und offene Schaltungen";
-    options.dialogBackgroundColour = juce::Colours::black; options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true; options.resizable = true; options.componentToCentreAround = this;
-    options.launchAsync();
-}
-// Product name chosen in #73. The host-visible PRODUCT_NAME moves to it in #77.
-static constexpr const char* kLegalProductName = "Vintamped";
 juce::String WDFGuitarRigAudioProcessorEditor::getLegalNotice() {
     return juce::String(kLegalProductName) + " " WDF_RELEASE_VERSION " - Vintage Amp & Pedal Simulation\n"
         "Copyright (C) 2026 Markus Woeckener\n\n"
