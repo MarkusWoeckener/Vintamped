@@ -5,6 +5,11 @@
 #include "ImplementationStatus.h"
 #include "AmpModels.h"
 
+namespace {
+// Product name on the amp nameplate (product name decided in #73).
+constexpr const char* kProductPlateText = "VINTAMPED";
+}
+
 // =============================================================================
 // VintageChassisLookAndFeel Implementation (Pure-Vector High-DPI Rendering)
 // =============================================================================
@@ -47,9 +52,9 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     const float cosA = -std::cos(angle);
 
     // -------------------------------------------------------------------------
-    // STYLE 1: Fender Silver Skirted "Witch Hat" Knob (Blackface '65)
+    // STYLE 1: Silver Skirted "Witch Hat" Knob (Blackface '65)
     // -------------------------------------------------------------------------
-    if (style == KnobStyle::FenderSilver) {
+    if (style == KnobStyle::SilverSkirt) {
         // 0. 3D Drop Shadow onto faceplate
         const float shadowR = radius * 0.94f;
         g.setColour(juce::Colour(0x60000000));
@@ -72,7 +77,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
         g.setColour(arcCol.withAlpha(0.75f));
         g.strokePath(arcPath, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-        // Authentic Fender Witch-Hat: Numbers 1 through 10 and radial ticks on the flared skirt!
+        // Witch-Hat skirt: Numbers 1 through 10 and radial ticks on the flared skirt!
         const int numTicks = 9; // 10 points: 1 to 10
         g.setFont(juce::Font(std::clamp(radius * 0.24f, 10.0f, 14.0f), juce::Font::bold));
         for (int i = 0; i <= numTicks; ++i) {
@@ -138,7 +143,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     }
 
     // -------------------------------------------------------------------------
-    // STYLE 2: Vintage Chicken-Head Pointer Knob (Tweed Bassman '59)
+    // STYLE 2: Vintage Chicken-Head Pointer Knob (Tweed '59)
     // -------------------------------------------------------------------------
     if (style == KnobStyle::TweedBakelite) {
         // Dial Scale Ring on Chrome Chassis (Ticks 1..12)
@@ -231,11 +236,11 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     }
 
     // -------------------------------------------------------------------------
-    // STYLE 3: Vox AC30 Pointer Knob with Raised Arrow Fin
+    // STYLE 3: Pointer Knob with Raised Arrow Fin (Class-A 30)
     // -------------------------------------------------------------------------
-    if (style == KnobStyle::VoxPointer) {
+    if (style == KnobStyle::PointerFin) {
         // Dial Scale Numbers & Dots around perimeter (0 to 10)
-        const float voxR = radius * 0.96f;
+        const float finR = radius * 0.96f;
         g.setFont(juce::Font(std::clamp(radius * 0.26f, 11.0f, 15.0f), juce::Font::bold));
 
         for (int i = 0; i <= 10; ++i) {
@@ -245,16 +250,16 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
             const float tCos = -std::cos(tickA);
 
             // Vintage burgundy/cream dot or tick
-            const float dotR = voxR * 0.94f;
+            const float dotR = finR * 0.94f;
             g.setColour(juce::Colour(0xdde6d8b0));
             g.fillEllipse(centreX + dotR * tSin - 1.5f, centreY + dotR * tCos - 1.5f, 3.0f, 3.0f);
 
             // Numbers 0, 2, 4, 6, 8, 10
             if (i % 2 == 0) {
-                const float numR = voxR * 0.75f;
+                const float numR = finR * 0.75f;
                 const float numX = centreX + numR * tSin;
                 const float numY = centreY + numR * tCos;
-                g.setColour(juce::Colour(0xfff5e6b8)); // Vox vintage cream
+                g.setColour(juce::Colour(0xfff5e6b8)); // vintage cream
                 g.drawText(juce::String(i),
                            static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
                            juce::Justification::centred, false);
@@ -263,7 +268,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
 
         // Active gold sweep arc
         juce::Path arcPath;
-        arcPath.addCentredArc(centreX, centreY, voxR * 0.98f, voxR * 0.98f, 0.0f, rotaryStartAngle, angle, true);
+        arcPath.addCentredArc(centreX, centreY, finR * 0.98f, finR * 0.98f, 0.0f, rotaryStartAngle, angle, true);
         g.setColour(arcCol);
         g.strokePath(arcPath, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
@@ -280,7 +285,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
         g.setColour(juce::Colour(0xff555c68));
         g.drawEllipse(centreX - baseR, centreY - baseR, baseR * 2.0f, baseR * 2.0f, 1.2f);
 
-        // Vox Pointer Nose (Teardrop pointing along angle)
+        // Pointer Nose (Teardrop pointing along angle)
         const float noseLength = radius * 0.65f;
         const float perpX = -cosA;
         const float perpY = sinA;
@@ -312,10 +317,10 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     }
 
     // -------------------------------------------------------------------------
-    // STYLE 4: Boss Compact Pedal Knob (SD-1 Super Overdrive)
+    // STYLE 4: Generic Knurled Pedal Knob (overdrive pedals)
+    // Own design: knurled barrel, flat top, cream notch pointer at the rim.
     // -------------------------------------------------------------------------
-    if (style == KnobStyle::PedalSD1) {
-        // Dial scale dots and numbers around perimeter (0, 5, 10)
+    if (style == KnobStyle::PedalKnurled) {
         const float scaleR = radius * 0.96f;
         g.setFont(juce::Font(std::clamp(radius * 0.24f, 10.0f, 14.0f), juce::Font::bold));
 
@@ -325,17 +330,16 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
             const float tSin = std::sin(tickA);
             const float tCos = -std::cos(tickA);
 
-            const float dotR = scaleR * 0.95f;
-            g.setColour(juce::Colour(0xbba87e14));
-            g.fillEllipse(centreX + dotR * tSin - 1.2f, centreY + dotR * tCos - 1.2f, 2.4f, 2.4f);
+            const float tickInner = scaleR * (i % 5 == 0 ? 0.88f : 0.92f);
+            g.setColour(juce::Colour(0xaae8e2d0));
+            g.drawLine(centreX + tickInner * tSin, centreY + tickInner * tCos,
+                       centreX + scaleR * tSin, centreY + scaleR * tCos, i % 5 == 0 ? 1.4f : 0.9f);
 
             if (i == 0 || i == 5 || i == 10) {
-                const float numR = scaleR * 0.74f;
-                const float numX = centreX + numR * tSin;
-                const float numY = centreY + numR * tCos;
-                g.setColour(juce::Colour(0xfff5c024));
+                const float numR = scaleR * 0.72f;
+                g.setColour(juce::Colour(0xffe8e2d0));
                 g.drawText(juce::String(i),
-                           static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
+                           static_cast<int>(centreX + numR * tSin - 10.0f), static_cast<int>(centreY + numR * tCos - 8.0f), 20, 16,
                            juce::Justification::centred, false);
             }
         }
@@ -344,103 +348,50 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
         g.setColour(juce::Colour(0x60000000));
         g.fillEllipse(centreX - radius * 0.58f + 1.5f, centreY - radius * 0.58f + 2.5f, radius * 1.16f, radius * 1.16f);
 
-        // Boss Ribbed Outer Collar
-        const float collarR = radius * 0.58f;
+        // Knurled barrel
+        const float barrelR = radius * 0.56f;
         g.setGradientFill(juce::ColourGradient(
-            juce::Colour(0xff33363c), centreX, centreY - collarR,
-            juce::Colour(0xff121316), centreX, centreY + collarR, false));
-        g.fillEllipse(centreX - collarR, centreY - collarR, collarR * 2.0f, collarR * 2.0f);
-
-        // Boss Cylindrical Center Body with Recessed Top
-        const float bodyR = collarR * 0.80f;
-        g.setGradientFill(juce::ColourGradient(
-            juce::Colour(0xff22242a), centreX, centreY - bodyR,
-            juce::Colour(0xff090a0c), centreX, centreY + bodyR, false));
-        g.fillEllipse(centreX - bodyR, centreY - bodyR, bodyR * 2.0f, bodyR * 2.0f);
-        g.setColour(juce::Colour(0xff4a505b));
-        g.drawEllipse(centreX - bodyR, centreY - bodyR, bodyR * 2.0f, bodyR * 2.0f, 1.2f);
-
-        // Active yellow sweep arc
-        juce::Path arcPath;
-        arcPath.addCentredArc(centreX, centreY, radius * 0.96f, radius * 0.96f, 0.0f, rotaryStartAngle, angle, true);
-        g.setColour(arcCol);
-        g.strokePath(arcPath, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-        // Characteristic Boss Yellow-Orange Recessed Indicator Bar
-        juce::Path pointer;
-        pointer.startNewSubPath(centreX + (bodyR * 0.25f) * sinA, centreY + (bodyR * 0.25f) * cosA);
-        pointer.lineTo(centreX + (bodyR * 0.95f) * sinA, centreY + (bodyR * 0.95f) * cosA);
-        g.setColour(juce::Colour(0xfff5c024)); // Boss SD-1 Yellow
-        g.strokePath(pointer, juce::PathStrokeType(std::max(2.4f, radius * 0.11f), juce::PathStrokeType::beveled, juce::PathStrokeType::square));
-        return;
-    }
-
-    // -------------------------------------------------------------------------
-    // STYLE 5: Ibanez TS9 Pedal Knob (Tube Screamer Green Body)
-    // -------------------------------------------------------------------------
-    if (style == KnobStyle::PedalTS9) {
-        // Dial scale ticks around perimeter
-        const float scaleR = radius * 0.96f;
-        g.setFont(juce::Font(std::clamp(radius * 0.24f, 10.0f, 14.0f), juce::Font::bold));
-
-        for (int i = 0; i <= 10; ++i) {
-            const float tProp = static_cast<float>(i) / 10.0f;
-            const float tickA = rotaryStartAngle + tProp * (rotaryEndAngle - rotaryStartAngle);
-            const float tSin = std::sin(tickA);
-            const float tCos = -std::cos(tickA);
-
-            const float dotR = scaleR * 0.95f;
-            g.setColour(juce::Colour(0xaa3a6042));
-            g.fillEllipse(centreX + dotR * tSin - 1.2f, centreY + dotR * tCos - 1.2f, 2.4f, 2.4f);
-
-            if (i == 0 || i == 5 || i == 10) {
-                const float numR = scaleR * 0.74f;
-                const float numX = centreX + numR * tSin;
-                const float numY = centreY + numR * tCos;
-                g.setColour(juce::Colour(0xffe2e8e4));
-                g.drawText(juce::String(i),
-                           static_cast<int>(numX - 10.0f), static_cast<int>(numY - 8.0f), 20, 16,
-                           juce::Justification::centred, false);
-            }
-        }
-
-        // Drop shadow
-        g.setColour(juce::Colour(0x60000000));
-        g.fillEllipse(centreX - radius * 0.58f + 1.5f, centreY - radius * 0.58f + 2.5f, radius * 1.16f, radius * 1.16f);
-
-        // Dark Charcoal Fluted Skirt
-        const float skirtR = radius * 0.58f;
-        g.setGradientFill(juce::ColourGradient(
-            juce::Colour(0xff363b42), centreX, centreY - skirtR,
-            juce::Colour(0xff141619), centreX, centreY + skirtR, false));
-        g.fillEllipse(centreX - skirtR, centreY - skirtR, skirtR * 2.0f, skirtR * 2.0f);
-        g.setColour(juce::Colour(0xff4e7855)); // TS9 Green bezel accent
-        g.drawEllipse(centreX - skirtR, centreY - skirtR, skirtR * 2.0f, skirtR * 2.0f, 1.4f);
-
-        // Active TS9 emerald green sweep arc
-        juce::Path arcPath;
-        arcPath.addCentredArc(centreX, centreY, radius * 0.96f, radius * 0.96f, 0.0f, rotaryStartAngle, angle, true);
-        g.setColour(arcCol);
-        g.strokePath(arcPath, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-        // Center Knob Barrel
-        const float barrelR = skirtR * 0.74f;
-        g.setGradientFill(juce::ColourGradient(
-            juce::Colour(0xff22252a), centreX, centreY - barrelR,
-            juce::Colour(0xff0d0e10), centreX, centreY + barrelR, false));
+            juce::Colour(0xff3a3d44), centreX, centreY - barrelR,
+            juce::Colour(0xff101114), centreX, centreY + barrelR, false));
         g.fillEllipse(centreX - barrelR, centreY - barrelR, barrelR * 2.0f, barrelR * 2.0f);
+        g.setColour(juce::Colour(0x30ffffff));
+        for (int k = 0; k < 28; ++k) {
+            const float kA = k * (juce::MathConstants<float>::twoPi / 28.0f);
+            g.drawLine(centreX + barrelR * 0.80f * std::sin(kA), centreY - barrelR * 0.80f * std::cos(kA),
+                       centreX + barrelR * 0.98f * std::sin(kA), centreY - barrelR * 0.98f * std::cos(kA), 0.9f);
+        }
 
-        // White Marker Tick on rim & face
-        juce::Path pointer;
-        pointer.startNewSubPath(centreX + (barrelR * 0.30f) * sinA, centreY + (barrelR * 0.30f) * cosA);
-        pointer.lineTo(centreX + (skirtR * 0.96f) * sinA, centreY + (skirtR * 0.96f) * cosA);
-        g.setColour(juce::Colour(0xffffffff));
-        g.strokePath(pointer, juce::PathStrokeType(std::max(2.0f, radius * 0.09f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        // Active sweep arc
+        juce::Path arcPath;
+        arcPath.addCentredArc(centreX, centreY, scaleR, scaleR, 0.0f, rotaryStartAngle, angle, true);
+        g.setColour(arcCol);
+        g.strokePath(arcPath, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+        // Flat top with a turned ring
+        const float topR = barrelR * 0.76f;
+        g.setGradientFill(juce::ColourGradient(
+            juce::Colour(0xff2c2f35), centreX - topR * 0.4f, centreY - topR * 0.4f,
+            juce::Colour(0xff0c0d0f), centreX + topR * 0.6f, centreY + topR * 0.6f, false));
+        g.fillEllipse(centreX - topR, centreY - topR, topR * 2.0f, topR * 2.0f);
+        g.setColour(juce::Colour(0x26ffffff));
+        g.drawEllipse(centreX - topR * 0.6f, centreY - topR * 0.6f, topR * 1.2f, topR * 1.2f, 0.8f);
+
+        // Cream notch pointer at the rim
+        const float perpX = -cosA;
+        const float perpY = sinA;
+        const float notchW = std::max(2.2f, radius * 0.09f);
+        juce::Path notch;
+        notch.startNewSubPath(centreX + barrelR * 1.02f * sinA, centreY + barrelR * 1.02f * cosA);
+        notch.lineTo(centreX + topR * 0.55f * sinA + notchW * perpX, centreY + topR * 0.55f * cosA + notchW * perpY);
+        notch.lineTo(centreX + topR * 0.55f * sinA - notchW * perpX, centreY + topR * 0.55f * cosA - notchW * perpY);
+        notch.closeSubPath();
+        g.setColour(juce::Colour(0xfff0ead8));
+        g.fillPath(notch);
         return;
     }
 
     // -------------------------------------------------------------------------
-    // STYLE 6: Vintage Fuzz Face / Treble Booster Massive Round Knob
+    // STYLE 6: Vintage Fuzz / Treble Booster Massive Round Knob
     // -------------------------------------------------------------------------
     if (style == KnobStyle::PedalFuzzFace || style == KnobStyle::PedalTrebleBooster) {
         // Dial scale ticks around perimeter (1 to 10)
@@ -510,7 +461,7 @@ void VintageChassisLookAndFeel::drawRotarySlider(juce::Graphics& g,
     }
 
     // -------------------------------------------------------------------------
-    // STYLE 7: Classic Marshall Gold Cap Fluted Knob (Plexi '62, JCM800 '81, Bluesbreaker)
+    // STYLE 7: Gold Cap Fluted Knob (Brit amps and Brit Blues pedal)
     // -------------------------------------------------------------------------
     // 0. Dial Scale Markings & Numbers on Faceplate (0 to 10)
     const float dialR = radius * 0.96f;
@@ -691,109 +642,9 @@ void StompboxFootswitchButton::paintButton(juce::Graphics& g,
 
     const float pressOffY = shouldDrawButtonAsDown ? (2.0f * scale) : 0.0f;
 
-    if (pedalType_ == dsp::circuits::PedalType::SD1) {
+    {
         // ---------------------------------------------------------------------
-        // Boss SD-1: Iconic Hinged Rubber Treadle Footpad & Knurled Thumbscrew
-        // ---------------------------------------------------------------------
-        const float padMargin = 4.0f * scale;
-        const float padX = bounds.getX() + padMargin;
-        const float padY = bounds.getY() + padMargin + pressOffY;
-        const float padW = w - padMargin * 2.0f;
-        const float padH = h - padMargin * 2.0f - 14.0f * scale;
-
-        // Shadow under depressed pad
-        g.setColour(juce::Colour(0x66000000));
-        g.fillRoundedRectangle(padX + 1.0f, padY + 2.0f, padW, padH, 5.0f * scale);
-
-        // Black cast treadle plate base
-        g.setGradientFill(juce::ColourGradient(
-            juce::Colour(0xff22252a), padX, padY,
-            juce::Colour(0xff111215), padX, padY + padH, false));
-        g.fillRoundedRectangle(padX, padY, padW, padH, 5.0f * scale);
-
-        // Thin silver Boss-style rim
-        g.setColour(juce::Colour(0xff4a505c));
-        g.drawRoundedRectangle(padX, padY, padW, padH, 5.0f * scale, 1.2f * scale);
-
-        // Embossed rubber grip ribs
-        const float ribMarginX = 10.0f * scale;
-        const float ribW = padW - ribMarginX * 2.0f;
-        const float ribH = 5.0f * scale;
-        const float ribSpacing = 11.0f * scale;
-        const float startRibY = padY + 12.0f * scale;
-        const int numRibs = static_cast<int>((padH - 24.0f * scale) / ribSpacing);
-
-        for (int i = 0; i < numRibs; ++i) {
-            const float ry = startRibY + i * ribSpacing;
-            g.setColour(juce::Colour(0x55000000));
-            g.fillRoundedRectangle(padX + ribMarginX + 1.0f, ry + 1.5f, ribW, ribH, 2.0f * scale);
-            g.setGradientFill(juce::ColourGradient(
-                juce::Colour(0xff383b42), padX + ribMarginX, ry,
-                juce::Colour(0xff18191c), padX + ribMarginX, ry + ribH, false));
-            g.fillRoundedRectangle(padX + ribMarginX, ry, ribW, ribH, 2.0f * scale);
-        }
-
-        // Knurled battery thumb-screw at bottom
-        const float screwCenterX = bounds.getCentreX();
-        const float screwCenterY = bounds.getBottom() - 8.0f * scale;
-        const float screwR = 6.0f * scale;
-
-        g.setColour(juce::Colour(0x88000000));
-        g.fillEllipse(screwCenterX - screwR + 1.0f, screwCenterY - screwR + 1.5f, screwR * 2.0f, screwR * 2.0f);
-        g.setGradientFill(juce::ColourGradient(
-            juce::Colour(0xff3a3d45), screwCenterX - screwR, screwCenterY - screwR,
-            juce::Colour(0xff121316), screwCenterX + screwR, screwCenterY + screwR, false));
-        g.fillEllipse(screwCenterX - screwR, screwCenterY - screwR, screwR * 2.0f, screwR * 2.0f);
-        g.setColour(juce::Colour(0xff5a6270));
-        g.drawEllipse(screwCenterX - screwR, screwCenterY - screwR, screwR * 2.0f, screwR * 2.0f, 1.0f * scale);
-        // Screw slotted coin groove
-        g.setColour(juce::Colour(0xff101113));
-        g.drawLine(screwCenterX - screwR * 0.7f, screwCenterY, screwCenterX + screwR * 0.7f, screwCenterY, 1.4f * scale);
-
-    } else if (pedalType_ == dsp::circuits::PedalType::TS9) {
-        // ---------------------------------------------------------------------
-        // Ibanez TS9: Die-Cast Recessed Stomp Paddle with Stainless Footplate
-        // ---------------------------------------------------------------------
-        const float padMargin = 6.0f * scale;
-        const float padX = bounds.getX() + padMargin;
-        const float padY = bounds.getY() + padMargin + pressOffY;
-        const float padW = w - padMargin * 2.0f;
-        const float padH = h - padMargin * 2.0f;
-
-        // Recessed well shadow
-        g.setColour(juce::Colour(0x77000000));
-        g.fillRoundedRectangle(padX + 1.5f, padY + 2.5f, padW, padH, 6.0f * scale);
-
-        // Dark matte rubber base
-        g.setGradientFill(juce::ColourGradient(
-            juce::Colour(0xff222a24), padX, padY,
-            juce::Colour(0xff121614), padX, padY + padH, false));
-        g.fillRoundedRectangle(padX, padY, padW, padH, 6.0f * scale);
-
-        // Stainless steel stomp paddle plate (centered)
-        const float plateW = padW * 0.68f;
-        const float plateH = padH * 0.58f;
-        const float plateX = padX + (padW - plateW) * 0.5f;
-        const float plateY = padY + (padH - plateH) * 0.5f;
-
-        g.setColour(juce::Colour(0x55000000));
-        g.fillRoundedRectangle(plateX + 1.0f, plateY + 2.0f, plateW, plateH, 3.0f * scale);
-        g.setGradientFill(juce::ColourGradient(
-            juce::Colour(0xffe2e8f0), plateX, plateY,
-            juce::Colour(0xff8a93a0), plateX, plateY + plateH, false));
-        g.fillRoundedRectangle(plateX, plateY, plateW, plateH, 3.0f * scale);
-        g.setColour(juce::Colour(0xff4a5260));
-        g.drawRoundedRectangle(plateX, plateY, plateW, plateH, 3.0f * scale, 1.0f * scale);
-
-        // Ibanez-style horizontal tactile ribs on the plate
-        g.setColour(juce::Colour(0x33000000));
-        for (float ry = plateY + 6.0f * scale; ry < plateY + plateH - 4.0f * scale; ry += 8.0f * scale) {
-            g.drawHorizontalLine(static_cast<int>(ry), plateX + 4.0f * scale, plateX + plateW - 4.0f * scale);
-        }
-
-    } else {
-        // ---------------------------------------------------------------------
-        // Vintage 3PDT Heavy-Duty Mechanical Footswitch (Bluesbreaker, FuzzFace, TrebleBooster, None)
+        // Generic 3PDT heavy-duty mechanical footswitch (same for every pedal)
         // ---------------------------------------------------------------------
         const float switchCenterX = bounds.getCentreX();
         const float switchCenterY = bounds.getCentreY() + pressOffY;
@@ -1443,7 +1294,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(juce::Colour(0xffe8edf5));
         g.drawText(getPedalSectionTitle(), static_cast<int>(cardPedalX + 18.0f * scale), static_cast<int>(lowerCardY), static_cast<int>(cardPedalW - 24.0f * scale), static_cast<int>(pTabH), juce::Justification::centredLeft);
 
-        // 3. Faceted "CHECK" Status LED Indicator (Faceted chrome bezel + glowing ruby jewel lens)
+        // 3. Faceted "ON" Status LED Indicator (Faceted chrome bezel + glowing ruby jewel lens)
         const bool isPedalBypassed = pedalBypassButton_.getToggleState();
         const bool isPedalActive = !isPedalBypassed;
         const float ledCenterX = cardPedalX + cardPedalW * 0.5f;
@@ -1470,10 +1321,10 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
             g.fillEllipse(ledCenterX - ledR, ledCenterY - ledR, ledR * 2.0f, ledR * 2.0f);
         }
 
-        // "CHECK" silkscreen label
+        // "ON" silkscreen label
         g.setFont(juce::Font(std::clamp(8.5f * scale, 7.5f, 11.0f), juce::Font::bold));
         g.setColour(isPedalActive ? juce::Colour(0xffff5533) : juce::Colour(0x88ffffff));
-        g.drawText("CHECK", static_cast<int>(ledCenterX - 30.0f * scale), static_cast<int>(ledCenterY + ledR + 2.0f * scale), static_cast<int>(60.0f * scale), static_cast<int>(10.0f * scale), juce::Justification::centred);
+        g.drawText("ON", static_cast<int>(ledCenterX - 30.0f * scale), static_cast<int>(ledCenterY + ledR + 2.0f * scale), static_cast<int>(60.0f * scale), static_cast<int>(10.0f * scale), juce::Justification::centred);
 
         // 4. Recessed Control Faceplate / Knob Bay (Sunken into pedal body)
         const float pBayX = cardPedalX + 10.0f * scale;
@@ -1504,7 +1355,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
         // Framing border
         if (currentPedal == dsp::circuits::PedalType::Bluesbreaker) {
-            g.setColour(juce::Colour(0x88d4af37)); // Marshall Gold Pinstripe
+            g.setColour(juce::Colour(0x88d4af37)); // Gold pinstripe
             g.drawRoundedRectangle(pBayX, pBayY, pBayW, pBayH, 4.0f * scale, 1.2f * scale);
         } else {
             g.setColour(juce::Colour(0x44ffffff));
@@ -1555,7 +1406,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
         // Base Cabinet Shell Fill
         if (currentPreset == dsp::circuits::RigPreset::Tweed59) {
-            // '59 Tweed Bassman: Lacquered Honey-Amber Woven Tweed Fabric
+            // '59 Tweed: Lacquered Honey-Amber Woven Tweed Fabric
             g.setGradientFill(juce::ColourGradient(
                 juce::Colour(0xffd8a856), cardAmpX, lowerCardY,
                 juce::Colour(0xff986c26), cardAmpX, lowerCardY + lowerCardH, false));
@@ -1574,7 +1425,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
             }
             g.restoreState();
         } else if (currentPreset == dsp::circuits::RigPreset::Blackface65) {
-            // '65 Blackface: Fender Rough Levant Jet-Black Tolex
+            // '65 Blackface: Rough Levant Jet-Black Tolex
             g.setGradientFill(juce::ColourGradient(
                 juce::Colour(0xff22252b), cardAmpX, lowerCardY,
                 juce::Colour(0xff0d0e11), cardAmpX, lowerCardY + lowerCardH, false));
@@ -1589,13 +1440,13 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
             }
             g.restoreState();
         } else if (currentPreset == dsp::circuits::RigPreset::Bluesbreaker62 || currentPreset == dsp::circuits::RigPreset::JCM800HighGain) {
-            // Marshall: Heavy Elephant Black Tolex
+            // Brit amps: Heavy Elephant Black Tolex
             g.setGradientFill(juce::ColourGradient(
                 juce::Colour(0xff262930), cardAmpX, lowerCardY,
                 juce::Colour(0xff0e1012), cardAmpX, lowerCardY + lowerCardH, false));
             g.fillRoundedRectangle(cardAmpX, lowerCardY, cardAmpW, lowerCardH, 8.0f * scale);
         } else {
-            // Vox AC30: Vintage Dark Pebble Tolex
+            // Class-A 30: Vintage Dark Pebble Tolex
             g.setGradientFill(juce::ColourGradient(
                 juce::Colour(0xff24262c), cardAmpX, lowerCardY,
                 juce::Colour(0xff0d0e10), cardAmpX, lowerCardY + lowerCardH, false));
@@ -1606,10 +1457,10 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         // 1b. Vintage Leather Strap Handle (Center top cabinet)
         // ---------------------------------------------------------------------
         const juce::Colour cpMetal = (currentPreset == dsp::circuits::RigPreset::Blackface65)
-            ? juce::Colour(0xffccd5e2)  // Fender Chrome
+            ? juce::Colour(0xffccd5e2)  // Chrome
             : (currentPreset == dsp::circuits::RigPreset::Tweed59)
                 ? juce::Colour(0xffd4aa55)  // Tweed Brass/Gold
-                : juce::Colour(0xffc5a04e); // Marshall/Vox Brass Gold
+                : juce::Colour(0xffc5a04e); // Brass Gold
 
         const float handleW = std::clamp(170.0f * scale, 130.0f, 220.0f);
         const float handleH = 14.0f * scale;
@@ -1652,13 +1503,13 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
         drawHandleMount(handleX + handleW - 14.0f * scale);
 
         // ---------------------------------------------------------------------
-        // 1c. Lower Cabinet Section (Speaker Baffle / Grille Cloth & Vintage Logo)
+        // 1c. Lower Cabinet Section (Speaker Baffle / Grille Cloth & Nameplate)
         // ---------------------------------------------------------------------
         const juce::Colour pipingCol = (currentPreset == dsp::circuits::RigPreset::Blackface65)
-            ? juce::Colour(0xddced6e2) // Fender Silver/White
+            ? juce::Colour(0xddced6e2) // Silver/White
             : (currentPreset == dsp::circuits::RigPreset::Tweed59)
                 ? juce::Colour(0xaa78501e) // Tweed dark leather piping
-                : juce::Colour(0xffd4af37); // Marshall / Vox Gold
+                : juce::Colour(0xffd4af37); // Gold
 
         // Horizontal dividing piping bead separating faceplate from lower baffle
         g.setColour(pipingCol);
@@ -1689,7 +1540,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                 g.setColour(juce::Colour(0x55000000));
                 g.drawRoundedRectangle(bafX, bafY, bafW, bafH, 3.0f * scale, 1.5f * scale);
             } else if (currentPreset == dsp::circuits::RigPreset::Blackface65) {
-                // Fender silver sparkle grille cloth with turquoise thread
+                // Silver sparkle grille cloth with turquoise thread
                 g.setGradientFill(juce::ColourGradient(
                     juce::Colour(0xff2e343d), bafX, bafY,
                     juce::Colour(0xff181b20), bafX, bafY + bafH, false));
@@ -1707,16 +1558,8 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                 }
                 g.restoreState();
 
-                // Fender raised chrome script logo plate in top-left
-                const float logoX = bafX + 20.0f * scale;
-                const float logoY = bafY + 12.0f * scale;
-                g.setFont(juce::Font(std::clamp(14.0f * scale, 10.0f, 18.0f), juce::Font::bold | juce::Font::italic));
-                g.setColour(juce::Colour(0x66000000));
-                g.drawText("Fender", static_cast<int>(logoX + 1.5f), static_cast<int>(logoY + 1.5f), 90, 24, juce::Justification::left);
-                g.setColour(juce::Colour(0xffe8edf5));
-                g.drawText("Fender", static_cast<int>(logoX), static_cast<int>(logoY), 90, 24, juce::Justification::left);
             } else if (currentPreset == dsp::circuits::RigPreset::Bluesbreaker62 || currentPreset == dsp::circuits::RigPreset::JCM800HighGain) {
-                // Marshall vintage basketweave / salt-and-pepper cloth with centered script badge
+                // Basketweave / salt-and-pepper cloth
                 g.setGradientFill(juce::ColourGradient(
                     juce::Colour(0xff22252a), bafX, bafY,
                     juce::Colour(0xff101114), bafX, bafY + bafH, false));
@@ -1733,18 +1576,8 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                 }
                 g.restoreState();
 
-                // Centered white cursive Marshall-style script badge
-                const float badgeW = std::clamp(130.0f * scale, 100.0f, 170.0f);
-                const float badgeH = 26.0f * scale;
-                const float badgeX = bafX + (bafW - badgeW) * 0.5f;
-                const float badgeY = bafY + (bafH - badgeH) * 0.5f;
-                g.setFont(juce::Font(std::clamp(16.0f * scale, 12.0f, 22.0f), juce::Font::bold | juce::Font::italic));
-                g.setColour(juce::Colour(0x88000000));
-                g.drawText("Marshall", static_cast<int>(badgeX + 1.5f), static_cast<int>(badgeY + 1.5f), static_cast<int>(badgeW), static_cast<int>(badgeH), juce::Justification::centred);
-                g.setColour(juce::Colour(0xfff0f4fa));
-                g.drawText("Marshall", static_cast<int>(badgeX), static_cast<int>(badgeY), static_cast<int>(badgeW), static_cast<int>(badgeH), juce::Justification::centred);
             } else {
-                // Vox brown & gold diamond fret cloth with gold VOX badge
+                // Brown & gold diamond cloth
                 g.setGradientFill(juce::ColourGradient(
                     juce::Colour(0xff3b2416), bafX, bafY,
                     juce::Colour(0xff1c1009), bafX, bafY + bafH, false));
@@ -1760,15 +1593,24 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                 }
                 g.restoreState();
 
-                // Vox gold badge in top-left
-                const float logoX = bafX + 20.0f * scale;
-                const float logoY = bafY + 10.0f * scale;
-                g.setFont(juce::Font(std::clamp(15.0f * scale, 11.0f, 20.0f), juce::Font::bold));
-                g.setColour(juce::Colour(0x66000000));
-                g.drawText("VOX", static_cast<int>(logoX + 1.5f), static_cast<int>(logoY + 1.5f), 70, 22, juce::Justification::left);
-                g.setColour(juce::Colour(0xffcfb53b));
-                g.drawText("VOX", static_cast<int>(logoX), static_cast<int>(logoY), 70, 22, juce::Justification::left);
             }
+
+            // Own product nameplate, identical for every amp (no manufacturer logo)
+            const float plateH = std::clamp(16.0f * scale, 13.0f, 22.0f);
+            const float plateW = plateH * 6.2f;
+            const float plateX = bafX + bafW - plateW - 14.0f * scale;
+            const float plateY = bafY + bafH - plateH - 10.0f * scale;
+            g.setColour(juce::Colour(0x66000000));
+            g.fillRoundedRectangle(plateX + 1.0f, plateY + 1.5f, plateW, plateH, 2.5f * scale);
+            g.setGradientFill(juce::ColourGradient(
+                juce::Colour(0xff2a2d33), plateX, plateY,
+                juce::Colour(0xff15171a), plateX, plateY + plateH, false));
+            g.fillRoundedRectangle(plateX, plateY, plateW, plateH, 2.5f * scale);
+            g.setColour(juce::Colour(0xff6e7684));
+            g.drawRoundedRectangle(plateX, plateY, plateW, plateH, 2.5f * scale, 1.0f * scale);
+            g.setColour(juce::Colour(0xffd9dde4));
+            g.setFont(juce::Font(plateH * 0.62f, juce::Font::bold).withExtraKerningFactor(0.18f));
+            g.drawText(kProductPlateText, juce::Rectangle<float>(plateX, plateY, plateW, plateH), juce::Justification::centred, false);
         }
 
         // Cabinet bottom rubber/metal feet
@@ -1819,7 +1661,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
 
         // Faceplate Specific Authentic Materials
         if (currentPreset == dsp::circuits::RigPreset::Tweed59) {
-            // '59 Tweed Bassman: High-Gloss Polished Chrome Mirror Finish
+            // '59 Tweed: High-Gloss Polished Chrome Mirror Finish
             g.setGradientFill(juce::ColourGradient(
                 juce::Colour(0xbbeff3f8), faceX, faceY,
                 juce::Colour(0x33ffffff), faceX, faceY + 50.0f * scale, false));
@@ -1842,7 +1684,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
                 juce::Colour(0xff6e7888), faceX, bStripY + bStripH, false));
             g.fillRoundedRectangle(faceX + 4.0f * scale, bStripY, faceW - 8.0f * scale, bStripH, 1.5f * scale);
         } else if (currentPreset == dsp::circuits::RigPreset::Bluesbreaker62 || currentPreset == dsp::circuits::RigPreset::JCM800HighGain) {
-            // Marshall Gold Faceplate Brushed Metallic Vertical Grain Lines
+            // Gold Faceplate Brushed Metallic Vertical Grain Lines
             g.saveState();
             g.reduceClipRegion(faceX, faceY, faceW, faceH);
             g.setColour(juce::Colour(0x12ffffff));
@@ -1856,7 +1698,7 @@ void WDFGuitarRigAudioProcessorEditor::paint(juce::Graphics& g)
             g.drawHorizontalLine(static_cast<int>(faceY + 3.0f * scale), faceX + 4.0f * scale, faceX + faceW - 4.0f * scale);
             g.drawHorizontalLine(static_cast<int>(faceY + faceH - 5.0f * scale), faceX + 4.0f * scale, faceX + faceW - 4.0f * scale);
         } else if (currentPreset == dsp::circuits::RigPreset::AC30Chime) {
-            // Vox Burgundy Diamond Grille Pattern
+            // Burgundy Diamond Pattern
             g.saveState();
             g.reduceClipRegion(faceX, faceY, faceW, faceH);
             g.setColour(juce::Colour(0x18cfb53b));
@@ -2353,7 +2195,7 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
     stylePedalKnob(pedalToneKnob_);
     stylePedalKnob(pedalLevelKnob_);
 
-    // 4. Hide / Dim middle knob for 2-knob pedals (Fuzz Face, Treble Booster)
+    // 4. Hide / Dim middle knob for 2-knob pedals (Fuzz, Treble Booster)
     const auto pedalType = getCurrentPedalType();
     const bool isTwoKnobPedal = (pedalType == dsp::circuits::PedalType::FuzzFace ||
                                  pedalType == dsp::circuits::PedalType::TrebleBooster);
@@ -2382,7 +2224,6 @@ void WDFGuitarRigAudioProcessorEditor::updateContextualUI() {
     const auto& status = implementation::models[static_cast<size_t>(std::clamp(ampIndex,0,4))];
     ampStatusButton_.setButtonText(juce::String(status.name) + ": Umsetzung " + juce::String(status.percent()) + "% (" + juce::String(status.completed()) + "/8) - Details");
 
-    pedalBypassButton_.setPedalType(pedalType);
     pedalBypassButton_.repaint();
 
     const bool isTS9 = (pedalType == dsp::circuits::PedalType::TS9);
@@ -2533,9 +2374,9 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPowerampSectionAccent() const 
 
 juce::Colour WDFGuitarRigAudioProcessorEditor::getPedalBgTop() const noexcept {
     switch (getCurrentPedalType()) {
-        case dsp::circuits::PedalType::TS9: return juce::Colour(0xff2d6639);          // Classic Ibanez TS9 Seafoam / Lime Green
-        case dsp::circuits::PedalType::SD1: return juce::Colour(0xffd49d15);          // Iconic Boss Warm Yellow
-        case dsp::circuits::PedalType::Bluesbreaker: return juce::Colour(0xff25272e); // Marshall Matte Black Folded Steel
+        case dsp::circuits::PedalType::TS9: return juce::Colour(0xff2d6639);          // Green
+        case dsp::circuits::PedalType::SD1: return juce::Colour(0xffd49d15);          // Warm yellow
+        case dsp::circuits::PedalType::Bluesbreaker: return juce::Colour(0xff25272e); // Matte black folded steel
         case dsp::circuits::PedalType::FuzzFace: return juce::Colour(0xff2c5468);     // Vintage Hammered Teal / Blue
         case dsp::circuits::PedalType::TrebleBooster: return juce::Colour(0xff4c515a);// Vintage Hammered Steel Grey
         case dsp::circuits::PedalType::None:
@@ -2545,8 +2386,8 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPedalBgTop() const noexcept {
 
 juce::Colour WDFGuitarRigAudioProcessorEditor::getPedalBgBottom() const noexcept {
     switch (getCurrentPedalType()) {
-        case dsp::circuits::PedalType::TS9: return juce::Colour(0xff1b4224);          // Deep TS9 Green
-        case dsp::circuits::PedalType::SD1: return juce::Colour(0xff9e7208);          // Deep Boss Gold Yellow
+        case dsp::circuits::PedalType::TS9: return juce::Colour(0xff1b4224);          // Deep green
+        case dsp::circuits::PedalType::SD1: return juce::Colour(0xff9e7208);          // Deep gold yellow
         case dsp::circuits::PedalType::Bluesbreaker: return juce::Colour(0xff121417); // Deep Charcoal
         case dsp::circuits::PedalType::FuzzFace: return juce::Colour(0xff182e38);     // Deep Teal
         case dsp::circuits::PedalType::TrebleBooster: return juce::Colour(0xff2a2c32);// Dark Hammered Steel
@@ -2583,7 +2424,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getPedalBorderColour() const noex
     switch (getCurrentPedalType()) {
         case dsp::circuits::PedalType::TS9: return juce::Colour(0xff559666);
         case dsp::circuits::PedalType::SD1: return juce::Colour(0xffe8b835);
-        case dsp::circuits::PedalType::Bluesbreaker: return juce::Colour(0xffd4af37); // Marshall Gold border
+        case dsp::circuits::PedalType::Bluesbreaker: return juce::Colour(0xffd4af37); // Gold border
         case dsp::circuits::PedalType::FuzzFace: return juce::Colour(0xff4a7b94);
         case dsp::circuits::PedalType::TrebleBooster: return juce::Colour(0xff6e7480);
         case dsp::circuits::PedalType::None:
@@ -2784,9 +2625,9 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpChassisAccent() const {
         switch (rigPreset) {
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffdbe2ec); // Polished Chrome/Silver
             case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xffc99b53);     // Vintage Lacquered Tweed Amber
-            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffd4af37); // Marshall Champagne Gold Plexi
-            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff9a262a);      // Vox Deep Oxblood Maroon
-            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffe0ba55); // Marshall Anodized Gold Aluminum
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffd4af37); // Champagne gold
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff9a262a);      // Deep oxblood maroon
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffe0ba55); // Anodized gold aluminum
             default: break;
         }
     }
@@ -2797,11 +2638,11 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpBgTop() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
-            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff14161a); // Fender deep-black matte
+            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff14161a); // Deep-black matte
             case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xffdcdfe5);     // Mirrored Chrome panel top highlight
-            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffc5a04e); // Marshall brushed champagne-gold plexi
-            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff481318);      // Vox deep rich burgundy/maroon
-            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffb89642); // Marshall brushed brass/gold anodized
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffc5a04e); // Brushed champagne gold
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff481318);      // Deep burgundy/maroon
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffb89642); // Brushed brass/gold anodized
             default: break;
         }
     }
@@ -2874,7 +2715,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpLabelColour() const noexcep
         switch (rigPreset) {
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xfff0f4fa); // High-contrast bright white
             case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xff121316);     // Classic black lettering on chrome
-            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xff15120c); // Marshall black serif on gold
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xff15120c); // Black serif on gold
             case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xfff5e6b8);      // Vintage cream/gold on maroon
             case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xff161308); // Black block font on brass
             default: break;
@@ -2934,9 +2775,9 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpKnobBezel() const noexcept 
         switch (rigPreset) {
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff606875); // Silver fluted skirt bezel
             case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xff25272c);     // Bakelite black collar
-            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffc5a04e); // Marshall brass ring
-            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff45484f);      // Vox vintage dark ribbed bezel
-            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffb89642); // Marshall ribbed gold collar
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffc5a04e); // Brass ring
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff45484f);      // Dark ribbed bezel
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffb89642); // Ribbed gold collar
             default: break;
         }
     }
@@ -2947,11 +2788,11 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpKnobCap() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
-            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffd5dce6); // Fender Silver spun aluminum center cap
+            case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffd5dce6); // Silver spun aluminum center cap
             case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xff151619);     // Vintage black bakelite pointer
-            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffd4af37); // Marshall spun gold plexi cap
-            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff222428);      // Vox ribbed black pointer
-            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffd4af37); // Marshall anodized gold cap
+            case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffd4af37); // Spun gold cap
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xff222428);      // Ribbed black pointer
+            case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffd4af37); // Anodized gold cap
             default: break;
         }
     }
@@ -2980,7 +2821,7 @@ juce::Colour WDFGuitarRigAudioProcessorEditor::getAmpKnobArc() const noexcept {
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffa5b4cc); // Silver arc
             case dsp::circuits::RigPreset::Tweed59: return juce::Colour(0xffc99b53);     // Amber arc
             case dsp::circuits::RigPreset::Bluesbreaker62: return juce::Colour(0xffd4af37); // Gold arc
-            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xffcfb53b);      // Vox gold arc
+            case dsp::circuits::RigPreset::AC30Chime: return juce::Colour(0xffcfb53b);      // Gold arc
             case dsp::circuits::RigPreset::JCM800HighGain: return juce::Colour(0xffe0ba55); // Gold arc
             default: break;
         }
@@ -2992,20 +2833,20 @@ KnobStyle WDFGuitarRigAudioProcessorEditor::getAmpKnobStyle() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
-            case dsp::circuits::RigPreset::Blackface65: return KnobStyle::FenderSilver;
+            case dsp::circuits::RigPreset::Blackface65: return KnobStyle::SilverSkirt;
             case dsp::circuits::RigPreset::Tweed59: return KnobStyle::TweedBakelite;
             case dsp::circuits::RigPreset::Bluesbreaker62: return KnobStyle::ClassicGold;
-            case dsp::circuits::RigPreset::AC30Chime: return KnobStyle::VoxPointer;
+            case dsp::circuits::RigPreset::AC30Chime: return KnobStyle::PointerFin;
             case dsp::circuits::RigPreset::JCM800HighGain: return KnobStyle::ClassicGold;
             default: break;
         }
     }
 
     switch (getCurrentPreampType()) {
-        case dsp::circuits::PreampType::BlackfaceAB763: return KnobStyle::FenderSilver;
+        case dsp::circuits::PreampType::BlackfaceAB763: return KnobStyle::SilverSkirt;
         case dsp::circuits::PreampType::Tweed5F6A: return KnobStyle::TweedBakelite;
         case dsp::circuits::PreampType::JTM45: return KnobStyle::ClassicGold;
-        case dsp::circuits::PreampType::AC30TopBoost: return KnobStyle::VoxPointer;
+        case dsp::circuits::PreampType::AC30TopBoost: return KnobStyle::PointerFin;
         case dsp::circuits::PreampType::JCM800_2203:
         default: return KnobStyle::ClassicGold;
     }
@@ -3013,8 +2854,8 @@ KnobStyle WDFGuitarRigAudioProcessorEditor::getAmpKnobStyle() const noexcept {
 
 KnobStyle WDFGuitarRigAudioProcessorEditor::getPedalKnobStyle() const noexcept {
     switch (getCurrentPedalType()) {
-        case dsp::circuits::PedalType::TS9: return KnobStyle::PedalTS9;
-        case dsp::circuits::PedalType::SD1: return KnobStyle::PedalSD1;
+        case dsp::circuits::PedalType::TS9:
+        case dsp::circuits::PedalType::SD1: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::Bluesbreaker: return KnobStyle::PedalBluesbreaker;
         case dsp::circuits::PedalType::FuzzFace: return KnobStyle::PedalFuzzFace;
         case dsp::circuits::PedalType::TrebleBooster: return KnobStyle::PedalTrebleBooster;
