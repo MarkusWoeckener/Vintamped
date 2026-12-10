@@ -490,6 +490,21 @@ if(BUILD_PLUGIN)
     )
     target_compile_features(ui_presets_tests PRIVATE cxx_std_20)
 
+    # Editor screenshots of every amp and pedal for UI reviews (not a test).
+    add_executable(render_ui_screenshots
+        tools/render_ui_screenshots.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(render_ui_screenshots PRIVATE src src/dsp)
+    target_link_libraries(render_ui_screenshots PRIVATE
+        wdf_build_info
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(render_ui_screenshots PRIVATE cxx_std_20)
+
     # 15. Multi-Sample-Rate & Buffer-Size Stress Test Suite
     add_executable(buffer_stress_tests
         tests/test_buffer_and_samplerate_stress.cpp

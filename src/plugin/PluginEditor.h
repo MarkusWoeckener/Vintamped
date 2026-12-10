@@ -43,11 +43,10 @@ public:
 
 enum class KnobStyle {
     ClassicGold,
-    FenderSilver,
+    SilverSkirt,
     TweedBakelite,
-    VoxPointer,
-    PedalTS9,
-    PedalSD1,
+    PointerFin,
+    PedalKnurled,
     PedalBluesbreaker,
     PedalFuzzFace,
     PedalTrebleBooster,
@@ -61,10 +60,6 @@ class StompboxFootswitchButton : public juce::ToggleButton {
 public:
     StompboxFootswitchButton();
     void paintButton(juce::Graphics& g, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
-    void setPedalType(dsp::circuits::PedalType type) noexcept { pedalType_ = type; }
-
-private:
-    dsp::circuits::PedalType pedalType_ { dsp::circuits::PedalType::None };
 };
 
 /**
