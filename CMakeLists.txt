@@ -606,38 +606,66 @@ if(BUILD_PLUGIN)
     target_compile_features(bench_cpu_models PRIVATE cxx_std_20)
 
     # --------------------------------------------------------------------------
-    # Automated Post-Build Deployment to Standard Plugin Destinations (Issue #30)
+    # Optional post-build deployment (Windows). Off unless destinations are set:
+    #   VINTAMPED_DEPLOY_VST3_DIRS       folders that receive Vintamped.vst3 (list)
+    #   VINTAMPED_DEPLOY_STANDALONE_DIR  folder that receives Vintamped.exe
+    # Set them with -D..., with environment variables of the same names, or in the
+    # untracked file cmake/local-deploy.cmake (see AGENTS.md).
     # --------------------------------------------------------------------------
-    if(WIN32)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/local-deploy.cmake" OPTIONAL)
+    if(NOT VINTAMPED_DEPLOY_VST3_DIRS AND DEFINED ENV{VINTAMPED_DEPLOY_VST3_DIRS})
+        set(VINTAMPED_DEPLOY_VST3_DIRS "$ENV{VINTAMPED_DEPLOY_VST3_DIRS}")
+    endif()
+    if(NOT VINTAMPED_DEPLOY_STANDALONE_DIR AND DEFINED ENV{VINTAMPED_DEPLOY_STANDALONE_DIR})
+        set(VINTAMPED_DEPLOY_STANDALONE_DIR "$ENV{VINTAMPED_DEPLOY_STANDALONE_DIR}")
+    endif()
+    set(VINTAMPED_DEPLOY_VST3_DIRS "${VINTAMPED_DEPLOY_VST3_DIRS}" CACHE STRING
+        "Folders that receive Vintamped.vst3 after building Vintamped_All (empty = no deploy)")
+    set(VINTAMPED_DEPLOY_STANDALONE_DIR "${VINTAMPED_DEPLOY_STANDALONE_DIR}" CACHE STRING
+        "Folder that receives Vintamped.exe after building Vintamped_All (empty = no deploy)")
+
+    # acceptance_tests compares the deployed binaries with the build (check 4).
+    set(_deploy_check_vst3 "")
+    foreach(_dir IN LISTS VINTAMPED_DEPLOY_VST3_DIRS)
+        list(APPEND _deploy_check_vst3 "${_dir}/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3")
+    endforeach()
+    string(REPLACE ";" "|" _deploy_check_vst3 "${_deploy_check_vst3}")
+    set(_deploy_check_exe "")
+    if(VINTAMPED_DEPLOY_STANDALONE_DIR)
+        set(_deploy_check_exe "${VINTAMPED_DEPLOY_STANDALONE_DIR}/Vintamped.exe")
+    endif()
+    target_compile_definitions(acceptance_tests PRIVATE
+        VINTAMPED_DEPLOY_CHECK_VST3="${_deploy_check_vst3}"
+        VINTAMPED_DEPLOY_CHECK_EXE="${_deploy_check_exe}")
+
+    if(WIN32 AND (VINTAMPED_DEPLOY_VST3_DIRS OR VINTAMPED_DEPLOY_STANDALONE_DIR))
         set(DEPLOY_SRC_VST3 "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/$<CONFIG>/VST3/Vintamped.vst3")
         set(DEPLOY_SRC_EXE  "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/$<CONFIG>/Standalone/Vintamped.exe")
 
-        set(DEST_VST3_1 "D:/Audio/VST-Plugins/Vintamped.vst3")
-        set(DEST_VST3_2 "D:/Audio/VST-Plugins/VST3/Vintamped.vst3")
-        set(DEST_VST3_3 "C:/Program Files/Common Files/VST3/Vintamped.vst3")
-        set(DEST_EXE    "D:/Audio/VST-Plugins/Vintamped.exe")
-
-        # Bundles from before the rename (#77) carry the same VST3 class ID;
-        # remove them so hosts do not see the plugin twice.
-        set(OLD_VST3_1 "D:/Audio/VST-Plugins/WDF.vst3")
-        set(OLD_VST3_2 "D:/Audio/VST-Plugins/VST3/WDF.vst3")
-        set(OLD_VST3_3 "C:/Program Files/Common Files/VST3/WDF.vst3")
-        set(OLD_EXE    "D:/Audio/VST-Plugins/WDF.exe")
+        set(_deploy_commands "")
+        foreach(_dir IN LISTS VINTAMPED_DEPLOY_VST3_DIRS)
+            # Bundles from before the rename (#77) carry the same VST3 class ID;
+            # remove them so hosts do not see the plugin twice.
+            list(APPEND _deploy_commands
+                COMMAND ${CMAKE_COMMAND} -E rm -rf "${_dir}/WDF.vst3"
+                COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${_dir}/Vintamped.vst3")
+        endforeach()
+        if(VINTAMPED_DEPLOY_STANDALONE_DIR)
+            list(APPEND _deploy_commands
+                COMMAND ${CMAKE_COMMAND} -E rm -f "${VINTAMPED_DEPLOY_STANDALONE_DIR}/WDF.exe"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DEPLOY_SRC_EXE}" "${VINTAMPED_DEPLOY_STANDALONE_DIR}/Vintamped.exe")
+        endif()
 
         add_custom_target(deploy_binaries
-            COMMENT "Synchronizing Vintamped.vst3 bundle and Standalone executable to system audio directories..."
-            COMMAND ${CMAKE_COMMAND} -E rm -rf "${OLD_VST3_1}" "${OLD_VST3_2}" "${OLD_VST3_3}" "${OLD_EXE}"
-            COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_1}"
-            COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_2}"
-            COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_3}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DEPLOY_SRC_EXE}" "${DEST_EXE}"
+            COMMENT "Copying Vintamped.vst3 and Vintamped.exe to the configured deploy folders..."
+            ${_deploy_commands}
             DEPENDS Vintamped_VST3 Vintamped_Standalone
             VERBATIM
         )
 
         add_custom_command(TARGET Vintamped_All POST_BUILD
             COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --config $<CONFIG> --target deploy_binaries
-            COMMENT "Auto-deploying Vintamped plugin artifacts to all 4 standard destinations..."
+            COMMENT "Deploying Vintamped to the configured folders..."
             VERBATIM
         )
     endif()

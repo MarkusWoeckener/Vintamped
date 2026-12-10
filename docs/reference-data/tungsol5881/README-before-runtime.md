@@ -36,7 +36,7 @@ Only the Vg=0 screen-current trace is graphically clear. Negative-grid Is may us
 Requires Python3,NumPy,SciPy (observed:3.11.9/2.1.3/1.17.1). Run:
 
 ```text
-python D:/DevProjects/WDFGuitarRig/docs/reference-data/tungsol5881/probe_interpolation.py
+python docs/reference-data/tungsol5881/probe_interpolation.py
 ```
 
 This reads train points and calibration anchors, evaluates unchanged holdouts, and writes `candidate-3d-results.json` containing every result. It creates no runtime code. Normalized grid/plate coordinates plus independent log(screen/250), radial kernels, explicit zero-plate/cutoff continuation anchors and logarithmic current interpolation are used. Runtime fitting is not proposed; an accepted candidate would be precomputed to a compact table with consistent derivatives.

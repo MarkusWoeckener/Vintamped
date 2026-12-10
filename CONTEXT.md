@@ -1,37 +1,95 @@
-# Domain Glossary: WDFGuitarRig
+# Domain glossary: Vintamped
 
-## Core Concepts & DSP Terms
+## Core concepts & DSP terms
 
-### Wave Digital Filters (WDF)
-* **Wave Variables ($a, b$):** $a$ ist die einfallende Spannungswelle ($v + iR$), $b$ die reflektierte Spannungswelle ($v - iR$).
-* **Port-Widerstand ($R_0$) / Port-Leitwert ($G_0$):** Impedanz an einem WDF-Knoten, bestimmt durch Bauteilwerte und Sample-Rate.
-* **Scattering:** Berechnung reflektierter Wellen an Serien- und Parallel-Adaptoren basierend auf Port-Impedanzen.
-* **Nonlinear Solver:** Nullstellenfindung (Newton-Raphson / Look-Up-Table mit SIMD) an Wurzelknoten zur Kopplung von Röhren und Dioden.
+### Wave digital filters (WDF)
+* **Wave variables ($a, b$):** $a$ is the incident voltage wave ($v + iR$), $b$ the reflected
+  voltage wave ($v - iR$).
+* **Port resistance ($R_0$) / port conductance ($G_0$):** impedance at a WDF port, set by
+  component values and sample rate.
+* **Scattering:** computing reflected waves at series and parallel adaptors from the port
+  impedances.
+* **Nonlinear solver:** root finding (Newton-Raphson, table lookups with SIMD) at root nodes to
+  couple tubes, diodes and transistors.
+* **Coupled network:** stages that load each other (e.g. preamp, phase inverter, output stage
+  and supply) solved together in one Newton step instead of as independent blocks.
+* **C1-continuous tube law:** tube currents evaluated so that current and its derivatives have
+  no kinks (`TriodeKorenSmooth`, `TriodeTableC1`); avoids supply-dependent distortion from
+  table grids.
 
-### Signal Chain & Oversampling
-* **Amp Chain:** Signalkette bestehend aus Input-Filter, Preamp-Stufen, Tonestack, Poweramp und Sag-Netzwerk.
-* **Pedal-to-Amp Impedance Coupling:** Dynamische Anpassung des Spannungsteilers $H_{div} = \frac{R_{leak}}{R_{out} + R_{leak}}$ und Tiefpass-Grenzfrequenz $\tau = (R_{stopper} + R_{out} \parallel R_{leak}) \cdot C_{in}$ zwischen der Ausgangsimpedanz des Pedals und dem Röhrengitter des Verstärkers.
-* **TS9 Clean Mod Option:** Umschaltbarer Modus (`pedal_ts9_mod`). Im Werkszustand beträgt $R_3 = 51\,\text{k}\Omega$ ($A_{v,\text{min}} \approx 11.85 / +21.5\,\text{dB}$). Im Clean-Modus wird $R_3$ auf $4.7\,\text{k}\Omega$ reduziert ($A_{v,\text{min}} = 1 + \frac{4.7\,\text{k}\Omega}{4.7\,\text{k}\Omega} = 2.0 / +6\,\text{dB}$), wodurch Transienten bei $\text{Drive} = 0.0$ unterhalb der 1N4148 Diodenschwelle ($0.6\,\text{V}$) bleiben und ein unverzerrter Clean-Boost ermöglicht wird ($C_z = 47\,\text{nF}$ bleibt für den TS-typischen 720 Hz Mid-Hump unverändert).
-* **Dual-Stage Potentiometer Topology:** Schaltungstopologie (z. B. Marshall BB-1), bei der ein einzelnes Potentiometer gleichzeitig die Gegenkopplung der Vorstufe (Pin 1) und den Eingangsvorwiderstand der Folgestufe (Pin 3) über den Schleifer (Pin 2) gegenläufig regelt.
-* **Physical Master Volume:** Potentiometer hinter dem Phase-Inverter unmittelbar vor den Gittern der Endröhren zur physikalischen Aussteuerung von Röhrensättigung und Netzteil-Sag.
-* **Modular Hybrid Routing:** Unabhängige Auswahl beliebiger Stufen (`pedal_type`, `preamp_type`, `poweramp_type`, `cab_type`) neben den 5 historischen Werks-Presets.
-* **Global Block Oversampling:** 4x Oversampling der gesamten nichtlinearen Amp-Kette mittels IIR-Halfband Minimum-Phase Filtern für minimale Latenz (< 0.2 ms) bei optimalem Spielgefühl.
-* **Sub-sampled Parameter Smoothing:** Glättung von Potentiometer-Werten (`juce::SmoothedValue`), wobei WDF-Portwiderstände und Streumatrizen alle 16 Samples (~0.33 ms @ 48 kHz) aktualisiert werden, um Knacken ohne hohe CPU-Last zu vermeiden.
-* **Channel Routing:** Mono-in (Gitarrensignal) → Mono WDF-Amp-DSP → Stereo-out (Stereo Cab/IR Convolver mit Raumabbildung).
+### Signal chain & oversampling
+* **Amp chain:** input network, preamp stages, tone stack, phase inverter, output stage with
+  output transformer, power supply, speaker.
+* **Original circuit:** every amp model is one original circuit with a fixed preamp and
+  power-amp path (`src/plugin/AmpModels.h`). Factory variants are chosen in the amp's own
+  panel (Brit Lead '81: MODEL 2204/2203). There are no free preamp/power-amp combinations.
+* **Original controls:** a model has exactly the controls of its original (no added master,
+  presence or similar). Agreed exception: the CLEAN MOD switch of the Green OD 9.
+* **Pedal-to-amp impedance coupling:** the voltage divider $H_{div} = \frac{R_{leak}}{R_{out} + R_{leak}}$
+  and low-pass time constant $\tau = (R_{stopper} + R_{out} \parallel R_{leak}) \cdot C_{in}$
+  between the pedal's output impedance and the amp's first grid (ADR 0004).
+* **Green OD 9 CLEAN MOD:** switchable mode (`pedal_ts9_mod`). Stock: $R_3 = 51\,\text{k}\Omega$
+  in series with the drive pot ($A_{v,\text{min}} \approx 11.85 / +21.5\,\text{dB}$). Clean mode:
+  $R_3 = 4.7\,\text{k}\Omega$ ($A_{v,\text{min}} = 2.0 / +6\,\text{dB}$), so at drive 0 transients
+  stay below the 1N4148 diode threshold ($0.6\,\text{V}$); $C_z = 47\,\text{nF}$ (720 Hz mid hump)
+  unchanged.
+* **Dual-stage pot topology:** one pot that sets the feedback of one stage (pin 1) and the
+  input resistance of the next (pin 3) in opposite directions through the wiper (pin 2), as in
+  the Brit Blues OD.
+* **Brit Blues OD version:** `pedal_bb_version` switches between the production values
+  (4k7/3k3, 47 pF) and the first-run values (27k/33k, 10 pF).
+* **Oversampling:** the nonlinear amp chain runs at 176.4/192 kHz (4x at 44.1/48 kHz, 2x at
+  88.2/96 kHz) with minimum-phase IIR half-band filters.
+* **Sub-sampled parameter smoothing:** control values are smoothed; WDF port resistances and
+  scattering matrices are updated every 16 samples (ADR 0001, 0002).
+* **Channel routing:** mono in (guitar; left, or L+R if they differ) -> mono amp DSP -> output
+  on both channels.
 
-### Plugin Architecture & UI
-* **Single-View Rack UI:** Dreiteilige Frontpanel-Bedienung: 1. Stompbox Pedal, 2. Tube Preamp & Tone Stack, 3. Poweramp & Master, kombiniert mit Circuit Topology Dropdowns.
-* **Pure Vector Graphics:** Vollständig vektorbasierte GUI (JUCE `Graphics`), DPI-unabhängig und ohne externe Bitmap-Assets.
-* **Smart Default Presets:** Beim Rig-Wechsel werden Regler und Cab-IRs automatisch auf authentische Sweet-Spot-Defaults initialisiert.
-* **Flat APVTS Parameter Scheme:** Eindeutige, flache Parameter-IDs (`rig_preset`, `pedal_type`, `preamp_type`, `poweramp_type`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`, `gain`, `bass`, `middle`, `treble`, `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`) für DAW-Kompatibilität.
+### Plugin architecture & UI
+* **Single-view rack UI:** pedal, amp front panel with the original controls, cabinet and
+  reverb; the plugin's own neutral look, drawn as vectors (no bitmaps, no manufacturer logos).
+* **Amp switch:** choosing an amp sets its controls, its original cabinet and the reverb; the
+  pedal is never changed by an amp switch. Defaults are applied on the message thread; the
+  audio thread uses the target values lock-free until then.
+* **Model memory:** the last settings of each amp and each pedal are kept in the plugin state
+  (`ModelMemory.h`); RESET returns only the active amp or pedal to its factory settings.
+* **Flat APVTS parameter scheme:** flat parameter IDs for DAW compatibility: `rig_preset`,
+  `pedal_type`, `jcm800_model`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`,
+  `pedal_bypass`, `pedal_ts9_mod`, `pedal_bb_version`, `gain`, `bass`, `middle`, `treble`,
+  `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`, `reverb_mix`,
+  `reverb_dwell`, `reverb_type`, `output_db`, `volume_normal`, `amp_input`, `tremolo_speed`,
+  `tremolo_intensity`, `tremolo_enabled`, `bassman_power`, `bassman_standby_play`,
+  `bassman_ground`, `treble_normal`, `bass_normal`, `reverb_footswitch`.
+  IDs are stored by hosts and are never renamed, even where they carry old working names
+  (`jcm800_model`, `pedal_ts9_mod`, `bassman_*`); `tools/check_trademarks.py` allows exactly
+  these.
 
-### Modellvarianten
-* **JCM800 2204 / 2203:** Der JCM800 verwendet als Referenz den **2204** (50 W, zwei EL34, `PowerampType::EL34_50W`, `PowerampEL34_2204`); das Werkspreset „81 JCM800“ nutzt ihn. Der **2203** (100 W, vier EL34, `PowerampType::EL34_100W`, `PowerampEL34`) bleibt als Endstufe wählbar. Vorstufe, Phasendreher und NFB/Presence sind laut den Marshall-Zeichnungen (Vorstufe 1981 „50W & 100W“, Endstufen „2203 STD“ und „2204 STD“) für beide Modelle gleich. Quellen: docs/jcm800-2204-output-stage.md.
+### Model variants
+* **Brit Lead '81, 2204 / 2203:** the reference is the **2204** variant (50 W, two EL34,
+  `PowerampType::EL34_50W`, `PowerampEL34_2204`), the default of the MODEL switch. The **2203**
+  (100 W, four EL34, `PowerampType::EL34_100W`, `PowerampEL34`, supply after the manufacturer
+  drawing) is the other position. Preamp, phase inverter and NFB/presence are the same for
+  both, as in the original drawings (preamp 1981 "50W & 100W", output stages "2203 STD" and
+  "2204 STD"). Sources: `docs/brit-lead-2204-output-stage.md`,
+  `docs/brit-lead-2203-power-supply.md`.
 
-### Speaker & Akustik
-* **Klippel Non-linear Speaker:** Physikalische Simulation von Auslenkung $x$, Membran-Nichtlinearität $K_{ms}(x)$ und Gegeninduktion (Back-EMF) zurück in den Amp.
-* **Cabinet responses:** Alle sechs Werks-Boxen sind dokumentierte Herstellerkurven-Proxys (Mono, Minimalphase, Generierung zur Laufzeit in Host-Rate), keine Mikrofon-, Gehäuse- oder Raummessung. Tweed4x10 = Jensen P10Q (docs/reference-data/bassman-cabinet), Bluesbreaker2x12Alnico = Celestion Blue mit angenäherter offener Abstrahlung (docs/reference-data/bluesbreaker-source-audit.md), Blackface1x12 = Jensen C12N 8 Ω, Brit25W4x12 = Celestion G12M Greenback, BlueAlnico2x12 = Celestion Blue, Brit60W4x12 = Celestion Vintage 30 (je docs/reference-data/{deluxe,greenback,blue-alnico,v30}-cabinet/README.md; Entscheidung #19, Umsetzung #20/#21).
-* **Custom IR Loader:** Dynamische Einbindung externer WAV-Impulsantworten zur Laufzeit.
+### Speaker & acoustics
+* **Nonlinear speaker:** physical simulation of excursion $x$, cone nonlinearity $K_{ms}(x)$
+  and back-EMF into the amp.
+* **Cabinet responses:** all six factory cabinets are documented manufacturer-curve proxies
+  (mono, minimum phase, generated at runtime at the host rate), not microphone, enclosure or
+  room measurements. Tweed 4x10 = Jensen P10Q (`docs/reference-data/bassman-cabinet`), 2x12
+  Alnico open back = Celestion Blue with approximated open-back radiation
+  (`docs/reference-data/bluesbreaker-source-audit.md`), Blackface 1x12 = Jensen C12N 8 ohm,
+  Brit 25W 4x12 = Celestion G12M Greenback, Brit Alnico 2x12 = Celestion Blue, Brit 60W 4x12 =
+  Celestion Vintage 30 (each `docs/reference-data/{deluxe,greenback,blue-alnico,v30}-cabinet/README.md`;
+  decision #19, implementation #20/#21). Folder names under `docs/reference-data` keep their
+  historical names.
+* **Output level:** the line output follows radiated power (speaker sensitivity, number of
+  drivers, rated load), so amps compare at realistic relative loudness.
+* **Custom IR loading:** `RigManager::loadWavIR` loads an external WAV impulse response; the
+  plugin UI does not offer it.
 
-### Plugin Integration
-* **APVTS (AudioProcessorValueTreeState):** JUCE-Zentralinstanz für thread-sichere Parameter-Verwaltung, Host-Automatisierung und Preset-Speicherung.
+### Plugin integration
+* **APVTS (AudioProcessorValueTreeState):** JUCE's central object for thread-safe parameter
+  handling, host automation and preset storage.

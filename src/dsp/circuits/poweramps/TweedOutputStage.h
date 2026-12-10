@@ -17,7 +17,7 @@ public:
     static constexpr double primaryHalfR=89.43/2,secondaryR=.180;
     static constexpr double magnetizingL=12.5/2000,leakageL=.00334/2000;
     // Primary parasitics (#66). Not published for the 45249 / 1750K: ESTIMATES, see
-    // docs/bassman-ot-parasitics.md. Without them a cut-off push-pull pair leaves the
+    // docs/tweed-ot-parasitics.md. Without them a cut-off push-pull pair leaves the
     // stored winding energy no path but the 9.5 pF tube capacitance, and the plates fly
     // back to +-10 kV under fuzz drive (no solution within the solver's search).
     //  - windingCapacitance: distributed primary self-capacitance, lumped per half from

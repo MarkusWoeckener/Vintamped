@@ -1,7 +1,7 @@
 import numpy as np,json,csv
 from pathlib import Path
 import matplotlib.pyplot as plt
-root=Path('D:/DevProjects/WDFGuitarRig/docs/reference-data/bassman-cabinet');work=Path('work/bassman-20261101/cabinet')
+root=Path(__file__).resolve().parent;work=Path('work/bassman-20261101/cabinet')
 data=np.loadtxt(root/'jensen-p10q-8ohm-response.csv',delimiter=',',skiprows=1);ref=np.interp(np.log(1000),np.log(data[:,0]),data[:,1]);freq=np.geomspace(40,18000,1200);target=np.interp(np.log(freq),np.log(data[:,0]),data[:,1])-ref
 fig,ax=plt.subplots(figsize=(11,5));ax.semilogx(freq,target,color='black',lw=2,label='Jensen source target, normalized at 1 kHz');results=[];responses=[]
 for rate in [44100,48000,96000]:

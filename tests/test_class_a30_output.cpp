@@ -193,7 +193,7 @@ void testQuiescent() {
         {"PI anode pin 6 (230 V)", o.plate2, 230.0},
         {"PI cathodes (56.5 V)", o.cathode, 56.5},
         // The nominal GE 12AX7 table draws somewhat more tail current here than the
-        // valve measured in 1964 (docs/ac30-reference.md); the Vib/Trem section's DC
+        // valve measured in 1964 (docs/class-a30-reference.md); the Vib/Trem section's DC
         // load on C40 (issue #53) brings the tail inside the common 10 %.
         {"PI tail R15 (55 V)", o.tail, 55.0},
         {"EL84 cathode R24 (quiescent 10 V)", pa->getCathodeVoltage(), 10.0},

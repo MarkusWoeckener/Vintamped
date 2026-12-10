@@ -16,7 +16,7 @@ namespace dsp::circuits::poweramps {
  * Reference chosen by Markus on 2026-12-08 for the JCM800 (issue #24). The
  * 2203 100 W stage (PowerampEL34) is kept unchanged.
  *
- * Sources (component values; see docs/jcm800-2204-output-stage.md):
+ * Sources (component values; see docs/brit-lead-2204-output-stage.md):
  *  [M89] Marshall, "2204 STD Output Stage & PSU", issue 1 19-5-88 CPV,
  *        issue 2 18-6-89 CPV (drtube.com/schematics/marshall/2204pwrm.gif),
  *        read 2026-12-08: V3 ECC83 LTP with R18 82k / R21 100k plates,

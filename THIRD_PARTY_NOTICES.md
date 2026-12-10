@@ -1,38 +1,37 @@
-# Drittanbieterhinweise
+# Third-party notices
 
-Vintamped steht unter der GNU General Public License Version 3 ([LICENSE](LICENSE)).
-Der Quellcode dieses Repos enthaelt keine Fremdbibliotheken; der Build laedt sie
-(JUCE per CMake `FetchContent`) oder bindet sie optional aus einem lokalen Pfad ein
-(ASIO-SDK). Die ausgelieferten Binaerdateien (VST3-Plugin, Standalone) enthalten Code
-der folgenden Projekte. Jede Komponente wird unter einer GPLv3-kompatiblen Lizenz bzw.
-unter ihrer GPLv3-Option verwendet.
+Vintamped is licensed under the GNU General Public License version 3 ([LICENSE](LICENSE)).
+The source code in this repository contains no third-party libraries; the build downloads
+them (JUCE via CMake `FetchContent`) or includes them optionally from a local path (ASIO
+SDK). The distributed binaries (VST3 plugin, standalone) contain code from the following
+projects. Every component is used under a GPLv3-compatible licence or under its GPLv3 option.
 
-| Komponente | Version | Lizenz, unter der sie hier verwendet wird | Lizenztext |
+| Component | Version | Licence under which it is used here | Licence text |
 | :--- | :--- | :--- | :--- |
-| JUCE (Raw Material Software Ltd.) | 7.0.12 | GPLv3 (Alternative zur JUCE-7-EULA); Module `juce_audio_basics`, `juce_audio_devices`, `juce_core`, `juce_events` ISC | JUCE-Quellen: `LICENSE.md`, https://github.com/juce-framework/JUCE/tree/7.0.12 |
-| VST3-SDK (Steinberg Media Technologies GmbH), mit JUCE ausgeliefert | 3.7.8 | GPLv3 (Alternative zur proprietaeren Steinberg-VST3-Lizenz) | JUCE-Quellen: `modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt` |
-| zlib (Jean-loup Gailly, Mark Adler), in JUCE enthalten | JUCE 7.0.12 | zlib-Lizenz | JUCE-Quellen: `modules/juce_core/zip/zlib/zlib.h` |
-| libpng, in JUCE enthalten | JUCE 7.0.12 | libpng-Lizenz | JUCE-Quellen: `modules/juce_graphics/image_formats/pnglib/LICENSE` |
-| IJG libjpeg (Independent JPEG Group), in JUCE enthalten | JUCE 7.0.12 | IJG-Lizenz | JUCE-Quellen: `modules/juce_graphics/image_formats/jpglib/README` |
-| FLAC (Xiph.Org Foundation), in JUCE enthalten | JUCE 7.0.12 | BSD-3-Clause | JUCE-Quellen: `modules/juce_audio_formats/codecs/flac/Flac Licence.txt` |
-| Ogg Vorbis (Xiph.Org Foundation), in JUCE enthalten | JUCE 7.0.12 | BSD-3-Clause | JUCE-Quellen: `modules/juce_audio_formats/codecs/oggvorbis/Ogg Vorbis Licence.txt` |
-| ASIO-SDK (Steinberg Media Technologies GmbH), nur Windows-Standalone mit `WDF_ASIO_SDK_DIR` | ab der GPLv3-Freigabe vom Oktober 2025 | GPLv3 (Alternative zur proprietaeren ASIO-Lizenz) | Lizenzdatei des verwendeten ASIO-SDK |
+| JUCE (Raw Material Software Ltd.) | 7.0.12 | GPLv3 (alternative to the JUCE 7 EULA); modules `juce_audio_basics`, `juce_audio_devices`, `juce_core`, `juce_events` ISC | JUCE sources: `LICENSE.md`, https://github.com/juce-framework/JUCE/tree/7.0.12 |
+| VST3 SDK (Steinberg Media Technologies GmbH), shipped with JUCE | 3.7.8 | GPLv3 (alternative to the proprietary Steinberg VST3 licence) | JUCE sources: `modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt` |
+| zlib (Jean-loup Gailly, Mark Adler), included in JUCE | JUCE 7.0.12 | zlib licence | JUCE sources: `modules/juce_core/zip/zlib/zlib.h` |
+| libpng, included in JUCE | JUCE 7.0.12 | libpng licence | JUCE sources: `modules/juce_graphics/image_formats/pnglib/LICENSE` |
+| IJG libjpeg (Independent JPEG Group), included in JUCE | JUCE 7.0.12 | IJG licence | JUCE sources: `modules/juce_graphics/image_formats/jpglib/README` |
+| FLAC (Xiph.Org Foundation), included in JUCE | JUCE 7.0.12 | BSD-3-Clause | JUCE sources: `modules/juce_audio_formats/codecs/flac/Flac Licence.txt` |
+| Ogg Vorbis (Xiph.Org Foundation), included in JUCE | JUCE 7.0.12 | BSD-3-Clause | JUCE sources: `modules/juce_audio_formats/codecs/oggvorbis/Ogg Vorbis Licence.txt` |
+| ASIO SDK (Steinberg Media Technologies GmbH), Windows standalone only, with `WDF_ASIO_SDK_DIR` | from the GPLv3 release of October 2025 | GPLv3 (alternative to the proprietary ASIO licence) | licence file of the ASIO SDK used |
 
-## Hinweise zur Weitergabe
+## Notes on redistribution
 
-- **GPLv3-Pflichten:** Wer Binaerdateien weitergibt, muss den vollstaendigen
-  Quellcode dieses Repos in der passenden Version mitliefern oder anbieten. Die
-  Fremdbibliotheken sind ueber die Tabelle eindeutig bestimmt (Versionen fest).
-- **JUCE-Splashscreen:** Unter der GPLv3-Option darf der Splashscreen "Made with JUCE"
-  entfallen; `CMakeLists.txt` setzt deshalb `JUCE_DISPLAY_SPLASH_SCREEN=0`. Wechselt das
-  Projekt zu einer JUCE-Personal-Lizenz, muss er wieder an.
-- **ASIO:** Aeltere ASIO-SDK-Versionen (vor Oktober 2025) gab es nur unter der
-  proprietaeren Steinberg-Lizenz. Fuer eine GPL-Weitergabe mit ASIO muss das SDK aus der
-  GPLv3-Freigabe stammen; Builds ohne `WDF_ASIO_SDK_DIR` enthalten keinen ASIO-Code.
+- **GPLv3 obligations:** whoever distributes binaries must include or offer the complete
+  source code of this repository in the matching version. The third-party libraries are
+  fully determined by the table (fixed versions).
+- **JUCE splash screen:** under the GPLv3 option the "Made with JUCE" splash screen may be
+  omitted; `CMakeLists.txt` therefore sets `JUCE_DISPLAY_SPLASH_SCREEN=0`. If the project
+  moves to a JUCE Personal licence, it must be shown again.
+- **ASIO:** older ASIO SDK versions (before October 2025) were only available under the
+  proprietary Steinberg licence. A GPL distribution with ASIO needs the SDK from the GPLv3
+  release; builds without `WDF_ASIO_SDK_DIR` contain no ASIO code.
 - **IJG:** This software is based in part on the work of the Independent JPEG Group.
-- **Marken:** VST ist eine Marke der Steinberg Media Technologies GmbH, eingetragen in
-  Europa und anderen Laendern. ASIO ist eine Marke der Steinberg Media Technologies GmbH.
-  Alle anderen genannten Produkt- und Herstellernamen sind Marken ihrer jeweiligen
-  Inhaber; zum Markenhinweis siehe [README](README.md#markenhinweis).
-- **Referenzdaten:** Herkunft fremder Datenblaetter und Kurven:
+- **Trademarks:** VST is a trademark of Steinberg Media Technologies GmbH, registered in
+  Europe and other countries. ASIO is a trademark of Steinberg Media Technologies GmbH. All
+  other product and manufacturer names mentioned are trademarks of their respective owners;
+  see the [trademark notice in the README](README.md#trademark-notice).
+- **Reference data:** origin of third-party data sheets and curves:
   [docs/reference-data/third-party-sources.md](docs/reference-data/third-party-sources.md).

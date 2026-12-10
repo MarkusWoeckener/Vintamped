@@ -12,33 +12,11 @@ bin/
 *.wav
 JUCE/
 
-# Build outputs in local scratch/benchmark work (.scratch).
-# Issues, specs and notes (*.md) and source/scripts stay trackable.
-.scratch/**/*.exe
-.scratch/**/*.obj
-.scratch/**/*.o
-.scratch/**/*.d
-.scratch/**/*.pdb
-.scratch/**/*.ilk
-.scratch/**/*.lib
-.scratch/**/*.exp
-.scratch/**/*.f32
-.scratch/**/*.bin
-.scratch/**/*.log
-.scratch/**/*.tar
-.scratch/**/*.zip
-.scratch/**/*.pyc
-.scratch/**/__pycache__/
-# AMD uProf session data
-.scratch/**/*.uprof
-.scratch/**/*.db
-.scratch/**/*.index
-.scratch/**/*.ti
-.scratch/**/*.ri
-.scratch/**/*.prd
-# Precompiled headers and linker maps
-.scratch/**/*.gch
-.scratch/**/*.map
+# Local scratch space for experiments, probes and private notes. Never committed.
+.scratch/
+
+# Machine-specific agent instructions (deploy targets, local paths), see AGENTS.md.
+AGENTS.local.md
 
 # Python caches anywhere
 __pycache__/
@@ -66,3 +44,4 @@ docs/reference-data/tungsol5881/ul-knee.png
 docs/reference-data/tungsol5881/capacitance/*.pdf
 docs/reference-data/tungsol5881/capacitance/page1.png
 docs/reference-data/tungsol5881/capacitance/manual-symbols-19.png
+cmake/local-deploy.cmake

@@ -1,25 +1,36 @@
 # ADR 0001: Global Block Oversampling & Sub-Sampled Parameter Smoothing
 
-* **Status:** Accepted
-* **Datum:** 2026-08-28
+* **Status:** Accepted; decision 3 superseded (see note)
+* **Date:** 2026-08-28
 
-## Kontext
-Röhren- und Dioden-Nichtlinearitäten in Wave Digital Filters erzeugen signifikanten Obertongehalt, der bei typischen Abtastraten (44.1 kHz / 48 kHz) zu hörbarem Aliasing führt. Zudem führt kontinuierliches Ändern von WDF-Potentiometerwerten bei jedem Sample zu hoher CPU-Last durch ständige Neuberechnung von Port-Widerständen ($R_0$) und Streumatrizen.
+## Context
+Tube and diode nonlinearities in wave digital filters produce strong harmonic content that
+aliases audibly at typical sample rates (44.1 kHz / 48 kHz). Changing WDF potentiometer
+values on every sample is also expensive, because port resistances ($R_0$) and scattering
+matrices have to be recomputed each time.
 
-## Entscheidungen
-1. **Global Block Oversampling (4x):**
-   * Die gesamte Amp-Kette (Input bis Poweramp) wird als geschlossener Block mit 4x Oversampling verarbeitet (`juce::dsp::Oversampling<float>`).
-   * Lineare Stufen und Speaker/Convolution bleiben auf 1x Nativrate zur Schonung der CPU.
-2. **Sub-Sampled Parameter Smoothing:**
-   * Parameterwerte werden mit `juce::SmoothedValue<float>` interpoliert.
-   * Die zeitintensive Aktualisierung der WDF-Portwiderstände und Adaptor-Koeffizienten erfolgt sub-sampled (z. B. alle 16 Samples).
-3. **Embedded Reference IRs mit Custom Loader:**
-   * 5 Referenz-IRs für die Rigs werden direkt als Binary Data im Plugin eingebettet, sodass das Plugin "out of the box" ohne externe Pfadabhängigkeit funktioniert. Ein Custom IR Loader erlaubt das Laden eigener WAV-Dateien.
+## Decisions
+1. **Global block oversampling (4x):**
+   * The whole amp chain (input to power amp) is processed as one block with 4x oversampling.
+   * Linear stages and the speaker/convolution stay at the native rate (1x) to save CPU.
+2. **Sub-sampled parameter smoothing:**
+   * Parameter values are interpolated with `juce::SmoothedValue<float>`.
+   * The expensive update of WDF port resistances and adaptor coefficients is sub-sampled
+     (every 16 samples).
+3. **Embedded reference IRs with a custom loader:**
+   * Reference IRs for the rigs are embedded in the plugin as binary data, so the plugin works
+     out of the box without external files. A custom IR loader loads the user's own WAV files.
 
-## Konsequenzen
-* **Vorteile:**
-  * Drastisch reduziertes Aliasing bei minimalem SIMD/Cache-Overhead.
-  * Knackfreie Parameteränderungen bei konstant niedriger CPU-Last (< 3%).
-  * Sofortige Spielbereitschaft des Plugins ohne fehlende Asset-Dateien.
-* **Nachteile:**
-  * Geringfügige Filterlatenz durch Oversampling-Polyphasenfilter (ca. 16–32 Samples Latenz-Kompensation).
+## Consequences
+* **Pros:**
+  * Much less aliasing at small SIMD/cache overhead.
+  * Click-free parameter changes at a constant low CPU load.
+  * The plugin is ready to play without missing asset files.
+* **Cons:**
+  * Small filter latency from the oversampling polyphase filters.
+
+## Notes (current state)
+* Since PR #35 the amp core runs with 2x oversampling at 88.2/96 kHz, so it runs at
+  176.4/192 kHz at every supported rate. Latency: 3.44 samples at 4x, 2.29 samples at 2x.
+* Decision 3 is superseded: the factory cabinets are no longer embedded IRs but proxies
+  generated at runtime from published speaker curves (issue #19, PR #33).

@@ -10,7 +10,7 @@ End-to-end turns ratio N=sqrt(4000/2)=44.72136; each half n=N/2=22.36068. Primar
 
 At output terminal V, I=the existing FOUR-driver total speaker current plus feedback current. Internal winding EMF E=V+0.180*I+Lleak*dI/dt. Magnetic current dIm/dt=E/Lm. Core balance n*(Ia1-Ia2)=I+Im. Plate equations Vp1=B-44.715*Ia1-n*E and Vp2=B-44.715*Ia2+n*E retain idle/common-mode copper loss; primary reflected0.044715ohm must NOT also be added in series. Screen equations retain original470ohm feeds and existing source-grounded5881 law.
 
-Endpoint trapezoidal stores winding current/leakage voltage and magnetizing current/EMF. All trials hold those four histories frozen. A successful global amplifier step commits each once; repeated OT commit is a no-op. No saturation coefficient is invented. Primary winding capacitance and core loss were added later as documented estimates (#66, docs/bassman-ot-parasitics.md). This is a linear small-signal transformer proxy, not complete magnetic hysteresis physics.
+Endpoint trapezoidal stores winding current/leakage voltage and magnetizing current/EMF. All trials hold those four histories frozen. A successful global amplifier step commits each once; repeated OT commit is a no-op. No saturation coefficient is invented. Primary winding capacitance and core loss were added later as documented estimates (#66, docs/tweed-ot-parasitics.md). This is a linear small-signal transformer proxy, not complete magnetic hysteresis physics.
 
 ## Bounded independent physical checks
 

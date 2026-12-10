@@ -49,6 +49,6 @@ DTFT at 1200 log frequencies with this CSV, read at run time. Gates as for Bassm
 0.5 dB 80 Hz–8 kHz, 1 dB 40 Hz–18 kHz, cross-rate spread ≤ 0.5 dB, 1 kHz within 0.001 dB.
 Result on 2026-12-08 (Linux, GCC): max 0.231 dB (80–8k), 0.403 dB (40–18k), spread 0.026 dB.
 This proves the proxy reproduces the manufacturer curve, not that it sounds like a
-miked 4x12; that needs Markus' listening test.
+miked 4x12; that needs a listening test.
 
 The chart image itself is not stored here (Celestion terms of use); see `../celestion-charts.md`.

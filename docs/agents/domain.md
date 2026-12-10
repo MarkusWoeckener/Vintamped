@@ -18,8 +18,8 @@ Single-context repo:
 ├── CONTEXT.md
 ├── docs/adr/
 │   ├── 0001-global-oversampling-and-subsampled-smoothing.md
-│   ├── 0002-minimum-phase-oversampling-and-ui-scheme.md
-│   └── 0003-channel-routing-presets-and-vector-gui.md
+│   ├── ...
+│   └── 0007-brit-kt66-phase-inverter-and-output-coupling.md
 └── src/
 ```
 

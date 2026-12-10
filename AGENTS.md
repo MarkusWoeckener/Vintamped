@@ -1,9 +1,17 @@
 # AGENTS.md
 
+Instructions for coding agents working on Vintamped.
+
+## Machine-specific instructions
+
+If a file `AGENTS.local.md` exists next to this one, read it first and follow it. It is
+not committed (see `.gitignore`) and holds what only applies to one machine, such as
+deploy folders, tool paths and the shell to use.
+
 ## Agent skills
 
 ### Issue tracker
-Issues are tracked as GitHub Issues; older specs remain under `.scratch/`. See `docs/agents/issue-tracker.md`.
+Issues are tracked as GitHub Issues. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 Canonical triage vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
@@ -14,18 +22,44 @@ GitHub Actions is paused; the CI gate is run locally. See `docs/agents/ci.md`.
 ### Domain docs
 Single-context layout (`CONTEXT.md` + `docs/adr/` at root). See `docs/agents/domain.md`.
 
-## Deployment & Binary Destinations (Zwingend nach jedem Build)
-Nach dem Bauen von `Vintamped_All` müssen die VST3- und Standalone-Dateien ausnahmslos an folgende 4 Zielorte synchronisiert werden:
-1. `D:\Audio\VST-Plugins\` (`Vintamped.vst3` Bundle)
-2. `D:\Audio\VST-Plugins\VST3\` (`Vintamped.vst3` Bundle)
-3. `C:\Program Files\Common Files\VST3\` (`Vintamped.vst3` Bundle)
-4. `D:\Audio\VST-Plugins\Vintamped.exe` (Standalone-Executable)
+## Rules for every change
 
-*Wichtig bei PowerShell:* `Copy-Item -Path '.../Vintamped.vst3' -Destination 'D:\Audio\VST-Plugins' -Recurse -Force` verwenden (Ziel ist das übergeordnete Verzeichnis, niemals der Ordnername selbst, da Windows sonst Unterordner `Vintamped.vst3\Vintamped.vst3` erzeugt).
+- Simulate the original circuit with its original controls only. No controls the original
+  does not have (for example no master volume on an amp that has none). Agreed exceptions
+  are documented in `docs/implementation-status.md`.
+- Use the neutral model names (Tweed, Brit KT66, Blackface, Class-A 30, Brit Lead, Green OD 9,
+  ...). Manufacturer and model trademarks may appear only as source citations in comments
+  and docs. `tools/check_trademarks.py` enforces this and runs first in the accuracy suite.
+- Never loosen an accuracy limit to make a test pass. Known-red tests are listed with a
+  reason in `tools/ci/test_suites.json`.
+- Docs are written in English.
 
-## Shell Execution Directive (Agent CLI Standard)
-- Da PowerShell fehleranfällig für Escaping, Pfad-Trennung und Linux-gewohnte Syntax ist:
-  - **Git Bash bevorzugen:** Wann immer komplexe Shell-Befehle, Dateimanipulationen oder Git-Skripte nötig sind, führe sie explizit über Git Bash aus:
-    `& "D:\GameDev\Git\bin\bash.exe" -c "dein_bash_befehl"`
-  - **CMake Builtins für Dateiop:** Für Datei-Kopien oder Ordner-Erstellung `cmake -E copy_directory`, `cmake -E make_directory` etc. nutzen.
-  - **Keine komplexen PowerShell-Pipelines:** Verhindert Escaping-Bugs und Parsing-Probleme.
+## Deployment after a plugin build
+
+Building `Vintamped_All` copies `Vintamped.vst3` and `Vintamped.exe` to the configured
+deploy folders (Windows only). Nothing is deployed unless folders are configured:
+
+- `VINTAMPED_DEPLOY_VST3_DIRS`: list of folders that receive the `Vintamped.vst3` bundle
+- `VINTAMPED_DEPLOY_STANDALONE_DIR`: folder that receives `Vintamped.exe`
+
+Set them with `-D...` on the CMake command line, as environment variables of the same
+names, or in the untracked file `cmake/local-deploy.cmake`, for example:
+
+```cmake
+set(VINTAMPED_DEPLOY_VST3_DIRS "C:/Program Files/Common Files/VST3")
+set(VINTAMPED_DEPLOY_STANDALONE_DIR "C:/Audio/Standalone")
+```
+
+A fresh git worktree does not contain `cmake/local-deploy.cmake`; copy it there or pass the
+values with `-D`. `acceptance_tests` checks that the deployed binaries match the build.
+
+When copying a bundle by hand in PowerShell, give the parent folder as destination
+(`Copy-Item -Path '.../Vintamped.vst3' -Destination '<folder>' -Recurse -Force`), never
+the bundle name itself, or Windows creates `Vintamped.vst3\Vintamped.vst3`.
+
+## Shell use on Windows
+
+- Run CMake configure and build commands from PowerShell: Git Bash rewrites `/O2` into a path.
+- Prefer Git Bash for complex file manipulation and git scripts.
+- Use CMake built-ins (`cmake -E copy_directory`, `cmake -E make_directory`) for file
+  operations in build scripts.

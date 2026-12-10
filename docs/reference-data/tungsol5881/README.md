@@ -53,9 +53,9 @@ Neither the direct nor fast source-fidelity test reports green. Running the test
 `build_model.py` regenerates only `Tube5881.h` from the retained training points, explicitly authorized nominal anchors, and `model_body.inc`. Requires Python3,NumPy,SciPy (observed3.11.9/2.1.3/1.17.1). The fast header samples that reference during prepare; it has no independent fit.
 
 ```text
-python D:/DevProjects/WDFGuitarRig/docs/reference-data/tungsol5881/build_model.py
-g++ -std=c++20 -O3 -I D:/DevProjects/WDFGuitarRig/src D:/DevProjects/WDFGuitarRig/tests/test_5881_curves.cpp -o test5881.exe
-g++ -std=c++20 -O3 -DUSE_FAST_5881 -I D:/DevProjects/WDFGuitarRig/src D:/DevProjects/WDFGuitarRig/tests/test_5881_curves.cpp -o test5881fast.exe
+python docs/reference-data/tungsol5881/build_model.py
+g++ -std=c++20 -O3 -I src tests/test_5881_curves.cpp -o test5881.exe
+g++ -std=c++20 -O3 -DUSE_FAST_5881 -I src tests/test_5881_curves.cpp -o test5881fast.exe
 test5881.exe --numerical
 test5881fast.exe --numerical
 ```
