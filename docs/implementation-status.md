@@ -3,8 +3,8 @@
 Stand: `main` am 2026-12-08 (nach PR #41). Gleich gewichtete Arbeitspakete, keine
 Bauteilquote, Klangtreue oder physikalische Fehlerquote. Teilweise/offen zaehlt 0.
 Acht Pakete je Modell; Anzeige rundet auf ganze Prozent. Die Zahl misst weder
-Aufwand noch Originaltreue. Dieselben Werte zeigt das Plugin
-(`src/plugin/ImplementationStatus.h`).
+Aufwand noch Originaltreue. Dieses Dokument ist die einzige Statusquelle; das
+Plugin zeigt keinen Modellstatus an.
 
 1. Referenz und Variante festgelegt
 2. Eingangsnetz implementiert

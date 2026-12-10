@@ -625,8 +625,7 @@ void testRangemasterOriginalControlAndRelease() {
         if(slider->isVisible() && slider->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag && slider->getX()<editor->getWidth()*0.27f) ++visiblePedalKnobs;
     reportResult("Switching back restores both Fuzz Face knobs",!boost.isVisible() && visiblePedalKnobs==2);
     reportResult("Loaded editor exposes version, git state and build time",editor->getReleaseIdentity().contains(WDF_RELEASE_VERSION) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::gitBranch())) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::gitCommit())) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::buildTime())) && editor->getBuildBadge().contains(juce::String::fromUTF8(wdf::build::gitCommit())));
-    const auto report=editor->getImplementationReport();
-    reportResult("Progress exposes scope and open components for all ten models",report.contains("Keine Bauteilquote") && report.contains("[OFFEN] Alle Bauteile") && report.contains("Treble Booster OC44") && report.contains("Brit Lead"));
+    reportResult("Build info line names the product Vintamped, not WDF",editor->getReleaseIdentity().startsWith("Geladen: Vintamped "));
 }
 
 // Issue #67: an amp change sets only the amp; the pedal stays as it is, and the
