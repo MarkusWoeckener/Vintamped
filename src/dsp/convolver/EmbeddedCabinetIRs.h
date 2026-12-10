@@ -1,8 +1,8 @@
 #pragma once
 
 #include "dsp/circuits/RigEnums.h"
-#include "BluesbreakerCabinet.h"
-#include "BassmanCabinet.h"
+#include "OpenBackAlnicoCabinet.h"
+#include "Tweed4x10Cabinet.h"
 #include "DriverProxyCabinet.h"
 
 #include <algorithm>
@@ -23,7 +23,7 @@ struct StereoIRView {
 
 /**
  * @brief Factory cabinet responses. Every cabinet is a documented manufacturer-curve
- * proxy (BassmanCabinet, BluesbreakerCabinet, DriverProxyCabinet), not a measured
+ * proxy (Tweed4x10Cabinet, OpenBackAlnicoCabinet, DriverProxyCabinet), not a measured
  * cabinet/microphone IR. All are mono: left and right views share one response.
  * Generation allocates FFT buffers; call outside the audio callback.
  */
@@ -34,8 +34,8 @@ public:
     static StereoIRView getStereoIR(dsp::circuits::CabType cab, double sampleRate) noexcept {
         thread_local std::array<float, kMaxIrLength> combo;
         size_t n = 0;
-        if (cab == dsp::circuits::CabType::Tweed4x10) n = BassmanCabinet::generate(sampleRate, combo.data());
-        else if (cab == dsp::circuits::CabType::BluesbreakerAlnico2x12) n = BluesbreakerCabinet::generate(sampleRate, combo.data());
+        if (cab == dsp::circuits::CabType::Tweed4x10) n = Tweed4x10Cabinet::generate(sampleRate, combo.data());
+        else if (cab == dsp::circuits::CabType::OpenBackAlnico2x12) n = OpenBackAlnicoCabinet::generate(sampleRate, combo.data());
         else n = DriverProxyCabinet::generate(cab, sampleRate, combo.data());
         return {std::span<const float>(combo.data(), n), std::span<const float>(combo.data(), n), n};
     }

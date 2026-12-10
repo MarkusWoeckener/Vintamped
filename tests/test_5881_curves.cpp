@@ -1,7 +1,7 @@
 #ifdef USE_FAST_5881
-#include "dsp/wdf/TungSol5881Fast.h"
+#include "dsp/wdf/Tube5881Fast.h"
 #else
-#include "dsp/wdf/TungSol5881.h"
+#include "dsp/wdf/Tube5881.h"
 #endif
 #include <array>
 #include <cmath>
@@ -9,9 +9,9 @@
 #include <string>
 #include <chrono>
 #ifdef USE_FAST_5881
-using Tube=dsp::wdf::TungSol5881Fast;
+using Tube=dsp::wdf::Tube5881Fast;
 #else
-using Tube=dsp::wdf::TungSol5881;
+using Tube=dsp::wdf::Tube5881;
 #endif
 struct Point{double g,p,s,current;bool screen;};
 static constexpr Point held[]={

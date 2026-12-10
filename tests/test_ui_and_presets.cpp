@@ -48,13 +48,13 @@ void testRestoredControlsSurviveAudio() {
     auto set=[](auto& p,const char* id,float v){auto* x=p.getAPVTS().getParameter(id);x->setValueNotifyingHost(x->convertTo0to1(v));};
     auto matches=[&](auto& p){for(int i=0;i<6;++i)if(std::abs(p.getAPVTS().getRawParameterValue(ids[i])->load()-values[i])>1e-5f)return false;return true;};
     for(int rig=0;rig<5;++rig){
-        auto source=std::make_unique<WDFGuitarRigAudioProcessor>();prepare(*source);
+        auto source=std::make_unique<VintampedAudioProcessor>();prepare(*source);
         set(*source,"rig_preset",float(rig));step(*source);step(*source);
         for(int i=0;i<6;++i) { set(*source,ids[i],values[i]); }
         step(*source);
         juce::MemoryBlock saved;source->getStateInformation(saved);
         for(bool restoreBeforePrepare : {true,false}){
-            auto restored=std::make_unique<WDFGuitarRigAudioProcessor>();
+            auto restored=std::make_unique<VintampedAudioProcessor>();
             if(restoreBeforePrepare)restored->setStateInformation(saved.getData(),int(saved.getSize()));
             prepare(*restored);
             if(!restoreBeforePrepare)restored->setStateInformation(saved.getData(),int(saved.getSize()));
@@ -76,8 +76,8 @@ void testRestoredControlsSurviveAudio() {
 void testSmartPresetDefaults() {
     std::cout << "\n--- Test 1: Smart Default Preset Values ---\n";
 
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
-    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::Bluesbreaker62);
+    auto processor = std::make_unique<VintampedAudioProcessor>();
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::BritKT66_62);
 
     auto* gainParam = processor->getAPVTS().getRawParameterValue("gain");
     auto* trebleParam = processor->getAPVTS().getRawParameterValue("treble");
@@ -97,7 +97,7 @@ void testSmartPresetDefaults() {
         return -1;
     };
 
-    const auto cfgBB = dsp::circuits::getPresetConfig(dsp::circuits::RigPreset::Bluesbreaker62);
+    const auto cfgBB = dsp::circuits::getPresetConfig(dsp::circuits::RigPreset::BritKT66_62);
     const bool bbPassed = (std::abs(gainParam->load() - cfgBB.gain) < 0.05f) &&
                           (std::abs(masterParam->load() - cfgBB.powerampMaster) < 0.05f) &&
                           (getChoiceIndex("cab_type") == static_cast<int>(cfgBB.cab));
@@ -106,14 +106,14 @@ void testSmartPresetDefaults() {
                  "Gain=" + std::to_string(cfgBB.gain) + ", Master=" + std::to_string(cfgBB.powerampMaster));
 
     // 2. Check JCM800 High Gain Defaults
-    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::JCM800HighGain);
-    const auto cfgJCM = dsp::circuits::getPresetConfig(dsp::circuits::RigPreset::JCM800HighGain);
-    const bool jcmPassed = (std::abs(gainParam->load() - cfgJCM.gain) < 0.05f) &&
-                           (std::abs(masterParam->load() - cfgJCM.powerampMaster) < 0.05f) &&
-                           (getChoiceIndex("cab_type") == static_cast<int>(cfgJCM.cab));
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::BritLeadHighGain);
+    const auto cfgBritLead = dsp::circuits::getPresetConfig(dsp::circuits::RigPreset::BritLeadHighGain);
+    const bool britLeadPassed = (std::abs(gainParam->load() - cfgBritLead.gain) < 0.05f) &&
+                           (std::abs(masterParam->load() - cfgBritLead.powerampMaster) < 0.05f) &&
+                           (getChoiceIndex("cab_type") == static_cast<int>(cfgBritLead.cab));
 
-    reportResult("JCM800 High Gain Smart Sweet-Spot Defaults", jcmPassed,
-                 "Gain=" + std::to_string(cfgJCM.gain) + ", Master=" + std::to_string(cfgJCM.powerampMaster));
+    reportResult("JCM800 High Gain Smart Sweet-Spot Defaults", britLeadPassed,
+                 "Gain=" + std::to_string(cfgBritLead.gain) + ", Master=" + std::to_string(cfgBritLead.powerampMaster));
 
     // 3. Check Blackface '65 Defaults
     processor->applySmartPresetDefaults(dsp::circuits::RigPreset::Blackface65);
@@ -129,7 +129,7 @@ void testSmartPresetDefaults() {
 // =============================================================================
 // Test 2: Amp selection without free combinations, JCM800 model switch (issue #39)
 // =============================================================================
-float renderPeak(WDFGuitarRigAudioProcessor& processor, int blocks = 40) {
+float renderPeak(VintampedAudioProcessor& processor, int blocks = 40) {
     processor.setPlayConfigDetails(1, 2, 48000.0, 256);
     processor.prepareToPlay(48000.0, 256);
     juce::AudioBuffer<float> buffer(2, 256);
@@ -147,10 +147,10 @@ float renderPeak(WDFGuitarRigAudioProcessor& processor, int blocks = 40) {
     return peak;
 }
 
-std::vector<float> renderJCM800(int model) {
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+std::vector<float> renderBritLead(int model) {
+    auto processor = std::make_unique<VintampedAudioProcessor>();
     auto set = [&](const char* id, float v) { auto* x = processor->getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
-    set("rig_preset", float(dsp::circuits::RigPreset::JCM800HighGain));
+    set("rig_preset", float(dsp::circuits::RigPreset::BritLeadHighGain));
     set("jcm800_model", float(model));
     set("master", 0.9f);
     processor->setPlayConfigDetails(1, 2, 48000.0, 256);
@@ -173,7 +173,7 @@ std::vector<float> renderJCM800(int model) {
 void testAmpSelectionWithoutCustom() {
     std::cout << "\n--- Test 2: Amp Selection & JCM800 Model Switch ---\n";
 
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto processor = std::make_unique<VintampedAudioProcessor>();
     auto& apvts = processor->getAPVTS();
     auto* rig = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("rig_preset"));
     reportResult("Rig selector lists the 5 original amps, no Custom",
@@ -182,17 +182,17 @@ void testAmpSelectionWithoutCustom() {
                  apvts.getParameter("preamp_type") == nullptr && apvts.getParameter("poweramp_type") == nullptr);
     auto* model = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("jcm800_model"));
     reportResult("JCM800 model switch defaults to the 2204 reference",
-                 model != nullptr && model->choices.size() == 2 && model->getIndex() == plugin_amp::kJCM800_2204);
+                 model != nullptr && model->choices.size() == 2 && model->getIndex() == plugin_amp::kBritLead2204);
 
     reportResult("JCM800 model switch maps to the original output stages",
-                 plugin_amp::powerampFor(dsp::circuits::RigPreset::JCM800HighGain, plugin_amp::kJCM800_2204) == dsp::circuits::PowerampType::EL34_50W &&
-                 plugin_amp::powerampFor(dsp::circuits::RigPreset::JCM800HighGain, plugin_amp::kJCM800_2203) == dsp::circuits::PowerampType::EL34_100W &&
-                 plugin_amp::powerampFor(dsp::circuits::RigPreset::AC30Chime, plugin_amp::kJCM800_2203) == dsp::circuits::PowerampType::EL84_30W_ClassA);
+                 plugin_amp::powerampFor(dsp::circuits::RigPreset::BritLeadHighGain, plugin_amp::kBritLead2204) == dsp::circuits::PowerampType::EL34_50W &&
+                 plugin_amp::powerampFor(dsp::circuits::RigPreset::BritLeadHighGain, plugin_amp::kBritLead2203) == dsp::circuits::PowerampType::EL34_100W &&
+                 plugin_amp::powerampFor(dsp::circuits::RigPreset::ClassA30Chime, plugin_amp::kBritLead2203) == dsp::circuits::PowerampType::EL84_30W_ClassA);
 
     // The switch must reach the audio path (the old poweramp dropdown did not in a factory rig).
-    const auto a = renderJCM800(plugin_amp::kJCM800_2204);
-    const auto b = renderJCM800(plugin_amp::kJCM800_2203);
-    const auto again = renderJCM800(plugin_amp::kJCM800_2204);
+    const auto a = renderBritLead(plugin_amp::kBritLead2204);
+    const auto b = renderBritLead(plugin_amp::kBritLead2203);
+    const auto again = renderBritLead(plugin_amp::kBritLead2204);
     double diff = 0.0, ref = 0.0, repeat = 0.0;
     for (size_t i = 0; i < a.size(); ++i) {
         diff += double(a[i] - b[i]) * double(a[i] - b[i]);
@@ -206,9 +206,9 @@ void testAmpSelectionWithoutCustom() {
     // A factory selection keeps the model switch (it is part of the amp, not a knob default).
     auto set = [&](const char* id, float v) { auto* x = apvts.getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
     set("jcm800_model", 1.0f);
-    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::JCM800HighGain);
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::BritLeadHighGain);
     reportResult("Factory defaults keep the JCM800 model", apvts.getRawParameterValue("jcm800_model")->load() == 1.0f);
-    set("rig_preset", float(dsp::circuits::RigPreset::AC30Chime));
+    set("rig_preset", float(dsp::circuits::RigPreset::ClassA30Chime));
     reportResult("Other amps process audio with the switch set", renderPeak(*processor) > 1.0e-5f);
 }
 
@@ -226,7 +226,7 @@ void testNeutralNamesKeepSavedState() {
     add("jcm800_model", 1.f); // "2203 100W"
     juce::MemoryBlock saved;
     juce::AudioProcessor::copyXmlToBinary(xml, saved);
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto processor = std::make_unique<VintampedAudioProcessor>();
     processor->setStateInformation(saved.getData(), int(saved.getSize()));
     auto& apvts = processor->getAPVTS();
     auto choice = [&apvts](const char* id) { return dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter(id)); };
@@ -242,9 +242,9 @@ void testNeutralNamesKeepSavedState() {
                  choice("pedal_type")->getCurrentChoiceName().toStdString() + " | " +
                  choice("cab_type")->getCurrentChoiceName().toStdString());
 
-    const juce::StringArray marks{"Fender", "Marshall", "Vox", "VOX", "Bassman", "Deluxe", "JCM", "JTM", "AC30",
-                                  "Bluesbreaker", "TS9", "Screamer", "SD1", "SD-1", "Fuzz Face", "FuzzFace",
-                                  "Rangemaster", "Greenback", "Vintage30", "Celestion", "Jensen", "Accutronics"};
+    const juce::StringArray marks{"Fender", "Marshall", "Vox", "VOX", "Bassman", "Deluxe", "JCM", "JTM", "AC30", // trademark-check: allow
+                                  "Bluesbreaker", "TS9", "Screamer", "SD1", "SD-1", "Fuzz Face", "FuzzFace", // trademark-check: allow
+                                  "Rangemaster", "Greenback", "Vintage30", "Celestion", "Jensen", "Accutronics"}; // trademark-check: allow
     juce::String visible;
     for (auto* p : processor->getParameters()) {
         visible << p->getName(256) << "\n";
@@ -258,7 +258,7 @@ void testNeutralNamesKeepSavedState() {
 // Issue #78: the plugin shows licence, trademark disclaimer and third-party notices.
 void testLegalNoticeVisible() {
     std::cout << "\n--- Test 2d: Licence and Trademark Notice in the Plugin ---\n";
-    const auto notice = WDFGuitarRigAudioProcessorEditor::getLegalNotice();
+    const auto notice = VintampedAudioProcessorEditor::getLegalNotice();
     const bool content = notice.contains("GNU General Public License Version 3") &&
                          notice.contains("OHNE JEDE") &&
                          notice.contains("Alle genannten Produkt- und Herstellernamen sind Marken ihrer jeweiligen Inhaber") &&
@@ -266,8 +266,8 @@ void testLegalNoticeVisible() {
                          notice.contains("JUCE 7.0.12") && notice.contains("VST3-SDK");
     reportResult("Legal notice carries GPLv3, warranty disclaimer, trademark disclaimer and third-party list", content);
 
-    auto p = std::make_unique<WDFGuitarRigAudioProcessor>();
-    auto e = std::make_unique<WDFGuitarRigAudioProcessorEditor>(*p);
+    auto p = std::make_unique<VintampedAudioProcessor>();
+    auto e = std::make_unique<VintampedAudioProcessorEditor>(*p);
     juce::Component* button = nullptr;
     for (auto* c : e->getChildren()) if (c->getName() == "Legal Info") button = c;
     const bool onScreen = button != nullptr && button->isVisible() && !button->getBounds().isEmpty() &&
@@ -308,7 +308,7 @@ void testLegacyStateMigration() {
         juce::MemoryBlock legacy;
         juce::AudioProcessor::copyXmlToBinary(xml, legacy);
 
-        auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto processor = std::make_unique<VintampedAudioProcessor>();
         processor->setStateInformation(legacy.getData(), int(legacy.getSize()));
         auto& apvts = processor->getAPVTS();
         const bool selection = apvts.getRawParameterValue("rig_preset")->load() == float(c.expectRig) &&
@@ -327,13 +327,13 @@ void testLegacyStateMigration() {
     }
 
     // A new-format state keeps its own model switch.
-    auto source = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto source = std::make_unique<VintampedAudioProcessor>();
     auto set = [&](const char* id, float v) { auto* x = source->getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
-    set("rig_preset", float(dsp::circuits::RigPreset::JCM800HighGain));
+    set("rig_preset", float(dsp::circuits::RigPreset::BritLeadHighGain));
     set("jcm800_model", 1.0f);
     juce::MemoryBlock saved;
     source->getStateInformation(saved);
-    auto restored = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto restored = std::make_unique<VintampedAudioProcessor>();
     restored->setStateInformation(saved.getData(), int(saved.getSize()));
     reportResult("JCM800 2203 survives save / restore",
                  restored->getAPVTS().getRawParameterValue("rig_preset")->load() == 4.0f &&
@@ -348,7 +348,7 @@ void testAPVTSStateSaveRestore() {
 
     juce::MemoryBlock stateBlock;
     {
-        auto proc1 = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto proc1 = std::make_unique<VintampedAudioProcessor>();
         auto& apvts1 = proc1->getAPVTS();
 
         auto setFloat = [&apvts1](const char* id, float val) {
@@ -371,7 +371,7 @@ void testAPVTSStateSaveRestore() {
     assert(stateBlock.getSize() > 0);
 
     // Restore state in fresh instance 2
-    auto proc2 = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto proc2 = std::make_unique<VintampedAudioProcessor>();
     proc2->setStateInformation(stateBlock.getData(), static_cast<int>(stateBlock.getSize()));
 
     auto& apvts2 = proc2->getAPVTS();
@@ -399,7 +399,7 @@ void testAPVTSStateSaveRestore() {
 void testPedalBypassParameterAndState() {
     std::cout << "\n--- Test 4: Pedal Bypass APVTS Parameter & State Persistence ---\n";
 
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto processor = std::make_unique<VintampedAudioProcessor>();
     auto* bypassParam = processor->getAPVTS().getRawParameterValue("pedal_bypass");
 
     if (bypassParam == nullptr) {
@@ -415,7 +415,7 @@ void testPedalBypassParameterAndState() {
     // Verify APVTS State Save/Restore
     juce::MemoryBlock stateBlock;
     {
-        auto proc1 = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto proc1 = std::make_unique<VintampedAudioProcessor>();
         auto* p = proc1->getAPVTS().getParameter("pedal_bypass");
         if (p != nullptr) {
             p->setValueNotifyingHost(1.0f); // Set bypassed
@@ -424,7 +424,7 @@ void testPedalBypassParameterAndState() {
     }
     assert(stateBlock.getSize() > 0);
 
-    auto proc2 = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto proc2 = std::make_unique<VintampedAudioProcessor>();
     proc2->setStateInformation(stateBlock.getData(), static_cast<int>(stateBlock.getSize()));
     auto* restoredBypass = proc2->getAPVTS().getRawParameterValue("pedal_bypass");
     const bool stateRestored = (restoredBypass != nullptr && restoredBypass->load() > 0.5f);
@@ -438,8 +438,8 @@ void testPedalBypassParameterAndState() {
 void testContextualLabelsAndStyling() {
     std::cout << "\n--- Test 5: Contextual Labels & Authentic Chassis Styling ---\n";
 
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
-    auto editor = std::make_unique<WDFGuitarRigAudioProcessorEditor>(*processor);
+    auto processor = std::make_unique<VintampedAudioProcessor>();
+    auto editor = std::make_unique<VintampedAudioProcessorEditor>(*processor);
     auto& apvts = processor->getAPVTS();
 
     auto setChoice = [&apvts, &editor](const char* id, float val) {
@@ -451,7 +451,7 @@ void testContextualLabelsAndStyling() {
 
     // 1. Test Pedal Contextual Labels
     // TS9: DRIVE / TONE / LEVEL
-    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::TS9));
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::GreenOD9));
     reportResult("TS9 Contextual Labels",
                  editor->getDriveKnobLabel() == "DRIVE" &&
                  editor->getToneKnobLabel() == "TONE" &&
@@ -459,14 +459,14 @@ void testContextualLabelsAndStyling() {
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
     // SD-1: DRIVE / TONE / LEVEL
-    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::SD1));
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::YellowAsymOD));
     reportResult("SD-1 Contextual Labels",
                  editor->getDriveKnobLabel() == "DRIVE" &&
                  editor->getToneKnobLabel() == "TONE" &&
                  editor->getLevelKnobLabel() == "LEVEL");
 
     // Bluesbreaker: GAIN / TONE / VOLUME
-    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::Bluesbreaker));
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::BritBluesOD));
     reportResult("Bluesbreaker Contextual Labels",
                  editor->getDriveKnobLabel() == "GAIN" &&
                  editor->getToneKnobLabel() == "TONE" &&
@@ -474,7 +474,7 @@ void testContextualLabelsAndStyling() {
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
     // Fuzz Face: FUZZ / - / VOLUME
-    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::FuzzFace));
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::RoundFuzzGe));
     reportResult("Fuzz Face Contextual Labels",
                  editor->getDriveKnobLabel() == "FUZZ" &&
                  editor->getToneKnobLabel() == "-" &&
@@ -491,7 +491,7 @@ void testContextualLabelsAndStyling() {
 
     // 2. Test Preamp Contextual Labels
     // AC30 Top Boost: VOLUME / BASS / CUT / TREBLE (original panel, no master)
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::AC30Chime));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::ClassA30Chime));
     reportResult("AC30 Cut & Top Boost Contextual Labels",
                  editor->getGainKnobLabel() == "VOLUME" &&   // OS/010: Brilliant/Top Boost channel "Volume" (VR2)
                  editor->getMiddleKnobLabel() == "CUT",
@@ -505,24 +505,24 @@ void testContextualLabelsAndStyling() {
                  "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
 
     // JCM800: PRE-AMP / BASS / MIDDLE / TREBLE
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::JCM800HighGain));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::BritLeadHighGain));
     reportResult("JCM800 Pre-Amp Contextual Labels",
                  editor->getGainKnobLabel() == "PRE-AMP" &&
                  editor->getMiddleKnobLabel() == "MIDDLE",
                  "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
 
     // 3. Test Authentic Colors & Section Accents
-    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::TS9));
-    const auto ts9Accent = editor->getPedalSectionAccent();
-    reportResult("TS9 Seafoam Accent Color", ts9Accent == juce::Colour(0xff4a7c59));
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::GreenOD9));
+    const auto greenOD9Accent = editor->getPedalSectionAccent();
+    reportResult("TS9 Seafoam Accent Color", greenOD9Accent == juce::Colour(0xff4a7c59));
 
-    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::SD1));
-    const auto sd1Accent = editor->getPedalSectionAccent();
-    reportResult("SD-1 Warm Yellow Accent Color", sd1Accent == juce::Colour(0xffe5a912));
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::YellowAsymOD));
+    const auto yellowAsymODAccent = editor->getPedalSectionAccent();
+    reportResult("SD-1 Warm Yellow Accent Color", yellowAsymODAccent == juce::Colour(0xffe5a912));
 
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::AC30Chime));
-    const auto ac30Accent = editor->getPreampSectionAccent();
-    reportResult("AC30 Oxblood Maroon Accent Color", ac30Accent == juce::Colour(0xff8a2327));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::ClassA30Chime));
+    const auto classA30Accent = editor->getPreampSectionAccent();
+    reportResult("AC30 Oxblood Maroon Accent Color", classA30Accent == juce::Colour(0xff8a2327));
 
     // 4. Test Unified Amplifier Chassis Titles & Authentic Badges (Issue 28)
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Blackface65));
@@ -534,7 +534,7 @@ void testContextualLabelsAndStyling() {
     reportResult("Blackface '65 Polished Silver Chassis Accent",
                  editor->getAmpChassisAccent() == juce::Colour(0xffdbe2ec));
 
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::AC30Chime));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::ClassA30Chime));
     reportResult("AC30 '63 Unified Amp Title & Subtitle",
                  editor->getAmpSectionTitle() == "2. AMPLIFIER: '63 CLASS-A 30 TREBLE" &&
                  editor->getAmpSectionSubtitle().contains("CHIME"),
@@ -543,12 +543,12 @@ void testContextualLabelsAndStyling() {
     reportResult("AC30 Deep Oxblood Maroon Chassis Accent",
                  editor->getAmpChassisAccent() == juce::Colour(0xff9a262a));
 
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Bluesbreaker62));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::BritKT66_62));
     reportResult("Bluesbreaker '62 Unified Amp Title & Gold Accent",
                  editor->getAmpSectionTitle() == "2. AMPLIFIER: '62 BRIT KT66 TREMOLO" &&
                  editor->getAmpChassisAccent() == juce::Colour(0xffd4af37));
 
-    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::Bluesbreaker62);
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::BritKT66_62);
     reportResult("Bluesbreaker original open Alnico 2x12 default",
         processor->getAPVTS().getRawParameterValue("cab_type")->load() == 5.f);
 
@@ -570,14 +570,14 @@ void testContextualLabelsAndStyling() {
                  editor->getAmpKnobCap() == juce::Colour(0xffd5dce6));
 
     // AC30: Rich Vox burgundy/oxblood faceplate, vintage cream typography & dark pointer
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::AC30Chime));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::ClassA30Chime));
     reportResult("AC30 '63 Oxblood Faceplate & Cream Typography",
                  editor->getAmpBgTop() == juce::Colour(0xff481318) &&
                  editor->getAmpLabelColour() == juce::Colour(0xfff5e6b8) &&
                  editor->getAmpBorderColour() == juce::Colour(0xffcfb53b));
 
     // JCM800: Brushed brass/gold anodized faceplate, black block font & gold fluted cap
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::JCM800HighGain));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::BritLeadHighGain));
     reportResult("JCM800 '81 Anodized Gold Faceplate & Gold Knobs",
                  editor->getAmpBgTop() == juce::Colour(0xffb89642) &&
                  editor->getAmpLabelColour() == juce::Colour(0xff161308) &&
@@ -597,14 +597,14 @@ void testContextualLabelsAndStyling() {
 }
 
 
-void testRangemasterOriginalControlAndRelease() {
-    auto processor=std::make_unique<WDFGuitarRigAudioProcessor>();
+void testTrebleBoosterOriginalControlAndRelease() {
+    auto processor=std::make_unique<VintampedAudioProcessor>();
     auto& state=processor->getAPVTS();
     auto set=[&](const char* id,float value){auto* p=state.getParameter(id);p->setValueNotifyingHost(p->convertTo0to1(value));};
     set("pedal_type",5);set("pedal_drive",.4f);set("pedal_level",.6f);
-    auto editor=std::make_unique<WDFGuitarRigAudioProcessorEditor>(*processor);
+    auto editor=std::make_unique<VintampedAudioProcessorEditor>(*processor);
     editor->updateContextualUI();
-    auto& boost=editor->getRangemasterBoostSlider();
+    auto& boost=editor->getTrebleBoosterBoostSlider();
     reportResult("Rangemaster opens at legacy physical wiper without changing sound",
         boost.isVisible() && std::abs(boost.getValue()-.24)<1e-6 &&
         std::abs(state.getRawParameterValue("pedal_drive")->load()-.4f)<1e-6 &&
@@ -617,7 +617,7 @@ void testRangemasterOriginalControlAndRelease() {
     reportResult("Single BOOST reaches full physical wiper range",std::abs(state.getRawParameterValue("pedal_drive")->load()-.7f)<1e-6 && state.getRawParameterValue("pedal_level")->load()==1.0f);
     for(float endpoint:{0.0f,1.0f}){boost.setValue(endpoint,juce::sendNotificationSync);reportResult("BOOST endpoint "+std::to_string(endpoint),state.getRawParameterValue("pedal_drive")->load()*state.getRawParameterValue("pedal_level")->load()==endpoint);}
     juce::MemoryBlock saved;processor->getStateInformation(saved);
-    auto restored=std::make_unique<WDFGuitarRigAudioProcessor>();restored->setStateInformation(saved.getData(),int(saved.getSize()));
+    auto restored=std::make_unique<VintampedAudioProcessor>();restored->setStateInformation(saved.getData(),int(saved.getSize()));
     reportResult("Original BOOST survives save and restore",restored->getAPVTS().getRawParameterValue("pedal_drive")->load()*restored->getAPVTS().getRawParameterValue("pedal_level")->load()==1.0f);
     set("pedal_type",4);editor->updateContextualUI();
     visiblePedalKnobs=0;
@@ -632,7 +632,7 @@ void testRangemasterOriginalControlAndRelease() {
 // factory controls are never set from processBlock (not realtime safe).
 void testAmpChangeKeepsPedal() {
     std::cout << "\n--- Test: Amp change keeps the pedal (#67) ---\n";
-    auto p = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto p = std::make_unique<VintampedAudioProcessor>();
     auto& state = p->getAPVTS();
     auto set = [&](const char* id, float v) { auto* a = state.getParameter(id); a->setValueNotifyingHost(a->convertTo0to1(v)); };
     auto val = [&](const char* id) { return state.getRawParameterValue(id)->load(); };
@@ -642,7 +642,7 @@ void testAmpChangeKeepsPedal() {
     juce::MidiBuffer midi;
     auto step = [&] { buffer.clear(); midi.clear(); p->processBlock(buffer, midi); };
 
-    set("pedal_type", static_cast<float>(dsp::circuits::PedalType::TS9));
+    set("pedal_type", static_cast<float>(dsp::circuits::PedalType::GreenOD9));
     set("pedal_bypass", 0.0f);
     set("pedal_drive", 0.7f);
     set("pedal_tone", 0.35f);
@@ -651,13 +651,13 @@ void testAmpChangeKeepsPedal() {
     set("pedal_bb_version", 1.0f);
     step();
     auto pedalUnchanged = [&] {
-        return val("pedal_type") == static_cast<float>(dsp::circuits::PedalType::TS9) &&
+        return val("pedal_type") == static_cast<float>(dsp::circuits::PedalType::GreenOD9) &&
                val("pedal_bypass") == 0.0f && std::abs(val("pedal_drive") - 0.7f) < 1e-6f &&
                std::abs(val("pedal_tone") - 0.35f) < 1e-6f && std::abs(val("pedal_level") - 0.6f) < 1e-6f &&
                val("pedal_ts9_mod") == 1.0f && val("pedal_bb_version") == 1.0f;
     };
     using RP = dsp::circuits::RigPreset;
-    for (auto amp : {RP::Blackface65, RP::Tweed59, RP::JCM800HighGain, RP::AC30Chime, RP::Bluesbreaker62}) {
+    for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62}) {
         set("gain", 0.11f);
         set("rig_preset", static_cast<float>(amp));
         step(); step();
@@ -697,14 +697,14 @@ void testAmpChangeKeepsPedal() {
     // (up to the parameter range round trip of the factory values, ~-100 dB).
     {
         auto render = [](bool fromAudioThread) {
-            auto q = std::make_unique<WDFGuitarRigAudioProcessor>();
+            auto q = std::make_unique<VintampedAudioProcessor>();
             auto& st = q->getAPVTS();
             auto setQ = [&](const char* id, float v) { auto* a = st.getParameter(id); a->setValueNotifyingHost(a->convertTo0to1(v)); };
             q->setPlayConfigDetails(1, 2, 48000, 128);
             q->prepareToPlay(48000, 128);
             for (const char* id : {"gain", "bass", "treble", "master", "reverb_mix", "volume_normal"}) setQ(id, 0.13f);
             setQ("cab_type", 3.0f);
-            const float target = static_cast<float>(dsp::circuits::RigPreset::JCM800HighGain);
+            const float target = static_cast<float>(dsp::circuits::RigPreset::BritLeadHighGain);
             std::vector<float> out;
             std::thread t([&] {
                 if (fromAudioThread) setQ("rig_preset", target);
@@ -744,12 +744,12 @@ void testAmpChangeKeepsPedal() {
 
 void testOriginalDualChannels() {
     for(int model: {1,2}) {
-        auto p=std::make_unique<WDFGuitarRigAudioProcessor>(); auto& state=p->getAPVTS();
+        auto p=std::make_unique<VintampedAudioProcessor>(); auto& state=p->getAPVTS();
         p->applySmartPresetDefaults(static_cast<dsp::circuits::RigPreset>(model));
         auto set=[&](const char* id,float v){auto* a=state.getParameter(id);a->setValueNotifyingHost(a->convertTo0to1(v));};
         set("rig_preset",float(model));set("volume_normal",.73f);set("amp_input",4);
         set("tremolo_speed",.23f);set("tremolo_intensity",.87f);set("tremolo_enabled",1);
-        auto e=std::make_unique<WDFGuitarRigAudioProcessorEditor>(*p);e->updateContextualUI();
+        auto e=std::make_unique<VintampedAudioProcessorEditor>(*p);e->updateContextualUI();
         int knobs=0;bool master=false,normal=false,jack=false;
         for(auto* c:e->getChildren()) {
             if(auto* k=dynamic_cast<juce::Slider*>(c)) if(k->isVisible() && k->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag && k->getX()>e->getWidth()*.27f)++knobs;
@@ -758,7 +758,7 @@ void testOriginalDualChannels() {
         }
         reportResult("Dual amp has original amp pots (Bassman 6, Bluesbreaker 8), no extra master, selectable jack "+std::to_string(model),knobs==(model==2?8:6)&&!master&&normal&&jack);
         juce::MemoryBlock saved;p->getStateInformation(saved);
-        auto q=std::make_unique<WDFGuitarRigAudioProcessor>();q->setStateInformation(saved.getData(),int(saved.getSize()));q->prepareToPlay(48000,128);
+        auto q=std::make_unique<VintampedAudioProcessor>();q->setStateInformation(saved.getData(),int(saved.getSize()));q->prepareToPlay(48000,128);
         juce::AudioBuffer<float> audio(2,128);audio.clear();juce::MidiBuffer midi;q->processBlock(audio,midi);
         reportResult("Tremolo controls survive state restore and audio "+std::to_string(model),std::abs(q->getAPVTS().getRawParameterValue("tremolo_speed")->load()-.23f)<1e-6&&std::abs(q->getAPVTS().getRawParameterValue("tremolo_intensity")->load()-.87f)<1e-6&&q->getAPVTS().getRawParameterValue("tremolo_enabled")->load()==1);
         reportResult("Normal volume and jack survive restore and audio "+std::to_string(model),std::abs(q->getAPVTS().getRawParameterValue("volume_normal")->load()-.73f)<1e-6&&q->getAPVTS().getRawParameterValue("amp_input")->load()==4);
@@ -772,14 +772,14 @@ void testPerModelMemory() {
     std::cout << "\n--- Per-model memory & reset (issue #68) ---\n";
     using dsp::circuits::RigPreset;
     using dsp::circuits::PedalType;
-    auto value = [](WDFGuitarRigAudioProcessor& p, const char* id) { return p.getAPVTS().getRawParameterValue(id)->load(); };
-    auto set = [](WDFGuitarRigAudioProcessor& p, const char* id, float v) {
+    auto value = [](VintampedAudioProcessor& p, const char* id) { return p.getAPVTS().getRawParameterValue(id)->load(); };
+    auto set = [](VintampedAudioProcessor& p, const char* id, float v) {
         auto* x = p.getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
     auto near = [](float a, float b) { return std::abs(a - b) < 1e-5f; };
-    auto amp = [&](WDFGuitarRigAudioProcessor& p, RigPreset r) { set(p, "rig_preset", float(int(r))); };
-    auto pedal = [&](WDFGuitarRigAudioProcessor& p, PedalType t) { set(p, "pedal_type", float(int(t))); };
+    auto amp = [&](VintampedAudioProcessor& p, RigPreset r) { set(p, "rig_preset", float(int(r))); };
+    auto pedal = [&](VintampedAudioProcessor& p, PedalType t) { set(p, "pedal_type", float(int(t))); };
 
-    auto p = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto p = std::make_unique<VintampedAudioProcessor>();
     const auto bf = dsp::circuits::getPresetConfig(RigPreset::Blackface65);
     reportResult("Fresh instance starts at the active amp's factory settings",
                  near(value(*p, "reverb_mix"), bf.reverbMix) && near(value(*p, "master"), bf.powerampMaster));
@@ -788,45 +788,45 @@ void testPerModelMemory() {
     amp(*p, RigPreset::Tweed59);
     set(*p, "gain", 0.8f); set(*p, "treble", 0.31f); set(*p, "cab_type", 2.0f); set(*p, "bassman_ground", 1.0f);
     // An active pedal with its own settings: amp switching must not touch it.
-    pedal(*p, PedalType::TS9);
+    pedal(*p, PedalType::GreenOD9);
     set(*p, "pedal_drive", 0.9f); set(*p, "pedal_level", 0.6f); set(*p, "pedal_ts9_mod", 1.0f); set(*p, "pedal_bypass", 0.0f);
-    amp(*p, RigPreset::AC30Chime);
-    const auto ac = dsp::circuits::getPresetConfig(RigPreset::AC30Chime);
+    amp(*p, RigPreset::ClassA30Chime);
+    const auto ac = dsp::circuits::getPresetConfig(RigPreset::ClassA30Chime);
     reportResult("First visit of an amp loads its factory settings",
                  near(value(*p, "gain"), ac.gain) && near(value(*p, "cab_type"), float(int(ac.cab))));
     set(*p, "gain", 0.2f);
-    amp(*p, RigPreset::JCM800HighGain);
-    set(*p, "jcm800_model", float(plugin_amp::kJCM800_2203));
+    amp(*p, RigPreset::BritLeadHighGain);
+    set(*p, "jcm800_model", float(plugin_amp::kBritLead2203));
     amp(*p, RigPreset::Tweed59);
     reportResult("Bassman Gain 8 -> AC30 -> Bassman restores gain 8",
                  near(value(*p, "gain"), 0.8f) && near(value(*p, "treble"), 0.31f) &&
                  near(value(*p, "cab_type"), 2.0f) && near(value(*p, "bassman_ground"), 1.0f));
     reportResult("Amp switches leave the pedal unchanged",
-                 near(value(*p, "pedal_type"), float(int(PedalType::TS9))) && near(value(*p, "pedal_drive"), 0.9f) &&
+                 near(value(*p, "pedal_type"), float(int(PedalType::GreenOD9))) && near(value(*p, "pedal_drive"), 0.9f) &&
                  near(value(*p, "pedal_level"), 0.6f) && near(value(*p, "pedal_ts9_mod"), 1.0f) && near(value(*p, "pedal_bypass"), 0.0f));
-    amp(*p, RigPreset::AC30Chime);
+    amp(*p, RigPreset::ClassA30Chime);
     reportResult("AC30 shows its own last settings", near(value(*p, "gain"), 0.2f));
-    amp(*p, RigPreset::JCM800HighGain);
-    reportResult("JCM800 keeps its model switch (2203)", near(value(*p, "jcm800_model"), float(plugin_amp::kJCM800_2203)));
+    amp(*p, RigPreset::BritLeadHighGain);
+    reportResult("JCM800 keeps its model switch (2203)", near(value(*p, "jcm800_model"), float(plugin_amp::kBritLead2203)));
     amp(*p, RigPreset::Tweed59);
 
     // TS9 Drive 9 -> Fuzz Face (own values) -> TS9: drive is 9 again.
     const float gainBefore = value(*p, "gain");
-    pedal(*p, PedalType::FuzzFace);
+    pedal(*p, PedalType::RoundFuzzGe);
     reportResult("First visit of a pedal loads its factory settings",
                  near(value(*p, "pedal_drive"), 0.5f) && near(value(*p, "pedal_ts9_mod"), 0.0f));
     set(*p, "pedal_drive", 0.15f);
     pedal(*p, PedalType::TrebleBooster);
     reportResult("Treble Booster starts at its one-wiper form (level 1)", near(value(*p, "pedal_level"), 1.0f));
-    pedal(*p, PedalType::TS9);
+    pedal(*p, PedalType::GreenOD9);
     reportResult("TS9 Drive 9 -> Fuzz Face -> TS9 restores drive 9",
                  near(value(*p, "pedal_drive"), 0.9f) && near(value(*p, "pedal_level"), 0.6f) && near(value(*p, "pedal_ts9_mod"), 1.0f));
     reportResult("Pedal switches leave the amp unchanged",
                  near(value(*p, "gain"), gainBefore) && near(value(*p, "rig_preset"), float(int(RigPreset::Tweed59))));
     pedal(*p, PedalType::None);
-    pedal(*p, PedalType::FuzzFace);
+    pedal(*p, PedalType::RoundFuzzGe);
     reportResult("Pedal memory survives a detour over None", near(value(*p, "pedal_drive"), 0.15f));
-    pedal(*p, PedalType::TS9);
+    pedal(*p, PedalType::GreenOD9);
 
     // Reset only touches the active model.
     p->resetActivePedal();
@@ -838,22 +838,22 @@ void testPerModelMemory() {
                  near(value(*p, "gain"), tw.gain) && near(value(*p, "cab_type"), float(int(tw.cab))) && near(value(*p, "bassman_ground"), 0.0f));
     float remembered = 0.0f;
     reportResult("Reset keeps the other models' memories",
-                 p->getModelMemory().rememberedAmpValue(int(RigPreset::AC30Chime), "gain", remembered) && near(remembered, 0.2f) &&
-                 p->getModelMemory().rememberedPedalValue(int(PedalType::FuzzFace), "pedal_drive", remembered) && near(remembered, 0.15f));
+                 p->getModelMemory().rememberedAmpValue(int(RigPreset::ClassA30Chime), "gain", remembered) && near(remembered, 0.2f) &&
+                 p->getModelMemory().rememberedPedalValue(int(PedalType::RoundFuzzGe), "pedal_drive", remembered) && near(remembered, 0.15f));
 
     // Save/load restores all memories and the active selection.
     set(*p, "gain", 0.66f); set(*p, "pedal_drive", 0.77f);
     juce::MemoryBlock saved; p->getStateInformation(saved);
-    auto q = std::make_unique<WDFGuitarRigAudioProcessor>();
-    amp(*q, RigPreset::JCM800HighGain); pedal(*q, PedalType::SD1); set(*q, "gain", 0.11f);
+    auto q = std::make_unique<VintampedAudioProcessor>();
+    amp(*q, RigPreset::BritLeadHighGain); pedal(*q, PedalType::YellowAsymOD); set(*q, "gain", 0.11f);
     q->setStateInformation(saved.getData(), int(saved.getSize()));
     reportResult("Loading restores the active amp, pedal and their values exactly",
-                 near(value(*q, "rig_preset"), float(int(RigPreset::Tweed59))) && near(value(*q, "pedal_type"), float(int(PedalType::TS9))) &&
+                 near(value(*q, "rig_preset"), float(int(RigPreset::Tweed59))) && near(value(*q, "pedal_type"), float(int(PedalType::GreenOD9))) &&
                  near(value(*q, "gain"), 0.66f) && near(value(*q, "pedal_drive"), 0.77f));
-    amp(*q, RigPreset::AC30Chime); pedal(*q, PedalType::FuzzFace);
+    amp(*q, RigPreset::ClassA30Chime); pedal(*q, PedalType::RoundFuzzGe);
     reportResult("Loading restores the memories of the other models",
                  near(value(*q, "gain"), 0.2f) && near(value(*q, "pedal_drive"), 0.15f));
-    amp(*q, RigPreset::Tweed59); pedal(*q, PedalType::TS9);
+    amp(*q, RigPreset::Tweed59); pedal(*q, PedalType::GreenOD9);
     reportResult("Loaded active model keeps its values after a round trip",
                  near(value(*q, "gain"), 0.66f) && near(value(*q, "pedal_drive"), 0.77f));
 
@@ -863,10 +863,10 @@ void testPerModelMemory() {
         std::unique_ptr<juce::XmlElement> xml(juce::AudioProcessor::getXmlFromBinary(saved.getData(), int(saved.getSize())));
         if (auto* mem = xml->getChildByName(plugin_memory::ModelMemory::kNodeType)) xml->removeChildElement(mem, true);
         juce::MemoryBlock legacy; juce::AudioProcessor::copyXmlToBinary(*xml, legacy);
-        auto r = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto r = std::make_unique<VintampedAudioProcessor>();
         r->setStateInformation(legacy.getData(), int(legacy.getSize()));
         const bool active = near(value(*r, "gain"), 0.66f) && near(value(*r, "pedal_drive"), 0.77f);
-        amp(*r, RigPreset::AC30Chime); pedal(*r, PedalType::FuzzFace);
+        amp(*r, RigPreset::ClassA30Chime); pedal(*r, PedalType::RoundFuzzGe);
         reportResult("Old project without memory loads; others start at factory",
                      active && near(value(*r, "gain"), ac.gain) && near(value(*r, "pedal_drive"), 0.5f));
     }
@@ -875,14 +875,14 @@ void testPerModelMemory() {
     // message thread loads them, exactly like the same switch made in the menu.
     {
         auto render = [&](bool fromAudioThread) {
-            auto q = std::make_unique<WDFGuitarRigAudioProcessor>();
+            auto q = std::make_unique<VintampedAudioProcessor>();
             q->setPlayConfigDetails(1, 2, 48000, 128);
             q->prepareToPlay(48000, 128);
-            amp(*q, RigPreset::JCM800HighGain); set(*q, "gain", 0.9f); set(*q, "cab_type", 1.0f); set(*q, "master", 0.3f);
-            pedal(*q, PedalType::TS9); set(*q, "pedal_drive", 0.85f); set(*q, "pedal_bypass", 0.0f);
-            pedal(*q, PedalType::SD1); set(*q, "pedal_drive", 0.1f);
+            amp(*q, RigPreset::BritLeadHighGain); set(*q, "gain", 0.9f); set(*q, "cab_type", 1.0f); set(*q, "master", 0.3f);
+            pedal(*q, PedalType::GreenOD9); set(*q, "pedal_drive", 0.85f); set(*q, "pedal_bypass", 0.0f);
+            pedal(*q, PedalType::YellowAsymOD); set(*q, "pedal_drive", 0.1f);
             amp(*q, RigPreset::Blackface65); set(*q, "gain", 0.2f);
-            auto switchBoth = [&] { amp(*q, RigPreset::JCM800HighGain); pedal(*q, PedalType::TS9); };
+            auto switchBoth = [&] { amp(*q, RigPreset::BritLeadHighGain); pedal(*q, PedalType::GreenOD9); };
             if (fromAudioThread) { std::thread t(switchBoth); t.join(); } else { switchBoth(); }
             juce::AudioBuffer<float> b(2, 128); juce::MidiBuffer m; std::vector<float> out;
             for (int blk = 0; blk < 40; ++blk) {
@@ -912,39 +912,39 @@ void testPerModelMemory() {
     // Host switches the pedal/amp and automates a control before the message thread
     // runs: the automated value belongs to the incoming model (Codex review #70).
     {
-        auto r = std::make_unique<WDFGuitarRigAudioProcessor>();
-        pedal(*r, PedalType::TS9); set(*r, "pedal_drive", 0.9f);
-        amp(*r, RigPreset::AC30Chime); set(*r, "gain", 0.7f);
+        auto r = std::make_unique<VintampedAudioProcessor>();
+        pedal(*r, PedalType::GreenOD9); set(*r, "pedal_drive", 0.9f);
+        amp(*r, RigPreset::ClassA30Chime); set(*r, "gain", 0.7f);
         std::thread host([&] {
-            pedal(*r, PedalType::SD1); set(*r, "pedal_drive", 0.2f);
-            amp(*r, RigPreset::JCM800HighGain); set(*r, "master", 0.33f);
+            pedal(*r, PedalType::YellowAsymOD); set(*r, "pedal_drive", 0.2f);
+            amp(*r, RigPreset::BritLeadHighGain); set(*r, "master", 0.33f);
         });
         host.join();
         r->flushPendingModelSwitch();
         float remembered = 0.0f;
         reportResult("Control automated after a deferred pedal switch stays with the new pedal",
                      near(value(*r, "pedal_drive"), 0.2f) &&
-                     r->getModelMemory().rememberedPedalValue(int(PedalType::TS9), "pedal_drive", remembered) && near(remembered, 0.9f));
-        const auto jcm = dsp::circuits::getPresetConfig(RigPreset::JCM800HighGain);
+                     r->getModelMemory().rememberedPedalValue(int(PedalType::GreenOD9), "pedal_drive", remembered) && near(remembered, 0.9f));
+        const auto britLead = dsp::circuits::getPresetConfig(RigPreset::BritLeadHighGain);
         reportResult("Control automated after a deferred amp switch stays with the new amp",
-                     near(value(*r, "master"), 0.33f) && near(value(*r, "gain"), jcm.gain) &&
-                     r->getModelMemory().rememberedAmpValue(int(RigPreset::AC30Chime), "gain", remembered) && near(remembered, 0.7f) &&
-                     r->getModelMemory().rememberedAmpValue(int(RigPreset::AC30Chime), "master", remembered) &&
-                     near(remembered, dsp::circuits::getPresetConfig(RigPreset::AC30Chime).powerampMaster));
+                     near(value(*r, "master"), 0.33f) && near(value(*r, "gain"), britLead.gain) &&
+                     r->getModelMemory().rememberedAmpValue(int(RigPreset::ClassA30Chime), "gain", remembered) && near(remembered, 0.7f) &&
+                     r->getModelMemory().rememberedAmpValue(int(RigPreset::ClassA30Chime), "master", remembered) &&
+                     near(remembered, dsp::circuits::getPresetConfig(RigPreset::ClassA30Chime).powerampMaster));
         // A -> B -> A before the message thread runs: nothing is saved or loaded.
         set(*r, "pedal_drive", 0.44f);
-        std::thread back([&] { pedal(*r, PedalType::Bluesbreaker); pedal(*r, PedalType::SD1); });
+        std::thread back([&] { pedal(*r, PedalType::BritBluesOD); pedal(*r, PedalType::YellowAsymOD); });
         back.join();
         r->flushPendingModelSwitch();
         reportResult("Switch away and back before the message thread keeps the controls",
                      near(value(*r, "pedal_drive"), 0.44f) &&
-                     !r->getModelMemory().rememberedPedalValue(int(PedalType::Bluesbreaker), "pedal_drive", remembered));
+                     !r->getModelMemory().rememberedPedalValue(int(PedalType::BritBluesOD), "pedal_drive", remembered));
     }
 
     // Switching via host automation on a non-message thread is applied later on the
     // message thread, never inside processBlock().
     {
-        auto r = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto r = std::make_unique<VintampedAudioProcessor>();
         r->setPlayConfigDetails(1, 2, 48000.0, 128); r->prepareToPlay(48000.0, 128);
         amp(*r, RigPreset::Tweed59); set(*r, "gain", 0.8f); amp(*r, RigPreset::Blackface65);
         std::thread host([&] { amp(*r, RigPreset::Tweed59); });
@@ -987,7 +987,7 @@ int main() {
         std::cout << "Running testAPVTSStateSaveRestore()..." << std::endl;
         testAPVTSStateSaveRestore();
         testRestoredControlsSurviveAudio();
-        testRangemasterOriginalControlAndRelease();
+        testTrebleBoosterOriginalControlAndRelease();
         testOriginalDualChannels();
         testAmpChangeKeepsPedal();
         testPerModelMemory();

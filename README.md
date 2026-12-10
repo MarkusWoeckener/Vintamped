@@ -156,11 +156,11 @@ cmake --build build --target render_demo
 ```
 
 ### Erzeugte Audio-Dateien
-1. `output_bluesbreaker62.wav` – Brit KT66 Tremolo '62 (KT66 + GZ34)
+1. `output_brit_kt66_62.wav` – Brit KT66 Tremolo '62 (KT66 + GZ34)
 2. `output_tweed59.wav` – Tweed '59 4x10 (5F6-A + 5881)
 3. `output_blackface65.wav` – Blackface '65 Reverb (AB763, 6V6 + Bright-Cap)
-4. `output_jcm800.wav` – Brit Lead '81 (Werkspreset)
-5. `output_ac30.wav` – Class-A 30 Treble '63 (Class-A EL84, ohne Gegenkopplung)
+4. `output_brit_lead.wav` – Brit Lead '81 (Werkspreset)
+5. `output_class_a30.wav` – Class-A 30 Treble '63 (Class-A EL84, ohne Gegenkopplung)
 
 Die Dateinamen folgen noch den internen Codenamen (Umbenennung: Issue #80).
 

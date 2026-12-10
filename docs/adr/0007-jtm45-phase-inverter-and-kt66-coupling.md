@@ -4,7 +4,7 @@ Date: 2026-09-30
 Status: Accepted
 
 ## Context
-The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a heuristic sigmoid phase inverter (`PhaseInverterLTP`) with an arbitrary 38V clipping limit. To achieve full circuit authenticity, the phase inverter is replaced by a physical 12AX7 Long-Tailed Pair (LTP) solver (`PhaseInverterJTM45`) coupled dynamically to the KT66 push-pull grids.
+The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a heuristic sigmoid phase inverter (`PhaseInverterLTP`) with an arbitrary 38V clipping limit. To achieve full circuit authenticity, the phase inverter is replaced by a physical 12AX7 Long-Tailed Pair (LTP) solver (`PhaseInverterBritKT66`) coupled dynamically to the KT66 push-pull grids.
 
 ## Schematic Reference & Revision
 - **Primary Reference**: Marshall Amplification Ltd., JTM45 / Model 1962 "Tremolo 50W".
@@ -61,7 +61,7 @@ The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a h
    - Component time constants vs. composite circuit relaxation:
      - Isolated coupling highpass RC constant: $\tau_{\text{RC}} = R_g C_c = 220\,\text{k}\Omega \times 0.1\,\mu\text{F} = 22\,\text{ms}$.
      - Composite stage recovery in circuit (including $C_{g2}$ relaxation $\tau_{g2} = 100\,\text{ms}$ and B+ sag):
-       Observed dynamic recovery trajectory and node/charge balance verified against isolated test suite (`tests/test_jtm45_pi.cpp`, Test 5).
+       Observed dynamic recovery trajectory and node/charge balance verified against isolated test suite (`tests/test_brit_kt66_pi.cpp`, Test 5).
    - Dynamic load conductance $G_{\text{load}} = G_c \frac{G_g + g_g}{G_c + G_g + g_g}$ feeds directly into PI plate KCL, compressing plate voltage swing under heavy drive.
 6. **Power Supply Sag Coupling to PI Rail**:
    - In JTM45, Phase Inverter is fed from decoupled Node C ($10\,\text{k}\Omega$ drop resistor from screen rail, nominal $390\,\text{V}$ from $400\,\text{V}$ B+):
@@ -77,7 +77,7 @@ The Marshall JTM45 / Model 1962 "Bluesbreaker" power section previously used a h
 ## Consequences & Verification
 - Validated against Marshall original scan (title: "BASIC SCHEMATIC FOR MARSHALL TREM AMPS TYPES 1961, 1962, 1987/T", SHA-256 `c27eff23...`) and Fender Bassman 5F6-A scan (SHA-256 `5ad1f6e4...`).
 - Quiescent DC voltages match Marshall Valve Voltage Chart ($V_k \approx 42.76\,\text{V}$ vs 40V, $V_p \approx 254-262\,\text{V}$ vs 250V).
-- Two-sided frequency response bounds verified in `tests/test_jtm45_pi.cpp`.
+- Two-sided frequency response bounds verified in `tests/test_brit_kt66_pi.cpp`.
 - Stored charge, negative bias shift, observed product recovery trajectory, and independently verified node/charge balance documented.
 - Dynamic PI supply tracking verified in `tests/test_poweramps.cpp`: PI rail sags under load, and a constant static supply is strictly rejected.
 - Exact single grid voltage transfer verified: KT66 current equation receives solved $v_{\text{gk}}$ without duplicate non-linear compression.

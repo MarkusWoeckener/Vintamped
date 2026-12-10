@@ -3,6 +3,10 @@
   "suites": {
     "accuracy": [
       {
+        "name": "trademark_check",
+        "command": ["{python}", "tools/check_trademarks.py"]
+      },
+      {
         "name": "wdf_tests"
       },
       {
@@ -51,13 +55,13 @@
         "name": "mixer_coupling_tests"
       },
       {
-        "name": "jtm45_pi_tests"
+        "name": "brit_kt66_pi_tests"
       },
       {
-        "name": "jcm800_pi_tests"
+        "name": "brit_lead_pi_tests"
       },
       {
-        "name": "ac30_output_tests"
+        "name": "class_a30_output_tests"
       },
       {
         "name": "ab763_tests"
@@ -66,31 +70,31 @@
         "name": "ab763_channels_tests"
       },
       {
-        "name": "jcm800_2204_tests"
+        "name": "brit_lead_2204_tests"
       },
       {
-        "name": "jcm800_ot_core_tests"
+        "name": "brit_lead_ot_core_tests"
       },
       {
-        "name": "jcm800_supply_tests"
+        "name": "brit_lead_supply_tests"
       },
       {
         "name": "acoustic_feedback_tests"
       },
       {
-        "name": "rangemaster_network_tests"
+        "name": "treble_booster_network_tests"
       },
       {
-        "name": "bluesbreaker_tremolo_tests"
+        "name": "brit_kt66_tremolo_tests"
       },
       {
-        "name": "bluesbreaker_cabinet_tests",
+        "name": "open_back_alnico_cabinet_tests",
         "args": [
           "{outdir}"
         ],
         "post": [
           "{python}",
-          "tests/check_bluesbreaker_cabinet_response.py",
+          "tests/check_open_back_alnico_cabinet_response.py",
           "{outdir}"
         ]
       },
@@ -110,19 +114,19 @@
         "name": "triode_c1_tests"
       },
       {
-        "name": "bassman_pi_tests"
+        "name": "tweed_pi_tests"
       },
       {
-        "name": "bassman_v2_pi_tests"
+        "name": "tweed_v2_pi_tests"
       },
       {
-        "name": "bassman_coupling_tests"
+        "name": "tweed_coupling_tests"
       },
       {
-        "name": "bassman_input_tests"
+        "name": "tweed_input_tests"
       },
       {
-        "name": "bassman_supply_tests"
+        "name": "tweed_supply_tests"
       },
       {
         "name": "tetrode_5881_tests"
@@ -131,10 +135,10 @@
         "name": "tetrode_5881_fast_tests"
       },
       {
-        "name": "bassman_complete_tests"
+        "name": "tweed_complete_tests"
       },
       {
-        "name": "bassman_transformer_tests"
+        "name": "tweed_transformer_tests"
       }
     ],
     "plugin": [

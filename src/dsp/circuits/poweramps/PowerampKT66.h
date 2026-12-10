@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PowerampBase.h"
-#include "PhaseInverterJTM45.h"
+#include "PhaseInverterBritKT66.h"
 #include "OutputTransformerFluxCore.h"
 #include <algorithm>
 #include <cmath>
@@ -154,8 +154,8 @@ public:
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // Diagnostics / sub-component access
-    [[nodiscard]] const PhaseInverterJTM45& getPhaseInverter() const noexcept { return phaseInverter_; }
-    [[nodiscard]] PhaseInverterJTM45& getPhaseInverter() noexcept { return phaseInverter_; }
+    [[nodiscard]] const PhaseInverterBritKT66& getPhaseInverter() const noexcept { return phaseInverter_; }
+    [[nodiscard]] PhaseInverterBritKT66& getPhaseInverter() noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
     [[nodiscard]] const OutputTransformerFluxCore& getTransformer() const noexcept { return transformer_; }
     [[nodiscard]] const NFBNetwork& getNFB() const noexcept { return nfb_; }
@@ -237,7 +237,7 @@ public:
     float sagAmount_ = 1.0f;
     float prevSecOut_ = 0.0f;
 
-    PhaseInverterJTM45 phaseInverter_;
+    PhaseInverterBritKT66 phaseInverter_;
     PowerSupplySag sag_{400.0f, 0.15f, 0.015f, 0.100f};
     OutputTransformerFluxCore transformer_{kPrimaryImpedance, 8.0f, kPrimaryInductance, coreKneeFluxLinkage()};
     NFBNetwork nfb_{0.075f, 0.25f};

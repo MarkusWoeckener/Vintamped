@@ -231,7 +231,7 @@ void testToneStackFrequencyResponse() {
 
     // 2.1 Mid-Scoop Notch verification (~500 - 800 Hz) for Marshall & Fender
     {
-        dsp::circuits::ToneStack ts{dsp::circuits::ToneStackType::Marshall};
+        dsp::circuits::ToneStack ts{dsp::circuits::ToneStackType::Brit};
         ts.prepare(sampleRate);
         ts.setTreble(0.5f);
         ts.setMiddle(0.5f);
@@ -256,7 +256,7 @@ void testToneStackFrequencyResponse() {
 
     // 2.2 Treble Cut vs. Treble Boost @ 5 kHz (> 10 dB difference)
     {
-        dsp::circuits::ToneStack ts{dsp::circuits::ToneStackType::Marshall};
+        dsp::circuits::ToneStack ts{dsp::circuits::ToneStackType::Brit};
         ts.prepare(sampleRate);
         ts.setBass(0.5f);
         ts.setMiddle(0.5f);
@@ -282,7 +282,7 @@ void testToneStackFrequencyResponse() {
 
     // 2.3 Bass Cut vs. Bass Boost @ 100 Hz (> 10 dB difference)
     {
-        dsp::circuits::ToneStack ts{dsp::circuits::ToneStackType::Marshall};
+        dsp::circuits::ToneStack ts{dsp::circuits::ToneStackType::Brit};
         ts.prepare(sampleRate);
         ts.setTreble(0.5f);
         ts.setMiddle(0.5f);
@@ -308,7 +308,7 @@ void testToneStackFrequencyResponse() {
 
     // 2.4 Mid Cut vs. Mid Boost @ 600 Hz
     {
-        dsp::circuits::ToneStack ts{dsp::circuits::ToneStackType::Marshall};
+        dsp::circuits::ToneStack ts{dsp::circuits::ToneStackType::Brit};
         ts.prepare(sampleRate);
         ts.setTreble(0.5f);
         ts.setBass(0.5f);
@@ -334,28 +334,28 @@ void testToneStackFrequencyResponse() {
 
     // 2.5 Multi-Model Type Verification: Fender 5F6-A & Vox AC30
     {
-        dsp::circuits::ToneStack tsFender{dsp::circuits::ToneStackType::Fender};
-        tsFender.prepare(sampleRate);
-        tsFender.setTreble(0.5f);
-        tsFender.setMiddle(0.5f);
-        tsFender.setBass(0.5f);
+        dsp::circuits::ToneStack tsTweed{dsp::circuits::ToneStackType::Tweed};
+        tsTweed.prepare(sampleRate);
+        tsTweed.setTreble(0.5f);
+        tsTweed.setMiddle(0.5f);
+        tsTweed.setBass(0.5f);
 
-        const double fenderScoopGain = measureSineGainDb(500.0, sampleRate, 100, 50, [&](float x) { return tsFender.processSample(x); });
-        const double fenderHighGain = measureSineGainDb(5000.0, sampleRate, 100, 50, [&](float x) { return tsFender.processSample(x); });
+        const double tweedScoopGain = measureSineGainDb(500.0, sampleRate, 100, 50, [&](float x) { return tsTweed.processSample(x); });
+        const double tweedHighGain = measureSineGainDb(5000.0, sampleRate, 100, 50, [&](float x) { return tsTweed.processSample(x); });
 
-        dsp::circuits::ToneStack tsVox{dsp::circuits::ToneStackType::Vox};
-        tsVox.prepare(sampleRate);
-        tsVox.setTreble(0.5f);
-        tsVox.setMiddle(0.5f);
-        tsVox.setBass(0.5f);
+        dsp::circuits::ToneStack tsClassA30{dsp::circuits::ToneStackType::ClassA30};
+        tsClassA30.prepare(sampleRate);
+        tsClassA30.setTreble(0.5f);
+        tsClassA30.setMiddle(0.5f);
+        tsClassA30.setBass(0.5f);
 
-        const double voxScoopGain = measureSineGainDb(800.0, sampleRate, 100, 50, [&](float x) { return tsVox.processSample(x); });
-        const double voxHighGain = measureSineGainDb(5000.0, sampleRate, 100, 50, [&](float x) { return tsVox.processSample(x); });
+        const double classA30ScoopGain = measureSineGainDb(800.0, sampleRate, 100, 50, [&](float x) { return tsClassA30.processSample(x); });
+        const double classA30HighGain = measureSineGainDb(5000.0, sampleRate, 100, 50, [&](float x) { return tsClassA30.processSample(x); });
 
-        const bool passModels = (fenderHighGain > fenderScoopGain) && (voxHighGain > voxScoopGain);
+        const bool passModels = (tweedHighGain > tweedScoopGain) && (classA30HighGain > classA30ScoopGain);
         std::ostringstream msg;
-        msg << "Fender (500Hz: " << fenderScoopGain << " dB, 5kHz: " << fenderHighGain << " dB) | Vox (800Hz: "
-            << voxScoopGain << " dB, 5kHz: " << voxHighGain << " dB)";
+        msg << "Fender (500Hz: " << tweedScoopGain << " dB, 5kHz: " << tweedHighGain << " dB) | Vox (800Hz: "
+            << classA30ScoopGain << " dB, 5kHz: " << classA30HighGain << " dB)";
         reportResult("Fender 5F6-A & Vox AC30 Preset Frequency Shaping", passModels, msg.str());
     }
 }
@@ -378,7 +378,7 @@ void testPreampToneStackIntegration() {
     };
     preamp.prepare(sampleRate);
 
-    dsp::circuits::ToneStack toneStack{dsp::circuits::ToneStackType::Marshall};
+    dsp::circuits::ToneStack toneStack{dsp::circuits::ToneStackType::Brit};
     toneStack.prepare(sampleRate);
 
     // 3.1 Direct Cascaded Processing: Small-Signal (100 mV) & High Overdrive (1.0 V)

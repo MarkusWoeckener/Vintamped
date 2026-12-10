@@ -82,12 +82,12 @@ int main() {
     std::cout << "=== Output calibration (#56/#57) ===\n";
     struct C { CabType cab; const char* name; const char* csv; int n; };
     const C cabs[] = {
-        {CabType::Deluxe1x12, "Deluxe 1x C12N", "deluxe-cabinet/jensen-c12n-8ohm-response.csv", 1},
+        {CabType::Blackface1x12, "Deluxe 1x C12N", "deluxe-cabinet/jensen-c12n-8ohm-response.csv", 1},
         {CabType::Tweed4x10, "Tweed 4x P10Q", "bassman-cabinet/jensen-p10q-8ohm-response.csv", 4},
-        {CabType::Greenback4x12, "Greenback 4x G12M", "greenback-cabinet/celestion-g12m-greenback-8ohm-response.csv", 4},
+        {CabType::Brit25W4x12, "Greenback 4x G12M", "greenback-cabinet/celestion-g12m-greenback-8ohm-response.csv", 4},
         {CabType::BlueAlnico2x12, "AC30 2x Blue", "celestion-blue-response.csv", 2},
-        {CabType::Vintage30_4x12, "4x V30", "v30-cabinet/celestion-v30-8ohm-response.csv", 4},
-        {CabType::BluesbreakerAlnico2x12, "Bluesbreaker 2x Blue", "celestion-blue-response.csv", 2},
+        {CabType::Brit60W4x12, "4x V30", "v30-cabinet/celestion-v30-8ohm-response.csv", 4},
+        {CabType::OpenBackAlnico2x12, "Bluesbreaker 2x Blue", "celestion-blue-response.csv", 2},
     };
     for (const auto& c : cabs) {
         const auto a = RigManager::cabAcoustics(c.cab);
@@ -104,19 +104,19 @@ int main() {
 
     struct A { const char* name; RigPreset p; bool el34_100; double zLoad; CabType cab; };
     const A amps[] = {
-        {"AB763", RigPreset::Blackface65, false, 8, CabType::Deluxe1x12},
+        {"AB763", RigPreset::Blackface65, false, 8, CabType::Blackface1x12},
         {"Bassman 5F6-A", RigPreset::Tweed59, false, 2, CabType::Tweed4x10},
-        {"JTM45", RigPreset::Bluesbreaker62, false, 8, CabType::BluesbreakerAlnico2x12},
-        {"AC30", RigPreset::AC30Chime, false, 8, CabType::BlueAlnico2x12},
-        {"JCM800 2204", RigPreset::JCM800HighGain, false, 8, CabType::Vintage30_4x12},
-        {"JCM800 2203", RigPreset::JCM800HighGain, true, 8, CabType::Vintage30_4x12},
+        {"BritKT66", RigPreset::BritKT66_62, false, 8, CabType::OpenBackAlnico2x12},
+        {"ClassA30", RigPreset::ClassA30Chime, false, 8, CabType::BlueAlnico2x12},
+        {"JCM800 2204", RigPreset::BritLeadHighGain, false, 8, CabType::Brit60W4x12},
+        {"JCM800 2203", RigPreset::BritLeadHighGain, true, 8, CabType::Brit60W4x12},
     };
     // Function-level: the load follows the active power stage, also in a modular rig
     // (6L6 stage behind a non-Bassman preamp still drives its 2-ohm secondary).
     {
         auto rig = std::make_unique<RigManager>();
         rig->prepare(48000, 128);
-        rig->setCustomRig(PedalType::None, PreampType::JCM800, PowerampType::_6L6_45W);
+        rig->setCustomRig(PedalType::None, PreampType::BritLead, PowerampType::_6L6_45W);
         rig->setCabType(CabType::Tweed4x10);
         const double g = rig->acousticOutputGain();
         const double expect = RigManager::cabAcousticGain(CabType::Tweed4x10) * 2.0;
@@ -152,11 +152,11 @@ int main() {
         }
         return fundamental(y, 24000, 440.0, 48000.0);
     };
-    const double bassman = fullPower(RigPreset::Tweed59);
-    const double deluxe = fullPower(RigPreset::Blackface65);
+    const double tweed = fullPower(RigPreset::Tweed59);
+    const double blackface = fullPower(RigPreset::Blackface65);
     std::ostringstream m;
-    m << "Bassman - AB763 at full power = " << 20 * std::log10(bassman / deluxe) << " dB (ratings: +4.9 dB)";
-    report(bassman > deluxe, "Bassman louder than Deluxe Reverb at full power", m.str());
+    m << "Bassman - AB763 at full power = " << 20 * std::log10(tweed / blackface) << " dB (ratings: +4.9 dB)";
+    report(tweed > blackface, "Bassman louder than Deluxe Reverb at full power", m.str());
 
     std::cout << "OUTPUT CALIBRATION SUMMARY: " << failures << " FAILED\n";
     return failures == 0 ? 0 : 1;

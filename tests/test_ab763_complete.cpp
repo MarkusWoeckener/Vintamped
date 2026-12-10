@@ -67,8 +67,8 @@ struct SupplyReference {
         std::array<double, 4> ic{};
         for (int k = 0; k < 4; ++k) ic[k] = 2 * fs * cap[k] * (y[k] - v[k]) - i[k];
         const double ac = p.highVoltageRms * std::sqrt(2.0) * p.mainsRms / 117.0 * std::sin(phase + 2 * kPi * p.mainsHz / fs);
-        const double rect = pa::BassmanPowerSupply::gz34Anode(ac - y[0], p.windingResistance).current +
-                            pa::BassmanPowerSupply::gz34Anode(-ac - y[0], p.windingResistance).current;
+        const double rect = pa::TweedPowerSupply::gz34Anode(ac - y[0], p.windingResistance).current +
+                            pa::TweedPowerSupply::gz34Anode(-ac - y[0], p.windingResistance).current;
         return {ic[0] - rect + y[4] + L.plate,
                 ic[1] - y[4] + (y[1] - y[2]) / 10e3 + L.screen,
                 ic[2] + (y[2] - y[1]) / 10e3 + (y[2] - y[3]) / 10e3 + L.phaseInverter,
@@ -525,7 +525,7 @@ void testRouting() {
     rig->prepare(48000.0, 128);
     rig->setRigPreset(RigPreset::Blackface65);
     check(rig->isCompleteAB763(), "Factory preset '65 Blackface uses the complete AB763 path");
-    rig->setCustomRig(PedalType::TS9, PreampType::BlackfaceAB763, PowerampType::_6V6_22W);
+    rig->setCustomRig(PedalType::GreenOD9, PreampType::BlackfaceAB763, PowerampType::_6V6_22W);
     check(rig->isCompleteAB763(), "Modular routing AB763 preamp + 6V6 uses the complete AB763 path");
     rig->setCustomRig(PedalType::None, PreampType::BlackfaceAB763, PowerampType::EL34_100W);
     check(!rig->isCompleteAB763(), "AB763 preamp + EL34 stays modular (coupled preamp into generic stage)");

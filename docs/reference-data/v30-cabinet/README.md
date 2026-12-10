@@ -1,4 +1,4 @@
-# Vintage30_4x12: Celestion Vintage 30 manufacturer-curve proxy (#20)
+# Brit60W4x12: Celestion Vintage 30 manufacturer-curve proxy (#20)
 
 `src/dsp/convolver/DriverProxyCabinet.h` replaces the former synthetic V30 response
 (damped sine "SM57/R121" heuristic) with Celestion's published 8-ohm frequency
@@ -21,14 +21,14 @@ enclosure and not a room response. Decision: #19 (no licensed or purchased IRs).
 (13 horizontal lines 110..50 dB, decade lines 20 Hz/200 Hz/2 kHz/20 kHz).
 Per column the mean y of clearly red pixels is taken, followed continuously from the
 left edge so legend and axis text are ignored. One pixel is about 0.2 dB vertically.
-`python tools/digitize_celestion_chart.py docs/reference-data/v30-cabinet` resamples the
+`python tools/digitize_speaker_chart.py docs/reference-data/v30-cabinet` resamples the
 trace onto Jensen's 121-point log grid (20 Hz–20 kHz) → `celestion-v30-8ohm-response.csv`.
 
 ## Generator (shared by #21)
 
 `python tools/generate_driver_proxy_cabinets.py` writes all four driver tables into
 `src/dsp/convolver/DriverProxyCabinetData.h`. `DriverProxyCabinet::generate()` works
-exactly like `BassmanCabinet`: target magnitude relative to 1 kHz, 12 dB/oct below
+exactly like `Tweed4x10Cabinet`: target magnitude relative to 1 kHz, 12 dB/oct below
 20 Hz and 24 dB/oct above 20 kHz, minimum phase via real cepstrum (65536-point FFT),
 2048 samples at 48 kHz (42.7 ms, scaled with the host rate), 5.3 ms cosine tail
 taper, unity at 1 kHz. Generated at prepare time in the host rate; no resampling.

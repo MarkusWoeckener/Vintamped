@@ -93,7 +93,7 @@ void testSubsampled16SampleInterval() {
     constexpr double sampleRate = 48000.0;
     dsp::circuits::RigManager rig;
     rig.prepare(sampleRate, 64);
-    rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+    rig.setRigPreset(dsp::circuits::RigPreset::BritKT66_62);
 
     // Initial parameters
     rig.setGain(0.2f);
@@ -142,7 +142,7 @@ void testZipperNoiseElimination() {
     // 1. Process with Smoothed Automation
     dsp::circuits::RigManager rigSmoothed;
     rigSmoothed.prepare(sampleRate, 64);
-    rigSmoothed.setRigPreset(dsp::circuits::RigPreset::JCM800HighGain);
+    rigSmoothed.setRigPreset(dsp::circuits::RigPreset::BritLeadHighGain);
     rigSmoothed.setCabBypass(true);
 
     std::vector<float> outputSmoothed = input;
@@ -194,11 +194,11 @@ void testAllPresetsDynamicAutomation() {
     rig.prepare(sampleRate, 64);
 
     const std::array<dsp::circuits::RigPreset, 5> presets = {
-        dsp::circuits::RigPreset::Bluesbreaker62,
+        dsp::circuits::RigPreset::BritKT66_62,
         dsp::circuits::RigPreset::Tweed59,
         dsp::circuits::RigPreset::Blackface65,
-        dsp::circuits::RigPreset::JCM800HighGain,
-        dsp::circuits::RigPreset::AC30Chime
+        dsp::circuits::RigPreset::BritLeadHighGain,
+        dsp::circuits::RigPreset::ClassA30Chime
     };
 
     bool allPassed = true;
@@ -237,7 +237,7 @@ void testPedalToneSmoothingInputCoupling() {
     constexpr double sampleRate = 48000.0;
     dsp::circuits::RigManager rig;
     rig.prepare(sampleRate, 128);
-    rig.setPedalType(dsp::circuits::PedalType::Bluesbreaker);
+    rig.setPedalType(dsp::circuits::PedalType::BritBluesOD);
     rig.setPedalBypass(false);
     rig.setPedalTone(0.5f);
     rig.setPedalLevel(1.0f);

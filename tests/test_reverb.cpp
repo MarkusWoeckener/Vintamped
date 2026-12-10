@@ -183,9 +183,9 @@ void testConvolverZeroLatencyAndDispersion() {
                  "Measured Arrival = " + std::to_string(delayMs) + " ms, Peak Amp = " + std::to_string(peakAmp));
 
     // 3. Tank Model Switching (2-Spring vs 3-Spring):
-    tank.setTankType(dsp::circuits::ReverbType::Accutronics_9AB3C1B);
+    tank.setTankType(dsp::circuits::ReverbType::Tank9AB3C1B);
     reportResult("Tank Model Switch to 9AB3C1B",
-                 tank.getTankType() == dsp::circuits::ReverbType::Accutronics_9AB3C1B);
+                 tank.getTankType() == dsp::circuits::ReverbType::Tank9AB3C1B);
 }
 
 // =============================================================================
@@ -301,11 +301,11 @@ void testRigManagerIntegration() {
     const auto bfType = rig.getReverbType();
 
     reportResult("Blackface '65 Default Reverb Active (mix = 0.25)",
-                 (std::abs(bfMix - 0.25f) < 0.01f && std::abs(bfDwell - 0.50f) < 0.01f && bfType == dsp::circuits::ReverbType::Accutronics_4AB3C1B),
+                 (std::abs(bfMix - 0.25f) < 0.01f && std::abs(bfDwell - 0.50f) < 0.01f && bfType == dsp::circuits::ReverbType::Tank4AB3C1B),
                  "Mix = " + std::to_string(bfMix) + ", Dwell = " + std::to_string(bfDwell));
 
     // 2. Other presets default to Reverb bypassed (mix = 0.0)
-    rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+    rig.setRigPreset(dsp::circuits::RigPreset::BritKT66_62);
     const float bbMix = rig.getReverbMix();
     reportResult("Bluesbreaker '62 Default Reverb Bypassed (mix = 0.0)",
                  (bbMix == 0.0f),

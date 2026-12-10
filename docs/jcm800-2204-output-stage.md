@@ -1,7 +1,7 @@
 # JCM800 2204 Endstufe (50 W, 2x EL34) — Quellen und Werte
 
 Ticket #24. Markus hat am 2026-12-08 den 2204 als JCM800-Referenz gewählt. Code:
-`src/dsp/circuits/poweramps/PowerampEL34_2204.h`, Tests: `tests/test_jcm800_2204.cpp`.
+`src/dsp/circuits/poweramps/PowerampEL34_2204.h`, Tests: `tests/test_brit_lead_2204.cpp`.
 
 ## Quellen
 
@@ -39,7 +39,7 @@ Ticket #24. Markus hat am 2026-12-08 den 2204 als JCM800-Referenz gewählt. Code
 
 ## Übertragerkern beider JCM800-Endstufen (#29)
 
-Ein Übertragerkern sättigt bei einem festen magnetischen Fluss, nicht bei einer festen Spannung. Der Fluss ist das Zeitintegral der Anode-Anode-Spannung; bei gleicher Leistung halbiert er sich mit jeder Oktave nach oben. Code: `src/dsp/circuits/poweramps/OutputTransformerFluxCore.h`, Tests: `tests/test_jcm800_ot_core.cpp`.
+Ein Übertragerkern sättigt bei einem festen magnetischen Fluss, nicht bei einer festen Spannung. Der Fluss ist das Zeitintegral der Anode-Anode-Spannung; bei gleicher Leistung halbiert er sich mit jeder Oktave nach oben. Code: `src/dsp/circuits/poweramps/OutputTransformerFluxCore.h`, Tests: `tests/test_brit_lead_ot_core.cpp`.
 
 Modell: Die Röhren speisen einen Differenzstrom in Zaa; parallel dazu liegt der Magnetisierungszweig iM(λ) = λ/Lp · (1 + (λ/λKnie)^8). Er wird je Sample mit der Trapezregel und dem Newton-Verfahren gelöst. Der 16-kHz-Tiefpass bleibt wie bisher.
 

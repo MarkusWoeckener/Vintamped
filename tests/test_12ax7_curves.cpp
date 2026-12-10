@@ -51,7 +51,7 @@ bool valid(double current, double gm, double gp) {
 }
 
 int main() {
-    dsp::wdf::Triode2DLUT tube(dsp::wdf::makeGE12AX7Params());
+    dsp::wdf::Triode2DLUT tube(dsp::wdf::makeDataSheet12AX7Params());
     int failures = 0;
     double worstRelative = 0, worstAbsolute = 0, lowCurrentWorst = 0;
     std::cout << std::setprecision(12);
@@ -85,7 +85,7 @@ int main() {
                   << " rp=" << 1/gp << " pass=" << pass << std::endl;
     }
     int badGrid = 0;
-    const auto& grid = dsp::wdf::Triode2DLUT::getSharedTableGE12AX7().table;
+    const auto& grid = dsp::wdf::Triode2DLUT::getSharedTableDataSheet12AX7().table;
     for (int g = 0; g < 256; ++g) for (int a = 0; a < 256; ++a) {
         double current, gm, gp;
         tube.lookupIaAndDerivativesDouble(-30.+36.*g/255.,500.*a/255.,current,gm,gp);

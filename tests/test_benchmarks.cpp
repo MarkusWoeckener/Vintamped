@@ -26,11 +26,11 @@ struct RigInfo {
 };
 
 const std::array<RigInfo, 5> kRigs = {{
-    { RigPreset::Bluesbreaker62, "Bluesbreaker '62" },
+    { RigPreset::BritKT66_62, "Bluesbreaker '62" },
     { RigPreset::Tweed59,        "Tweed '59" },
     { RigPreset::Blackface65,    "Blackface '65" },
-    { RigPreset::JCM800HighGain, "JCM800 High Gain" },
-    { RigPreset::AC30Chime,      "AC30 Chime" }
+    { RigPreset::BritLeadHighGain, "JCM800 High Gain" },
+    { RigPreset::ClassA30Chime,      "AC30 Chime" }
 }};
 
 struct BenchmarkResult {
@@ -196,7 +196,7 @@ void runBenchmark2(BenchmarkResult& result) {
 
     for (size_t bs : blockSizes) {
         rig->prepare(sampleRate, bs);
-        rig->setRigPreset(RigPreset::JCM800HighGain);
+        rig->setRigPreset(RigPreset::BritLeadHighGain);
 
         std::vector<float> block(bs, 0.1f);
         size_t numBlocks = totalSamples / bs;

@@ -25,7 +25,7 @@ R18 PIR P1 100k
 R19 PIR P2 100k
 a1 %vd(G1 K) %vd(P1 K) %id(P1 K) ge
 a2 %vd(G2 K) %vd(P2 K) %id(P2 K) ge
-.model ge table2d (offset=0.0 gain=1 order=2 file="ge12ax7.tbl")
+.model ge table2d (offset=0.0 gain=1 order=2 file="data_sheet_12ax7.tbl")
 BG1 G1 K I={{max(V(G1,K),0)**2/1000}}
 BG2 G2 K I={{max(V(G2,K),0)**2/1000}}
 C6 P1 U1 0.15u

@@ -7,7 +7,7 @@
 //
 //   amp    every factory rig preset, no pedal (steady state)
 //   chain  each of the five pedals, active, in front of the most expensive
-//          amp (Tweed Bassman 5F6-A, see tools/ci/cpu-baseline-windows.json)
+//          amp (Tweed '59 4x10 (5F6-A), see tools/ci/cpu-baseline-windows.json)
 //   events every factory rig with deterministic hard knob jumps (gain, tone
 //          stack, master, sag) and preset / pedal topology switches; the worst
 //          block in a short window after each event is reported per event type,
@@ -55,11 +55,11 @@ struct Model {
 };
 
 constexpr std::array<Model, 5> kModels = {{
-    {RigPreset::Blackface65, "blackface_ab763", "Blackface Deluxe AB763"},
-    {RigPreset::Tweed59, "tweed_bassman_5f6a", "Tweed Bassman 5F6-A"},
-    {RigPreset::Bluesbreaker62, "bluesbreaker_1962", "Bluesbreaker 1962"},
-    {RigPreset::AC30Chime, "ac30_top_boost", "AC30 Top Boost"},
-    {RigPreset::JCM800HighGain, "jcm800_2204", "JCM800 2204"},  // preset uses the 2204 since #24
+    {RigPreset::Blackface65, "blackface_ab763", "Blackface '65 Reverb (AB763)"},
+    {RigPreset::Tweed59, "tweed_5f6a", "Tweed '59 4x10 (5F6-A)"},
+    {RigPreset::BritKT66_62, "brit_kt66_62", "Brit KT66 Tremolo '62"},
+    {RigPreset::ClassA30Chime, "class_a30_tone_unit", "Class-A 30 Treble '63"},
+    {RigPreset::BritLeadHighGain, "brit_lead_2204", "Brit Lead '81 (2204)"},  // preset uses the 2204 since #24
 }};
 
 struct Pedal {
@@ -69,20 +69,20 @@ struct Pedal {
 };
 
 constexpr std::array<Pedal, 5> kPedals = {{
-    {PedalType::Bluesbreaker, "bluesbreaker_pedal", "Bluesbreaker pedal"},
-    {PedalType::TS9, "ts9", "TS9"},
-    {PedalType::SD1, "sd1", "SD-1"},
-    {PedalType::FuzzFace, "fuzz_face", "Fuzz Face"},
+    {PedalType::BritBluesOD, "brit_blues_od_pedal", "Brit Blues OD"},
+    {PedalType::GreenOD9, "green_od9", "Green OD 9"},
+    {PedalType::YellowAsymOD, "yellow_asym_od", "Yellow Asym OD"},
+    {PedalType::RoundFuzzGe, "round_fuzz_ge", "Round Fuzz Ge"},
     {PedalType::TrebleBooster, "treble_booster", "Treble Booster"},
 }};
 
 // Most expensive amp in the 0.9.20 baseline (mean ~60 % above the next one).
 // Fixed rather than picked at runtime so that chain ids stay stable for the
 // baseline comparison.
-constexpr size_t kChainAmp = 1;  // Tweed Bassman 5F6-A
+constexpr size_t kChainAmp = 1;  // Tweed '59 4x10 (5F6-A)
 
 // Amps whose solver work grows most with drive level (#66): full drive runs.
-constexpr std::array<size_t, 2> kHotAmps = {1, 0};  // Tweed Bassman 5F6-A, Blackface AB763
+constexpr std::array<size_t, 2> kHotAmps = {1, 0};  // Tweed '59 4x10 (5F6-A), Blackface AB763
 
 constexpr int kBlock = 128;
 
@@ -137,7 +137,7 @@ double calibrationMs() {
     return best;
 }
 
-void setParam(WDFGuitarRigAudioProcessor& p, const char* id, float value) {
+void setParam(VintampedAudioProcessor& p, const char* id, float value) {
     if (auto* param = p.getAPVTS().getParameter(id))
         param->setValueNotifyingHost(param->convertTo0to1(value));
 }
@@ -167,7 +167,7 @@ constexpr int kEventCycles = static_cast<int>(kPedals.size());
 // end stops (1 in even cycles, 0 in odd ones). The pedal switched in cycles
 // through all five pedals. The preset switch goes to the next factory preset
 // and back. Fully deterministic.
-void applyEvent(WDFGuitarRigAudioProcessor& p, size_t modelIndex, Slot slot, int k) {
+void applyEvent(VintampedAudioProcessor& p, size_t modelIndex, Slot slot, int k) {
     const float v = (k % 2 == 0) ? 1.0f : 0.0f;
     switch (slot) {
         case SGain:
@@ -216,7 +216,7 @@ struct RunStats {
 
 RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
     const double sr = sc.sampleRate;
-    auto proc = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto proc = std::make_unique<VintampedAudioProcessor>();
     proc->setPlayConfigDetails(1, 2, sr, kBlock);
     proc->prepareToPlay(sr, kBlock);
     setParam(*proc, "rig_preset", static_cast<float>(static_cast<int>(kModels[sc.model].preset)));

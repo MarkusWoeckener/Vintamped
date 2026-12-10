@@ -36,10 +36,10 @@ void testEmbeddedCabinetIRs() {
     std::cout << "\n--- Test 1: Embedded Reference Cabinet IRs ---\n";
 
     const std::array<dsp::circuits::CabType, 5> cabs = {
-        dsp::circuits::CabType::Greenback4x12,
+        dsp::circuits::CabType::Brit25W4x12,
         dsp::circuits::CabType::Tweed4x10,
-        dsp::circuits::CabType::Deluxe1x12,
-        dsp::circuits::CabType::Vintage30_4x12,
+        dsp::circuits::CabType::Blackface1x12,
+        dsp::circuits::CabType::Brit60W4x12,
         dsp::circuits::CabType::BlueAlnico2x12
     };
 
@@ -78,7 +78,7 @@ void testMonoInStereoOutConvolution() {
 
     dsp::circuits::RigManager rig;
     rig.prepare(sampleRate, 64);
-    rig.setRigPreset(dsp::circuits::RigPreset::AC30Chime);
+    rig.setRigPreset(dsp::circuits::RigPreset::ClassA30Chime);
     rig.setCabBypass(false);
 
     std::vector<float> inputMono(numSamples);
@@ -138,7 +138,7 @@ void testCabBypassStereoPassThrough() {
 
     dsp::circuits::RigManager rig;
     rig.prepare(sampleRate, 64);
-    rig.setRigPreset(dsp::circuits::RigPreset::JCM800HighGain);
+    rig.setRigPreset(dsp::circuits::RigPreset::BritLeadHighGain);
     rig.setCabBypass(true);
 
     std::vector<float> inputMono(numSamples, 0.1f);

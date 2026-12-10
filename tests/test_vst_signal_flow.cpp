@@ -102,11 +102,11 @@ int main() {
         rig.prepare(kSampleRate, 64);
 
         const dsp::circuits::RigPreset presets[] = {
-            dsp::circuits::RigPreset::Bluesbreaker62,
+            dsp::circuits::RigPreset::BritKT66_62,
             dsp::circuits::RigPreset::Tweed59,
             dsp::circuits::RigPreset::Blackface65,
-            dsp::circuits::RigPreset::JCM800HighGain,
-            dsp::circuits::RigPreset::AC30Chime
+            dsp::circuits::RigPreset::BritLeadHighGain,
+            dsp::circuits::RigPreset::ClassA30Chime
         };
         const char* presetNames[] = {
             "'62 Bluesbreaker",
@@ -154,11 +154,11 @@ int main() {
         rig.prepare(kSampleRate, 64);
 
         const dsp::circuits::RigPreset presets[] = {
-            dsp::circuits::RigPreset::Bluesbreaker62,
+            dsp::circuits::RigPreset::BritKT66_62,
             dsp::circuits::RigPreset::Tweed59,
             dsp::circuits::RigPreset::Blackface65,
-            dsp::circuits::RigPreset::JCM800HighGain,
-            dsp::circuits::RigPreset::AC30Chime
+            dsp::circuits::RigPreset::BritLeadHighGain,
+            dsp::circuits::RigPreset::ClassA30Chime
         };
         const char* presetNames[] = {
             "'62 Bluesbreaker (KT66)",
@@ -210,7 +210,7 @@ int main() {
 
         // Low Gain Clean Test (JTM45 / Bluesbreaker with gain = 0.05)
         rig.reset();
-        rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+        rig.setRigPreset(dsp::circuits::RigPreset::BritKT66_62);
         rig.setGain(0.05f);
         rig.setMaster(0.50f);
 
@@ -223,7 +223,7 @@ int main() {
 
         // High Gain Crunch/Lead Test (JCM800 with gain = 1.0)
         rig.reset();
-        rig.setRigPreset(dsp::circuits::RigPreset::JCM800HighGain);
+        rig.setRigPreset(dsp::circuits::RigPreset::BritLeadHighGain);
         rig.setGain(1.0f);
         rig.setMaster(0.85f);
 
@@ -253,7 +253,7 @@ int main() {
     {
         dsp::circuits::RigManager rig;
         rig.prepare(kSampleRate, 64);
-        rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+        rig.setRigPreset(dsp::circuits::RigPreset::BritKT66_62);
         rig.setGain(0.30f); // Clean base amp
 
         const auto inputSignal = generateSine(330.0, 0.20, 0.4f);
@@ -270,7 +270,7 @@ int main() {
 
         // 2. With Bluesbreaker Pedal Active (4x 1N4148 diodes conducting)
         rig.reset();
-        rig.setPedalType(dsp::circuits::PedalType::Bluesbreaker);
+        rig.setPedalType(dsp::circuits::PedalType::BritBluesOD);
         rig.setPedalDrive(0.85f);
         rig.setPedalTone(0.60f);
         rig.setPedalLevel(0.80f);
@@ -302,7 +302,7 @@ int main() {
     {
         dsp::circuits::RigManager rig;
         rig.prepare(kSampleRate, 64);
-        rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+        rig.setRigPreset(dsp::circuits::RigPreset::BritKT66_62);
         rig.setGain(0.15f); // Clean base amp setting for linear EQ range measurement
 
         // Bass test @ 100 Hz

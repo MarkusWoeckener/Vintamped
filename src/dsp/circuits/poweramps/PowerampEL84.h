@@ -1,8 +1,8 @@
 #pragma once
 
-#include "AC30PhaseInverter.h"
-#include "AC30PowerSupply.h"
-#include "EL84Mullard.h"
+#include "ClassA30PhaseInverter.h"
+#include "ClassA30PowerSupply.h"
+#include "EL84DataSheet.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +13,7 @@ namespace dsp::circuits::poweramps {
  * @brief Vox AC30/6 output section, JMI OS/065 issue 4 (11-9-64).
  *
  *  - Top Boost network / channel mixer / ECC83 long-tailed pair / grid coupling /
- *    Cut: AC30PhaseInverter (one nodal network, see there).
+ *    Cut: ClassA30PhaseInverter (one nodal network, see there).
  *  - 4x EL84 (V3+V5 on one side, V4+V6 on the other), each with its own 1k5 grid
  *    stopper and 100 R screen resistor (R25,R26,R29,R30) to the 320 V node.
  *  - Common cathode bias R24 50 R || C11 250 uF ("10 V quiescent, 12.5 V at 30 W").
@@ -21,7 +21,7 @@ namespace dsp::circuits::poweramps {
  *    magnetising, loss or core data exists for the Woden/Albion parts).
  *  - No negative feedback (the blue-pen "neg feedback 1M + 0.1uF" on the sheet is a
  *    later handwritten addition and not modelled).
- *  - HT supply: AC30PowerSupply (GZ34, 16 uF, choke, 16 uF, 22k/8u, 22k/8u, 10k/32u).
+ *  - HT supply: ClassA30PowerSupply (GZ34, 16 uF, choke, 16 uF, 22k/8u, 22k/8u, 10k/32u).
  *    Sag, bias shift and rail ripple are produced by these parts; there is no
  *    sag envelope.
  *  - Speaker load: the voice coil Re/Le of the selected cabinet in series with the
@@ -73,7 +73,7 @@ public:
         // DC operating point: PI + output valves + supply, iterated to consistency.
         supply_.resetState();
         double vPi = 290.0, vScreen = 320.0, vRaw = 330.0, vk = 10.0;
-        AC30PowerSupply::Loads loads{0.18, 0.02, 1.3e-3, preampV1Current_, preampTbCurrent_};
+        ClassA30PowerSupply::Loads loads{0.18, 0.02, 1.3e-3, preampV1Current_, preampTbCurrent_};
         for (int round = 0; round < 4; ++round) {
             pi_.resetToOperatingPoint(vPi, vk);
             const auto& o = pi_.last();
@@ -99,28 +99,28 @@ public:
     inline void setMaster(float master) noexcept { master_ = std::clamp(master, 0.0f, 1.0f); }
     /// Cut [0..1]: 0 = open (VR3 at 250k), 1 = maximum cut.
     inline void setCut(float cut) noexcept { cut_ = std::clamp(cut, 0.0f, 1.0f); pi_.setCut(cut_); }
-    inline void setTopBoostTreble(float t) noexcept { pi_.setTreble(t); }
-    inline void setTopBoostBass(float b) noexcept { pi_.setBass(b); }
+    inline void setToneUnitTreble(float t) noexcept { pi_.setTreble(t); }
+    inline void setToneUnitBass(float b) noexcept { pi_.setBass(b); }
     /// true: vIn is the Top Boost cathode-follower voltage (AC30 preamp linked).
-    inline void setTopBoostSource(bool linked, double cfOutputResistance = 650.0) noexcept {
-        topBoostLinked_ = linked; pi_.setSourceResistance(cfOutputResistance);
+    inline void setToneUnitSource(bool linked, double cfOutputResistance = 650.0) noexcept {
+        toneUnitLinked_ = linked; pi_.setSourceResistance(cfOutputResistance);
     }
     /// Voice-coil load of the connected speaker (8 R tap).
     inline void setSpeakerLoad(double re, double le) noexcept { re_ = std::max(0.5, re); le_ = std::max(0.0, le); }
     /// DC currents of the preamp valves on the 290 V nodes (A), for the supply.
-    inline void setPreampCurrents(double v1, double topBoost) noexcept { preampV1Current_ = v1; preampTbCurrent_ = topBoost; }
+    inline void setPreampCurrents(double v1, double toneUnit) noexcept { preampV1Current_ = v1; preampTbCurrent_ = toneUnit; }
 
     [[nodiscard]] inline float getMaster() const noexcept { return master_; }
     [[nodiscard]] inline float getCut() const noexcept { return cut_; }
-    [[nodiscard]] inline bool isTopBoostLinked() const noexcept { return topBoostLinked_; }
+    [[nodiscard]] inline bool isToneUnitLinked() const noexcept { return toneUnitLinked_; }
     [[nodiscard]] inline float getCathodeVoltage() const noexcept { return static_cast<float>(vk_); }
     [[nodiscard]] inline float getSupplyVoltage() const noexcept { return static_cast<float>(rails_.raw); }
     [[nodiscard]] inline float getScreenNodeVoltage() const noexcept { return static_cast<float>(rails_.screen); }
     [[nodiscard]] inline float getSagVoltage() const noexcept { return static_cast<float>(rails_.raw); }
-    [[nodiscard]] const AC30PowerSupply::Rails& getRails() const noexcept { return rails_; }
-    [[nodiscard]] const AC30PhaseInverter& getPhaseInverter() const noexcept { return pi_; }
-    [[nodiscard]] AC30PhaseInverter& getPhaseInverter() noexcept { return pi_; }
-    [[nodiscard]] const AC30PowerSupply& getSupply() const noexcept { return supply_; }
+    [[nodiscard]] const ClassA30PowerSupply::Rails& getRails() const noexcept { return rails_; }
+    [[nodiscard]] const ClassA30PhaseInverter& getPhaseInverter() const noexcept { return pi_; }
+    [[nodiscard]] ClassA30PhaseInverter& getPhaseInverter() noexcept { return pi_; }
+    [[nodiscard]] const ClassA30PowerSupply& getSupply() const noexcept { return supply_; }
     [[nodiscard]] double getPlateCurrent() const noexcept { return plateCurrent_; }
     [[nodiscard]] double getScreenCurrent() const noexcept { return screenCurrent_; }
     [[nodiscard]] double getLoadCurrent() const noexcept { return iLoad_; }
@@ -135,7 +135,7 @@ public:
      */
     [[nodiscard]] inline float processSample(float vIn, float backEMF = 0.0f) noexcept {
         const double x = static_cast<double>(vIn) * master_;
-        const auto& o = topBoostLinked_ ? pi_.process(x, rails_.phaseInverter, vk_)
+        const auto& o = toneUnitLinked_ ? pi_.process(x, rails_.phaseInverter, vk_)
                                         : pi_.processHybrid(x, rails_.phaseInverter, vk_);
         solveOutput(o, rails_.raw, rails_.screen, static_cast<double>(backEMF));
         loads_ = {plateCurrent_, screenCurrent_, o.supplyCurrent, preampV1Current_, preampTbCurrent_};
@@ -153,7 +153,7 @@ private:
         loadAcc_.phaseInverter += loads_.phaseInverter;
         if (++supplyPhase_ >= supplyDiv_) {
             const double k = 1.0 / supplyDiv_;
-            const AC30PowerSupply::Loads avg{loadAcc_.plate * k, loadAcc_.screen * k, loadAcc_.phaseInverter * k,
+            const ClassA30PowerSupply::Loads avg{loadAcc_.plate * k, loadAcc_.screen * k, loadAcc_.phaseInverter * k,
                                              preampV1Current_, preampTbCurrent_};
             railsPrev_ = railsNext_;
             railsNext_ = supply_.process(avg);
@@ -166,7 +166,7 @@ private:
         rails_.screen = lerp(railsPrev_.screen, railsNext_.screen);
         rails_.phaseInverter = lerp(railsPrev_.phaseInverter, railsNext_.phaseInverter);
         rails_.v1 = lerp(railsPrev_.v1, railsNext_.v1);
-        rails_.topBoost = lerp(railsPrev_.topBoost, railsNext_.topBoost);
+        rails_.toneUnit = lerp(railsPrev_.toneUnit, railsNext_.toneUnit);
         rails_.chokeCurrent = railsNext_.chokeCurrent;
         rails_.rectifierCurrent = railsNext_.rectifierCurrent;
     }
@@ -176,8 +176,8 @@ private:
     double solveDc(double g1, double g2, double ig1, double ig2, double vRaw, double vScreen) noexcept {
         double vk = vk_ > 1.0 ? vk_ : 10.0, s1 = vScreen, s2 = vScreen;
         for (int it = 0; it < 60; ++it) {
-            const auto t1 = EL84Mullard::evaluate(g1 - vk, s1 - vk, vRaw - vk);
-            const auto t2 = EL84Mullard::evaluate(g2 - vk, s2 - vk, vRaw - vk);
+            const auto t1 = EL84DataSheet::evaluate(g1 - vk, s1 - vk, vRaw - vk);
+            const auto t2 = EL84DataSheet::evaluate(g2 - vk, s2 - vk, vRaw - vk);
             const double ik = 2.0 * (t1.ia + t1.ig2 + t2.ia + t2.ig2) + ig1 + ig2;
             const double F0 = ik - vk / kRk;
             const double F1 = s1 - (vScreen - kRscreen * t1.ig2);
@@ -192,15 +192,15 @@ private:
             vk -= d[0]; s1 -= d[1]; s2 -= d[2];
             if (std::abs(d[0]) + std::abs(d[1]) + std::abs(d[2]) < 1.0e-10) break;
         }
-        const auto t1 = EL84Mullard::evaluate(g1 - vk, s1 - vk, vRaw - vk);
-        const auto t2 = EL84Mullard::evaluate(g2 - vk, s2 - vk, vRaw - vk);
+        const auto t1 = EL84DataSheet::evaluate(g1 - vk, s1 - vk, vRaw - vk);
+        const auto t2 = EL84DataSheet::evaluate(g2 - vk, s2 - vk, vRaw - vk);
         plateCurrent_ = 2.0 * (t1.ia + t2.ia);
         screenCurrent_ = 2.0 * (t1.ig2 + t2.ig2);
         s1_ = s1; s2_ = s2; va1_ = va2_ = vRaw;
         return vk;
     }
 
-    void solveOutput(const AC30PhaseInverter::Output& o, double vct, double vScreen, double emf) noexcept {
+    void solveOutput(const ClassA30PhaseInverter::Output& o, double vct, double vScreen, double emf) noexcept {
         const double T = 1.0 / sampleRate_;
         // series Re-Le load with back-EMF: i = gq*(vs - emf) + hq.
         // Backward Euler: the pentodes are current sources, and a trapezoidal inductor
@@ -222,13 +222,13 @@ private:
         // keep their absolute values for this sample.
         const double g1 = o.gridPin1, g2 = o.gridPin2;
         const double igSum = o.gridCurrent1 + o.gridCurrent2;
-        EL84Mullard::Result t1{}, t2{};
+        EL84DataSheet::Result t1{}, t2{};
         double F[4], J[4][4];
         // residual and Jacobian at (vs, vk, s1, s2); returns a volt-scaled residual norm
         auto evalAt = [&](double vs, double vk, double s1, double s2) noexcept {
             const double va1 = vct - a_ * vs, va2 = vct + a_ * vs;
-            t1 = EL84Mullard::evaluate(g1 - vk, s1 - vk, va1 - vk);
-            t2 = EL84Mullard::evaluate(g2 - vk, s2 - vk, va2 - vk);
+            t1 = EL84DataSheet::evaluate(g1 - vk, s1 - vk, va1 - vk);
+            t2 = EL84DataSheet::evaluate(g2 - vk, s2 - vk, va2 - vk);
             F[0] = a_ * 2.0 * (t1.ia - t2.ia) - (gq * (vs - emf) + hq) - (gSh * vs - jSh) - gCore * vs;
             F[1] = 2.0 * (t1.ia + t1.ig2 + t2.ia + t2.ig2) + igSum - (vk / kRk + gC * vk - Jk);
             F[2] = s1 - (vScreen - kRscreen * t1.ig2);
@@ -300,18 +300,18 @@ private:
     double sampleRate_ = 48000.0;
     float master_ = 1.0f;
     float cut_ = 0.0f;
-    bool topBoostLinked_ = false;
+    bool toneUnitLinked_ = false;
     double a_ = 11.180339887498949;
     double re_ = 6.2, le_ = 0.0004;
     double preampV1Current_ = 1.07e-3;   // V1 both halves, 1.6 V across 1k5 (OS/065)
     double preampTbCurrent_ = 4.3e-3;    // V2a 1.65 V/1k5 + V2b 180 V/56k (OS/010)
 
-    AC30PhaseInverter pi_;
-    AC30PowerSupply supply_;
-    AC30PowerSupply::Rails rails_{};
-    AC30PowerSupply::Loads loads_{};
-    AC30PowerSupply::Rails railsPrev_{}, railsNext_{};
-    AC30PowerSupply::Loads loadAcc_{};
+    ClassA30PhaseInverter pi_;
+    ClassA30PowerSupply supply_;
+    ClassA30PowerSupply::Rails rails_{};
+    ClassA30PowerSupply::Loads loads_{};
+    ClassA30PowerSupply::Rails railsPrev_{}, railsNext_{};
+    ClassA30PowerSupply::Loads loadAcc_{};
     int supplyDiv_ = 1, supplyPhase_ = 0;
 
     double vs_ = 0.0, vk_ = 10.0, s1_ = 320.0, s2_ = 320.0, va1_ = 330.0, va2_ = 330.0;

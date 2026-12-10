@@ -252,7 +252,7 @@ bool checkBedienung() {
     std::cout << "CHECK 3: BEDIENUNG (UI Reverb Controls & Host State Roundtrip)\n";
     std::cout << "=======================================================\n";
 
-    WDFGuitarRigAudioProcessor processor;
+    VintampedAudioProcessor processor;
 
     // 1. Verify Host Parameter IDs are preserved
     auto* pMix = processor.getAPVTS().getParameter("reverb_mix");
@@ -278,7 +278,7 @@ bool checkBedienung() {
     const bool stateXmlValid = (stateXml != nullptr);
 
     // Load state into fresh instance B and verify loaded values
-    WDFGuitarRigAudioProcessor processorFresh;
+    VintampedAudioProcessor processorFresh;
     if (stateXmlValid) {
         processorFresh.getAPVTS().replaceState(juce::ValueTree::fromXml(*stateXml));
     }
@@ -315,7 +315,7 @@ bool checkBedienung() {
             processor.applySmartPresetDefaults(dsp::circuits::RigPreset::Blackface65);
             editor->resized();
 
-            auto* wdfEditor = dynamic_cast<WDFGuitarRigAudioProcessorEditor*>(editor);
+            auto* wdfEditor = dynamic_cast<VintampedAudioProcessorEditor*>(editor);
             if (wdfEditor != nullptr) {
                 const bool dwellSliderVis = wdfEditor->getReverbDwellKnob().slider.isVisible();
                 const bool dwellLabelVis = wdfEditor->getReverbDwellKnob().label.isVisible();
@@ -344,7 +344,7 @@ bool checkBedienung() {
 // =============================================================================
 // CHECK 4: CALLBACK
 // =============================================================================
-bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPreset::Bluesbreaker62,
+bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPreset::BritKT66_62,
                    dsp::circuits::PedalType forcedPedal = dsp::circuits::PedalType::None,
                    bool forcePedalActive = false) {
     std::cout << "\n=======================================================\n";
@@ -390,7 +390,7 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
     bool allCallbackPass = true;
 
     for (const auto& tc : cases) {
-        WDFGuitarRigAudioProcessor processor;
+        VintampedAudioProcessor processor;
         processor.setPlayConfigDetails(1, 2, tc.sr, tc.blockSize);
         processor.prepareToPlay(tc.sr, tc.blockSize);
 
@@ -651,18 +651,18 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
     std::string testDesc = "CALLBACK: Actual PluginProcessor Real-Time Deadlines & Zero Allocations";
     if (forcedPedal == dsp::circuits::PedalType::TrebleBooster && forcePedalActive) {
         testDesc += " (Rangemaster Active)";
-    } else if (forcedPedal == dsp::circuits::PedalType::Bluesbreaker && forcePedalActive) {
+    } else if (forcedPedal == dsp::circuits::PedalType::BritBluesOD && forcePedalActive) {
         testDesc += " (Bluesbreaker BB-1 Active)";
-    } else if (forcedPedal == dsp::circuits::PedalType::FuzzFace && forcePedalActive) {
+    } else if (forcedPedal == dsp::circuits::PedalType::RoundFuzzGe && forcePedalActive) {
         testDesc += " (Fuzz Face Active)";
-    } else if (forcedPedal == dsp::circuits::PedalType::SD1 && forcePedalActive) {
+    } else if (forcedPedal == dsp::circuits::PedalType::YellowAsymOD && forcePedalActive) {
         testDesc += " (Boss SD-1 Active)";
-    } else if (forcedPedal == dsp::circuits::PedalType::TS9 && forcePedalActive) {
+    } else if (forcedPedal == dsp::circuits::PedalType::GreenOD9 && forcePedalActive) {
         testDesc += " (Ibanez TS9 Active)";
     } else if (testedPreset == dsp::circuits::RigPreset::Tweed59) {
         testDesc += " (Tweed59)";
-    } else if (testedPreset == dsp::circuits::RigPreset::Bluesbreaker62) {
-        testDesc += " (Bluesbreaker62)";
+    } else if (testedPreset == dsp::circuits::RigPreset::BritKT66_62) {
+        testDesc += " (BritKT66_62)";
     }
     reportResult(testDesc, allCallbackPass,
                  allCallbackPass ? "0 deadline overruns and 0 heap allocations across all 5 test configurations" : "Overrun or allocation detected");
@@ -692,8 +692,8 @@ bool checkDeploy() {
         return fA.eof() && fB.eof();
     };
 
-    const std::string builtVst3 = "build/WDFGuitarRig_artefacts/Release/VST3/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
-    const std::string builtExe  = "build/WDFGuitarRig_artefacts/Release/Standalone/Vintamped.exe";
+    const std::string builtVst3 = "build/Vintamped_artefacts/Release/VST3/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
+    const std::string builtExe  = "build/Vintamped_artefacts/Release/Standalone/Vintamped.exe";
 
     const std::string destVst3_1 = "D:/Audio/VST-Plugins/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
     const std::string destVst3_2 = "D:/Audio/VST-Plugins/VST3/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
@@ -730,7 +730,7 @@ bool checkToneCouplingRouting() {
 
     auto rig = std::make_unique<dsp::circuits::RigManager>();
     rig->prepare(48000.0, 128);
-    rig->setPedalType(dsp::circuits::PedalType::Bluesbreaker);
+    rig->setPedalType(dsp::circuits::PedalType::BritBluesOD);
     rig->setPedalBypass(false);
 
     bool allTonePass = true;
@@ -791,15 +791,15 @@ int main(int argc, char* argv[]) {
     }
 
     bool p4 = checkCallback(dsp::circuits::RigPreset::Tweed59);
-    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::TS9, true) && p4;
-    p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::SD1, true) && p4;
-    p4 = checkCallback(dsp::circuits::RigPreset::JCM800HighGain) && p4;
+    p4 = checkCallback(dsp::circuits::RigPreset::BritKT66_62, dsp::circuits::PedalType::GreenOD9, true) && p4;
+    p4 = checkCallback(dsp::circuits::RigPreset::BritKT66_62, dsp::circuits::PedalType::YellowAsymOD, true) && p4;
+    p4 = checkCallback(dsp::circuits::RigPreset::BritLeadHighGain) && p4;
 
     if (runAllCallbacks) {
-        p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62) && p4;
-        p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::TrebleBooster, true) && p4;
-        p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::Bluesbreaker, true) && p4;
-        p4 = checkCallback(dsp::circuits::RigPreset::Bluesbreaker62, dsp::circuits::PedalType::FuzzFace, true) && p4;
+        p4 = checkCallback(dsp::circuits::RigPreset::BritKT66_62) && p4;
+        p4 = checkCallback(dsp::circuits::RigPreset::BritKT66_62, dsp::circuits::PedalType::TrebleBooster, true) && p4;
+        p4 = checkCallback(dsp::circuits::RigPreset::BritKT66_62, dsp::circuits::PedalType::BritBluesOD, true) && p4;
+        p4 = checkCallback(dsp::circuits::RigPreset::BritKT66_62, dsp::circuits::PedalType::RoundFuzzGe, true) && p4;
     }
 
     bool p5 = checkDeploy();

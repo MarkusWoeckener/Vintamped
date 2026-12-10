@@ -5,7 +5,7 @@
 //
 // Build with -DTRIODE_C1_SWEEP_ONLY to run only the sweeps (used to measure main for the PR).
 #include <cstring>
-#include "dsp/circuits/poweramps/AC30PhaseInverter.h"
+#include "dsp/circuits/poweramps/ClassA30PhaseInverter.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
 #include "dsp/circuits/preamps/DualInputStage.h"
 #include "dsp/wdf/Triode12AX7.h"
@@ -89,7 +89,7 @@ void sweep(const std::string& name, const Factory& make, double nominal, double 
 
 // --- stage factories (each builds a fresh stage at the given supply and settles its DC) -------
 
-Factory bassmanInput() {   // 5F6-A V1 (GE 12AY7 table), Bright+Normal mixer
+Factory tweedInput() {   // 5F6-A V1 (GE 12AY7 table), Bright+Normal mixer
     return [](double supply) -> Stage {
         auto s = std::make_shared<dsp::circuits::preamps::DualInputStage>(false);
         s->prepare(kRate);
@@ -99,7 +99,7 @@ Factory bassmanInput() {   // 5F6-A V1 (GE 12AY7 table), Bright+Normal mixer
     };
 }
 
-Factory marshallInput() {  // JTM45/Bluesbreaker-style dual input (Koren 12AX7)
+Factory britInput() {  // JTM45/Bluesbreaker-style dual input (Koren 12AX7)
     return [](double supply) -> Stage {
         auto s = std::make_shared<dsp::circuits::preamps::DualInputStage>(true);
         s->prepare(kRate);
@@ -120,9 +120,9 @@ Factory triodeStage(float ra, float rk, float ck, float rg, float cout, float rl
     };
 }
 
-Factory ac30PhaseInverter(double vkEl) {  // AC30 Top Boost network + LTP (GE 12AX7 table)
+Factory classA30PhaseInverter(double vkEl) {  // AC30 Top Boost network + LTP (GE 12AX7 table)
     return [vkEl](double vPi) -> Stage {
-        auto s = std::make_shared<dsp::circuits::poweramps::AC30PhaseInverter>();
+        auto s = std::make_shared<dsp::circuits::poweramps::ClassA30PhaseInverter>();
         s->prepare(kRate);
         s->setSourceResistance(324.0);
         s->resetToOperatingPoint(vPi, vkEl);
@@ -251,17 +251,17 @@ int main() {
     std::cout << "=== Issue #51: C1 tube evaluation in all models ===\n";
 #ifndef TRIODE_C1_SWEEP_ONLY
     testKorenLaw();
-    testManufacturerTable("GE 12AX7", dsp::wdf::makeGE12AX7Params(), dsp::wdf::ge12ax7::table);
-    testManufacturerTable("GE 12AY7", dsp::wdf::make12AY7Params(), dsp::wdf::ge12ay7::table);
+    testManufacturerTable("GE 12AX7", dsp::wdf::makeDataSheet12AX7Params(), dsp::wdf::data_sheet_12ax7::table);
+    testManufacturerTable("GE 12AY7", dsp::wdf::make12AY7Params(), dsp::wdf::data_sheet_12ay7::table);
 #endif
     // Gates: k2 second difference < 0.02 %, k3 < 0.1 %, gain span < 1 %. On main (bilinear table)
     // every swept stage fails at least one of them (k2 up to 5.5 %, 2nd diff up to 1.2 %).
     const SweepGate gate{2e-4, 1e-3, 0.01};
-    // Bassman 5F6-A V1 (12AY7, both channels), supply node from BassmanPowerSupply ~325 V.
-    sweep("Bassman V1 dual input (GE 12AY7)", bassmanInput(), 325.0, 0.01, gate);
+    // Bassman 5F6-A V1 (12AY7, both channels), supply node from TweedPowerSupply ~325 V.
+    sweep("Bassman V1 dual input (GE 12AY7)", tweedInput(), 325.0, 0.01, gate);
     // JTM45/Bluesbreaker V1 dual input (Koren 12AX7), ~310 V.
-    sweep("Marshall V1 dual input (12AX7)", marshallInput(), 310.0, 0.01, gate);
-    // AC30 V1 (model values in AC30Preamp: 220k/3k/12.5u, 290 V).
+    sweep("Marshall V1 dual input (12AX7)", britInput(), 310.0, 0.01, gate);
+    // AC30 V1 (model values in ClassA30Preamp: 220k/3k/12.5u, 290 V).
     sweep("AC30 V1 input stage (12AX7)", triodeStage(220000.f, 3000.f, 12.5e-6f, 68000.f, 500e-12f, 500000.f), 290.0, 0.01, gate);
     // JCM800 V1a (100k/2k7/0.68u, 350 V).
     sweep("JCM800 V1a (12AX7)", triodeStage(100000.f, 2700.f, 0.68e-6f, 68000.f, 22e-9f, 1470000.f), 350.0, 0.01, gate);
@@ -273,7 +273,7 @@ int main() {
         auto pa = std::make_unique<dsp::circuits::poweramps::PowerampEL84>();
         pa->prepare(kRate);
         const double vPi = pa->getRails().phaseInverter, vk = pa->getCathodeVoltage();
-        sweep("AC30 phase inverter (GE 12AX7)", ac30PhaseInverter(vk), vPi, 0.01, gate);
+        sweep("AC30 phase inverter (GE 12AX7)", classA30PhaseInverter(vk), vPi, 0.01, gate);
     }
     std::cout << (failures == 0 ? "ALL PASS\n" : "FAILURES: " + std::to_string(failures) + "\n");
     return failures == 0 ? 0 : 1;

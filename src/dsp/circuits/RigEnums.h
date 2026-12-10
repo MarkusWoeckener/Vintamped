@@ -8,9 +8,9 @@ namespace dsp::circuits {
 enum class RigPreset {
     Blackface65,
     Tweed59,
-    Bluesbreaker62,
-    AC30Chime,
-    JCM800HighGain,
+    BritKT66_62,
+    ClassA30Chime,
+    BritLeadHighGain,
     Custom
 };
 
@@ -19,10 +19,10 @@ enum class RigPreset {
  */
 enum class PedalType {
     None,
-    Bluesbreaker,
-    TS9,
-    SD1,
-    FuzzFace,
+    BritBluesOD,
+    GreenOD9,
+    YellowAsymOD,
+    RoundFuzzGe,
     TrebleBooster
 };
 
@@ -32,11 +32,10 @@ enum class PedalType {
 enum class PreampType {
     BlackfaceAB763,
     Tweed5F6A,
-    Bassman5F6A = Tweed5F6A,
-    JTM45,
-    AC30TopBoost,
-    JCM800_2203,
-    JCM800 = JCM800_2203
+    BritKT66,
+    ClassA30ToneUnit,
+    BritLead2203,
+    BritLead = BritLead2203
 };
 
 /**
@@ -58,20 +57,20 @@ enum class PowerampType {
  * @brief Available Cabinet Impulse Response Types.
  */
 enum class CabType {
-    Deluxe1x12,
+    Blackface1x12,
     Tweed4x10,
-    Greenback4x12,
+    Brit25W4x12,
     BlueAlnico2x12,
-    Vintage30_4x12,
-    BluesbreakerAlnico2x12 // appended: preserve existing saved cabinet IDs
+    Brit60W4x12,
+    OpenBackAlnico2x12 // appended: preserve existing saved cabinet IDs
 };
 
 /**
  * @brief Available Physical Spring Reverb Tank Types.
  */
 enum class ReverbType {
-    Accutronics_4AB3C1B, // Classic 2-Spring Vintage Tank (Fender Blackface)
-    Accutronics_9AB3C1B  // Lush 3-Spring Tank
+    Tank4AB3C1B, // Classic 2-Spring Vintage Tank (Fender Blackface)
+    Tank9AB3C1B  // Lush 3-Spring Tank
 };
 
 /**
@@ -81,7 +80,7 @@ struct PresetConfig {
     PedalType pedal = PedalType::None;
     PreampType preamp = PreampType::BlackfaceAB763;
     PowerampType poweramp = PowerampType::_6V6_22W;
-    CabType cab = CabType::Deluxe1x12;
+    CabType cab = CabType::Blackface1x12;
 
     float gain = 0.28f;
     float bass = 0.50f;
@@ -94,7 +93,7 @@ struct PresetConfig {
 
     float reverbMix = 0.0f;
     float reverbDwell = 0.50f;
-    ReverbType reverbType = ReverbType::Accutronics_4AB3C1B;
+    ReverbType reverbType = ReverbType::Tank4AB3C1B;
 };
 
 [[nodiscard]] inline constexpr PresetConfig getPresetConfig(RigPreset preset) noexcept {
@@ -104,10 +103,10 @@ struct PresetConfig {
                 .pedal = PedalType::None,
                 .preamp = PreampType::BlackfaceAB763,
                 .poweramp = PowerampType::_6V6_22W,
-                .cab = CabType::Deluxe1x12,
+                .cab = CabType::Blackface1x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f,
-                .reverbMix = 0.25f, .reverbDwell = 0.50f, .reverbType = ReverbType::Accutronics_4AB3C1B
+                .reverbMix = 0.25f, .reverbDwell = 0.50f, .reverbType = ReverbType::Tank4AB3C1B
             };
         case RigPreset::Tweed59:
             return {
@@ -118,30 +117,30 @@ struct PresetConfig {
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
-        case RigPreset::Bluesbreaker62:
+        case RigPreset::BritKT66_62:
             return {
                 .pedal = PedalType::None,
-                .preamp = PreampType::JTM45,
+                .preamp = PreampType::BritKT66,
                 .poweramp = PowerampType::KT66_30W,
-                .cab = CabType::BluesbreakerAlnico2x12,
+                .cab = CabType::OpenBackAlnico2x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
-        case RigPreset::AC30Chime:
+        case RigPreset::ClassA30Chime:
             return {
                 .pedal = PedalType::None,
-                .preamp = PreampType::AC30TopBoost,
+                .preamp = PreampType::ClassA30ToneUnit,
                 .poweramp = PowerampType::EL84_30W_ClassA,
                 .cab = CabType::BlueAlnico2x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
-        case RigPreset::JCM800HighGain:
+        case RigPreset::BritLeadHighGain:
             return {
                 .pedal = PedalType::None,
-                .preamp = PreampType::JCM800_2203,
+                .preamp = PreampType::BritLead2203,
                 .poweramp = PowerampType::EL34_50W,
-                .cab = CabType::Vintage30_4x12,
+                .cab = CabType::Brit60W4x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PowerampBase.h"
-#include "PhaseInverterBassman.h"
+#include "PhaseInverterTweed.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -130,8 +130,8 @@ public:
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     // Diagnostics / sub-component access. getPhaseInverter is the standalone
-    // stage; full Bassman RigManager uses BassmanPreamp::getCoupledNetwork().
-    [[nodiscard]] const PhaseInverterBassman& getPhaseInverter() const noexcept { return phaseInverter_; }
+    // stage; full Bassman RigManager uses TweedPreamp::getCoupledNetwork().
+    [[nodiscard]] const PhaseInverterTweed& getPhaseInverter() const noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
     [[nodiscard]] const OutputTransformer& getTransformer() const noexcept { return transformer_; }
 
@@ -149,7 +149,7 @@ private:
 
         // Control grid voltage
         float vgk = vDrive + V_bias;
-        // Grid current and output-cap charge are solved by PhaseInverterBassman.
+        // Grid current and output-cap charge are solved by PhaseInverterTweed.
         // Do not apply a second empirical voltage clamp here.
 
         // Effective space charge acceleration potential (Vg1 + Vg2/mu_g2)
@@ -184,7 +184,7 @@ private:
     float presence_ = 0.5f;
     float prevSecOut_ = 0.0f;
 
-    PhaseInverterBassman phaseInverter_;
+    PhaseInverterTweed phaseInverter_;
     PowerSupplySag sag_{460.0f, 0.08f, 0.008f, 0.080f};
     OutputTransformer transformer_{4000.0f, 2.0f, 450.0f}; // 4.0k:2 Ohm OT
 };

@@ -4,9 +4,9 @@ The device implementation is numerically usable and has separate anode/screen cu
 
 ## API and runtime
 
-`src/dsp/wdf/TungSol5881.h`: static `dsp::wdf::TungSol5881::evaluate(vg,vp,vs)` returns `{ia,is,dIa_dVg,dIa_dVp,dIa_dVs,dIs_dVg,dIs_dVp,dIs_dVs}` in amperes and A/V. Voltages are electrode-to-cathode. No embedded bias, load line, current floor or screen resistor. Each 470-ohm screen feed, transformer and supply belong to circuit integration.
+`src/dsp/wdf/Tube5881.h`: static `dsp::wdf::Tube5881::evaluate(vg,vp,vs)` returns `{ia,is,dIa_dVg,dIa_dVp,dIa_dVs,dIs_dVg,dIs_dVp,dIs_dVs}` in amperes and A/V. Voltages are electrode-to-cathode. No embedded bias, load line, current floor or screen resistor. Each 470-ohm screen feed, transformer and supply belong to circuit integration.
 
-`TungSol5881Fast.h` has the same static API and Result. Call `TungSol5881Fast::prepare()` outside the audio callback. It precomputes approximately 4 MB of shared tables in approximately 0.09 seconds here. Until prepared, evaluation uses the allocation-free direct reference. Once prepared, evaluation performs bounded lookups and allocates nothing. Lookup-limit regions blend smoothly to the direct reference; positive normalized grid above the last measured +15V uses the direct continuation.
+`Tube5881Fast.h` has the same static API and Result. Call `Tube5881Fast::prepare()` outside the audio callback. It precomputes approximately 4 MB of shared tables in approximately 0.09 seconds here. Until prepared, evaluation uses the allocation-free direct reference. Once prepared, evaluation performs bounded lookups and allocates nothing. Lookup-limit regions blend smoothly to the direct reference; positive normalized grid above the last measured +15V uses the direct continuation.
 
 Measured normal-path cost: approximately 64 ns fast versus 370 ns direct per evaluation. This microbenchmark is not full-plugin real-time evidence. Root owns the host benchmark.
 
@@ -50,7 +50,7 @@ Neither the direct nor fast source-fidelity test reports green. Running the test
 
 ## Reproduction and ownership
 
-`build_model.py` regenerates only `TungSol5881.h` from the retained training points, explicitly authorized nominal anchors, and `model_body.inc`. Requires Python3,NumPy,SciPy (observed3.11.9/2.1.3/1.17.1). The fast header samples that reference during prepare; it has no independent fit.
+`build_model.py` regenerates only `Tube5881.h` from the retained training points, explicitly authorized nominal anchors, and `model_body.inc`. Requires Python3,NumPy,SciPy (observed3.11.9/2.1.3/1.17.1). The fast header samples that reference during prepare; it has no independent fit.
 
 ```text
 python D:/DevProjects/WDFGuitarRig/docs/reference-data/tungsol5881/build_model.py

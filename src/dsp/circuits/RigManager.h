@@ -1,23 +1,23 @@
 #pragma once
-#include "dsp/convolver/BluesbreakerCabinet.h"
-#include "dsp/convolver/BassmanCabinet.h"
+#include "dsp/convolver/OpenBackAlnicoCabinet.h"
+#include "dsp/convolver/Tweed4x10Cabinet.h"
 #include "dsp/convolver/DriverProxyCabinet.h"
 
-#include "dsp/circuits/pedals/MarshallBluesbreaker.h"
-#include "dsp/circuits/pedals/TubeScreamerTS9.h"
-#include "dsp/circuits/pedals/SuperOverdriveSD1.h"
-#include "dsp/circuits/pedals/FuzzFace.h"
+#include "dsp/circuits/pedals/BritBluesOD.h"
+#include "dsp/circuits/pedals/GreenOD9.h"
+#include "dsp/circuits/pedals/YellowAsymOD.h"
+#include "dsp/circuits/pedals/RoundFuzzGe.h"
 #include "dsp/circuits/pedals/TrebleBooster.h"
 
-#include "dsp/circuits/preamps/BluesbreakerPreamp.h"
-#include "dsp/circuits/preamps/BassmanPreamp.h"
+#include "dsp/circuits/preamps/BritKT66Preamp.h"
+#include "dsp/circuits/preamps/TweedPreamp.h"
 #include "dsp/circuits/preamps/BlackfacePreamp.h"
-#include "dsp/circuits/preamps/JCM800Preamp.h"
-#include "dsp/circuits/preamps/AC30Preamp.h"
+#include "dsp/circuits/preamps/BritLeadPreamp.h"
+#include "dsp/circuits/preamps/ClassA30Preamp.h"
 
 #include "dsp/circuits/poweramps/PowerampKT66.h"
 #include "dsp/circuits/poweramps/Poweramp6L6.h"
-#include "dsp/circuits/BassmanAmplifier.h"
+#include "dsp/circuits/TweedAmplifier.h"
 #include "dsp/circuits/AB763Amplifier.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
@@ -139,9 +139,9 @@ private:
 class RigManager {
 public:
     static constexpr size_t kSubsampleInterval = 16;
-    void setBassmanPowerSwitches(bool power,bool play,int ground) noexcept {bassmanAmplifier_.setSwitches(power,play,ground);}
-    bool isCompleteBassman()const noexcept {return preampType_==PreampType::Bassman5F6A&&powerampType_==PowerampType::_6L6_45W;}
-    const BassmanAmplifier& getBassmanAmplifier()const noexcept{return bassmanAmplifier_;}
+    void setTweedPowerSwitches(bool power,bool play,int ground) noexcept {tweedAmplifier_.setSwitches(power,play,ground);}
+    bool isCompleteTweed()const noexcept {return preampType_==PreampType::Tweed5F6A&&powerampType_==PowerampType::_6L6_45W;}
+    const TweedAmplifier& getTweedAmplifier()const noexcept{return tweedAmplifier_;}
     // AB763 preamp + 6V6 output stage = complete AB763 Deluxe Reverb path (coupled preamp,
     // 12AT7 PI, 6V6 pair, AB763 supply); every other combination keeps the modular stages.
     bool isCompleteAB763()const noexcept {return preampType_==PreampType::BlackfaceAB763&&powerampType_==PowerampType::_6V6_22W;}
@@ -152,7 +152,7 @@ public:
     inline void reviewAdvance(size_t n) noexcept { advanceAndApplySmoothing(n); }
 
     RigManager() noexcept {
-        setRigPreset(RigPreset::Bluesbreaker62);
+        setRigPreset(RigPreset::BritKT66_62);
     }
 
     /**
@@ -168,30 +168,30 @@ public:
         const double ampRate = oversamplingEnabled_ ? (sampleRate_ * dsp::wdf::Oversampler4x::factorForRate(sampleRate_)) : sampleRate_;
 
         // 1. Pedals
-        pedalBluesbreaker_.prepare(ampRate);
-        pedalTS9_.prepare(ampRate);
-        pedalSD1_.prepare(ampRate);
-        pedalFuzzFace_.prepare(ampRate);
+        pedalBritBluesOD_.prepare(ampRate);
+        pedalGreenOD9_.prepare(ampRate);
+        pedalYellowAsymOD_.prepare(ampRate);
+        pedalRoundFuzzGe_.prepare(ampRate);
         pedalTrebleBooster_.prepare(ampRate);
 
         // 2. Preamps
-        preampBluesbreaker_.prepare(ampRate);
-        preampBassman_.prepare(ampRate);
+        preampBritKT66_.prepare(ampRate);
+        preampTweed_.prepare(ampRate);
         preampBlackface_.prepare(ampRate);
-        preampJCM800_.prepare(ampRate);
-        preampAC30_.prepare(ampRate);
+        preampBritLead_.prepare(ampRate);
+        preampClassA30_.prepare(ampRate);
 
         // 3. Poweramps
         powerampKT66_.prepare(ampRate);
         poweramp6L6_.prepare(ampRate);
-        bassmanAmplifier_.prepare(ampRate);
+        tweedAmplifier_.prepare(ampRate);
         ab763Amplifier_.prepare(ampRate);
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
         powerampEL34_2204_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
-        preampAC30_.setLinkedPoweramp(&powerampEL84_);
-        applyAC30Linking();
+        preampClassA30_.setLinkedPoweramp(&powerampEL84_);
+        applyClassA30Linking();
 
         // 3.5. Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
         springReverb_.prepare(ampRate, maxBlockSize_);
@@ -208,8 +208,8 @@ public:
         revConvolverR_.loadImpulseResponse(irR.data(), irR.size());
 
         // 4. Speaker, Breakup, Cabinet Convolver (Stereo L & R)
-        bluesbreakerCabLength_=convolver::BluesbreakerCabinet::generate(sampleRate_,bluesbreakerCabIR_.data());
-        bassmanCabLength_=convolver::BassmanCabinet::generate(sampleRate_,bassmanCabIR_.data());
+        openBackAlnicoCabLength_=convolver::OpenBackAlnicoCabinet::generate(sampleRate_,openBackAlnicoCabIR_.data());
+        tweed4x10CabLength_=convolver::Tweed4x10Cabinet::generate(sampleRate_,tweed4x10CabIR_.data());
         for(std::size_t i=0;i<kDriverProxyCabs.size();++i)
             driverProxyCabLength_[i]=convolver::DriverProxyCabinet::generate(kDriverProxyCabs[i],sampleRate_,driverProxyCabIR_[i].data());
         speaker_.prepare(sampleRate_);
@@ -254,21 +254,21 @@ public:
      * @brief Reset all internal state buffers without deallocating memory.
      */
     void reset() noexcept {
-        pedalBluesbreaker_.reset();
-        pedalTS9_.reset();
-        pedalSD1_.reset();
-        pedalFuzzFace_.reset();
+        pedalBritBluesOD_.reset();
+        pedalGreenOD9_.reset();
+        pedalYellowAsymOD_.reset();
+        pedalRoundFuzzGe_.reset();
         pedalTrebleBooster_.reset();
 
-        preampBluesbreaker_.reset();
-        preampBassman_.reset();
+        preampBritKT66_.reset();
+        preampTweed_.reset();
         preampBlackface_.reset();
-        preampJCM800_.reset();
-        preampAC30_.reset();
+        preampBritLead_.reset();
+        preampClassA30_.reset();
 
         powerampKT66_.reset();
         poweramp6L6_.reset();
-        bassmanAmplifier_.reset();
+        tweedAmplifier_.reset();
         // Settles the AB763 supply and re-solves the preamp/PI quiescent points at its rails.
         ab763Amplifier_.reset(preampBlackface_);
         poweramp6V6_.reset();
@@ -365,20 +365,20 @@ public:
     [[nodiscard]] inline bool isPedalBypassed() const noexcept { return pedalBypass_; }
     [[nodiscard]] inline bool getPedalBypass() const noexcept { return pedalBypass_; }
 
-    inline void setTS9CleanMod(bool enabled) noexcept {
-        pedalTS9_.setCleanMod(enabled);
+    inline void setGreenOD9CleanMod(bool enabled) noexcept {
+        pedalGreenOD9_.setCleanMod(enabled);
     }
-    [[nodiscard]] inline bool getTS9CleanMod() const noexcept {
-        return pedalTS9_.getCleanMod();
+    [[nodiscard]] inline bool getGreenOD9CleanMod() const noexcept {
+        return pedalGreenOD9_.getCleanMod();
     }
 
     /// Bluesbreaker factory version: false = later series, true = very first run (issue #61).
-    inline void setBluesbreakerFirstVersion(bool first) noexcept {
-        pedalBluesbreaker_.setVersion(first ? pedals::MarshallBluesbreaker::Version::First
-                                            : pedals::MarshallBluesbreaker::Version::Series);
+    inline void setBritBluesODFirstVersion(bool first) noexcept {
+        pedalBritBluesOD_.setVersion(first ? pedals::BritBluesOD::Version::First
+                                            : pedals::BritBluesOD::Version::Series);
     }
-    [[nodiscard]] inline bool getBluesbreakerFirstVersion() const noexcept {
-        return pedalBluesbreaker_.getVersion() == pedals::MarshallBluesbreaker::Version::First;
+    [[nodiscard]] inline bool getBritBluesODFirstVersion() const noexcept {
+        return pedalBritBluesOD_.getVersion() == pedals::BritBluesOD::Version::First;
     }
 
     inline void setPreampType(PreampType preamp) noexcept {
@@ -397,7 +397,7 @@ public:
     [[nodiscard]] inline float getLoadImpedance() const noexcept {
         switch (powerampType_) {
             case PowerampType::KT66_30W: return powerampKT66_.getLoadImpedance();
-            case PowerampType::_6L6_45W: return isCompleteBassman()?0.f:poweramp6L6_.getLoadImpedance();
+            case PowerampType::_6L6_45W: return isCompleteTweed()?0.f:poweramp6L6_.getLoadImpedance();
             case PowerampType::_6V6_22W: return poweramp6V6_.getLoadImpedance();
             case PowerampType::EL34_100W: return powerampEL34_.getLoadImpedance();
             case PowerampType::EL34_50W: return powerampEL34_2204_.getLoadImpedance();
@@ -452,7 +452,7 @@ public:
         isCabPrepared_ = true;
 
         switch (cab) {
-            case CabType::BluesbreakerAlnico2x12: {
+            case CabType::OpenBackAlnico2x12: {
                 // Two matched 15-ohm Alnico drivers in parallel. Re=11.8/2;
                 // aggregate moving mass/damping/stiffness doubled, Fs=75Hz.
                 // Modern Blue Re/Fs proxy; other parameters remain nominal.
@@ -463,7 +463,7 @@ public:
                 coneBreakup_.setAmount(0.f);
                 break;
             }
-            case CabType::Greenback4x12: {
+            case CabType::Brit25W4x12: {
                 speaker_.setParameters({ 6.5f, 0.00045f, 11.0f, 0.025f, 1.4f, 5500.0f, 15000.0f, 20000.0f, 3.0e10f, 100.0f, 2.0f, 1.8f, 0.00393f });
                 // Manufacturer driver curve already holds the cone resonances/breakup
                 // region; the former arbitrary modal peaks would count them twice.
@@ -479,14 +479,14 @@ public:
                 coneBreakup_.setAmount(0.f);
                 break;
             }
-            case CabType::Deluxe1x12: {
+            case CabType::Blackface1x12: {
                 speaker_.setParameters({ 7.0f, 0.00050f, 10.5f, 0.028f, 1.6f, 5200.0f, 14000.0f, 19000.0f, 2.8e10f, 95.0f, 2.0f, 1.9f, 0.00393f });
                 // Manufacturer driver curve already holds the cone resonances/breakup
                 // region; the former arbitrary modal peaks would count them twice.
                 coneBreakup_.setAmount(0.f);
                 break;
             }
-            case CabType::Vintage30_4x12: {
+            case CabType::Brit60W4x12: {
                 speaker_.setParameters({ 6.5f, 0.00055f, 12.5f, 0.030f, 1.8f, 6200.0f, 15000.0f, 20000.0f, 3.0e10f, 100.0f, 2.0f, 1.8f, 0.00393f });
                 // Manufacturer driver curve already holds the cone resonances/breakup
                 // region; the former arbitrary modal peaks would count them twice.
@@ -510,13 +510,13 @@ public:
     void generateAndLoadCabinetIR(CabType cab) noexcept {
         builtinCab_=true; // every factory cabinet is one mono proxy response
         if(cab==CabType::Tweed4x10) {
-            cabConvolverL_.loadImpulseResponse(bassmanCabIR_.data(),bassmanCabLength_,false);
-            cabConvolverR_.loadImpulseResponse(bassmanCabIR_.data(),bassmanCabLength_,false);
+            cabConvolverL_.loadImpulseResponse(tweed4x10CabIR_.data(),tweed4x10CabLength_,false);
+            cabConvolverR_.loadImpulseResponse(tweed4x10CabIR_.data(),tweed4x10CabLength_,false);
             return;
         }
-        if(cab==CabType::BluesbreakerAlnico2x12) {
-            cabConvolverL_.loadImpulseResponse(bluesbreakerCabIR_.data(),bluesbreakerCabLength_,false);
-            cabConvolverR_.loadImpulseResponse(bluesbreakerCabIR_.data(),bluesbreakerCabLength_,false);
+        if(cab==CabType::OpenBackAlnico2x12) {
+            cabConvolverL_.loadImpulseResponse(openBackAlnicoCabIR_.data(),openBackAlnicoCabLength_,false);
+            cabConvolverR_.loadImpulseResponse(openBackAlnicoCabIR_.data(),openBackAlnicoCabLength_,false);
             return; // one mono combo; no invented dual-microphone delay
         }
         for(std::size_t i=0;i<kDriverProxyCabs.size();++i) if(kDriverProxyCabs[i]==cab) {
@@ -542,12 +542,12 @@ public:
     struct CabAcoustics { double sensitivityDb; int drivers; };
     [[nodiscard]] static constexpr CabAcoustics cabAcoustics(CabType cab) noexcept {
         switch (cab) {
-            case CabType::Deluxe1x12:             return {101.34900579220958, 1}; // Jensen C12N
+            case CabType::Blackface1x12:             return {101.34900579220958, 1}; // Jensen C12N
             case CabType::Tweed4x10:              return {97.151924540322767, 4}; // Jensen P10Q
-            case CabType::Greenback4x12:          return {98.115047044985147, 4}; // Celestion G12M
+            case CabType::Brit25W4x12:          return {98.115047044985147, 4}; // Celestion G12M
             case CabType::BlueAlnico2x12:         return {99.094033130592209, 2}; // Celestion Blue (AC30)
-            case CabType::Vintage30_4x12:         return {100.85271680406393, 4}; // Celestion V30
-            case CabType::BluesbreakerAlnico2x12: return {99.094033130592209, 2}; // Celestion Blue
+            case CabType::Brit60W4x12:         return {100.85271680406393, 4}; // Celestion V30
+            case CabType::OpenBackAlnico2x12: return {99.094033130592209, 2}; // Celestion Blue
         }
         return {kAcousticReferenceDb, 1};
     }
@@ -598,7 +598,7 @@ public:
         smoothedGain_.setCurrentAndTargetValue(val);
         applyGain(val);
     }
-    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBluesbreaker_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); }
+    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBritKT66_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); }
     // AB763 Normal channel tone controls (issue #30); the Normal volume shares setNormalVolume().
     inline void setNormalTreble(float val) noexcept { preampBlackface_.setNormalTreble(val); }
     inline void setNormalBass(float val) noexcept { preampBlackface_.setNormalBass(val); }
@@ -609,7 +609,7 @@ public:
         channel=std::clamp(channel,0,4);
         if(channel==inputChannel_) return;
         inputChannel_=channel;
-        preampBassman_.setInputChannel(channel); preampBluesbreaker_.setInputChannel(channel); preampBlackface_.setInputChannel(channel);
+        preampTweed_.setInputChannel(channel); preampBritKT66_.setInputChannel(channel); preampBlackface_.setInputChannel(channel);
         updateInputCoupling();
     }
     inline void setTargetGain(float val) noexcept { smoothedGain_.setTargetValue(val); }
@@ -702,16 +702,16 @@ public:
 
     [[nodiscard]] inline AmpInputSpec getPreampInputSpec() const noexcept {
         switch (preampType_) {
-            case PreampType::JTM45:
+            case PreampType::BritKT66:
                 return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 200.0e-12f };
-            case PreampType::Bassman5F6A:
+            case PreampType::Tweed5F6A:
                 return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 160.0e-12f };
             case PreampType::BlackfaceAB763:
                 // Input 1: 1M; Input 2: 68k/68k divider (136k); Y cable into both Input 1: 500k.
                 return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 200.0e-12f };
-            case PreampType::JCM800:
+            case PreampType::BritLead:
                 return { 1000000.0f, 68000.0f, 210.0e-12f };
-            case PreampType::AC30TopBoost:
+            case PreampType::ClassA30ToneUnit:
                 return { 1000000.0f, 0.0f, 200.0e-12f };
         }
         return { 1000000.0f, 34000.0f, 200.0e-12f };
@@ -724,14 +724,14 @@ public:
         switch (pedalType_) {
             case PedalType::None:
                 return 6500.0f; // Direct passive guitar pickup DC resistance + cable
-            case PedalType::Bluesbreaker:
-                return pedalBluesbreaker_.getOutputImpedance();
-            case PedalType::TS9:
-                return pedalTS9_.getOutputImpedance();
-            case PedalType::SD1:
-                return pedalSD1_.getOutputImpedance();
-            case PedalType::FuzzFace:
-                return pedalFuzzFace_.getOutputImpedance();
+            case PedalType::BritBluesOD:
+                return pedalBritBluesOD_.getOutputImpedance();
+            case PedalType::GreenOD9:
+                return pedalGreenOD9_.getOutputImpedance();
+            case PedalType::YellowAsymOD:
+                return pedalYellowAsymOD_.getOutputImpedance();
+            case PedalType::RoundFuzzGe:
+                return pedalRoundFuzzGe_.getOutputImpedance();
             case PedalType::TrebleBooster:
                 return pedalTrebleBooster_.getOutputImpedance();
         }
@@ -753,17 +753,17 @@ public:
                 case PedalType::None:
                     vPedal = vIn;
                     break;
-                case PedalType::Bluesbreaker:
-                    vPedal = pedalBluesbreaker_.processSample(vIn);
+                case PedalType::BritBluesOD:
+                    vPedal = pedalBritBluesOD_.processSample(vIn);
                     break;
-                case PedalType::TS9:
-                    vPedal = pedalTS9_.processSample(vIn);
+                case PedalType::GreenOD9:
+                    vPedal = pedalGreenOD9_.processSample(vIn);
                     break;
-                case PedalType::SD1:
-                    vPedal = pedalSD1_.processSample(vIn);
+                case PedalType::YellowAsymOD:
+                    vPedal = pedalYellowAsymOD_.processSample(vIn);
                     break;
-                case PedalType::FuzzFace:
-                    vPedal = pedalFuzzFace_.processSample(vIn);
+                case PedalType::RoundFuzzGe:
+                    vPedal = pedalRoundFuzzGe_.processSample(vIn);
                     break;
                 case PedalType::TrebleBooster:
                     vPedal = pedalTrebleBooster_.processSample(vIn);
@@ -777,8 +777,8 @@ public:
         couplingS1_ = couplingB1_ * vPedal - couplingA1_ * vGrid;
 
         float vPoweramp=0.0f;
-        if(preampType_==PreampType::Bassman5F6A && powerampType_==PowerampType::_6L6_45W){
-            vPoweramp=bassmanAmplifier_.processSample(vGrid,poweramp6L6_.getPresence(),preampBassman_);
+        if(preampType_==PreampType::Tweed5F6A && powerampType_==PowerampType::_6L6_45W){
+            vPoweramp=tweedAmplifier_.processSample(vGrid,poweramp6L6_.getPresence(),preampTweed_);
         }else if(isCompleteAB763()){
             vPoweramp=ab763Amplifier_.processSample(vGrid,backEMF,preampBlackface_);
             ab763RailDriven_=true;
@@ -786,11 +786,11 @@ public:
         // 2. Preamp Stage
         float vPreamp = vGrid;
         switch (preampType_) {
-            case PreampType::JTM45:
-                vPreamp = preampBluesbreaker_.processSample(vGrid);
+            case PreampType::BritKT66:
+                vPreamp = preampBritKT66_.processSample(vGrid);
                 break;
-            case PreampType::Bassman5F6A:
-                vPreamp = preampBassman_.processSample(vGrid);
+            case PreampType::Tweed5F6A:
+                vPreamp = preampTweed_.processSample(vGrid);
                 break;
             case PreampType::BlackfaceAB763:
                 // Modular routing: the PI grid node is terminated by its own 1M to ground.
@@ -804,11 +804,11 @@ public:
                 }
                 vPreamp = preampBlackface_.processSample(vGrid);
                 break;
-            case PreampType::JCM800:
-                vPreamp = preampJCM800_.processSample(vGrid);
+            case PreampType::BritLead:
+                vPreamp = preampBritLead_.processSample(vGrid);
                 break;
-            case PreampType::AC30TopBoost:
-                vPreamp = preampAC30_.processSample(vGrid);
+            case PreampType::ClassA30ToneUnit:
+                vPreamp = preampClassA30_.processSample(vGrid);
                 break;
         }
 
@@ -818,7 +818,7 @@ public:
         dcBlockerPreY_ = vPreDc;
         // The Bassman now has its original20n PI input capacitor. Do not
         // insert an additional unpinned25Hz high-pass between its stages.
-        if (!(preampType_==PreampType::Bassman5F6A && powerampType_==PowerampType::_6L6_45W))
+        if (!(preampType_==PreampType::Tweed5F6A && powerampType_==PowerampType::_6L6_45W))
             vPreamp = vPreDc;
 
         // Note: Preamp BlackfaceAB763 provides the complete modular dry path.
@@ -1018,10 +1018,10 @@ public:
             } else {
                 // Full physical acoustic chain:
                 // 1. Voice coil dynamics & non-linear electro-mechanical Back-EMF into poweramp
-                if(!isCompleteBassman())(void)speaker_.processSample(vPoweramp);
+                if(!isCompleteTweed())(void)speaker_.processSample(vPoweramp);
                 // Acoustic feedback runs at base sample rate; holding it for 16 samples
                 // produces fs/16 modulation sidebands in every cabinet-enabled rig.
-                backEMF_ = isCompleteBassman()?0.f:speaker_.getBackEMF() * gateGain;
+                backEMF_ = isCompleteTweed()?0.f:speaker_.getBackEMF() * gateGain;
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
@@ -1115,10 +1115,10 @@ public:
                 rawOutR = rawOutL;
             } else {
                 // 1. Voice coil dynamics & electro-mechanical Back-EMF into poweramp
-                if(!isCompleteBassman())(void)speaker_.processSample(vPoweramp);
+                if(!isCompleteTweed())(void)speaker_.processSample(vPoweramp);
                 // Acoustic feedback runs at base sample rate; holding it for 16 samples
                 // produces fs/16 modulation sidebands in every cabinet-enabled rig.
-                backEMF_ = isCompleteBassman()?0.f:speaker_.getBackEMF() * gateGain;
+                backEMF_ = isCompleteTweed()?0.f:speaker_.getBackEMF() * gateGain;
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
@@ -1177,7 +1177,7 @@ public:
                 advanceAndApplySmoothing(kSubsampleInterval);
             }
             const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
-            const size_t chunkSize = isCompleteBassman() ? std::min(samplesRemaining, roomInRaster) : std::min({samplesRemaining, roomInRaster, size_t{1}});
+            const size_t chunkSize = isCompleteTweed() ? std::min(samplesRemaining, roomInRaster) : std::min({samplesRemaining, roomInRaster, size_t{1}});
             processSubBlock(buffer + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
@@ -1199,7 +1199,7 @@ public:
                 advanceAndApplySmoothing(kSubsampleInterval);
             }
             const size_t roomInRaster = kSubsampleInterval - subBlockPhase_;
-            const size_t chunkSize = isCompleteBassman() ? std::min(samplesRemaining, roomInRaster) : std::min({samplesRemaining, roomInRaster, size_t{1}});
+            const size_t chunkSize = isCompleteTweed() ? std::min(samplesRemaining, roomInRaster) : std::min({samplesRemaining, roomInRaster, size_t{1}});
             processSubBlockStereo(inMono + offset, outL + offset, outR + offset, chunkSize);
             offset += chunkSize;
             samplesRemaining -= chunkSize;
@@ -1237,36 +1237,36 @@ public:
     // --- Sub-component Accessors ---
 
     // Pedals
-    [[nodiscard]] inline pedals::MarshallBluesbreaker& getBluesbreakerPedal() noexcept { return pedalBluesbreaker_; }
-    [[nodiscard]] inline const pedals::MarshallBluesbreaker& getBluesbreakerPedal() const noexcept { return pedalBluesbreaker_; }
+    [[nodiscard]] inline pedals::BritBluesOD& getBritBluesODPedal() noexcept { return pedalBritBluesOD_; }
+    [[nodiscard]] inline const pedals::BritBluesOD& getBritBluesODPedal() const noexcept { return pedalBritBluesOD_; }
 
-    [[nodiscard]] inline pedals::TubeScreamerTS9& getTS9Pedal() noexcept { return pedalTS9_; }
-    [[nodiscard]] inline const pedals::TubeScreamerTS9& getTS9Pedal() const noexcept { return pedalTS9_; }
+    [[nodiscard]] inline pedals::GreenOD9& getGreenOD9Pedal() noexcept { return pedalGreenOD9_; }
+    [[nodiscard]] inline const pedals::GreenOD9& getGreenOD9Pedal() const noexcept { return pedalGreenOD9_; }
 
-    [[nodiscard]] inline pedals::SuperOverdriveSD1& getSD1Pedal() noexcept { return pedalSD1_; }
-    [[nodiscard]] inline const pedals::SuperOverdriveSD1& getSD1Pedal() const noexcept { return pedalSD1_; }
+    [[nodiscard]] inline pedals::YellowAsymOD& getYellowAsymODPedal() noexcept { return pedalYellowAsymOD_; }
+    [[nodiscard]] inline const pedals::YellowAsymOD& getYellowAsymODPedal() const noexcept { return pedalYellowAsymOD_; }
 
-    [[nodiscard]] inline pedals::FuzzFace& getFuzzFacePedal() noexcept { return pedalFuzzFace_; }
-    [[nodiscard]] inline const pedals::FuzzFace& getFuzzFacePedal() const noexcept { return pedalFuzzFace_; }
+    [[nodiscard]] inline pedals::RoundFuzzGe& getRoundFuzzGePedal() noexcept { return pedalRoundFuzzGe_; }
+    [[nodiscard]] inline const pedals::RoundFuzzGe& getRoundFuzzGePedal() const noexcept { return pedalRoundFuzzGe_; }
 
     [[nodiscard]] inline pedals::TrebleBooster& getTrebleBoosterPedal() noexcept { return pedalTrebleBooster_; }
     [[nodiscard]] inline const pedals::TrebleBooster& getTrebleBoosterPedal() const noexcept { return pedalTrebleBooster_; }
 
     // Preamps
-    [[nodiscard]] inline preamps::BluesbreakerPreamp& getBluesbreakerPreamp() noexcept { return preampBluesbreaker_; }
-    [[nodiscard]] inline const preamps::BluesbreakerPreamp& getBluesbreakerPreamp() const noexcept { return preampBluesbreaker_; }
+    [[nodiscard]] inline preamps::BritKT66Preamp& getBritKT66Preamp() noexcept { return preampBritKT66_; }
+    [[nodiscard]] inline const preamps::BritKT66Preamp& getBritKT66Preamp() const noexcept { return preampBritKT66_; }
 
-    [[nodiscard]] inline preamps::BassmanPreamp& getBassmanPreamp() noexcept { return preampBassman_; }
-    [[nodiscard]] inline const preamps::BassmanPreamp& getBassmanPreamp() const noexcept { return preampBassman_; }
+    [[nodiscard]] inline preamps::TweedPreamp& getTweedPreamp() noexcept { return preampTweed_; }
+    [[nodiscard]] inline const preamps::TweedPreamp& getTweedPreamp() const noexcept { return preampTweed_; }
 
     [[nodiscard]] inline preamps::BlackfacePreamp& getBlackfacePreamp() noexcept { return preampBlackface_; }
     [[nodiscard]] inline const preamps::BlackfacePreamp& getBlackfacePreamp() const noexcept { return preampBlackface_; }
 
-    [[nodiscard]] inline preamps::JCM800Preamp& getJCM800Preamp() noexcept { return preampJCM800_; }
-    [[nodiscard]] inline const preamps::JCM800Preamp& getJCM800Preamp() const noexcept { return preampJCM800_; }
+    [[nodiscard]] inline preamps::BritLeadPreamp& getBritLeadPreamp() noexcept { return preampBritLead_; }
+    [[nodiscard]] inline const preamps::BritLeadPreamp& getBritLeadPreamp() const noexcept { return preampBritLead_; }
 
-    [[nodiscard]] inline preamps::AC30Preamp& getAC30Preamp() noexcept { return preampAC30_; }
-    [[nodiscard]] inline const preamps::AC30Preamp& getAC30Preamp() const noexcept { return preampAC30_; }
+    [[nodiscard]] inline preamps::ClassA30Preamp& getClassA30Preamp() noexcept { return preampClassA30_; }
+    [[nodiscard]] inline const preamps::ClassA30Preamp& getClassA30Preamp() const noexcept { return preampClassA30_; }
 
     // Poweramps
     [[nodiscard]] inline poweramps::PowerampKT66& getKT66Poweramp() noexcept { return powerampKT66_; }
@@ -1338,33 +1338,33 @@ private:
     double sampleRate_ = 48000.0;
     size_t maxBlockSize_ = 64;
 
-    RigPreset currentPreset_ = RigPreset::Bluesbreaker62;
+    RigPreset currentPreset_ = RigPreset::BritKT66_62;
     PedalType pedalType_ = PedalType::None;
-    PreampType preampType_ = PreampType::JTM45;
+    PreampType preampType_ = PreampType::BritKT66;
     PowerampType powerampType_ = PowerampType::KT66_30W;
-    CabType cabType_ = CabType::Greenback4x12;
+    CabType cabType_ = CabType::Brit25W4x12;
     int inputChannel_ = 0;
     bool isCabPrepared_ = false;
 
     // Pedals
-    pedals::MarshallBluesbreaker pedalBluesbreaker_;
-    pedals::TubeScreamerTS9 pedalTS9_;
-    pedals::SuperOverdriveSD1 pedalSD1_;
-    pedals::FuzzFace pedalFuzzFace_;
+    pedals::BritBluesOD pedalBritBluesOD_;
+    pedals::GreenOD9 pedalGreenOD9_;
+    pedals::YellowAsymOD pedalYellowAsymOD_;
+    pedals::RoundFuzzGe pedalRoundFuzzGe_;
     pedals::TrebleBooster pedalTrebleBooster_;
 
     // Preamps
-    preamps::BluesbreakerPreamp preampBluesbreaker_;
-    preamps::BassmanPreamp preampBassman_;
+    preamps::BritKT66Preamp preampBritKT66_;
+    preamps::TweedPreamp preampTweed_;
     preamps::BlackfacePreamp preampBlackface_;
     bool ab763RailDriven_ = false;
-    preamps::JCM800Preamp preampJCM800_;
-    preamps::AC30Preamp preampAC30_;
+    preamps::BritLeadPreamp preampBritLead_;
+    preamps::ClassA30Preamp preampClassA30_;
 
     // Poweramps
     poweramps::PowerampKT66 powerampKT66_;
     poweramps::Poweramp6L6 poweramp6L6_;
-    BassmanAmplifier bassmanAmplifier_;
+    TweedAmplifier tweedAmplifier_;
     AB763Amplifier ab763Amplifier_;
     poweramps::Poweramp6V6 poweramp6V6_;
     poweramps::PowerampEL34 powerampEL34_;
@@ -1375,11 +1375,11 @@ private:
     dsp::circuits::reverb::SpringReverb springReverb_;
 
     // Speaker, Breakup, Dual Convolvers (Stereo L & R)
-    std::array<float,convolver::BluesbreakerCabinet::capacity> bluesbreakerCabIR_{};
-    size_t bluesbreakerCabLength_=0;
-    std::array<float,convolver::BassmanCabinet::capacity> bassmanCabIR_{};
-    size_t bassmanCabLength_=0;
-    static constexpr std::array<CabType,4> kDriverProxyCabs{CabType::Deluxe1x12,CabType::Greenback4x12,CabType::BlueAlnico2x12,CabType::Vintage30_4x12};
+    std::array<float,convolver::OpenBackAlnicoCabinet::capacity> openBackAlnicoCabIR_{};
+    size_t openBackAlnicoCabLength_=0;
+    std::array<float,convolver::Tweed4x10Cabinet::capacity> tweed4x10CabIR_{};
+    size_t tweed4x10CabLength_=0;
+    static constexpr std::array<CabType,4> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12};
     std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,4> driverProxyCabIR_{};
     std::array<size_t,4> driverProxyCabLength_{};
     bool builtinCab_=false;
@@ -1451,25 +1451,25 @@ private:
         const float rOut = getCurrentPedalOutputImpedance();
         const auto spec = getPreampInputSpec();
         const bool internallyLoadedPedal=!pedalBypass_ &&
-            (pedalType_==PedalType::FuzzFace || pedalType_==PedalType::SD1 ||
-             pedalType_==PedalType::TS9 || pedalType_==PedalType::TrebleBooster);
-        if(isCompleteBassman() && !internallyLoadedPedal) {
+            (pedalType_==PedalType::RoundFuzzGe || pedalType_==PedalType::YellowAsymOD ||
+             pedalType_==PedalType::GreenOD9 || pedalType_==PedalType::TrebleBooster);
+        if(isCompleteTweed() && !internallyLoadedPedal) {
             // Raw Thevenin source enters the original jack/grid network. Both
             // capacitor histories and nonlinear grid loading live in V1 now.
-            preampBassman_.enablePhysicalInput(rOut);
+            preampTweed_.enablePhysicalInput(rOut);
             couplingB0_=1.f;couplingB1_=couplingA1_=couplingS1_=0.f;
             return;
         }
         // These pedals currently return the already loaded grid voltage.
         // Preserve their established boundary rather than load it twice.
-        preampBassman_.disablePhysicalInput();
+        preampTweed_.disablePhysicalInput();
 
         pedalTrebleBooster_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalFuzzFace_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalSD1_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalTS9_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalRoundFuzzGe_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalYellowAsymOD_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalGreenOD9_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
 
-        if (!pedalBypass_ && (pedalType_ == PedalType::FuzzFace || pedalType_ == PedalType::SD1 || pedalType_ == PedalType::TS9 || pedalType_ == PedalType::TrebleBooster)) {
+        if (!pedalBypass_ && (pedalType_ == PedalType::RoundFuzzGe || pedalType_ == PedalType::YellowAsymOD || pedalType_ == PedalType::GreenOD9 || pedalType_ == PedalType::TrebleBooster)) {
             // FuzzFace, SD-1, TS9, and Rangemaster internal output networks directly model the entire passive network
             // (including series stopper, coupling cap, pull-down and connected preamp grid load).
             // Pass-through coupling avoids double-counting the load filter.
@@ -1538,10 +1538,10 @@ private:
     inline void applyPedalDrive(float val) noexcept {
         switch (pedalType_) {
             case PedalType::None:          return;
-            case PedalType::Bluesbreaker:  pedalBluesbreaker_.setDrive(val); break;
-            case PedalType::TS9:           pedalTS9_.setDrive(val); break;
-            case PedalType::SD1:           pedalSD1_.setDrive(val); break;
-            case PedalType::FuzzFace:      pedalFuzzFace_.setFuzz(val); break;
+            case PedalType::BritBluesOD:  pedalBritBluesOD_.setDrive(val); break;
+            case PedalType::GreenOD9:           pedalGreenOD9_.setDrive(val); break;
+            case PedalType::YellowAsymOD:           pedalYellowAsymOD_.setDrive(val); break;
+            case PedalType::RoundFuzzGe:      pedalRoundFuzzGe_.setFuzz(val); break;
             case PedalType::TrebleBooster: pedalTrebleBooster_.setBoost(val); break;
         }
         updateInputCoupling();
@@ -1549,9 +1549,9 @@ private:
 
     inline void applyPedalTone(float val) noexcept {
         switch (pedalType_) {
-            case PedalType::Bluesbreaker:  pedalBluesbreaker_.setTone(val); break;
-            case PedalType::TS9:           pedalTS9_.setTone(val); break;
-            case PedalType::SD1:           pedalSD1_.setTone(val); break;
+            case PedalType::BritBluesOD:  pedalBritBluesOD_.setTone(val); break;
+            case PedalType::GreenOD9:           pedalGreenOD9_.setTone(val); break;
+            case PedalType::YellowAsymOD:           pedalYellowAsymOD_.setTone(val); break;
             default:                       return;
         }
         updateInputCoupling();
@@ -1560,55 +1560,55 @@ private:
     inline void applyPedalLevel(float val) noexcept {
         switch (pedalType_) {
             case PedalType::None:          return;
-            case PedalType::Bluesbreaker:  pedalBluesbreaker_.setVolume(val); break;
-            case PedalType::TS9:           pedalTS9_.setLevel(val); break;
-            case PedalType::SD1:           pedalSD1_.setLevel(val); break;
-            case PedalType::FuzzFace:      pedalFuzzFace_.setVolume(val); break;
+            case PedalType::BritBluesOD:  pedalBritBluesOD_.setVolume(val); break;
+            case PedalType::GreenOD9:           pedalGreenOD9_.setLevel(val); break;
+            case PedalType::YellowAsymOD:           pedalYellowAsymOD_.setLevel(val); break;
+            case PedalType::RoundFuzzGe:      pedalRoundFuzzGe_.setVolume(val); break;
             case PedalType::TrebleBooster: pedalTrebleBooster_.setLevel(val); break;
         }
         updateInputCoupling();
     }
 
-    inline void applyNormalVolume(float val) noexcept { preampBassman_.setNormalVolume(val); preampBluesbreaker_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); }
+    inline void applyNormalVolume(float val) noexcept { preampTweed_.setNormalVolume(val); preampBritKT66_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); }
 
     inline void applyGain(float val) noexcept {
         switch (preampType_) {
-            case PreampType::JTM45:          preampBluesbreaker_.setGain(val); break;
-            case PreampType::Bassman5F6A:     preampBassman_.setVolume(val); break;
+            case PreampType::BritKT66:          preampBritKT66_.setGain(val); break;
+            case PreampType::Tweed5F6A:     preampTweed_.setVolume(val); break;
             case PreampType::BlackfaceAB763:  preampBlackface_.setVolume(val); break;
-            case PreampType::JCM800:          preampJCM800_.setPreampGain(val); break;
-            case PreampType::AC30TopBoost:    preampAC30_.setGain(val); break;
+            case PreampType::BritLead:          preampBritLead_.setPreampGain(val); break;
+            case PreampType::ClassA30ToneUnit:    preampClassA30_.setGain(val); break;
         }
     }
 
     inline void applyBass(float val) noexcept {
         switch (preampType_) {
-            case PreampType::JTM45:          preampBluesbreaker_.setBass(val); break;
-            case PreampType::Bassman5F6A:     preampBassman_.setBass(val); break;
+            case PreampType::BritKT66:          preampBritKT66_.setBass(val); break;
+            case PreampType::Tweed5F6A:     preampTweed_.setBass(val); break;
             case PreampType::BlackfaceAB763:  preampBlackface_.setBass(val); break;
-            case PreampType::JCM800:          preampJCM800_.setBass(val); break;
-            case PreampType::AC30TopBoost:    preampAC30_.setBass(val); break;
+            case PreampType::BritLead:          preampBritLead_.setBass(val); break;
+            case PreampType::ClassA30ToneUnit:    preampClassA30_.setBass(val); break;
         }
     }
 
     inline void applyMiddle(float val) noexcept {
         switch (preampType_) {
-            case PreampType::JTM45:          preampBluesbreaker_.setMiddle(val); break;
-            case PreampType::Bassman5F6A:     preampBassman_.setMiddle(val); break;
+            case PreampType::BritKT66:          preampBritKT66_.setMiddle(val); break;
+            case PreampType::Tweed5F6A:     preampTweed_.setMiddle(val); break;
             case PreampType::BlackfaceAB763:  preampBlackface_.setMiddle(val); break;
-            case PreampType::JCM800:          preampJCM800_.setMiddle(val); break;
+            case PreampType::BritLead:          preampBritLead_.setMiddle(val); break;
             // The AC30 has no Middle; this slot is its Cut control (VR3, clockwise = more cut).
-            case PreampType::AC30TopBoost:    preampAC30_.setCut(val); break;
+            case PreampType::ClassA30ToneUnit:    preampClassA30_.setCut(val); break;
         }
     }
 
     inline void applyTreble(float val) noexcept {
         switch (preampType_) {
-            case PreampType::JTM45:          preampBluesbreaker_.setTreble(val); break;
-            case PreampType::Bassman5F6A:     preampBassman_.setTreble(val); break;
+            case PreampType::BritKT66:          preampBritKT66_.setTreble(val); break;
+            case PreampType::Tweed5F6A:     preampTweed_.setTreble(val); break;
             case PreampType::BlackfaceAB763:  preampBlackface_.setTreble(val); break;
-            case PreampType::JCM800:          preampJCM800_.setTreble(val); break;
-            case PreampType::AC30TopBoost:    preampAC30_.setTreble(val); break;
+            case PreampType::BritLead:          preampBritLead_.setTreble(val); break;
+            case PreampType::ClassA30ToneUnit:    preampClassA30_.setTreble(val); break;
         }
     }
 
@@ -1621,7 +1621,7 @@ private:
             case PowerampType::EL34_50W:   powerampEL34_2204_.setPresence(val); break;
             case PowerampType::EL84_30W:
                 // With the AC30 preamp the Cut sits on the Middle slot (applyMiddle).
-                if (preampType_ != PreampType::AC30TopBoost) powerampEL84_.setCut(1.0f - val);
+                if (preampType_ != PreampType::ClassA30ToneUnit) powerampEL84_.setCut(1.0f - val);
                 break;
         }
     }
@@ -1633,11 +1633,11 @@ private:
     }
 
     inline void applyMaster(float val) noexcept {
-        if (preampType_ == PreampType::Bassman5F6A || preampType_ == PreampType::JTM45 ||
-            preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::AC30TopBoost)
+        if (preampType_ == PreampType::Tweed5F6A || preampType_ == PreampType::BritKT66 ||
+            preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::ClassA30ToneUnit)
             val = 1.0f; // No original master pot.
-        if (preampType_ == PreampType::JCM800) {
-            preampJCM800_.setMasterVolume(val);
+        if (preampType_ == PreampType::BritLead) {
+            preampBritLead_.setMasterVolume(val);
             // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface
             powerampEL34_.setMaster(1.0f);
             powerampEL34_2204_.setMaster(1.0f);
@@ -1646,7 +1646,7 @@ private:
             poweramp6V6_.setMaster(1.0f);
             powerampEL84_.setMaster(1.0f);
         } else {
-            preampJCM800_.setMasterVolume(1.0f);
+            preampBritLead_.setMasterVolume(1.0f);
             switch (powerampType_) {
                 case PowerampType::KT66_30W:  powerampKT66_.setMaster(val); break;
                 case PowerampType::_6L6_45W:  poweramp6L6_.setMaster(val); break;
@@ -1660,16 +1660,16 @@ private:
 
     /// The Top Boost network, R9 mixer and Cut are one nodal circuit with the AC30
     /// phase inverter. They are only solved there when both halves of the AC30 run.
-    inline void applyAC30Linking() noexcept {
-        const bool linked = preampType_ == PreampType::AC30TopBoost
+    inline void applyClassA30Linking() noexcept {
+        const bool linked = preampType_ == PreampType::ClassA30ToneUnit
                          && powerampType_ == PowerampType::EL84_30W;
-        if (linked != preampAC30_.drivesAC30Poweramp()) {
-            preampAC30_.setDrivesAC30Poweramp(linked); // PI rebuilds its matrices; no settle in the audio path
+        if (linked != preampClassA30_.drivesClassA30Poweramp()) {
+            preampClassA30_.setDrivesClassA30Poweramp(linked); // PI rebuilds its matrices; no settle in the audio path
         }
     }
 
     inline void applyAllCurrentParams() noexcept {
-        applyAC30Linking();
+        applyClassA30Linking();
         applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
         applyPedalTone(smoothedPedalTone_.getCurrentValue());
         applyPedalLevel(smoothedPedalLevel_.getCurrentValue());

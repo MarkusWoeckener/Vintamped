@@ -18,7 +18,7 @@ namespace dsp::convolver {
 // Modern P10Q 8-ohm IEC-baffle response, used as a 1959 4x10 proxy.
 // Not a measured historical enclosure/microphone response. Allocates at prepare only.
 // Exact manufacturer data and validation: docs/reference-data/bassman-cabinet/.
-struct BassmanCabinet {
+struct Tweed4x10Cabinet {
  static constexpr std::size_t capacity=8192;
  static double responseDb(double f) noexcept {
   if(!std::isfinite(f)||f<=0)return -240;
@@ -66,4 +66,4 @@ ROWS
 } // namespace dsp::convolver
 '''
 s=s.replace('REF',format(ref,'.17g')).replace('COUNT',str(len(points))).replace('ROWS',',\n'.join('  {'+format(x,'.12g')+','+format(y,'.12g')+'}' for x,y in points))
-p=r.parents[2]/'src/dsp/convolver/BassmanCabinet.h';p.write_text(s);print(p,'points',len(points),'reference',ref)
+p=r.parents[2]/'src/dsp/convolver/Tweed4x10Cabinet.h';p.write_text(s);print(p,'points',len(points),'reference',ref)

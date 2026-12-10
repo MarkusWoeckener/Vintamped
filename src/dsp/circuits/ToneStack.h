@@ -11,11 +11,11 @@ namespace dsp::circuits {
  * @brief Tone stack circuit topology configuration.
  */
 enum class ToneStackType {
-    Marshall,       // Lead Plexi style (33k slope, 470pF treble, 22nF/22nF bass/mid, 250k treble, 25k mid)
-    JCM800,         // JCM800 2203 1981 factory schematic (33k slope, 470pF treble, 22nF/22nF bass/mid, 220k treble, 22k mid)
-    Bluesbreaker,   // JTM45 / Bluesbreaker style (56k slope, 250pF treble, 22nF/22nF bass/mid)
-    Fender,         // 5F6-A Bassman / Twin style (56k slope, 250pF treble, 20nF/20nF bass/mid)
-    Vox,            // AC30 Top Boost style (100k slope, 47pF treble, 22nF/22nF bass/mid, 1M treble, 10k mid)
+    Brit,       // Lead Plexi style (33k slope, 470pF treble, 22nF/22nF bass/mid, 250k treble, 25k mid)
+    BritLead,         // JCM800 2203 1981 factory schematic (33k slope, 470pF treble, 22nF/22nF bass/mid, 220k treble, 22k mid)
+    BritKT66,       // JTM45 / Bluesbreaker style (56k slope, 250pF treble, 22nF/22nF bass/mid)
+    Tweed,         // 5F6-A Bassman / Twin style (56k slope, 250pF treble, 20nF/20nF bass/mid)
+    ClassA30,            // AC30 Top Boost style (100k slope, 47pF treble, 22nF/22nF bass/mid, 1M treble, 10k mid)
     Blackface       // Fender AB763 Deluxe Reverb (100k slope, 250pF treble, 100nF bass, 47nF mid)
 };
 
@@ -27,7 +27,7 @@ enum class ToneStackType {
  */
 class ToneStack {
 public:
-    explicit ToneStack(ToneStackType type = ToneStackType::Marshall) noexcept
+    explicit ToneStack(ToneStackType type = ToneStackType::Brit) noexcept
         : type_(type) {
         applyTypePreset();
         updateCoefficients();
@@ -99,7 +99,7 @@ public:
 private:
     void applyTypePreset() noexcept {
         switch (type_) {
-            case ToneStackType::Marshall:
+            case ToneStackType::Brit:
                 rSlope_ = 33000.0f;
                 cTreble_ = 470.0e-12f;
                 cBass_ = 22.0e-9f;
@@ -109,7 +109,7 @@ private:
                 rMid_ = 25000.0f;
                 break;
 
-            case ToneStackType::JCM800:
+            case ToneStackType::BritLead:
                 // Marshall JCM800 2203 (Drawing 1, 24-4-81 SG): VR4 220k Treble, VR3 22k Mid, R12 33k Slope, C9 470pF, C10 22nF, C11 22nF, VR5 1M Bass
                 rSlope_ = 33000.0f;
                 cTreble_ = 470.0e-12f;
@@ -120,7 +120,7 @@ private:
                 rMid_ = 22000.0f;
                 break;
 
-            case ToneStackType::Bluesbreaker:
+            case ToneStackType::BritKT66:
                 rSlope_ = 56000.0f;
                 cTreble_ = 250.0e-12f;
                 cBass_ = 22.0e-9f;
@@ -130,7 +130,7 @@ private:
                 rMid_ = 25000.0f;
                 break;
 
-            case ToneStackType::Fender:
+            case ToneStackType::Tweed:
                 rSlope_ = 56000.0f;
                 cTreble_ = 250.0e-12f;
                 cBass_ = 20.0e-9f;
@@ -140,7 +140,7 @@ private:
                 rMid_ = 25000.0f;
                 break;
 
-            case ToneStackType::Vox:
+            case ToneStackType::ClassA30:
                 rSlope_ = 100000.0f;
                 cTreble_ = 47.0e-12f;
                 cBass_ = 22.0e-9f;
@@ -167,7 +167,7 @@ private:
      */
     void updateCoefficients() noexcept {
         // Authentic Audio Log Taper for Vox 1M Treble pot, linear for FMV
-        const double l = (type_ == ToneStackType::Vox)
+        const double l = (type_ == ToneStackType::ClassA30)
             ? static_cast<double>(std::clamp(treble_ * treble_ * treble_, 0.001f, 0.999f))
             : static_cast<double>(std::clamp(treble_, 0.001f, 0.999f));
         // Authentic Audio Log Taper for Bass pot (~12.5% at 12 o'clock / 0.5)
@@ -214,13 +214,13 @@ private:
             A2 = -(C1 * C2 * R1_2 * R2 * t2 - C1 * C2 * R1_2 * R2 * t + C1 * C2 * R1_2 * R3 * m_m * t2 - C1 * C2 * R1_2 * R3 * m_m * t + C1 * C2 * R1_2 * R1 * t2 - C1 * C2 * R1_2 * R1 * t + C1 * C2 * R1_2 * Rs * t2 - C1 * C2 * R1_2 * Rs * t - C1 * C2 * R4 * R2_2 * l2 * t + C1 * C2 * R4 * R2_2 * l2 + C1 * C2 * R4 * R2_2 * l_b * t - C1 * C2 * R4 * R2_2 * l_b - C1 * C2 * R4 * R2 * R3 * l_b * m_m * t + C1 * C2 * R4 * R2 * R3 * l_b * m_m + C1 * C2 * R4 * R2 * R3 * m_m * t - C1 * C2 * R4 * R2 * R3 * m_m + C1 * C2 * R4 * R2 * R1 * l_b * t - C1 * C2 * R4 * R2 * R1 * l_b - C1 * C2 * R4 * R2 * RL + C1 * C2 * R4 * R2 * Rs * l_b * t - C1 * C2 * R4 * R2 * Rs * l_b - C1 * C2 * R4 * R2 * Rs * t + C1 * C2 * R4 * R3 * R1 * m_m * t - C1 * C2 * R4 * R3 * R1 * m_m - C1 * C2 * R4 * R3 * RL * m_m - C1 * C2 * R4 * R3 * Rs * m_m - C1 * C2 * R4 * R1 * RL - C1 * C2 * R4 * R1 * Rs * t - C1 * C2 * R4 * RL * Rs + C1 * C2 * R2_2 * RL * l2 - C1 * C2 * R2_2 * RL * l_b + C1 * C2 * R2_2 * Rs * l2 - C1 * C2 * R2_2 * Rs * l_b + C1 * C2 * R2 * R3 * RL * l_b * m_m - C1 * C2 * R2 * R3 * RL * m_m + C1 * C2 * R2 * R3 * Rs * l_b * m_m - C1 * C2 * R2 * R3 * Rs * m_m - C1 * C2 * R2 * R1 * RL * l_b - C1 * C2 * R2 * R1 * Rs * l_b + C1 * C2 * R2 * RL * Rs * l_b - C1 * C2 * R2 * RL * Rs - C1 * C2 * R3 * R1 * RL * m_m - C1 * C2 * R3 * R1 * Rs * m_m - C1 * C2 * R1 * RL * Rs + C1 * C3 * R1_2 * R3 * m_m * t2 - C1 * C3 * R1_2 * R3 * m_m * t + C1 * C3 * R1_2 * R1 * t2 - C1 * C3 * R1_2 * R1 * t + C1 * C3 * R1_2 * Rs * t2 - C1 * C3 * R1_2 * Rs * t + C1 * C3 * R4 * R2 * R3 * l_b * m_m * t - C1 * C3 * R4 * R2 * R3 * l_b * m_m + C1 * C3 * R4 * R2 * R1 * l_b * t - C1 * C3 * R4 * R2 * R1 * l_b + C1 * C3 * R4 * R2 * Rs * l_b * t - C1 * C3 * R4 * R2 * Rs * l_b + C1 * C3 * R4 * R3 * R1 * m_m * t - C1 * C3 * R4 * R3 * R1 * m_m - C1 * C3 * R4 * R3 * RL * m_m - C1 * C3 * R4 * R3 * Rs * m_m - C1 * C3 * R4 * R1 * RL - C1 * C3 * R4 * R1 * Rs * t - C1 * C3 * R4 * RL * Rs - C1 * C3 * R2 * R3 * RL * l_b * m_m - C1 * C3 * R2 * R3 * Rs * l_b * m_m - C1 * C3 * R2 * R1 * RL * l_b - C1 * C3 * R2 * R1 * Rs * l_b - C1 * C3 * R2 * RL * Rs * l_b - C1 * C3 * R3 * R1 * RL * m_m - C1 * C3 * R3 * R1 * Rs * m_m - C1 * C3 * R1 * RL * Rs - C2 * C3 * R4 * R2 * R3 * m_m * t - C2 * C3 * R4 * R2 * R1 * t - C2 * C3 * R4 * R2 * Rs * t + C2 * C3 * R2_2 * R3 * l2 * m_m - C2 * C3 * R2_2 * R3 * l_b * m_m + C2 * C3 * R2_2 * R1 * l2 - C2 * C3 * R2_2 * R1 * l_b + C2 * C3 * R2_2 * Rs * l2 - C2 * C3 * R2_2 * Rs * l_b - C2 * C3 * R2 * R3 * R1 * m_m - C2 * C3 * R2 * R3 * RL * m_m - C2 * C3 * R2 * R3 * Rs * m_m - C2 * C3 * R2 * R1 * RL - C2 * C3 * R2 * RL * Rs);
             A1 = -(C1 * R1_2 * t2 - C1 * R1_2 * t + C1 * R4 * R2 * l_b * t - C1 * R4 * R2 * l_b + C1 * R4 * R3 * m_m * t - C1 * R4 * R3 * m_m - C1 * R4 * RL - C1 * R4 * Rs * t - C1 * R2 * RL * l_b - C1 * R2 * Rs * l_b - C1 * R3 * RL * m_m - C1 * R3 * Rs * m_m - C1 * RL * Rs - C2 * R4 * R2 * t - C2 * R4 * R3 * m_m * t - C2 * R4 * R1 * t - C2 * R4 * Rs * t + C2 * R2_2 * l2 - C2 * R2_2 * l_b + C2 * R2 * R3 * l_b * m_m - C2 * R2 * R3 * m_m - C2 * R2 * R1 * l_b - C2 * R2 * RL - C2 * R2 * Rs * l_b - C2 * R3 * R1 * m_m - C2 * R3 * RL * m_m - C2 * R3 * Rs * m_m - C2 * R1 * RL - C2 * RL * Rs - C3 * R4 * R3 * m_m * t - C3 * R4 * R1 * t - C3 * R4 * Rs * t - C3 * R2 * R3 * l_b * m_m - C3 * R2 * R1 * l_b - C3 * R2 * Rs * l_b - C3 * R3 * R1 * m_m - C3 * R3 * RL * m_m - C3 * R3 * Rs * m_m - C3 * R1 * RL - C3 * RL * Rs);
             A0 = R4 * t + R2 * l_b + R3 * m_m + RL;
-        } else if (type_ == ToneStackType::Vox) {
+        } else if (type_ == ToneStackType::ClassA30) {
             // Physical Vox Top Boost 2-knob passive tone stack circuit simulation:
             // Driven by V2b DC Cathode Follower (RIN ~ 736 Ohm)
             // Loaded by next stage grid leak (RL = 1M Ohm)
             constexpr double RIN = 736.0;
-            constexpr double R1_vox = 100000.0; // Slope resistor (100k)
-            constexpr double R2_vox = 10000.0;  // Fixed tail resistor (10k)
+            constexpr double R1_classA30 = 100000.0; // Slope resistor (100k)
+            constexpr double R2_classA30 = 10000.0;  // Fixed tail resistor (10k)
             constexpr double RL = 1000000.0;    // Next stage grid leak (1M Ohm)
             // Authentic Vox Top Boost (OS/010 Issue 3 & JMI): Treble pot is 1M Audio Log (Log A)
             // Bass pot is 1M Audio Log (~12.5% at 12 o'clock / 0.5)
@@ -232,57 +232,57 @@ private:
             const double RB1 = R2 * RotBass;
             const double RB2 = R2 * (1.0 - RotBass);
 
-            B3 = C1*C2*C3*R2_vox*RB1*RB2*RL*RT2 + C1*C2*C3*R1_vox*RB1*RB2*RL*RT2
-               + C1*C2*C3*R1_vox*R2_vox*RB1*RL*RT2 + C1*C2*C3*R2_vox*RB1*RB2*RL*RT1
-               + C1*C2*C3*R1_vox*R2_vox*RB1*RB2*RL;
+            B3 = C1*C2*C3*R2_classA30*RB1*RB2*RL*RT2 + C1*C2*C3*R1_classA30*RB1*RB2*RL*RT2
+               + C1*C2*C3*R1_classA30*R2_classA30*RB1*RL*RT2 + C1*C2*C3*R2_classA30*RB1*RB2*RL*RT1
+               + C1*C2*C3*R1_classA30*R2_classA30*RB1*RB2*RL;
 
-            B2 = C1*C2*RB1*RB2*RL*RT2 + C1*C3*R2_vox*RB2*RL*RT2 + C1*C2*R2_vox*RB2*RL*RT2
-               + C1*C3*R1_vox*RB2*RL*RT2 + C1*C2*R1_vox*RB2*RL*RT2 + C1*C2*R2_vox*RB1*RL*RT2
-               + C1*C3*R1_vox*R2_vox*RL*RT2 + C1*C2*R1_vox*R2_vox*RL*RT2 + C1*C2*RB1*RB2*RL*RT1
-               + C1*C3*R2_vox*RB2*RL*RT1 + C1*C2*R2_vox*RB2*RL*RT1 + C1*C2*R2_vox*RB1*RL*RT1
-               + C2*C3*R2_vox*RB1*RB2*RL + C1*C3*R2_vox*RB1*RB2*RL + C1*C3*R1_vox*RB1*RB2*RL
-               + C1*C2*R1_vox*RB1*RB2*RL + C1*C3*R1_vox*R2_vox*RB2*RL + C1*C2*R1_vox*R2_vox*RB2*RL
-               + C1*C3*R1_vox*R2_vox*RB1*RL + C1*C2*R1_vox*R2_vox*RB1*RL;
+            B2 = C1*C2*RB1*RB2*RL*RT2 + C1*C3*R2_classA30*RB2*RL*RT2 + C1*C2*R2_classA30*RB2*RL*RT2
+               + C1*C3*R1_classA30*RB2*RL*RT2 + C1*C2*R1_classA30*RB2*RL*RT2 + C1*C2*R2_classA30*RB1*RL*RT2
+               + C1*C3*R1_classA30*R2_classA30*RL*RT2 + C1*C2*R1_classA30*R2_classA30*RL*RT2 + C1*C2*RB1*RB2*RL*RT1
+               + C1*C3*R2_classA30*RB2*RL*RT1 + C1*C2*R2_classA30*RB2*RL*RT1 + C1*C2*R2_classA30*RB1*RL*RT1
+               + C2*C3*R2_classA30*RB1*RB2*RL + C1*C3*R2_classA30*RB1*RB2*RL + C1*C3*R1_classA30*RB1*RB2*RL
+               + C1*C2*R1_classA30*RB1*RB2*RL + C1*C3*R1_classA30*R2_classA30*RB2*RL + C1*C2*R1_classA30*R2_classA30*RB2*RL
+               + C1*C3*R1_classA30*R2_classA30*RB1*RL + C1*C2*R1_classA30*R2_classA30*RB1*RL;
 
-            B1 = C1*RB2*RL*RT2 + C1*R2_vox*RL*RT2 + C2*RB1*RB2*RL + C1*RB1*RB2*RL
-               + C3*R2_vox*RB2*RL + C2*R2_vox*RB2*RL + C1*R2_vox*RB2*RL + C2*R2_vox*RB1*RL + C1*R2_vox*RB1*RL;
+            B1 = C1*RB2*RL*RT2 + C1*R2_classA30*RL*RT2 + C2*RB1*RB2*RL + C1*RB1*RB2*RL
+               + C3*R2_classA30*RB2*RL + C2*R2_classA30*RB2*RL + C1*R2_classA30*RB2*RL + C2*R2_classA30*RB1*RL + C1*R2_classA30*RB1*RL;
 
             B0 = 0.0;
 
-            A3 = RB1*RB2*RIN*RT1*RT2*C1*C2*C3 + R2_vox*RB1*RIN*RT1*RT2*C1*C2*C3 + R2_vox*RB1*RB2*RT1*RT2*C1*C2*C3 + R1_vox*RB1*RB2*RT1*RT2*C1*C2*C3
-               + R1_vox*R2_vox*RB1*RT1*RT2*C1*C2*C3 + RB1*RB2*RIN*RL*RT2*C1*C2*C3 + R2_vox*RB1*RIN*RL*RT2*C1*C2*C3 + R2_vox*RB1*RB2*RL*RT2*C1*C2*C3
-               + R1_vox*RB1*RB2*RL*RT2*C1*C2*C3 + R1_vox*R2_vox*RB1*RL*RT2*C1*C2*C3 + R2_vox*RB1*RB2*RIN*RT2*C1*C2*C3 + R1_vox*RB1*RB2*RIN*RT2*C1*C2*C3
-               + R1_vox*R2_vox*RB1*RIN*RT2*C1*C2*C3 + RB1*RB2*RIN*RL*RT1*C1*C2*C3 + R2_vox*RB1*RIN*RL*RT1*C1*C2*C3 + R2_vox*RB1*RB2*RL*RT1*C1*C2*C3
-               + R1_vox*RB1*RB2*RL*RT1*C1*C2*C3 + R1_vox*R2_vox*RB1*RL*RT1*C1*C2*C3 + R2_vox*RB1*RB2*RIN*RT1*C1*C2*C3 + R1_vox*R2_vox*RB1*RB2*RT1*C1*C2*C3
-               + R1_vox*RB1*RB2*RIN*RL*C1*C2*C3 + R1_vox*R2_vox*RB1*RIN*RL*C1*C2*C3 + R1_vox*R2_vox*RB1*RB2*RL*C1*C2*C3 + R1_vox*R2_vox*RB1*RB2*RIN*C1*C2*C3;
+            A3 = RB1*RB2*RIN*RT1*RT2*C1*C2*C3 + R2_classA30*RB1*RIN*RT1*RT2*C1*C2*C3 + R2_classA30*RB1*RB2*RT1*RT2*C1*C2*C3 + R1_classA30*RB1*RB2*RT1*RT2*C1*C2*C3
+               + R1_classA30*R2_classA30*RB1*RT1*RT2*C1*C2*C3 + RB1*RB2*RIN*RL*RT2*C1*C2*C3 + R2_classA30*RB1*RIN*RL*RT2*C1*C2*C3 + R2_classA30*RB1*RB2*RL*RT2*C1*C2*C3
+               + R1_classA30*RB1*RB2*RL*RT2*C1*C2*C3 + R1_classA30*R2_classA30*RB1*RL*RT2*C1*C2*C3 + R2_classA30*RB1*RB2*RIN*RT2*C1*C2*C3 + R1_classA30*RB1*RB2*RIN*RT2*C1*C2*C3
+               + R1_classA30*R2_classA30*RB1*RIN*RT2*C1*C2*C3 + RB1*RB2*RIN*RL*RT1*C1*C2*C3 + R2_classA30*RB1*RIN*RL*RT1*C1*C2*C3 + R2_classA30*RB1*RB2*RL*RT1*C1*C2*C3
+               + R1_classA30*RB1*RB2*RL*RT1*C1*C2*C3 + R1_classA30*R2_classA30*RB1*RL*RT1*C1*C2*C3 + R2_classA30*RB1*RB2*RIN*RT1*C1*C2*C3 + R1_classA30*R2_classA30*RB1*RB2*RT1*C1*C2*C3
+               + R1_classA30*RB1*RB2*RIN*RL*C1*C2*C3 + R1_classA30*R2_classA30*RB1*RIN*RL*C1*C2*C3 + R1_classA30*R2_classA30*RB1*RB2*RL*C1*C2*C3 + R1_classA30*R2_classA30*RB1*RB2*RIN*C1*C2*C3;
 
-            A2 = RB2*RIN*RT1*RT2*C1*C2 + R2_vox*RIN*RT1*RT2*C1*C2 + RB1*RB2*RT1*RT2*C1*C2 + R2_vox*RB2*RT1*RT2*C1*C2
-               + R1_vox*RB2*RT1*RT2*C1*C2 + R2_vox*RB1*RT1*RT2*C1*C2 + R1_vox*R2_vox*RT1*RT2*C1*C2 + RB2*RIN*RL*RT2*C1*C2 + R2_vox*RIN*RL*RT2*C1*C2 + RB1*RB2*RL*RT2*C1*C2
-               + R2_vox*RB2*RL*RT2*C1*C2 + R1_vox*RB2*RL*RT2*C1*C2 + R2_vox*RB1*RL*RT2*C1*C2 + R1_vox*R2_vox*RL*RT2*C1*C2 + RB1*RB2*RIN*RT2*C1*C2 + R2_vox*RB2*RIN*RT2*C1*C2
-               + R1_vox*RB2*RIN*RT2*C1*C2 + R2_vox*RB1*RIN*RT2*C1*C2 + R1_vox*R2_vox*RIN*RT2*C1*C2 + RB2*RIN*RL*RT1*C1*C2 + R2_vox*RIN*RL*RT1*C1*C2 + RB1*RB2*RL*RT1*C1*C2
-               + R2_vox*RB2*RL*RT1*C1*C2 + R1_vox*RB2*RL*RT1*C1*C2 + R2_vox*RB1*RL*RT1*C1*C2 + R1_vox*R2_vox*RL*RT1*C1*C2 + RB1*RB2*RIN*RT1*C1*C2 + R2_vox*RB2*RIN*RT1*C1*C2
-               + R2_vox*RB1*RIN*RT1*C1*C2 + R1_vox*RB1*RB2*RT1*C1*C2 + R1_vox*R2_vox*RB2*RT1*C1*C2 + R1_vox*R2_vox*RB1*RT1*C1*C2 + R1_vox*RB2*RIN*RL*C1*C2 + R1_vox*R2_vox*RIN*RL*C1*C2
-               + R1_vox*RB1*RB2*RL*C1*C2 + R1_vox*R2_vox*RB2*RL*C1*C2 + R1_vox*R2_vox*RB1*RL*C1*C2 + R1_vox*RB1*RB2*RIN*C1*C2 + R1_vox*R2_vox*RB2*RIN*C1*C2 + R1_vox*R2_vox*RB1*RIN*C1*C2
-               + RB1*RB2*RIN*RT2*C2*C3 + R2_vox*RB1*RIN*RT2*C2*C3 + R2_vox*RB1*RB2*RT2*C2*C3 + R1_vox*RB1*RB2*RT2*C2*C3 + R1_vox*R2_vox*RB1*RT2*C2*C3 + RB1*RB2*RIN*RL*C2*C3
-               + R2_vox*RB1*RIN*RL*C2*C3 + R2_vox*RB1*RB2*RL*C2*C3 + R1_vox*RB1*RB2*RL*C2*C3 + R1_vox*R2_vox*RB1*RL*C2*C3 + R2_vox*RB1*RB2*RIN*C2*C3 + R1_vox*R2_vox*RB1*RB2*C2*C3
-               + RB2*RIN*RT1*RT2*C1*C3 + R2_vox*RIN*RT1*RT2*C1*C3 + R2_vox*RB2*RT1*RT2*C1*C3 + R1_vox*RB2*RT1*RT2*C1*C3 + R1_vox*R2_vox*RT1*RT2*C1*C3 + RB2*RIN*RL*RT2*C1*C3
-               + R2_vox*RIN*RL*RT2*C1*C3 + R2_vox*RB2*RL*RT2*C1*C3 + R1_vox*RB2*RL*RT2*C1*C3 + R1_vox*R2_vox*RL*RT2*C1*C3 + R2_vox*RB2*RIN*RT2*C1*C3 + R1_vox*RB2*RIN*RT2*C1*C3
-               + R1_vox*R2_vox*RIN*RT2*C1*C3 + RB2*RIN*RL*RT1*C1*C3 + R2_vox*RIN*RL*RT1*C1*C3 + R2_vox*RB2*RL*RT1*C1*C3 + R1_vox*RB2*RL*RT1*C1*C3 + R1_vox*R2_vox*RL*RT1*C1*C3
-               + RB1*RB2*RIN*RT1*C1*C3 + R2_vox*RB2*RIN*RT1*C1*C3 + R2_vox*RB1*RIN*RT1*C1*C3 + R2_vox*RB1*RB2*RT1*C1*C3 + R1_vox*RB1*RB2*RT1*C1*C3 + R1_vox*R2_vox*RB2*RT1*C1*C3
-               + R1_vox*R2_vox*RB1*RT1*C1*C3 + RB1*RB2*RIN*RL*C1*C3 + R1_vox*RB2*RIN*RL*C1*C3 + R2_vox*RB1*RIN*RL*C1*C3 + R1_vox*R2_vox*RIN*RL*C1*C3 + R2_vox*RB1*RB2*RL*C1*C3
-               + R1_vox*RB1*RB2*RL*C1*C3 + R1_vox*R2_vox*RB2*RL*C1*C3 + R1_vox*R2_vox*RB1*RL*C1*C3 + R2_vox*RB1*RB2*RIN*C1*C3 + R1_vox*RB1*RB2*RIN*C1*C3 + R1_vox*R2_vox*RB2*RIN*C1*C3
-               + R1_vox*R2_vox*RB1*RIN*C1*C3;
+            A2 = RB2*RIN*RT1*RT2*C1*C2 + R2_classA30*RIN*RT1*RT2*C1*C2 + RB1*RB2*RT1*RT2*C1*C2 + R2_classA30*RB2*RT1*RT2*C1*C2
+               + R1_classA30*RB2*RT1*RT2*C1*C2 + R2_classA30*RB1*RT1*RT2*C1*C2 + R1_classA30*R2_classA30*RT1*RT2*C1*C2 + RB2*RIN*RL*RT2*C1*C2 + R2_classA30*RIN*RL*RT2*C1*C2 + RB1*RB2*RL*RT2*C1*C2
+               + R2_classA30*RB2*RL*RT2*C1*C2 + R1_classA30*RB2*RL*RT2*C1*C2 + R2_classA30*RB1*RL*RT2*C1*C2 + R1_classA30*R2_classA30*RL*RT2*C1*C2 + RB1*RB2*RIN*RT2*C1*C2 + R2_classA30*RB2*RIN*RT2*C1*C2
+               + R1_classA30*RB2*RIN*RT2*C1*C2 + R2_classA30*RB1*RIN*RT2*C1*C2 + R1_classA30*R2_classA30*RIN*RT2*C1*C2 + RB2*RIN*RL*RT1*C1*C2 + R2_classA30*RIN*RL*RT1*C1*C2 + RB1*RB2*RL*RT1*C1*C2
+               + R2_classA30*RB2*RL*RT1*C1*C2 + R1_classA30*RB2*RL*RT1*C1*C2 + R2_classA30*RB1*RL*RT1*C1*C2 + R1_classA30*R2_classA30*RL*RT1*C1*C2 + RB1*RB2*RIN*RT1*C1*C2 + R2_classA30*RB2*RIN*RT1*C1*C2
+               + R2_classA30*RB1*RIN*RT1*C1*C2 + R1_classA30*RB1*RB2*RT1*C1*C2 + R1_classA30*R2_classA30*RB2*RT1*C1*C2 + R1_classA30*R2_classA30*RB1*RT1*C1*C2 + R1_classA30*RB2*RIN*RL*C1*C2 + R1_classA30*R2_classA30*RIN*RL*C1*C2
+               + R1_classA30*RB1*RB2*RL*C1*C2 + R1_classA30*R2_classA30*RB2*RL*C1*C2 + R1_classA30*R2_classA30*RB1*RL*C1*C2 + R1_classA30*RB1*RB2*RIN*C1*C2 + R1_classA30*R2_classA30*RB2*RIN*C1*C2 + R1_classA30*R2_classA30*RB1*RIN*C1*C2
+               + RB1*RB2*RIN*RT2*C2*C3 + R2_classA30*RB1*RIN*RT2*C2*C3 + R2_classA30*RB1*RB2*RT2*C2*C3 + R1_classA30*RB1*RB2*RT2*C2*C3 + R1_classA30*R2_classA30*RB1*RT2*C2*C3 + RB1*RB2*RIN*RL*C2*C3
+               + R2_classA30*RB1*RIN*RL*C2*C3 + R2_classA30*RB1*RB2*RL*C2*C3 + R1_classA30*RB1*RB2*RL*C2*C3 + R1_classA30*R2_classA30*RB1*RL*C2*C3 + R2_classA30*RB1*RB2*RIN*C2*C3 + R1_classA30*R2_classA30*RB1*RB2*C2*C3
+               + RB2*RIN*RT1*RT2*C1*C3 + R2_classA30*RIN*RT1*RT2*C1*C3 + R2_classA30*RB2*RT1*RT2*C1*C3 + R1_classA30*RB2*RT1*RT2*C1*C3 + R1_classA30*R2_classA30*RT1*RT2*C1*C3 + RB2*RIN*RL*RT2*C1*C3
+               + R2_classA30*RIN*RL*RT2*C1*C3 + R2_classA30*RB2*RL*RT2*C1*C3 + R1_classA30*RB2*RL*RT2*C1*C3 + R1_classA30*R2_classA30*RL*RT2*C1*C3 + R2_classA30*RB2*RIN*RT2*C1*C3 + R1_classA30*RB2*RIN*RT2*C1*C3
+               + R1_classA30*R2_classA30*RIN*RT2*C1*C3 + RB2*RIN*RL*RT1*C1*C3 + R2_classA30*RIN*RL*RT1*C1*C3 + R2_classA30*RB2*RL*RT1*C1*C3 + R1_classA30*RB2*RL*RT1*C1*C3 + R1_classA30*R2_classA30*RL*RT1*C1*C3
+               + RB1*RB2*RIN*RT1*C1*C3 + R2_classA30*RB2*RIN*RT1*C1*C3 + R2_classA30*RB1*RIN*RT1*C1*C3 + R2_classA30*RB1*RB2*RT1*C1*C3 + R1_classA30*RB1*RB2*RT1*C1*C3 + R1_classA30*R2_classA30*RB2*RT1*C1*C3
+               + R1_classA30*R2_classA30*RB1*RT1*C1*C3 + RB1*RB2*RIN*RL*C1*C3 + R1_classA30*RB2*RIN*RL*C1*C3 + R2_classA30*RB1*RIN*RL*C1*C3 + R1_classA30*R2_classA30*RIN*RL*C1*C3 + R2_classA30*RB1*RB2*RL*C1*C3
+               + R1_classA30*RB1*RB2*RL*C1*C3 + R1_classA30*R2_classA30*RB2*RL*C1*C3 + R1_classA30*R2_classA30*RB1*RL*C1*C3 + R2_classA30*RB1*RB2*RIN*C1*C3 + R1_classA30*RB1*RB2*RIN*C1*C3 + R1_classA30*R2_classA30*RB2*RIN*C1*C3
+               + R1_classA30*R2_classA30*RB1*RIN*C1*C3;
 
-            A1 = RB2*RIN*RT2*C2 + R2_vox*RIN*RT2*C2 + RB1*RB2*RT2*C2 + R2_vox*RB2*RT2*C2
-               + R1_vox*RB2*RT2*C2 + R2_vox*RB1*RT2*C2 + R1_vox*R2_vox*RT2*C2 + RB2*RIN*RL*C2 + R2_vox*RIN*RL*C2 + RB1*RB2*RL*C2 + R2_vox*RB2*RL*C2 + R1_vox*RB2*RL*C2
-               + R2_vox*RB1*RL*C2 + R1_vox*R2_vox*RL*C2 + RB1*RB2*RIN*C2 + R2_vox*RB2*RIN*C2 + R2_vox*RB1*RIN*C2 + R1_vox*RB1*RB2*C2 + R1_vox*R2_vox*RB2*C2 + R1_vox*R2_vox*RB1*C2
-               + RB2*RT1*RT2*C1 + R2_vox*RT1*RT2*C1 + RB2*RL*RT2*C1 + R2_vox*RL*RT2*C1 + RB2*RIN*RT2*C1 + R2_vox*RIN*RT2*C1 + RB2*RL*RT1*C1 + R2_vox*RL*RT1*C1
-               + RB1*RB2*RT1*C1 + R2_vox*RB2*RT1*C1 + R2_vox*RB1*RT1*C1 + RB2*RIN*RL*C1 + R2_vox*RIN*RL*C1 + RB1*RB2*RL*C1 + R2_vox*RB2*RL*C1 + R2_vox*RB1*RL*C1
-               + RB1*RB2*RIN*C1 + R2_vox*RB2*RIN*C1 + R2_vox*RB1*RIN*C1 + RB2*RIN*RT2*C3 + R2_vox*RIN*RT2*C3 + R2_vox*RB2*RT2*C3
-               + R1_vox*RB2*RT2*C3 + R1_vox*R2_vox*RT2*C3 + RB2*RIN*RL*C3 + R2_vox*RIN*RL*C3 + R2_vox*RB2*RL*C3 + R1_vox*RB2*RL*C3 + R1_vox*R2_vox*RL*C3 + RB1*RB2*RIN*C3
-               + R2_vox*RB2*RIN*C3 + R2_vox*RB1*RIN*C3 + R2_vox*RB1*RB2*C3 + R1_vox*RB1*RB2*C3 + R1_vox*R2_vox*RB2*C3 + R1_vox*R2_vox*RB1*C3;
+            A1 = RB2*RIN*RT2*C2 + R2_classA30*RIN*RT2*C2 + RB1*RB2*RT2*C2 + R2_classA30*RB2*RT2*C2
+               + R1_classA30*RB2*RT2*C2 + R2_classA30*RB1*RT2*C2 + R1_classA30*R2_classA30*RT2*C2 + RB2*RIN*RL*C2 + R2_classA30*RIN*RL*C2 + RB1*RB2*RL*C2 + R2_classA30*RB2*RL*C2 + R1_classA30*RB2*RL*C2
+               + R2_classA30*RB1*RL*C2 + R1_classA30*R2_classA30*RL*C2 + RB1*RB2*RIN*C2 + R2_classA30*RB2*RIN*C2 + R2_classA30*RB1*RIN*C2 + R1_classA30*RB1*RB2*C2 + R1_classA30*R2_classA30*RB2*C2 + R1_classA30*R2_classA30*RB1*C2
+               + RB2*RT1*RT2*C1 + R2_classA30*RT1*RT2*C1 + RB2*RL*RT2*C1 + R2_classA30*RL*RT2*C1 + RB2*RIN*RT2*C1 + R2_classA30*RIN*RT2*C1 + RB2*RL*RT1*C1 + R2_classA30*RL*RT1*C1
+               + RB1*RB2*RT1*C1 + R2_classA30*RB2*RT1*C1 + R2_classA30*RB1*RT1*C1 + RB2*RIN*RL*C1 + R2_classA30*RIN*RL*C1 + RB1*RB2*RL*C1 + R2_classA30*RB2*RL*C1 + R2_classA30*RB1*RL*C1
+               + RB1*RB2*RIN*C1 + R2_classA30*RB2*RIN*C1 + R2_classA30*RB1*RIN*C1 + RB2*RIN*RT2*C3 + R2_classA30*RIN*RT2*C3 + R2_classA30*RB2*RT2*C3
+               + R1_classA30*RB2*RT2*C3 + R1_classA30*R2_classA30*RT2*C3 + RB2*RIN*RL*C3 + R2_classA30*RIN*RL*C3 + R2_classA30*RB2*RL*C3 + R1_classA30*RB2*RL*C3 + R1_classA30*R2_classA30*RL*C3 + RB1*RB2*RIN*C3
+               + R2_classA30*RB2*RIN*C3 + R2_classA30*RB1*RIN*C3 + R2_classA30*RB1*RB2*C3 + R1_classA30*RB1*RB2*C3 + R1_classA30*R2_classA30*RB2*C3 + R1_classA30*R2_classA30*RB1*C3;
 
-            A0 = RB2*RT2 + R2_vox*RT2 + RB2*RL + R2_vox*RL + RB1*RB2 + R2_vox*RB2 + R2_vox*RB1;
+            A0 = RB2*RT2 + R2_classA30*RT2 + RB2*RL + R2_classA30*RL + RB1*RB2 + R2_classA30*RB2 + R2_classA30*RB1;
         } else {
             // Authentic Yeh & Smith (DAFx-06) Analytical MNA Transfer Function for FMV Tone Stacks
             // (Marshall, Fender, Bluesbreaker). Exactly matches 5-node nodal circuit analysis.
@@ -344,7 +344,7 @@ private:
         a3_ = a3_raw * invA0;
     }
 
-    ToneStackType type_ = ToneStackType::Marshall;
+    ToneStackType type_ = ToneStackType::Brit;
     double sampleRate_ = 48000.0;
 
     // Component values

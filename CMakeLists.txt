@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(WDFGuitarRig VERSION 0.9.21 LANGUAGES CXX C)
+project(Vintamped VERSION 0.9.21 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -237,41 +237,41 @@ if(NOT MSVC)
 endif()
 
 # Marshall JTM45 / 1962 Long-Tailed Pair Phase Inverter Verification
-add_executable(jtm45_pi_tests
-    tests/test_jtm45_pi.cpp
+add_executable(brit_kt66_pi_tests
+    tests/test_brit_kt66_pi.cpp
 )
-target_include_directories(jtm45_pi_tests PRIVATE
+target_include_directories(brit_kt66_pi_tests PRIVATE
     src
     src/dsp
 )
-target_compile_features(jtm45_pi_tests PRIVATE cxx_std_20)
+target_compile_features(brit_kt66_pi_tests PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(jtm45_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+    target_compile_options(brit_kt66_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # Marshall JCM800 Model 2203 Long-Tailed Pair Phase Inverter & EL34 Grid Coupling Verification
-add_executable(jcm800_pi_tests
-    tests/test_jcm800_pi.cpp
+add_executable(brit_lead_pi_tests
+    tests/test_brit_lead_pi.cpp
 )
-target_include_directories(jcm800_pi_tests PRIVATE
+target_include_directories(brit_lead_pi_tests PRIVATE
     src
     src/dsp
 )
-target_compile_features(jcm800_pi_tests PRIVATE cxx_std_20)
+target_compile_features(brit_lead_pi_tests PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(jcm800_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+    target_compile_options(brit_lead_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
-add_executable(ac30_output_tests
-    tests/test_ac30_output.cpp
+add_executable(class_a30_output_tests
+    tests/test_class_a30_output.cpp
 )
-target_include_directories(ac30_output_tests PRIVATE
+target_include_directories(class_a30_output_tests PRIVATE
     src
     src/dsp
 )
-target_compile_features(ac30_output_tests PRIVATE cxx_std_20)
+target_compile_features(class_a30_output_tests PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(ac30_output_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+    target_compile_options(class_a30_output_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # Fender AB763 Deluxe Reverb complete path: supply, 12AT7 PI, output loop, routing
@@ -301,42 +301,42 @@ if(NOT MSVC)
 endif()
 
 # Marshall JCM800 Model 2204 (50 W, 2x EL34) Output Stage Verification (#24)
-add_executable(jcm800_2204_tests
-    tests/test_jcm800_2204.cpp
+add_executable(brit_lead_2204_tests
+    tests/test_brit_lead_2204.cpp
 )
-target_include_directories(jcm800_2204_tests PRIVATE
+target_include_directories(brit_lead_2204_tests PRIVATE
     src
     src/dsp
 )
-target_compile_features(jcm800_2204_tests PRIVATE cxx_std_20)
+target_compile_features(brit_lead_2204_tests PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(jcm800_2204_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+    target_compile_options(brit_lead_2204_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # JCM800 output transformer core saturation, flux-dependent (#29)
-add_executable(jcm800_ot_core_tests
-    tests/test_jcm800_ot_core.cpp
+add_executable(brit_lead_ot_core_tests
+    tests/test_brit_lead_ot_core.cpp
 )
-target_include_directories(jcm800_ot_core_tests PRIVATE
+target_include_directories(brit_lead_ot_core_tests PRIVATE
     src
     src/dsp
 )
-target_compile_features(jcm800_ot_core_tests PRIVATE cxx_std_20)
+target_compile_features(brit_lead_ot_core_tests PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(jcm800_ot_core_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+    target_compile_options(brit_lead_ot_core_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # JCM800 2203 HT supply from the drawing (#43)
-add_executable(jcm800_supply_tests
-    tests/test_jcm800_supply.cpp
+add_executable(brit_lead_supply_tests
+    tests/test_brit_lead_supply.cpp
 )
-target_include_directories(jcm800_supply_tests PRIVATE
+target_include_directories(brit_lead_supply_tests PRIVATE
     src
     src/dsp
 )
-target_compile_features(jcm800_supply_tests PRIVATE cxx_std_20)
+target_compile_features(brit_lead_supply_tests PRIVATE cxx_std_20)
 if(NOT MSVC)
-    target_compile_options(jcm800_supply_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+    target_compile_options(brit_lead_supply_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
 # ==============================================================================
@@ -403,7 +403,7 @@ if(BUILD_PLUGIN)
     add_dependencies(wdf_build_info wdf_build_info_stamp)
 
     # Plugin Target
-    juce_add_plugin(WDFGuitarRig
+    juce_add_plugin(Vintamped
         VERSION ${PROJECT_VERSION}
         COMPANY_NAME  MW-Guitars
         PLUGIN_MANUFACTURER_CODE MWGt
@@ -422,9 +422,9 @@ if(BUILD_PLUGIN)
     # incremental version bumps leave stale Windows File/ProductVersion data.
     if(WIN32)
         add_custom_command(
-            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/JuceLibraryCode/WDFGuitarRig_resources.rc"
+            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/JuceLibraryCode/Vintamped_resources.rc"
             APPEND
-            DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/JuceLibraryCode/Info.txt"
+            DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/JuceLibraryCode/Info.txt"
         )
     endif()
 
@@ -438,22 +438,22 @@ if(BUILD_PLUGIN)
                     message(FATAL_ERROR "WDF_ASIO_SDK_DIR is missing ${header}")
                 endif()
             endforeach()
-            target_compile_definitions(WDFGuitarRig PRIVATE JUCE_ASIO=1)
-            target_include_directories(WDFGuitarRig PRIVATE "${WDF_ASIO_SDK_DIR}")
+            target_compile_definitions(Vintamped PRIVATE JUCE_ASIO=1)
+            target_include_directories(Vintamped PRIVATE "${WDF_ASIO_SDK_DIR}")
             message(STATUS "WDF standalone: ASIO enabled")
         else()
             message(WARNING "WDF standalone: ASIO disabled; set WDF_ASIO_SDK_DIR for native ASIO drivers")
         endif()
     endif()
 
-    target_sources(WDFGuitarRig PRIVATE
+    target_sources(Vintamped PRIVATE
         src/plugin/PluginProcessor.cpp
         src/plugin/PluginProcessor.h
         src/plugin/PluginEditor.cpp
         src/plugin/PluginEditor.h
     )
 
-    target_link_libraries(WDFGuitarRig PRIVATE
+    target_link_libraries(Vintamped PRIVATE
         wdf_build_info
         juce::juce_audio_utils
         juce::juce_dsp
@@ -461,11 +461,11 @@ if(BUILD_PLUGIN)
         juce::juce_recommended_warning_flags
     )
 
-    target_compile_options(WDFGuitarRig PUBLIC
+    target_compile_options(Vintamped PUBLIC
         ${WDF_DSP_OPT_FLAGS}
     )
 
-    target_compile_definitions(WDFGuitarRig PRIVATE
+    target_compile_definitions(Vintamped PRIVATE
         JUCE_VST3_CAN_REPLACE_VST2=0
         # Issue #78: the plugin uses JUCE under its GPLv3 option, which allows
         # removing the splash screen. A JUCE Personal licence would require it.
@@ -609,8 +609,8 @@ if(BUILD_PLUGIN)
     # Automated Post-Build Deployment to Standard Plugin Destinations (Issue #30)
     # --------------------------------------------------------------------------
     if(WIN32)
-        set(DEPLOY_SRC_VST3 "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/$<CONFIG>/VST3/Vintamped.vst3")
-        set(DEPLOY_SRC_EXE  "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/$<CONFIG>/Standalone/Vintamped.exe")
+        set(DEPLOY_SRC_VST3 "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/$<CONFIG>/VST3/Vintamped.vst3")
+        set(DEPLOY_SRC_EXE  "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/$<CONFIG>/Standalone/Vintamped.exe")
 
         set(DEST_VST3_1 "D:/Audio/VST-Plugins/Vintamped.vst3")
         set(DEST_VST3_2 "D:/Audio/VST-Plugins/VST3/Vintamped.vst3")
@@ -631,11 +631,11 @@ if(BUILD_PLUGIN)
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_2}"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_3}"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DEPLOY_SRC_EXE}" "${DEST_EXE}"
-            DEPENDS WDFGuitarRig_VST3 WDFGuitarRig_Standalone
+            DEPENDS Vintamped_VST3 Vintamped_Standalone
             VERBATIM
         )
 
-        add_custom_command(TARGET WDFGuitarRig_All POST_BUILD
+        add_custom_command(TARGET Vintamped_All POST_BUILD
             COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --config $<CONFIG> --target deploy_binaries
             COMMENT "Auto-deploying Vintamped plugin artifacts to all 4 standard destinations..."
             VERBATIM
@@ -646,13 +646,13 @@ endif()
 
 add_executable(acoustic_feedback_tests tests/test_acoustic_feedback.cpp)
 
-add_executable(rangemaster_network_tests tests/test_rangemaster_network.cpp)
+add_executable(treble_booster_network_tests tests/test_treble_booster_network.cpp)
 
-add_executable(bluesbreaker_tremolo_tests tests/test_bluesbreaker_tremolo.cpp)
+add_executable(brit_kt66_tremolo_tests tests/test_brit_kt66_tremolo.cpp)
 
-add_executable(bluesbreaker_cabinet_tests tests/test_bluesbreaker_cabinet.cpp)
-target_include_directories(bluesbreaker_cabinet_tests PRIVATE src src/dsp)
-target_compile_features(bluesbreaker_cabinet_tests PRIVATE cxx_std_20)
+add_executable(open_back_alnico_cabinet_tests tests/test_open_back_alnico_cabinet.cpp)
+target_include_directories(open_back_alnico_cabinet_tests PRIVATE src src/dsp)
+target_compile_features(open_back_alnico_cabinet_tests PRIVATE cxx_std_20)
 
 add_executable(driver_proxy_cabinet_tests tests/test_driver_proxy_cabinets.cpp)
 target_include_directories(driver_proxy_cabinet_tests PRIVATE src src/dsp)
@@ -669,30 +669,30 @@ target_include_directories(triode_12ay7_tests PRIVATE src src/dsp)
 
 add_executable(triode_12ax7_tests tests/test_12ax7_curves.cpp)
 target_include_directories(triode_12ax7_tests PRIVATE src src/dsp)
-add_executable(bassman_pi_tests tests/test_bassman_pi.cpp)
-target_include_directories(bassman_pi_tests PRIVATE src src/dsp)
+add_executable(tweed_pi_tests tests/test_tweed_pi.cpp)
+target_include_directories(tweed_pi_tests PRIVATE src src/dsp)
 
-add_executable(bassman_v2_pi_tests tests/test_bassman_v2_pi.cpp)
-target_include_directories(bassman_v2_pi_tests PRIVATE src src/dsp)
+add_executable(tweed_v2_pi_tests tests/test_tweed_v2_pi.cpp)
+target_include_directories(tweed_v2_pi_tests PRIVATE src src/dsp)
 
-add_executable(bassman_coupling_tests tests/test_bassman_coupling.cpp)
-target_include_directories(bassman_coupling_tests PRIVATE src src/dsp)
+add_executable(tweed_coupling_tests tests/test_tweed_coupling.cpp)
+target_include_directories(tweed_coupling_tests PRIVATE src src/dsp)
 
 # Original Bassman input/supply and manufacturer5881 curve verification.
-add_executable(bassman_input_tests tests/test_bassman_input.cpp)
-target_include_directories(bassman_input_tests PRIVATE src src/dsp)
-add_executable(bassman_supply_tests tests/test_bassman_supply.cpp)
-target_include_directories(bassman_supply_tests PRIVATE src src/dsp)
+add_executable(tweed_input_tests tests/test_tweed_input.cpp)
+target_include_directories(tweed_input_tests PRIVATE src src/dsp)
+add_executable(tweed_supply_tests tests/test_tweed_supply.cpp)
+target_include_directories(tweed_supply_tests PRIVATE src src/dsp)
 add_executable(tetrode_5881_tests tests/test_5881_curves.cpp)
 target_include_directories(tetrode_5881_tests PRIVATE src src/dsp)
 add_executable(tetrode_5881_fast_tests tests/test_5881_curves.cpp)
 target_include_directories(tetrode_5881_fast_tests PRIVATE src src/dsp)
 target_compile_definitions(tetrode_5881_fast_tests PRIVATE USE_FAST_5881=1)
-add_executable(bassman_complete_tests tests/test_bassman_complete.cpp)
-target_include_directories(bassman_complete_tests PRIVATE src src/dsp)
+add_executable(tweed_complete_tests tests/test_tweed_complete.cpp)
+target_include_directories(tweed_complete_tests PRIVATE src src/dsp)
 
-add_executable(bassman_transformer_tests tests/test_bassman_transformer.cpp)
-target_include_directories(bassman_transformer_tests PRIVATE src src/dsp)
+add_executable(tweed_transformer_tests tests/test_tweed_transformer.cpp)
+target_include_directories(tweed_transformer_tests PRIVATE src src/dsp)
 
 add_executable(triode_c1_tests tests/test_triode_c1.cpp)
 target_include_directories(triode_c1_tests PRIVATE src src/dsp)

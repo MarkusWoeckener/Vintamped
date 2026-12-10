@@ -1,10 +1,10 @@
 #pragma once
 
 #include "PowerampBase.h"
-#include "PhaseInverterJCM800.h"
-#include "NFBNetworkJCM800.h"
+#include "PhaseInverterBritLead.h"
+#include "NFBNetworkBritLead.h"
 #include "OutputTransformerFluxCore.h"
-#include "JCM800PowerSupply.h"
+#include "BritLeadPowerSupply.h"
 #include <algorithm>
 #include <cmath>
 
@@ -16,7 +16,7 @@ namespace dsp::circuits::poweramps {
  * Physical topology:
  *  - Long-Tailed Pair (LTP) 12AX7 Phase Inverter.
  *  - 4x EL34 Power Pentodes in Class AB push-pull (2 tubes in parallel per branch).
- *  - HT supply (#43): JCM800PowerSupply, the drawn circuit (T4145 / Hammond 290HX
+ *  - HT supply (#43): BritLeadPowerSupply, the drawn circuit (T4145 / Hammond 290HX
  *    mains transformer with winding resistance, 4x 1N4007 bridge, C23 100 uF, T3 choke
  *    5 H / 115 R, C22 100 uF, R29 10k / C21 50 uF node X, R8 10k / C21 50 uF). Sag,
  *    mains ripple and the screen/PI rail movement come from these parts; the former
@@ -123,8 +123,8 @@ public:
         return static_cast<float>(idleOperatingPoint().rawAverage - rails_.raw);
     }
     [[nodiscard]] inline float getScreenNodeVoltage() const noexcept { return static_cast<float>(rails_.screen); }
-    [[nodiscard]] const JCM800PowerSupply::Rails& getRails() const noexcept { return rails_; }
-    [[nodiscard]] const JCM800PowerSupply& getSupply() const noexcept { return supply_; }
+    [[nodiscard]] const BritLeadPowerSupply::Rails& getRails() const noexcept { return rails_; }
+    [[nodiscard]] const BritLeadPowerSupply& getSupply() const noexcept { return supply_; }
     /// Grid bias in use (bias pot set for kIdleAnodeCurrent at the idle rails).
     [[nodiscard]] inline float getBiasVoltage() const noexcept { return vBias_; }
 
@@ -191,7 +191,7 @@ public:
     static constexpr float kLoadImpedance = 0.40f;
 
     // --- HT supply loads of the preamp (#43) ---
-    // DC currents of the JCM800Preamp model's operating point (its stages run on a
+    // DC currents of the BritLeadPreamp model's operating point (its stages run on a
     // fixed 350 V rail): V2a (R12 100k, 207.2 V plate) 1.43 mA + V2b cathode
     // follower (R13 100k, 207.5 V cathode) 2.08 mA on node X; V1a (266.9 V) 0.83 mA
     // + V1b (317.0 V) 0.33 mA on the C21b node. Constant loads (< 4 % of the idle
@@ -214,7 +214,7 @@ public:
 
     struct IdlePoint {
         float vBias = kVBias;       // Vg1 giving kIdleAnodeCurrent at the idle rails
-        JCM800PowerSupply supply;   // periodic steady state at 48 kHz, end of a settle run
+        BritLeadPowerSupply supply;   // periodic steady state at 48 kHz, end of a settle run
         EL34BranchResult branch;    // one push-pull side at idle
         double rawAverage = 0.0;    // C23 node, averaged over one mains period
         double screenAverage = 0.0;
@@ -230,7 +230,7 @@ public:
         static const IdlePoint point = [] {
             IdlePoint p;
             p.supply.prepare(48000.0);
-            PhaseInverterJCM800 pi;
+            PhaseInverterBritLead pi;
             double raw = 477.0, screen = 473.0, x = 398.0;
             for (int round = 0; round < 5; ++round) {
                 pi.computeOperatingPoint(static_cast<float>(x));
@@ -251,7 +251,7 @@ public:
                 }
                 p.vBias = b1;
                 p.branch = idleAt(p.vBias);
-                const JCM800PowerSupply::Loads loads{2.0 * p.branch.iAnodeBranch, 2.0 * p.branch.iScreenBranch,
+                const BritLeadPowerSupply::Loads loads{2.0 * p.branch.iAnodeBranch, 2.0 * p.branch.iScreenBranch,
                                                      iPi + kPreampXCurrent, kPreampV1Current};
                 p.supply.settle(loads, round == 0 ? 1.5 : 0.5);
                 // average over one mains period (960 steps at 48 kHz, 50 Hz)
@@ -283,11 +283,11 @@ public:
     }
 
     // Diagnostics / sub-component access
-    [[nodiscard]] const PhaseInverterJCM800& getPhaseInverter() const noexcept { return phaseInverter_; }
-    [[nodiscard]] PhaseInverterJCM800& getPhaseInverter() noexcept { return phaseInverter_; }
+    [[nodiscard]] const PhaseInverterBritLead& getPhaseInverter() const noexcept { return phaseInverter_; }
+    [[nodiscard]] PhaseInverterBritLead& getPhaseInverter() noexcept { return phaseInverter_; }
     [[nodiscard]] const OutputTransformerFluxCore& getTransformer() const noexcept { return transformer_; }
-    [[nodiscard]] const NFBNetworkJCM800& getNFB() const noexcept { return nfb_; }
-    [[nodiscard]] NFBNetworkJCM800& getNFB() noexcept { return nfb_; }
+    [[nodiscard]] const NFBNetworkBritLead& getNFB() const noexcept { return nfb_; }
+    [[nodiscard]] NFBNetworkBritLead& getNFB() noexcept { return nfb_; }
     [[nodiscard]] inline float getPhaseInverterSupplyVoltage() const noexcept {
         return phaseInverter_.getCurrentSupplyVoltage();
     }
@@ -549,18 +549,18 @@ private:
     EL34BranchCache cache1_{};
     EL34BranchCache cache2_{};
 
-    PhaseInverterJCM800 phaseInverter_;
-    JCM800PowerSupply supply_;
-    JCM800PowerSupply::Rails rails_{}, railsPrev_{}, railsNext_{};
-    JCM800PowerSupply::Loads loadAcc_{};
+    PhaseInverterBritLead phaseInverter_;
+    BritLeadPowerSupply supply_;
+    BritLeadPowerSupply::Rails rails_{}, railsPrev_{}, railsNext_{};
+    BritLeadPowerSupply::Loads loadAcc_{};
     int supplyDiv_ = 1;
     int supplyPhase_ = 0;
 
-    void stepSupply(const JCM800PowerSupply::Loads& l) noexcept {
+    void stepSupply(const BritLeadPowerSupply::Loads& l) noexcept {
         loadAcc_.plate += l.plate; loadAcc_.screen += l.screen; loadAcc_.x += l.x; loadAcc_.v1 += l.v1;
         if (++supplyPhase_ >= supplyDiv_) {
             const double k = 1.0 / supplyDiv_;
-            const JCM800PowerSupply::Loads avg{loadAcc_.plate * k, loadAcc_.screen * k, loadAcc_.x * k, loadAcc_.v1 * k};
+            const BritLeadPowerSupply::Loads avg{loadAcc_.plate * k, loadAcc_.screen * k, loadAcc_.x * k, loadAcc_.v1 * k};
             railsPrev_ = railsNext_;
             railsNext_ = supply_.process(avg);
             loadAcc_ = {};
@@ -576,7 +576,7 @@ private:
         rails_.rectifierCurrent = railsNext_.rectifierCurrent;
     }
     OutputTransformerFluxCore transformer_{kPrimaryImpedance, 8.0f, kPrimaryInductance, coreKneeFluxLinkage()};
-    NFBNetworkJCM800 nfb_;
+    NFBNetworkBritLead nfb_;
 };
 
 } // namespace dsp::circuits::poweramps

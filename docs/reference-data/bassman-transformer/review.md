@@ -28,7 +28,7 @@ E = Vs + Rs*I + Lsigma*dI/dt
 E = Lm*dIm/dt
 ```
 
-Rh44.715ohm, Rs0.180ohm, Lsigma1.67uH, Lm6.25mH. I includes all four parallel speakers and the original feedback branch exactly once. Existing BassmanSpeakerLoad::solveTrial already returns the four-driver total. The primary resistance must not be added again as0.044715ohm when the two Rh terms are present. These terms already produce that differential-port resistance, while retaining idle/common-mode copper loss.
+Rh44.715ohm, Rs0.180ohm, Lsigma1.67uH, Lm6.25mH. I includes all four parallel speakers and the original feedback branch exactly once. Existing TweedSpeakerLoad::solveTrial already returns the four-driver total. The primary resistance must not be added again as0.044715ohm when the two Rh terms are present. These terms already produce that differential-port resistance, while retaining idle/common-mode copper loss.
 
 A useful conservation identity is:
 
@@ -63,7 +63,7 @@ Reproducible read-only waveform calculation: `voltage_review.py`; results: `volt
 
 ## Review of host's isolated equivalent
 
-Read `prototype/include/dsp/circuits/poweramps/BassmanOutputStage.h`, `prototype/README.md` and `prototype/port-test.log`. The implementation uses the mapping above, endpoint trapezoidal histories, frozen trial states and one guarded commit. Reported96/192/384k port tests show KCL below1e-11A and reactive energy identity error below2e-21J. I did not independently rerun those host tests.
+Read `prototype/include/dsp/circuits/poweramps/TweedOutputStage.h`, `prototype/README.md` and `prototype/port-test.log`. The implementation uses the mapping above, endpoint trapezoidal histories, frozen trial states and one guarded commit. Reported96/192/384k port tests show KCL below1e-11A and reactive energy identity error below2e-21J. I did not independently rerun those host tests.
 
 The host's exact high-frequency rerender supports the physical interpretation: source-derived R/Lm/leakage reduce lastsecond DC from-2.02494V to+53.18uV, while peak remains140.805V(lastsecond) and148.322V(whole2seconds). Solver failures are zero after the separately documented convergence fix. The measured OT parasitics correct topology/DC; they do not justify claiming the extreme plate excursion is calibrated or the realtime bottleneck resolved.
 

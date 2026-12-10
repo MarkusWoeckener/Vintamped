@@ -6,7 +6,7 @@ measured data exist for them.
 
 ## Why
 
-`BassmanOutputStage` modelled the transformer with copper resistance, magnetizing inductance
+`TweedOutputStage` modelled the transformer with copper resistance, magnetizing inductance
 and leakage only (Hammond 1750K sheet, see `reference-data/bassman-transformer/README.md`).
 When both 5881s are cut off, the magnetizing and leakage current then has no path except the
 9.5 pF tube output capacitance and the (inductive) speaker. Under full drive behind a pedal the
@@ -52,5 +52,5 @@ test signal): within 0.2 dB in every band from 20 Hz to 20 kHz. A pure capacitan
 core loss raised 5-10 kHz by up to 0.9 dB (undamped resonance); a lower Rc (22.5k) cut
 10-20 kHz by 2-3 dB.
 
-The transformer bookkeeping test (`bassman_transformer_tests`) includes the core loss in its
+The transformer bookkeeping test (`tweed_transformer_tests`) includes the core loss in its
 power identity; its limits are unchanged.

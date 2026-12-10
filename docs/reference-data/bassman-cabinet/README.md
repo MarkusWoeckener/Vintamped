@@ -1,6 +1,6 @@
 # Bassman 1959 4x10 acoustic proxy
 
-`src/dsp/convolver/BassmanCabinet.h` replaces an arbitrary damped-oscillator response with Jensen's published modern P10Q 8-ohm magnitude data. It is a source-grounded proxy, not a measured 1959 cabinet or microphone capture.
+`src/dsp/convolver/Tweed4x10Cabinet.h` replaces an arbitrary damped-oscillator response with Jensen's published modern P10Q 8-ohm magnitude data. It is a source-grounded proxy, not a measured 1959 cabinet or microphone capture.
 
 ## Driver identity and source
 
@@ -10,7 +10,7 @@ The modern driver source is https://www.jensentone.com/vintage-alnico/p10q and h
 
 ## API and signal meaning
 
-`dsp::convolver::BassmanCabinet::capacity` is8192. `generate(rate,float*)` returns IR length; invoke during preparation only because FFT buffers allocate. `responseDb(f)` gives the corresponding magnitude target, normalized to0dB at1kHz. Generated IR has unity1kHz gain. Root handles the plugin's line-level output calibration.
+`dsp::convolver::Tweed4x10Cabinet::capacity` is8192. `generate(rate,float*)` returns IR length; invoke during preparation only because FFT buffers allocate. `responseDb(f)` gives the corresponding magnitude target, normalized to0dB at1kHz. Generated IR has unity1kHz gain. Root handles the plugin's line-level output calibration.
 
 The response maps loudspeaker terminal drive to acoustic shape. The four physical parallel-driver load models affect transformer loading/back-EMF separately. Do not feed already acoustic-filtered cone velocity through this full voltage-to-pressure response a second time. Current Rig input is terminal voltage.
 

@@ -36,18 +36,18 @@ void testMultiSampleRateIntegrity() {
 
     const std::vector<double> sampleRates = { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 };
     const std::vector<dsp::circuits::RigPreset> presets = {
-        dsp::circuits::RigPreset::Bluesbreaker62,
+        dsp::circuits::RigPreset::BritKT66_62,
         dsp::circuits::RigPreset::Tweed59,
         dsp::circuits::RigPreset::Blackface65,
-        dsp::circuits::RigPreset::JCM800HighGain,
-        dsp::circuits::RigPreset::AC30Chime
+        dsp::circuits::RigPreset::BritLeadHighGain,
+        dsp::circuits::RigPreset::ClassA30Chime
     };
 
     bool allSampleRatesClean = true;
     std::string detailMessage;
 
     for (double sr : sampleRates) {
-        auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto processor = std::make_unique<VintampedAudioProcessor>();
         processor->setPlayConfigDetails(1, 2, sr, 256);
         processor->prepareToPlay(sr, 256);
 
@@ -113,10 +113,10 @@ void testBufferSizeStress() {
     std::string detailMessage;
 
     for (int bufferSize : bufferSizes) {
-        auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto processor = std::make_unique<VintampedAudioProcessor>();
         processor->setPlayConfigDetails(1, 2, sampleRate, bufferSize);
         processor->prepareToPlay(sampleRate, bufferSize);
-        processor->applySmartPresetDefaults(dsp::circuits::RigPreset::JCM800HighGain);
+        processor->applySmartPresetDefaults(dsp::circuits::RigPreset::BritLeadHighGain);
 
         // Process 10 consecutive blocks of the specified size
         juce::AudioBuffer<float> buffer(2, bufferSize);
@@ -167,7 +167,7 @@ void testBufferSizeStress() {
 void testDynamicReconfigurationStress() {
     std::cout << "\n--- Test 3: Dynamic Runtime Reconfiguration Stress ---\n";
 
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto processor = std::make_unique<VintampedAudioProcessor>();
 
     struct Config {
         double sr;
@@ -189,7 +189,7 @@ void testDynamicReconfigurationStress() {
     for (const auto& cfg : configs) {
         processor->setPlayConfigDetails(1, 2, cfg.sr, cfg.bs);
         processor->prepareToPlay(cfg.sr, cfg.bs);
-        processor->applySmartPresetDefaults(dsp::circuits::RigPreset::AC30Chime);
+        processor->applySmartPresetDefaults(dsp::circuits::RigPreset::ClassA30Chime);
 
         juce::AudioBuffer<float> buffer(2, cfg.bs);
         for (int i = 0; i < cfg.bs; ++i) {

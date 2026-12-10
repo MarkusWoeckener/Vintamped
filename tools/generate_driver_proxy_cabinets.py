@@ -11,10 +11,10 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 ref = root / "docs/reference-data"
 tables = [
-    ("deluxeC12N", ref / "deluxe-cabinet/jensen-c12n-8ohm-response.csv", "Jensen C12N 8 ohm (jensentone.com chart data)"),
-    ("greenbackG12M", ref / "greenback-cabinet/celestion-g12m-greenback-8ohm-response.csv", "Celestion G12M Greenback 8 ohm (digitized T1221 chart)"),
+    ("blackfaceC12N", ref / "deluxe-cabinet/jensen-c12n-8ohm-response.csv", "Jensen C12N 8 ohm (jensentone.com chart data)"),
+    ("brit25WG12M", ref / "greenback-cabinet/celestion-g12m-greenback-8ohm-response.csv", "Celestion G12M Greenback 8 ohm (digitized T1221 chart)"),
     ("blueAlnico", ref / "celestion-blue-response.csv", "Celestion Blue 8 ohm (digitized T4427 chart)"),
-    ("vintage30", ref / "v30-cabinet/celestion-v30-8ohm-response.csv", "Celestion Vintage 30 8 ohm (digitized T3903 chart)"),
+    ("brit60W", ref / "v30-cabinet/celestion-v30-8ohm-response.csv", "Celestion Vintage 30 8 ohm (digitized T3903 chart)"),
 ]
 
 

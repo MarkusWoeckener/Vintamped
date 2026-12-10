@@ -22,7 +22,7 @@ Files:
 - `fit.py` / `fit_params.json`: weighted least squares (scipy, `python3 fit.py`,
   about a minute). Table values carry the highest weight (Markus' rule for power
   valves: table values are the reference, curve families only shape the knee).
-  The Philips rows are solved like `el84PushPull()` in `tests/test_ac30_output.cpp`
+  The Philips rows are solved like `el84PushPull()` in `tests/test_class_a30_output.cpp`
   (two valves, ideal 8k a-a transformer). The accuracy gates of that test enter
   as penalties with margin, so the near-cutoff fit does not trade them away. Two
   starts, the lower cost wins (the problem has local minima).
@@ -34,7 +34,7 @@ Law: `E = Vg1 + Vg2/mu + c`, `Es = s*ln(1+exp(E/s))`, `Ik = G*Es^ex`,
 Without `c`, the softplus width `s` was the only handle on the tail below cutoff,
 and the fit kept a fat tail.
 
-Result (gated in `tests/test_ac30_output.cpp`):
+Result (gated in `tests/test_class_a30_output.cpp`):
 
 | Point | Sheet | Before #46 | Now |
 |---|---|---|---|
@@ -52,7 +52,7 @@ nothing measurable.
 
 ## Large-signal check against Philips (issues #44, #46)
 
-`tests/test_ac30_output.cpp` (`testEL84PushPullPhilips`) solves two valves with
+`tests/test_class_a30_output.cpp` (`testEL84PushPullPhilips`) solves two valves with
 this law and an ideal 8k a-a transformer. Class AB: Va/Vg2 from ground and the
 bypassed 130 R cathode resistor solved for its mean (same convention as the
 quiescent push-pull points in `fit.py`). Class B: cathode at 0 V, grid at the

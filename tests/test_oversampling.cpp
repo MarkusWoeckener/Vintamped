@@ -44,7 +44,7 @@ void test_oversampling_aliasing_suppression() {
     // 1. Process without oversampling
     dsp::circuits::RigManager rigNoOS;
     rigNoOS.prepare(sampleRate, 64);
-    rigNoOS.setRigPreset(dsp::circuits::RigPreset::JCM800HighGain);
+    rigNoOS.setRigPreset(dsp::circuits::RigPreset::BritLeadHighGain);
     rigNoOS.setGain(0.9f); // Heavy tube saturation generates rich harmonics
     rigNoOS.setCabBypass(true);
     rigNoOS.setOversamplingEnabled(false);
@@ -55,7 +55,7 @@ void test_oversampling_aliasing_suppression() {
     // 2. Process with 4x oversampling
     dsp::circuits::RigManager rigOS;
     rigOS.prepare(sampleRate, 64);
-    rigOS.setRigPreset(dsp::circuits::RigPreset::JCM800HighGain);
+    rigOS.setRigPreset(dsp::circuits::RigPreset::BritLeadHighGain);
     rigOS.setGain(0.9f);
     rigOS.setCabBypass(true);
     rigOS.setOversamplingEnabled(true);
@@ -86,7 +86,7 @@ void test_oversampling_dynamic_toggle() {
     std::cout << "--- Testing Dynamic Oversampling Toggle During Stream ---" << std::endl;
     dsp::circuits::RigManager rig;
     rig.prepare(48000.0, 64);
-    rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+    rig.setRigPreset(dsp::circuits::RigPreset::BritKT66_62);
 
     std::vector<float> buffer(64, 0.1f);
 

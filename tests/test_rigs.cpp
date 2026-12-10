@@ -132,13 +132,13 @@ double measureFourierResponse(dsp::circuits::RigManager& rig, double freq, doubl
 // ============================================================================
 // Test 1: Rig 1 ('62 Bluesbreaker) End-to-End Frequency Response, Sag & Harmonics
 // ============================================================================
-void testRig1Bluesbreaker() {
+void testRig1BritKT66_62() {
     std::cout << "\n--- Test 1: Rig 1 ('62 Bluesbreaker) ---\n";
 
     constexpr double sampleRate = 48000.0;
     dsp::circuits::RigManager rig;
     rig.prepare(sampleRate);
-    rig.setRigPreset(dsp::circuits::RigPreset::Bluesbreaker62);
+    rig.setRigPreset(dsp::circuits::RigPreset::BritKT66_62);
 
     // 1. Frequency response checks
     const double resp100 = measureFourierResponse(rig, 100.0, sampleRate, 0.02f);
@@ -193,7 +193,7 @@ void testRig1Bluesbreaker() {
 // ============================================================================
 // Test 2: Rig 2 ('59 Tweed Bassman) Sound Profile & Dynamic Compression
 // ============================================================================
-void testRig2TweedBassman() {
+void testRig2Tweed59() {
     std::cout << "\n--- Test 2: Rig 2 ('59 Tweed Bassman) ---\n";
 
     constexpr double sampleRate = 48000.0;
@@ -202,7 +202,7 @@ void testRig2TweedBassman() {
     rig.setRigPreset(dsp::circuits::RigPreset::Tweed59);
 
     // 1. Tweed Sound Profile & Routing
-    const bool routingPassed = (rig.getPreampType() == dsp::circuits::PreampType::Bassman5F6A &&
+    const bool routingPassed = (rig.getPreampType() == dsp::circuits::PreampType::Tweed5F6A &&
                                 rig.getPowerampType() == dsp::circuits::PowerampType::_6L6_45W &&
                                 rig.getPedalType() == dsp::circuits::PedalType::None);
     reportResult("Rig 2: 5F6-A Preamp + 6L6 Poweramp Factory Configuration", routingPassed);
@@ -243,7 +243,7 @@ void testRig2TweedBassman() {
 // ============================================================================
 // Test 3: Rig 3 ('65 Blackface Deluxe) Bright-Cap Sparkle & Clean Headroom
 // ============================================================================
-void testRig3BlackfaceDeluxe() {
+void testRig3Blackface65() {
     std::cout << "\n--- Test 3: Rig 3 ('65 Blackface Deluxe) ---\n";
 
     constexpr double sampleRate = 48000.0;
@@ -323,13 +323,13 @@ void testRig3BlackfaceDeluxe() {
 // ============================================================================
 // Test 4: Rig 4 ('81 High-Gain JCM800) Cold-Clipper Bite & EL34 Poweramp Punch
 // ============================================================================
-void testRig4JCM800HighGain() {
+void testRig4BritLeadHighGain() {
     std::cout << "\n--- Test 4: Rig 4 ('81 High-Gain JCM800) ---\n";
 
     constexpr double sampleRate = 48000.0;
     dsp::circuits::RigManager rig;
     rig.prepare(sampleRate);
-    rig.setRigPreset(dsp::circuits::RigPreset::JCM800HighGain);
+    rig.setRigPreset(dsp::circuits::RigPreset::BritLeadHighGain);
 
     // 1. Cold Clipper Asymmetry & Bite
     rig.reset();
@@ -367,13 +367,13 @@ void testRig4JCM800HighGain() {
 // ============================================================================
 // AC30 original controls (OS/065 + OS/010): Top Boost (Brilliant volume), Bass, Treble, Cut.
 // No master volume; the Cut sits on the Middle slot (the plugin labels it CUT).
-void testAC30OriginalControls() {
+void testClassA30OriginalControls() {
     std::cout << "\n--- AC30 original controls ---\n";
     using dsp::circuits::RigManager;
     using dsp::circuits::RigPreset;
     auto rig = std::make_unique<RigManager>();
     rig->prepare(48000.0, 128);
-    rig->setRigPreset(RigPreset::AC30Chime);
+    rig->setRigPreset(RigPreset::ClassA30Chime);
     rig->setMaster(0.2f);
     const float masterApplied = rig->getEL84Poweramp().getMaster();
     reportResult("AC30: no master volume (master knob has no effect)", masterApplied == 1.0f,
@@ -387,13 +387,13 @@ void testAC30OriginalControls() {
                  "cut = " + std::to_string(cut) + " (middle 0.9, presence 0.1)");
 }
 
-void testRig5AC30Chime() {
+void testRig5ClassA30Chime() {
     std::cout << "\n--- Test 5: Rig 5 ('63 Class-A AC30) ---\n";
 
     constexpr double sampleRate = 48000.0;
     dsp::circuits::RigManager rig;
     rig.prepare(sampleRate);
-    rig.setRigPreset(dsp::circuits::RigPreset::AC30Chime);
+    rig.setRigPreset(dsp::circuits::RigPreset::ClassA30Chime);
 
     // 1. Zero-NFB Open Dynamics & Cathode Bias Shift
     rig.reset();
@@ -450,11 +450,11 @@ void testRig5AC30Chime() {
 
     // 2. Cut Control: High-Frequency Shunt Lowpass (Cab Bypass & small-signal 1mV)
     rig.setCabBypass(true);
-    rig.getAC30Preamp().setCut(0.0f);
+    rig.getClassA30Preamp().setCut(0.0f);
     rig.getEL84Poweramp().setCut(0.0f);
     const double respBright = measureFourierResponse(rig, 4500.0, sampleRate, 0.001f);
 
-    rig.getAC30Preamp().setCut(1.0f);
+    rig.getClassA30Preamp().setCut(1.0f);
     rig.getEL84Poweramp().setCut(1.0f);
     const double respCut = measureFourierResponse(rig, 4500.0, sampleRate, 0.001f);
 
@@ -479,24 +479,24 @@ void testCustomModularRig() {
     rig.prepare(sampleRate);
 
     // Configure Hybrid Rig: Boss SD-1 -> Vox AC30 Top Boost Preamp -> Marshall KT66 Poweramp
-    rig.setCustomRig(dsp::circuits::PedalType::SD1,
-                     dsp::circuits::PreampType::AC30TopBoost,
+    rig.setCustomRig(dsp::circuits::PedalType::YellowAsymOD,
+                     dsp::circuits::PreampType::ClassA30ToneUnit,
                      dsp::circuits::PowerampType::KT66_30W);
 
     const bool rigCheck = (rig.getRigPreset() == dsp::circuits::RigPreset::Custom &&
-                           rig.getPedalType() == dsp::circuits::PedalType::SD1 &&
-                           rig.getPreampType() == dsp::circuits::PreampType::AC30TopBoost &&
+                           rig.getPedalType() == dsp::circuits::PedalType::YellowAsymOD &&
+                           rig.getPreampType() == dsp::circuits::PreampType::ClassA30ToneUnit &&
                            rig.getPowerampType() == dsp::circuits::PowerampType::KT66_30W);
     reportResult("Rig 6: Modular Routing (SD-1 -> AC30 Preamp -> KT66 Poweramp)", rigCheck);
 
     // Configure specific parameters
-    rig.getSD1Pedal().setDrive(0.5f);
-    rig.getSD1Pedal().setTone(0.6f);
-    rig.getSD1Pedal().setLevel(0.7f);
+    rig.getYellowAsymODPedal().setDrive(0.5f);
+    rig.getYellowAsymODPedal().setTone(0.6f);
+    rig.getYellowAsymODPedal().setLevel(0.7f);
 
-    rig.getAC30Preamp().setGain(0.6f);
-    rig.getAC30Preamp().setTreble(0.65f);
-    rig.getAC30Preamp().setBass(0.55f);
+    rig.getClassA30Preamp().setGain(0.6f);
+    rig.getClassA30Preamp().setTreble(0.65f);
+    rig.getClassA30Preamp().setBass(0.55f);
 
     rig.getKT66Poweramp().setMaster(0.80f);
     rig.getKT66Poweramp().setPresence(0.50f);
@@ -551,11 +551,11 @@ void testDynamicPresetSwitching() {
     rig.prepare(sampleRate, blockSize);
 
     const std::vector<dsp::circuits::RigPreset> presets = {
-        dsp::circuits::RigPreset::Bluesbreaker62,
+        dsp::circuits::RigPreset::BritKT66_62,
         dsp::circuits::RigPreset::Tweed59,
         dsp::circuits::RigPreset::Blackface65,
-        dsp::circuits::RigPreset::JCM800HighGain,
-        dsp::circuits::RigPreset::AC30Chime,
+        dsp::circuits::RigPreset::BritLeadHighGain,
+        dsp::circuits::RigPreset::ClassA30Chime,
         dsp::circuits::RigPreset::Custom
     };
 
@@ -669,29 +669,29 @@ void testPedalToAmpInputImpedanceCoupling() {
     rig.prepare(sampleRate);
 
     // 1. Buffered Pedal (TS9, Rout ~ 100 Ohm) into JCM800 (Rleak = 1M, Rstopper = 68k, Cin = 210pF)
-    rig.setCustomRig(dsp::circuits::PedalType::TS9,
-                     dsp::circuits::PreampType::JCM800,
+    rig.setCustomRig(dsp::circuits::PedalType::GreenOD9,
+                     dsp::circuits::PreampType::BritLead,
                      dsp::circuits::PowerampType::EL34_100W);
     rig.setPedalLevel(1.0f);
-    const float rOutTS9 = rig.getCurrentPedalOutputImpedance();
-    const auto specJCM = rig.getPreampInputSpec();
+    const float rOutGreenOD9 = rig.getCurrentPedalOutputImpedance();
+    const auto specBritLead = rig.getPreampInputSpec();
 
-    const float lossTS9 = specJCM.rLeak / (rOutTS9 + specJCM.rLeak);
-    const bool ts9LossPassed = (lossTS9 > 0.999f); // < 0.01 dB insertion loss
-    std::ostringstream msgTS9;
-    msgTS9 << "TS9 Buffered (Rout = " << rOutTS9 << " Ohm) -> JCM800 (Rin = " << specJCM.rLeak / 1000.0f << "k): "
-           << "Hdiv = " << std::fixed << std::setprecision(5) << lossTS9 << " (> 0.999 expected)";
-    reportResult("Rig 9: Buffered Pedal High-Z Amp Matching (Zero Insertion Loss)", ts9LossPassed, msgTS9.str());
+    const float lossGreenOD9 = specBritLead.rLeak / (rOutGreenOD9 + specBritLead.rLeak);
+    const bool greenOD9LossPassed = (lossGreenOD9 > 0.999f); // < 0.01 dB insertion loss
+    std::ostringstream msgGreenOD9;
+    msgGreenOD9 << "TS9 Buffered (Rout = " << rOutGreenOD9 << " Ohm) -> JCM800 (Rin = " << specBritLead.rLeak / 1000.0f << "k): "
+           << "Hdiv = " << std::fixed << std::setprecision(5) << lossGreenOD9 << " (> 0.999 expected)";
+    reportResult("Rig 9: Buffered Pedal High-Z Amp Matching (Zero Insertion Loss)", greenOD9LossPassed, msgGreenOD9.str());
 
     // 2. Unbuffered Passive Pedal (Fuzz Face, 500k pot at ~50% -> Rout ~ 125k Ohm) into JCM800
-    rig.setCustomRig(dsp::circuits::PedalType::FuzzFace,
-                     dsp::circuits::PreampType::JCM800,
+    rig.setCustomRig(dsp::circuits::PedalType::RoundFuzzGe,
+                     dsp::circuits::PreampType::BritLead,
                      dsp::circuits::PowerampType::EL34_100W);
     // 500k A pot (issue #60): the wiper sits at half the track (r = 0.5, Rout ~125k, the
     // worst case) at rotation ln(41)/ln(81) ~ 0.845.
     rig.setPedalLevel(0.845f);
     const float rOutFF = rig.getCurrentPedalOutputImpedance();
-    const float lossFF = specJCM.rLeak / (rOutFF + specJCM.rLeak);
+    const float lossFF = specBritLead.rLeak / (rOutFF + specBritLead.rLeak);
 
     // Authentic resistive voltage divider loss: 1M / (1M + ~125k) ~ 0.85 - 0.92 (-1.0 dB)
     const bool ffLossPassed = (lossFF >= 0.85f && lossFF <= 0.95f);
@@ -712,7 +712,7 @@ void testPedalBypassAndImpedanceSwitching() {
     rig.prepare(sampleRate);
 
     // 1. Configure active overdrive pedal with high drive
-    rig.setCustomRig(dsp::circuits::PedalType::SD1,
+    rig.setCustomRig(dsp::circuits::PedalType::YellowAsymOD,
                      dsp::circuits::PreampType::BlackfaceAB763,
                      dsp::circuits::PowerampType::_6V6_22W);
     rig.setPedalDrive(0.85f);
@@ -804,7 +804,7 @@ void testSingleSpeakerCouplingAndOutputTrim() {
     using dsp::circuits::RigPreset;
     auto zero=std::make_unique<RigManager>();auto held=std::make_unique<RigManager>();
     zero->prepare(48000,128);held->prepare(48000,128);
-    zero->setRigPreset(RigPreset::AC30Chime);held->setRigPreset(RigPreset::AC30Chime);
+    zero->setRigPreset(RigPreset::ClassA30Chime);held->setRigPreset(RigPreset::ClassA30Chime);
     // AC30 has no global NFB and pentode outputs: at the 8R tap the valves look like
     // 2*(ra/2)/n^2 ~ 88R, in parallel with the OT core-loss resistance (50k a-a = 100R),
     // so Zs ~ 47R and the held speaker EMF reaches the terminal through Zs/(Zs+Zvc) ~ 0.88
@@ -846,12 +846,12 @@ int main() {
     std::cout << "====================================================\n";
 
     testSingleSpeakerCouplingAndOutputTrim();
-    testRig1Bluesbreaker();
-    testRig2TweedBassman();
-    testRig3BlackfaceDeluxe();
-    testRig4JCM800HighGain();
-    testRig5AC30Chime();
-    testAC30OriginalControls();
+    testRig1BritKT66_62();
+    testRig2Tweed59();
+    testRig3Blackface65();
+    testRig4BritLeadHighGain();
+    testRig5ClassA30Chime();
+    testClassA30OriginalControls();
     testCustomModularRig();
     testDynamicPresetSwitching();
     testSubsonicRumbleAttenuation();

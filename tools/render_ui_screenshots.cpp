@@ -20,22 +20,22 @@ int main(int argc, char** argv) {
     struct Shot { const char* name; RigPreset rig; PedalType pedal; };
     // Every amp once and every pedal once.
     const Shot shots[] = {
-        {"amp-blackface_pedal-ts9", RigPreset::Blackface65, PedalType::TS9},
-        {"amp-tweed_pedal-sd1", RigPreset::Tweed59, PedalType::SD1},
-        {"amp-jtm45_pedal-bluesbreaker", RigPreset::Bluesbreaker62, PedalType::Bluesbreaker},
-        {"amp-ac30_pedal-treblebooster", RigPreset::AC30Chime, PedalType::TrebleBooster},
-        {"amp-jcm800_pedal-fuzzface", RigPreset::JCM800HighGain, PedalType::FuzzFace},
+        {"amp-blackface_pedal-green_od9", RigPreset::Blackface65, PedalType::GreenOD9},
+        {"amp-tweed_pedal-yellow_asym_od", RigPreset::Tweed59, PedalType::YellowAsymOD},
+        {"amp-brit_kt66_pedal-brit_blues_od", RigPreset::BritKT66_62, PedalType::BritBluesOD},
+        {"amp-class_a30_pedal-treblebooster", RigPreset::ClassA30Chime, PedalType::TrebleBooster},
+        {"amp-brit_lead_pedal-round_fuzz_ge", RigPreset::BritLeadHighGain, PedalType::RoundFuzzGe},
         {"amp-blackface_pedal-none", RigPreset::Blackface65, PedalType::None},
     };
 
     for (const auto& s : shots) {
-        WDFGuitarRigAudioProcessor processor;
+        VintampedAudioProcessor processor;
         auto& apvts = processor.getAPVTS();
         auto set = [&](const char* id, float v) {
             auto* p = apvts.getParameter(id);
             p->setValueNotifyingHost(p->convertTo0to1(v));
         };
-        auto editor = std::make_unique<WDFGuitarRigAudioProcessorEditor>(processor);
+        auto editor = std::make_unique<VintampedAudioProcessorEditor>(processor);
         set("rig_preset", static_cast<float>(s.rig));
         editor->updateContextualUI();
         set("pedal_type", static_cast<float>(s.pedal));

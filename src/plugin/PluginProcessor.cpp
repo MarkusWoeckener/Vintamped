@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <vector>
 
-WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
+VintampedAudioProcessor::VintampedAudioProcessor()
     : AudioProcessor(BusesProperties()
                      .withInput("Input", juce::AudioChannelSet::stereo(), true)
                      .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
@@ -15,18 +15,18 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     rigPresetParam_ = apvts_.getRawParameterValue("rig_preset");
     pedalTypeParam_ = apvts_.getRawParameterValue("pedal_type");
     pedalBypassParam_ = apvts_.getRawParameterValue("pedal_bypass");
-    jcm800ModelParam_ = apvts_.getRawParameterValue("jcm800_model");
+    britLeadModelParam_ = apvts_.getRawParameterValue("jcm800_model");
     pedalDriveParam_ = apvts_.getRawParameterValue("pedal_drive");
     pedalToneParam_ = apvts_.getRawParameterValue("pedal_tone");
     pedalLevelParam_ = apvts_.getRawParameterValue("pedal_level");
-    pedalTS9ModParam_ = apvts_.getRawParameterValue("pedal_ts9_mod");
+    pedalGreenOD9ModParam_ = apvts_.getRawParameterValue("pedal_ts9_mod");
     bbVersionParam_ = apvts_.getRawParameterValue("pedal_bb_version");
     tremoloSpeedParam_=apvts_.getRawParameterValue("tremolo_speed");
     tremoloIntensityParam_=apvts_.getRawParameterValue("tremolo_intensity");
     tremoloEnabledParam_=apvts_.getRawParameterValue("tremolo_enabled");
-    bassmanPowerParam_=apvts_.getRawParameterValue("bassman_power");
-    bassmanStandbyPlayParam_=apvts_.getRawParameterValue("bassman_standby_play");
-    bassmanGroundParam_=apvts_.getRawParameterValue("bassman_ground");
+    tweedPowerParam_=apvts_.getRawParameterValue("bassman_power");
+    tweedStandbyPlayParam_=apvts_.getRawParameterValue("bassman_standby_play");
+    tweedGroundParam_=apvts_.getRawParameterValue("bassman_ground");
     normalVolumeParam_ = apvts_.getRawParameterValue("volume_normal");
     inputChannelParam_ = apvts_.getRawParameterValue("amp_input");
     normalTrebleParam_ = apvts_.getRawParameterValue("treble_normal");
@@ -55,7 +55,7 @@ WDFGuitarRigAudioProcessor::WDFGuitarRigAudioProcessor()
     for (const char* id : plugin_memory::kPedalParams) apvts_.addParameterListener(id, this);
 }
 
-WDFGuitarRigAudioProcessor::~WDFGuitarRigAudioProcessor() {
+VintampedAudioProcessor::~VintampedAudioProcessor() {
     apvts_.removeParameterListener("rig_preset", this);
     apvts_.removeParameterListener("pedal_type", this);
     for (const char* id : plugin_memory::kAmpParams) apvts_.removeParameterListener(id, this);
@@ -63,7 +63,7 @@ WDFGuitarRigAudioProcessor::~WDFGuitarRigAudioProcessor() {
     cancelPendingUpdate();
 }
 
-void WDFGuitarRigAudioProcessor::parameterChanged(const juce::String& parameterID, float) {
+void VintampedAudioProcessor::parameterChanged(const juce::String& parameterID, float) {
     if (restoringState_.load()) return;
     if (parameterID != "rig_preset" && parameterID != "pedal_type") {
         modelMemory_.controlChanged(parameterID); // lock-free; may be the audio thread
@@ -77,11 +77,15 @@ void WDFGuitarRigAudioProcessor::parameterChanged(const juce::String& parameterI
     }
 }
 
-void WDFGuitarRigAudioProcessor::handleAsyncUpdate() {
+void VintampedAudioProcessor::handleAsyncUpdate() {
     if (!restoringState_.load()) modelMemory_.syncActiveModels();
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::createParameterLayout() {
+juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::createParameterLayout() {
+    // Parameter IDs are stored in hosts' projects and never change. A few still carry
+    // the historical model names of the first versions (bassman_power, bassman_standby_play,
+    // bassman_ground, jcm800_model, pedal_ts9_mod); they are keys only, never shown, and
+    // tools/check_trademarks.py allows exactly these (issue #80).
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
     // 1. Rig Preset: one original amp each. Preamp and power amp follow from the amp
@@ -106,7 +110,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
         juce::ParameterID{ "jcm800_model", 1 },
         "Brit Lead Model",
         juce::StringArray{ "2204 50W", "2203 100W" },
-        plugin_amp::kJCM800_2204
+        plugin_amp::kBritLead2204
     ));
 
     // 5. Cab Type
@@ -280,7 +284,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     return { params.begin(), params.end() };
 }
 
-void WDFGuitarRigAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+void VintampedAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double validSampleRate = std::max(sampleRate, 1000.0);
     const size_t validBlockSize = static_cast<size_t>(std::max(samplesPerBlock, 64));
 
@@ -295,13 +299,13 @@ void WDFGuitarRigAudioProcessor::prepareToPlay(double sampleRate, int samplesPer
     setLatencySamples(static_cast<int>(std::round(rigManagers_[0].getLatencyInSamples())));
 }
 
-void WDFGuitarRigAudioProcessor::releaseResources() {
+void VintampedAudioProcessor::releaseResources() {
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
         rigManagers_[ch].reset();
     }
 }
 
-bool WDFGuitarRigAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
+bool VintampedAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     const auto& mainInput = layouts.getMainInputChannelSet();
     const auto& mainOutput = layouts.getMainOutputChannelSet();
 
@@ -324,7 +328,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       dsp::circuits::PedalType pedalType,
                       bool pedalBypass,
                       float pedalDrive, float pedalTone, float pedalLevel,
-                      bool pedalTS9Mod, bool bbFirstVersion,
+                      bool pedalGreenOD9Mod, bool bbFirstVersion,
                       float gain, float bass, float middle, float treble,
                       float presence, float sagAmount, float master,
                       bool cabBypass, dsp::circuits::CabType cabType,
@@ -335,8 +339,8 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setTargetPedalDrive(pedalDrive);
     rig.setTargetPedalTone(pedalTone);
     rig.setTargetPedalLevel(pedalLevel);
-    rig.setTS9CleanMod(pedalTS9Mod);
-    rig.setBluesbreakerFirstVersion(bbFirstVersion);
+    rig.setGreenOD9CleanMod(pedalGreenOD9Mod);
+    rig.setBritBluesODFirstVersion(bbFirstVersion);
     rig.setTargetGain(gain);
     rig.setTargetBass(bass);
     rig.setTargetMiddle(middle);
@@ -352,7 +356,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
 }
 } // namespace
 
-void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& /*midiMessages*/) {
+void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& /*midiMessages*/) {
     juce::ScopedNoDenormals noDenormals;
 
     const int totalNumInputChannels = getTotalNumInputChannels();
@@ -387,14 +391,14 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         return pedalPending && !modelMemory_.pedalControlAutomated(index)
             ? modelMemory_.pedalTarget(pedalTypeIdx, index) : param->load(std::memory_order_relaxed);
     };
-    const int jcm800Model = static_cast<int>(std::round(amp(jcm800ModelParam_, plugin_memory::kIdx<ampParamIndex("jcm800_model")>)));
+    const int britLeadModel = static_cast<int>(std::round(amp(britLeadModelParam_, plugin_memory::kIdx<ampParamIndex("jcm800_model")>)));
     const int cabTypeIdx = static_cast<int>(std::round(amp(cabTypeParam_, plugin_memory::kIdx<ampParamIndex("cab_type")>)));
 
     const bool pedalBypass = (pedalBypassParam_->load(std::memory_order_relaxed) > 0.5f);
     const float pedalDrive = pedal(pedalDriveParam_, plugin_memory::kIdx<pedalParamIndex("pedal_drive")>);
     const float pedalTone = pedal(pedalToneParam_, plugin_memory::kIdx<pedalParamIndex("pedal_tone")>);
     const float pedalLevel = pedal(pedalLevelParam_, plugin_memory::kIdx<pedalParamIndex("pedal_level")>);
-    const bool pedalTS9Mod = pedal(pedalTS9ModParam_, plugin_memory::kIdx<pedalParamIndex("pedal_ts9_mod")>) > 0.5f;
+    const bool pedalGreenOD9Mod = pedal(pedalGreenOD9ModParam_, plugin_memory::kIdx<pedalParamIndex("pedal_ts9_mod")>) > 0.5f;
     const bool bbFirstVersion = pedal(bbVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_bb_version")>) > 0.5f;
     const float gain = amp(gainParam_, plugin_memory::kIdx<ampParamIndex("gain")>);
     const float bass = amp(bassParam_, plugin_memory::kIdx<ampParamIndex("bass")>);
@@ -421,7 +425,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
 
     const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, 5));
-    const auto powerampType = plugin_amp::powerampFor(rigPreset, jcm800Model);
+    const auto powerampType = plugin_amp::powerampFor(rigPreset, britLeadModel);
     const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 5));
 
     // The controls of a newly selected amp are loaded on the message thread
@@ -436,9 +440,9 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
 
     for (auto& rig : rigManagers_) {
-        rig.setBassmanPowerSwitches(amp(bassmanPowerParam_, plugin_memory::kIdx<ampParamIndex("bassman_power")>)>.5f,
-                                   amp(bassmanStandbyPlayParam_, plugin_memory::kIdx<ampParamIndex("bassman_standby_play")>)>.5f,
-                                   static_cast<int>(std::round(amp(bassmanGroundParam_, plugin_memory::kIdx<ampParamIndex("bassman_ground")>))));
+        rig.setTweedPowerSwitches(amp(tweedPowerParam_, plugin_memory::kIdx<ampParamIndex("bassman_power")>)>.5f,
+                                   amp(tweedStandbyPlayParam_, plugin_memory::kIdx<ampParamIndex("bassman_standby_play")>)>.5f,
+                                   static_cast<int>(std::round(amp(tweedGroundParam_, plugin_memory::kIdx<ampParamIndex("bassman_ground")>))));
         rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
         rig.setTremolo(amp(tremoloSpeedParam_, plugin_memory::kIdx<ampParamIndex("tremolo_speed")>),amp(tremoloIntensityParam_, plugin_memory::kIdx<ampParamIndex("tremolo_intensity")>),amp(tremoloEnabledParam_, plugin_memory::kIdx<ampParamIndex("tremolo_enabled")>)>.5f);
         rig.setTargetNormalVolume(amp(normalVolumeParam_, plugin_memory::kIdx<ampParamIndex("volume_normal")>));
@@ -449,7 +453,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
-                     pedalDrive, pedalTone, pedalLevel, pedalTS9Mod, bbFirstVersion,
+                     pedalDrive, pedalTone, pedalLevel, pedalGreenOD9Mod, bbFirstVersion,
                      gain, bass, middle, treble, presence, sagAmount,
                      master, cabBypass, cabType,
                      reverbMix, reverbDwell, reverbType);
@@ -491,7 +495,7 @@ void WDFGuitarRigAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
 }
 
-void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPreset preset) {
+void VintampedAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPreset preset) {
     if (preset == dsp::circuits::RigPreset::Custom) return;
     // Amp controls only: the pedal is never touched by an amp (issue #67), and the
     // JCM800 model switch is the amp itself, not a sweet-spot default.
@@ -503,11 +507,11 @@ void WDFGuitarRigAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPres
     }
 }
 
-juce::AudioProcessorEditor* WDFGuitarRigAudioProcessor::createEditor() {
-    return new WDFGuitarRigAudioProcessorEditor(*this);
+juce::AudioProcessorEditor* VintampedAudioProcessor::createEditor() {
+    return new VintampedAudioProcessorEditor(*this);
 }
 
-void WDFGuitarRigAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
+void VintampedAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = apvts_.copyState();
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     if (xml != nullptr) {
@@ -515,7 +519,7 @@ void WDFGuitarRigAudioProcessor::getStateInformation(juce::MemoryBlock& destData
     }
 }
 
-void WDFGuitarRigAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
+void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
         auto state=juce::ValueTree::fromXml(*xmlState);
@@ -544,7 +548,7 @@ void WDFGuitarRigAudioProcessor::setStateInformation(const void* data, int sizeI
     }
 }
 
-void WDFGuitarRigAudioProcessor::migrateLegacyAmpSelection(juce::ValueTree& state) {
+void VintampedAudioProcessor::migrateLegacyAmpSelection(juce::ValueTree& state) {
     // States saved before issue #39 carry "preamp_type"/"poweramp_type" and may select
     // rig preset 5 ("Custom"). Map them onto the original amps so old projects load:
     // a Custom rig becomes the amp its preamp belongs to (both lists share the order
@@ -569,11 +573,11 @@ void WDFGuitarRigAudioProcessor::migrateLegacyAmpSelection(juce::ValueTree& stat
 
         if (legacy && !param("jcm800_model").isValid()) {
             const bool is2203 = wasCustom &&
-                rigIndex == static_cast<int>(dsp::circuits::RigPreset::JCM800HighGain) &&
+                rigIndex == static_cast<int>(dsp::circuits::RigPreset::BritLeadHighGain) &&
                 static_cast<int>(std::round(valueOf("poweramp_type", -1.0f))) == kLegacyEL34_100W;
             juce::ValueTree model("PARAM");
             model.setProperty("id", "jcm800_model", nullptr);
-            model.setProperty("value", is2203 ? plugin_amp::kJCM800_2203 : plugin_amp::kJCM800_2204, nullptr);
+            model.setProperty("value", is2203 ? plugin_amp::kBritLead2203 : plugin_amp::kBritLead2204, nullptr);
             state.appendChild(model, nullptr);
         }
     }
@@ -583,6 +587,6 @@ void WDFGuitarRigAudioProcessor::migrateLegacyAmpSelection(juce::ValueTree& stat
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-    return new WDFGuitarRigAudioProcessor();
+    return new VintampedAudioProcessor();
 }
 

@@ -304,7 +304,7 @@ void testFullChainIntegration() {
     preamp.prepare(sampleRate);
 
     // 2. Marshall FMV Tone Stack
-    dsp::circuits::ToneStack toneStack{dsp::circuits::ToneStackType::Marshall};
+    dsp::circuits::ToneStack toneStack{dsp::circuits::ToneStackType::Brit};
     toneStack.prepare(sampleRate);
     toneStack.setTreble(0.6f);
     toneStack.setMiddle(0.7f);

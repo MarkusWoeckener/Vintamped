@@ -10,12 +10,12 @@
 #include <array>
 #include <atomic>
 
-class WDFGuitarRigAudioProcessor : public juce::AudioProcessor,
+class VintampedAudioProcessor : public juce::AudioProcessor,
                                    private juce::AudioProcessorValueTreeState::Listener,
                                    private juce::AsyncUpdater {
 public:
-    WDFGuitarRigAudioProcessor();
-    ~WDFGuitarRigAudioProcessor() override;
+    VintampedAudioProcessor();
+    ~VintampedAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -73,18 +73,18 @@ private:
     std::atomic<float>* rigPresetParam_ = nullptr;
     std::atomic<float>* pedalTypeParam_ = nullptr;
     std::atomic<float>* pedalBypassParam_ = nullptr;
-    std::atomic<float>* jcm800ModelParam_ = nullptr;
+    std::atomic<float>* britLeadModelParam_ = nullptr;
     std::atomic<float>* pedalDriveParam_ = nullptr;
     std::atomic<float>* pedalToneParam_ = nullptr;
     std::atomic<float>* pedalLevelParam_ = nullptr;
-    std::atomic<float>* pedalTS9ModParam_ = nullptr;
+    std::atomic<float>* pedalGreenOD9ModParam_ = nullptr;
     std::atomic<float>* bbVersionParam_ = nullptr;
     std::atomic<float>* tremoloSpeedParam_=nullptr;
     std::atomic<float>* tremoloIntensityParam_=nullptr;
     std::atomic<float>* tremoloEnabledParam_=nullptr;
-    std::atomic<float>* bassmanPowerParam_=nullptr;
-    std::atomic<float>* bassmanStandbyPlayParam_=nullptr;
-    std::atomic<float>* bassmanGroundParam_=nullptr;
+    std::atomic<float>* tweedPowerParam_=nullptr;
+    std::atomic<float>* tweedStandbyPlayParam_=nullptr;
+    std::atomic<float>* tweedGroundParam_=nullptr;
     std::atomic<float>* normalVolumeParam_ = nullptr;
     std::atomic<float>* inputChannelParam_ = nullptr;
     std::atomic<float>* normalTrebleParam_ = nullptr;
@@ -117,5 +117,5 @@ private:
     /// Mono guitar input for a stereo track (allocated in prepareToPlay, used in chunks).
     std::vector<float> monoInput_;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WDFGuitarRigAudioProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VintampedAudioProcessor)
 };

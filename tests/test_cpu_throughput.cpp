@@ -39,11 +39,11 @@ struct RigTestEntry {
 };
 
 const std::array<RigTestEntry, 5> kFactoryRigs = {{
-    { dsp::circuits::RigPreset::Bluesbreaker62, "Bluesbreaker '62" },
+    { dsp::circuits::RigPreset::BritKT66_62, "Bluesbreaker '62" },
     { dsp::circuits::RigPreset::Tweed59,        "Tweed '59 Bassman" },
     { dsp::circuits::RigPreset::Blackface65,    "Blackface '65 Deluxe" },
-    { dsp::circuits::RigPreset::JCM800HighGain, "JCM800 High Gain" },
-    { dsp::circuits::RigPreset::AC30Chime,      "AC30 '63 Class-A" }
+    { dsp::circuits::RigPreset::BritLeadHighGain, "JCM800 High Gain" },
+    { dsp::circuits::RigPreset::ClassA30Chime,      "AC30 '63 Class-A" }
 }};
 
 // =============================================================================
@@ -71,7 +71,7 @@ void benchmarkFactoryRigs1x() {
     bool allPassed = true;
 
     for (const auto& rig : kFactoryRigs) {
-        auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto processor = std::make_unique<VintampedAudioProcessor>();
         processor->setPlayConfigDetails(1, 2, sampleRate, blockSize);
         processor->prepareToPlay(sampleRate, blockSize);
         processor->applySmartPresetDefaults(rig.preset);
@@ -151,7 +151,7 @@ void benchmarkFactoryRigs4xOversampling() {
     bool allPassed = true;
 
     for (const auto& rig : kFactoryRigs) {
-        auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+        auto processor = std::make_unique<VintampedAudioProcessor>();
         processor->setPlayConfigDetails(1, 2, sampleRate, blockSize);
         processor->prepareToPlay(sampleRate, blockSize);
         processor->applySmartPresetDefaults(rig.preset);
@@ -220,7 +220,7 @@ void benchmarkWorstCaseModularChain() {
     constexpr int numBlocks = totalSamples / blockSize;
     constexpr double audioDurationMs = 10000.0;
 
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto processor = std::make_unique<VintampedAudioProcessor>();
     processor->setPlayConfigDetails(1, 2, sampleRate, blockSize);
     processor->prepareToPlay(sampleRate, blockSize);
 
@@ -237,12 +237,12 @@ void benchmarkWorstCaseModularChain() {
 
     // Let the first block load the factory rig (it applies the preset's pedal/cab
     // defaults), then override pedal, cab and model so they stay active while timing.
-    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::JCM800HighGain));
+    setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::BritLeadHighGain));
     buffer.clear();
     processor->processBlock(buffer, midi);
     setChoice("jcm800_model", 1.0f); // 2203
-    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::FuzzFace));
-    setChoice("cab_type", static_cast<float>(dsp::circuits::CabType::Vintage30_4x12));
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::RoundFuzzGe));
+    setChoice("cab_type", static_cast<float>(dsp::circuits::CabType::Brit60W4x12));
 
     if (auto* osParam = apvts.getParameter("oversampling_enabled")) {
         osParam->setValueNotifyingHost(1.0f);
@@ -257,9 +257,9 @@ void benchmarkWorstCaseModularChain() {
         processor->processBlock(buffer, midi);
     }
 
-    if (apvts.getRawParameterValue("pedal_type")->load() != static_cast<float>(dsp::circuits::PedalType::FuzzFace) ||
+    if (apvts.getRawParameterValue("pedal_type")->load() != static_cast<float>(dsp::circuits::PedalType::RoundFuzzGe) ||
         apvts.getRawParameterValue("jcm800_model")->load() != 1.0f ||
-        apvts.getRawParameterValue("cab_type")->load() != static_cast<float>(dsp::circuits::CabType::Vintage30_4x12)) {
+        apvts.getRawParameterValue("cab_type")->load() != static_cast<float>(dsp::circuits::CabType::Brit60W4x12)) {
         reportResult("Worst-Case Full Modular Chain Load", false, "rig selection was reset before timing");
         return;
     }
@@ -309,7 +309,7 @@ void benchmarkBlackfaceComparison() {
     constexpr double blockBudgetUs = (static_cast<double>(blockSize) / sampleRate) * 1e6; // 2666.67 us
 
     // 1. Setup Baseline PluginProcessor
-    auto baselineProcessor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto baselineProcessor = std::make_unique<VintampedAudioProcessor>();
     baselineProcessor->setPlayConfigDetails(1, 2, sampleRate, blockSize);
     baselineProcessor->prepareToPlay(sampleRate, blockSize);
     baselineProcessor->applySmartPresetDefaults(dsp::circuits::RigPreset::Blackface65);

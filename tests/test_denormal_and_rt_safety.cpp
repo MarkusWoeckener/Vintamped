@@ -41,10 +41,10 @@ void testDenormalStallImmunity() {
     constexpr int blockSize = 128;
     constexpr int numBlocks = 2000; // ~5.3 seconds of audio
 
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto processor = std::make_unique<VintampedAudioProcessor>();
     processor->setPlayConfigDetails(1, 2, sampleRate, blockSize);
     processor->prepareToPlay(sampleRate, blockSize);
-    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::JCM800HighGain);
+    processor->applySmartPresetDefaults(dsp::circuits::RigPreset::BritLeadHighGain);
 
     juce::AudioBuffer<float> buffer(2, blockSize);
     juce::MidiBuffer midi;
@@ -114,7 +114,7 @@ void testAudioCallbackRTSafety() {
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 64;
 
-    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto processor = std::make_unique<VintampedAudioProcessor>();
     processor->setPlayConfigDetails(1, 2, sampleRate, blockSize);
     processor->prepareToPlay(sampleRate, blockSize);
 

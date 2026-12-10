@@ -104,11 +104,11 @@ int main() {
         assert(parasiticCount == 0);
     };
 
-    testPreset("Rig 5: AC30 Chime", dsp::circuits::RigPreset::AC30Chime);
-    testPreset("Rig 4: JCM800 High Gain", dsp::circuits::RigPreset::JCM800HighGain);
+    testPreset("Rig 5: AC30 Chime", dsp::circuits::RigPreset::ClassA30Chime);
+    testPreset("Rig 4: JCM800 High Gain", dsp::circuits::RigPreset::BritLeadHighGain);
     testPreset("Rig 3: Blackface 65", dsp::circuits::RigPreset::Blackface65);
-    testPreset("Rig 1: Bluesbreaker 62", dsp::circuits::RigPreset::Bluesbreaker62);
-    // 5F6-A supply runs from 60 Hz mains (BassmanPowerSupply mainsHz): 120 Hz ripple.
+    testPreset("Rig 1: Bluesbreaker 62", dsp::circuits::RigPreset::BritKT66_62);
+    // 5F6-A supply runs from 60 Hz mains (TweedPowerSupply mainsHz): 120 Hz ripple.
     testPreset("Rig 2: Bassman 59", dsp::circuits::RigPreset::Tweed59, 120.0);
 
     std::cout << "\nALL 5 PRESETS PASSED CLEAN SPECTRUM CHECK!\n";

@@ -44,7 +44,7 @@ angegeben.
 |---|---|---|---|
 | Netztrafo 125P1A, Hochspannung | 330-0-330 VAC (117 VAC Netz) | `highVoltageRms`, `mainsRms` | [S] |
 | Netztrafo, Wicklungswiderstand | nicht gedruckt | `windingResistance` = 75 Ohm, **gefittet** auf Knoten A = 420 V | [S] |
-| Gleichrichter V7 GZ34 | Roehre | `BassmanPowerSupply::gz34Anode` (beide Anoden) | Bassman-Modell |
+| Gleichrichter V7 GZ34 | Roehre | `TweedPowerSupply::gz34Anode` (beide Anoden) | Bassman-Modell |
 | Knoten A, Siebelko | 2 x 16 uF parallel | 32 uF, trapezoidal | [H] |
 | Drossel 125C3A | 4 H, 167 Ohm | `chokeHenries`, `chokeResistance` | [D] |
 | Knoten B (Schirmgitter, V3-Treibertrafo) | 16 uF | Ladder-Knoten B | [H] |

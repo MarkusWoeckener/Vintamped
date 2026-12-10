@@ -24,7 +24,7 @@ Not original and marked as such in the code:
 
 ## Component values in the model
 
-### Preamp (`src/dsp/circuits/preamps/AC30Preamp.h`)
+### Preamp (`src/dsp/circuits/preamps/ClassA30Preamp.h`)
 
 | Position | Value | Model |
 |---|---|---|
@@ -37,7 +37,7 @@ Not original and marked as such in the code:
 | V2a anode / cathode | 100k from 290 V TB node / 1k5 + 25 uF | V2 pair solve |
 | V2b cathode follower | 56k | V2 pair solve, output resistance from its operating point |
 
-### Top Boost network, mixer, phase inverter, Cut (`AC30PhaseInverter.h`)
+### Top Boost network, mixer, phase inverter, Cut (`ClassA30PhaseInverter.h`)
 
 One nodal network with six nonlinear ports, see the netlist in the header.
 Values: 50 pF, Treble 1M log, Bass 1M log, 100k, 2x 22 nF, 10k, R9 220k, R7 220k,
@@ -48,11 +48,11 @@ modelled).
 
 ### Output stage (`PowerampEL84.h`)
 
-4x EL84 (Mullard law, `EL84Mullard.h`, data in `reference-data/el84-mullard/`),
+4x EL84 (Mullard law, `EL84DataSheet.h`, data in `reference-data/el84-mullard/`),
 R25/R26/R29/R30 100 R screen resistors, common cathode R24 50 R || C11 250 uF,
 OT 4k anode-to-anode, 8 R tap.
 
-### HT supply (`AC30PowerSupply.h`)
+### HT supply (`ClassA30PowerSupply.h`)
 
 | Position | Value | Source |
 |---|---|---|
@@ -68,7 +68,7 @@ OT 4k anode-to-anode, 8 R tap.
 
 Sag, rail ripple and bias shift come only from these parts; there is no sag curve.
 
-## Measured against the reference (tests/test_ac30_output.cpp)
+## Measured against the reference (tests/test_class_a30_output.cpp)
 
 | Quantity | Printed | Model |
 |---|---|---|
@@ -144,7 +144,7 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   cathode bias by 0.2 V or less (`docs/reference-data/ac30-spice/sensitivity.py`).
 - The EL84 law is fitted to the Mullard sheets and the Philips push-pull tables
   (2x EL84, 8k a-a, 250 V and 300 V; issue #46) and checked in
-  `tests/test_ac30_output.cpp`. Class AB with Rk 130 R (cathode bias, as in the
+  `tests/test_class_a30_output.cpp`. Class AB with Rk 130 R (cathode bias, as in the
   AC30): anode current per valve within 6.4 %, output power within 7.1 %,
   quiescent screen current within 4.3 %, under full drive the screen current up to
   21 % high. Class B with fixed bias (near cutoff): anode current within 7.3 %

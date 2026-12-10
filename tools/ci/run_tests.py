@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run a CI test suite from tools/ci/test_suites.json.
 
-Each test executable is run from the repository root. A test passes when it
+Each test executable is run from the repository root. An entry with "command"
+runs that command (e.g. a Python check) instead of a built executable. A test passes when it
 exits with code 0. Tests listed under "known_red" may fail without failing the
 run; every other failure, crash or timeout fails it. A known-red test that
 passes is reported so it can be removed from the list.
@@ -59,7 +60,10 @@ def main() -> int:
         status = "pass"
         rc = None
         try:
-            cmd = [str(find_exe(opts.build_dir, name))] + expand(t.get("args", []), ctx)
+            if "command" in t:  # a script instead of a built executable
+                cmd = expand(t["command"], ctx)
+            else:
+                cmd = [str(find_exe(opts.build_dir, name))] + expand(t.get("args", []), ctx)
             with open(log_path, "w", encoding="utf-8", errors="replace") as log:
                 rc = subprocess.run(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                                     timeout=opts.timeout).returncode
