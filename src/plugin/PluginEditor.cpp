@@ -858,7 +858,7 @@ void StompboxFootswitchButton::paintButton(juce::Graphics& g,
 // =============================================================================
 
 TS9ModToggleSwitch::TS9ModToggleSwitch()
-    : juce::ToggleButton("TS9 CLEAN MOD") {
+    : juce::ToggleButton("CLEAN MOD") {
     setClickingTogglesState(true);
     setTooltip("TS-9 Clean Mod: Toggle between 1982 Factory Stock (51k) and Clean Mod (4.7k)");
 }
@@ -988,7 +988,7 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     pedalResetButton_.onClick = [this] { processor_.resetActivePedal(); updateContextualUI(); };
     setupKnob(rangemasterKnob_, "pedal_drive", "BOOST");
     rangemasterKnob_.attachment.reset();
-    rangemasterKnob_.slider.setName("Rangemaster Boost");
+    rangemasterKnob_.slider.setName("Treble Booster Boost");
     rangemasterKnob_.slider.setRange(0.0, 1.0, 0.0);
     rangemasterKnob_.slider.onValueChange = [this] {
         // The old two host parameters describe ONE physical wiper. Preserve
@@ -1008,11 +1008,11 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     // Amp selection: each entry is one original amp with its own preamp and power amp
     // (issue #39). Amps with several factory models switch them on their own panel.
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
-                  { "65 Blackface", "59 Tweed", "Bluesbreaker 1962", "63 AC30", "81 JCM800" });
+                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
-                  { "None", "Bluesbreaker", "TS9", "SD1", "FuzzFace", "TrebleBooster" });
+                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz Ge", "Treble Booster" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
-                  { "Deluxe 1x12", "Tweed 4x10", "Greenback 4x12", "Blue Alnico 2x12", "Vintage30 4x12", "2x12 Alnico offen" });
+                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico offen" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
@@ -1032,14 +1032,14 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
     setupKnob(normalBassKnob_, "bass_normal", "NORMAL BASS");
     reverbPedalButton_.setButtonText("REVERB / FOOTSWITCH");
     reverbPedalButton_.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
-    reverbPedalButton_.setTooltip("Original-Hallpedal des Deluxe Reverb: aus = V4a-Gitter an Masse, der Tank klingt weiter.");
+    reverbPedalButton_.setTooltip("Original-Hallpedal des Blackface-Reverb-Combos (AB763): aus = V4a-Gitter an Masse, der Tank klingt weiter.");
     addAndMakeVisible(reverbPedalButton_);
     reverbPedalAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"reverb_footswitch",reverbPedalButton_);
     setupComboBox(inputChannelBox_, "amp_input", "EINGANG / KABEL", {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"});
     setupComboBox(jcm800ModelBox_, "jcm800_model", "MODELL",
                   {"2204 (50W, 2x EL34)", "2203 (100W, 4x EL34)"});
-    jcm800ModelBox_.comboBox.setName("JCM800 Model");
-    jcm800ModelBox_.comboBox.setTooltip("Original-Modell des JCM800: 2204 (50 W, 2x EL34, 3.2k-Ausgangsuebertrager) "
+    jcm800ModelBox_.comboBox.setName("Brit Lead Model");
+    jcm800ModelBox_.comboBox.setTooltip("Original-Modell des Brit Lead: 2204 (50 W, 2x EL34, 3.2k-Ausgangsuebertrager) "
                                         "oder 2203 (100 W, 4x EL34, 1.75k). Gleiche Frontplatte, andere Endstufe.");
     jcm800ModelBox_.comboBox.onChange = [this] { updateContextualUI(); };
     for(auto* button : {&bassmanPowerButton_, &bassmanStandbyButton_}) {
@@ -1051,14 +1051,14 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
         button->onStateChange=[this]{syncBassmanSwitchLabels();};
         addAndMakeVisible(button);
     }
-    bassmanPowerButton_.setName("Bassman Power");
-    bassmanStandbyButton_.setName("Bassman Standby");
-    bassmanPowerButton_.setTooltip("Original AC SWITCH: schaltet die primaere Versorgung des Bassman.");
+    bassmanPowerButton_.setName("Tweed Power");
+    bassmanStandbyButton_.setName("Tweed Standby");
+    bassmanPowerButton_.setTooltip("Original AC SWITCH: schaltet die primaere Versorgung des Tweed 4x10 (5F6-A).");
     bassmanStandbyButton_.setTooltip("Original STANDBY: SPIEL verbindet Gleichrichter und Reservoir; STANDBY trennt sie. Heizung und Bias bleiben bei POWER EIN versorgt.");
     bassmanPowerAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bassman_power",bassmanPowerButton_);
     bassmanStandbyAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bassman_standby_play",bassmanStandbyButton_);
     setupComboBox(bassmanGroundBox_,"bassman_ground","GROUND",{"AC SWITCH SIDE","FUSE SIDE"});
-    bassmanGroundBox_.comboBox.setName("Bassman Ground");
+    bassmanGroundBox_.comboBox.setName("Tweed Ground");
     bassmanGroundBox_.comboBox.setTooltip("Original GROUND: 0.05 uF zur oberen Netzader vor AC SWITCH (Standard) oder zur unteren Netzader vor der Sicherung. Keine zusaetzliche Mittelstellung.");
     bassmanGroundBox_.comboBox.setColour(juce::ComboBox::backgroundColourId,juce::Colours::black);
     bassmanGroundBox_.comboBox.setColour(juce::ComboBox::textColourId,juce::Colours::white);
@@ -1105,9 +1105,9 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
 
     // Bluesbreaker factory version switch (issue #61), same mini toggle on the pedal.
     bbVersionToggle_.setButtonText("BB VERSION");
-    bbVersionToggle_.setName("Bluesbreaker Version");
+    bbVersionToggle_.setName("Brit Blues OD Version");
     bbVersionToggle_.setLabels("SERIE", "ERSTE");
-    bbVersionToggle_.setTooltip("Bluesbreaker-Version: Serie (Massezweig 4k7/3k3, 47 pF) oder allererste Version (27k/33k, 10 pF)");
+    bbVersionToggle_.setTooltip("Pedal-Version: Serie (Massezweig 4k7/3k3, 47 pF) oder allererste Version (27k/33k, 10 pF)");
     addChildComponent(bbVersionToggle_);
     bbVersionAttachment_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "pedal_bb_version", bbVersionToggle_);
@@ -2154,7 +2154,7 @@ void WDFGuitarRigAudioProcessorEditor::resized()
     hideKnob(normalTrebleKnob_);hideKnob(normalBassKnob_);
     const bool ab763 = preamp == dsp::circuits::PreampType::BlackfaceAB763;
     tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::JTM45 || ab763);
-    tremoloButton_.setTooltip(ab763 ? "Original-Vibratopedal des Deluxe Reverb (geschlossen = an): V5-Oszillator, Neon/LDR im Vibrato-Kanal."
+    tremoloButton_.setTooltip(ab763 ? "Original-Vibratopedal des Blackface-Reverb-Combos (geschlossen = an): V5-Oszillator, Neon/LDR im Vibrato-Kanal."
                                     : "Original-Tremolo auf Kanal II (Normal); Speed und Intensity auf der Frontplatte.");
     tremoloButton_.setBounds(int(faceX+420*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
     reverbPedalButton_.setVisible(ab763);
@@ -2460,10 +2460,10 @@ juce::String WDFGuitarRigAudioProcessorEditor::getTrebleKnobLabel() const {
 
 juce::String WDFGuitarRigAudioProcessorEditor::getPedalSectionTitle() const {
     switch (getCurrentPedalType()) {
-        case dsp::circuits::PedalType::Bluesbreaker: return "1. PEDAL: '91 BLUESBREAKER";
-        case dsp::circuits::PedalType::TS9: return "1. PEDAL: TUBE SCREAMER TS9";
-        case dsp::circuits::PedalType::SD1: return "1. PEDAL: SUPER OVERDRIVE SD-1";
-        case dsp::circuits::PedalType::FuzzFace: return "1. PEDAL: '66 FUZZ FACE";
+        case dsp::circuits::PedalType::Bluesbreaker: return "1. PEDAL: '91 BRIT BLUES OD";
+        case dsp::circuits::PedalType::TS9: return "1. PEDAL: GREEN OD 9";
+        case dsp::circuits::PedalType::SD1: return "1. PEDAL: YELLOW ASYM OD";
+        case dsp::circuits::PedalType::FuzzFace: return "1. PEDAL: '66 ROUND FUZZ GE";
         case dsp::circuits::PedalType::TrebleBooster: return "1. PEDAL: '65 TREBLE BOOSTER";
         case dsp::circuits::PedalType::None:
         default: return "1. STOMPBOX PEDAL";
@@ -2473,9 +2473,9 @@ juce::String WDFGuitarRigAudioProcessorEditor::getPedalSectionTitle() const {
 juce::String WDFGuitarRigAudioProcessorEditor::getPreampSectionTitle() const {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::BlackfaceAB763: return "2. PREAMP: '65 BLACKFACE";
-        case dsp::circuits::PreampType::Tweed5F6A: return "2. PREAMP: '59 TWEED BASSMAN";
-        case dsp::circuits::PreampType::JTM45: return "2. PREAMP: '62 JTM45 PLEXI";
-        case dsp::circuits::PreampType::AC30TopBoost: return "2. PREAMP: '63 TOP BOOST";
+        case dsp::circuits::PreampType::Tweed5F6A: return "2. PREAMP: '59 TWEED 4x10 (5F6-A)";
+        case dsp::circuits::PreampType::JTM45: return "2. PREAMP: '62 BRIT KT66 TREMOLO";
+        case dsp::circuits::PreampType::AC30TopBoost: return "2. PREAMP: '63 CLASS-A 30 TREBLE";
         case dsp::circuits::PreampType::JCM800_2203:
         default: return "2. PREAMP: '81 HIGH-GAIN 2203";
     }
@@ -2734,20 +2734,20 @@ juce::String WDFGuitarRigAudioProcessorEditor::getAmpSectionTitle() const {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
-            case dsp::circuits::RigPreset::Blackface65: return "2. AMPLIFIER: '65 BLACKFACE DELUXE REVERB";
-            case dsp::circuits::RigPreset::Tweed59: return "2. AMPLIFIER: '59 TWEED BASSMAN";
-            case dsp::circuits::RigPreset::Bluesbreaker62: return "2. AMPLIFIER: BLUESBREAKER 1962";
-            case dsp::circuits::RigPreset::AC30Chime: return "2. AMPLIFIER: '63 AC30 TOP BOOST";
-            case dsp::circuits::RigPreset::JCM800HighGain: return "2. AMPLIFIER: '81 JCM800 HIGH GAIN";
+            case dsp::circuits::RigPreset::Blackface65: return "2. AMPLIFIER: '65 BLACKFACE REVERB (AB763)";
+            case dsp::circuits::RigPreset::Tweed59: return "2. AMPLIFIER: '59 TWEED 4x10 (5F6-A)";
+            case dsp::circuits::RigPreset::Bluesbreaker62: return "2. AMPLIFIER: '62 BRIT KT66 TREMOLO";
+            case dsp::circuits::RigPreset::AC30Chime: return "2. AMPLIFIER: '63 CLASS-A 30 TREBLE";
+            case dsp::circuits::RigPreset::JCM800HighGain: return "2. AMPLIFIER: '81 BRIT LEAD";
             default: break;
         }
     }
 
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::BlackfaceAB763: return "2. AMPLIFIER: '65 BLACKFACE";
-        case dsp::circuits::PreampType::Tweed5F6A: return "2. AMPLIFIER: '59 TWEED BASSMAN";
-        case dsp::circuits::PreampType::JTM45: return "2. AMPLIFIER: '62 JTM45 PLEXI";
-        case dsp::circuits::PreampType::AC30TopBoost: return "2. AMPLIFIER: '63 TOP BOOST";
+        case dsp::circuits::PreampType::Tweed5F6A: return "2. AMPLIFIER: '59 TWEED 4x10 (5F6-A)";
+        case dsp::circuits::PreampType::JTM45: return "2. AMPLIFIER: '62 BRIT KT66 TREMOLO";
+        case dsp::circuits::PreampType::AC30TopBoost: return "2. AMPLIFIER: '63 CLASS-A 30 TREBLE";
         case dsp::circuits::PreampType::JCM800_2203:
         default: return "2. AMPLIFIER: '81 HIGH-GAIN 2203";
     }
@@ -2771,8 +2771,8 @@ juce::String WDFGuitarRigAudioProcessorEditor::getAmpSectionSubtitle() const {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::BlackfaceAB763: return "CUSTOM MODULAR AB763";
         case dsp::circuits::PreampType::Tweed5F6A: return "CUSTOM MODULAR 5F6-A";
-        case dsp::circuits::PreampType::JTM45: return "CUSTOM MODULAR JTM45";
-        case dsp::circuits::PreampType::AC30TopBoost: return "CUSTOM MODULAR AC30";
+        case dsp::circuits::PreampType::JTM45: return "CUSTOM MODULAR BRIT KT66";
+        case dsp::circuits::PreampType::AC30TopBoost: return "CUSTOM MODULAR CLASS-A 30";
         case dsp::circuits::PreampType::JCM800_2203:
         default: return "CUSTOM MODULAR 2203";
     }

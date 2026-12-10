@@ -89,7 +89,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "rig_preset", 1 },
         "Rig Preset",
-        juce::StringArray{ "65 Blackface", "59 Tweed", "Bluesbreaker 1962", "63 AC30", "81 JCM800" },
+        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81" },
         0
     ));
 
@@ -97,14 +97,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "pedal_type", 1 },
         "Pedal Type",
-        juce::StringArray{ "None", "Bluesbreaker", "TS9", "SD1", "FuzzFace", "TrebleBooster" },
+        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz Ge", "Treble Booster" },
         0
     ));
 
-    // 3. JCM800 model switch on the JCM800 panel: 2204 (50 W, reference) or 2203 (100 W)
+    // 3. Brit Lead (JCM800) model switch on its panel: 2204 (50 W, reference) or 2203 (100 W)
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "jcm800_model", 1 },
-        "JCM800 Model",
+        "Brit Lead Model",
         juce::StringArray{ "2204 50W", "2203 100W" },
         plugin_amp::kJCM800_2204
     ));
@@ -113,7 +113,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "cab_type", 1 },
         "Cab Type",
-        juce::StringArray{ "Deluxe 1x12", "Tweed 4x10", "Greenback 4x12", "Blue Alnico 2x12", "Vintage30 4x12", "2x12 Alnico offen" },
+        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico offen" },
         0
     ));
 
@@ -151,7 +151,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     // 10. TS9 Clean Mod (Bool, def: false)
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{ "pedal_ts9_mod", 1 },
-        "TS9 Clean Mod",
+        "Green OD Clean Mod",
         false
     ));
 
@@ -159,7 +159,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     // 0 = later series (4k7/3k3, 47 pF), 1 = very first run (27k/33k, 10 pF).
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "pedal_bb_version", 1 },
-        "Bluesbreaker Version",
+        "Brit Blues OD Version",
         juce::StringArray{ "Serie", "Erste Version" },
         0
     ));
@@ -254,7 +254,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "reverb_type", 1 },
         "Reverb Type",
-        juce::StringArray{ "Accutronics 4AB3C1B (2-Spring)", "Accutronics 9AB3C1B (3-Spring)" },
+        juce::StringArray{ "2-Spring Long Tank (Type 4AB3C1B)", "3-Spring Long Tank (Type 9AB3C1B)" },
         0
     ));
 
@@ -270,9 +270,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout WDFGuitarRigAudioProcessor::
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"tremolo_intensity",1}, "Tremolo Intensity", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"tremolo_enabled",1}, "Tremolo Footswitch", false));
     // Append only: the original Bassman switches keep existing host indices intact.
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_power",1}, "Bassman Power", true));
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_standby_play",1}, "Bassman Standby Play", true));
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"bassman_ground",1}, "Bassman Ground", juce::StringArray{"AC SWITCH SIDE", "FUSE SIDE"}, 0));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_power",1}, "Tweed Power", true));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_standby_play",1}, "Tweed Standby Play", true));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"bassman_ground",1}, "Tweed Ground", juce::StringArray{"AC SWITCH SIDE", "FUSE SIDE"}, 0));
     // Append only: AB763 Normal channel tone controls and the original reverb pedal (#30, #32).
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"treble_normal",1}, "Normal Treble", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"bass_normal",1}, "Normal Bass", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
