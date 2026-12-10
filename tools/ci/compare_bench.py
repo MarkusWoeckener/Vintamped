@@ -4,7 +4,7 @@
 Gate: a steady scenario (amp preset or pedal+amp chain, at any sample rate)
 fails when its runner-normalised mean block time exceeds the baseline by more
 than --tolerance (default 25 %), and any scenario fails on non-finite output.
-p99/max and the event peaks (knob jumps, preset/pedal switches) are reported
+p99/max, the full-drive scenarios' blocks over the deadline and the event peaks (knob jumps, preset/pedal switches) are reported
 against the block deadline and the baseline but not gated: on shared CI
 runners they are dominated by scheduling noise. Without ASIO this says nothing
 about live realtime safety; the Focusrite ASIO gate stays manual.
@@ -82,7 +82,13 @@ def main() -> int:
                     verdict = "ok"
             if m["max_us"] > deadline:
                 warnings.append(f"{sid}: max {m['max_us']:.0f} us > deadline {deadline:.0f} us")
-            label = m["name"] if m["kind"] == "amp" else f"Chain: {m['name']}"
+            if m["kind"] == "amp":
+                label = m["name"]
+            elif m["kind"] == "hot":
+                over = m.get("over_deadline")
+                label = f"Full drive: {m['name']}" + (f" ({over} of {m.get('blocks', '?')} blocks over)" if over is not None else "")
+            else:
+                label = f"Chain: {m['name']}"
             lines.append(f"| {label} | {m['mean_us']:.1f} | {m['p99_us']:.1f} | {m['max_us']:.1f} | "
                          f"{pct(m['max_us'], deadline)} | {m['normalized_mean']:.3f} | {bnorm} | {change} | {verdict} |")
         chains = [(sid, m) for sid, m in steady.items() if m["kind"] == "chain"]
