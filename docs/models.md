@@ -1,0 +1,195 @@
+# Models
+
+Vintamped contains five amps, five pedals, six cabinets and the spring reverb of the
+Blackface '65. Every model follows a published schematic of an original circuit and has only
+the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
+
+Model names are the plugin's own. The column "after" names the original circuit that was
+studied; manufacturer and model names are trademarks of their owners and are used here only
+to identify the source circuit.
+
+| Model | After | Factory cabinet |
+| :--- | :--- | :--- |
+| Blackface '65 Reverb | Fender Deluxe Reverb AB763 | Blackface 1x12 (Jensen C12N) |
+| Tweed '59 4x10 | Fender Bassman 5F6-A | Tweed 4x10 (Jensen P10Q) |
+| Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo | 2x12 Alnico open back (Celestion Blue) |
+| Class-A 30 Treble '63 | Vox AC30 with Top Boost (JMI OS/065, OS/010) | Brit Alnico 2x12 (Celestion Blue) |
+| Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 / 2203 | Brit 60W 4x12 (Celestion Vintage 30) |
+| Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
+| Green OD 9 | Ibanez Tube Screamer TS9 | - |
+| Yellow Asym OD | Boss SD-1 Super OverDrive | - |
+| Round Fuzz Ge | Arbiter/Dallas Fuzz Face (germanium) | - |
+| Treble Booster | Dallas Rangemaster (OC44) | - |
+
+## Amp selection in the plugin
+
+Every amp is one original circuit with a fixed preamp and power-amp path
+(`src/plugin/AmpModels.h`). Amps with several factory variants choose them in their own panel;
+currently the Brit Lead '81 (switch MODEL: 2204 = default, 2203). Pedal and cabinet are freely
+selectable.
+
+The amp menu changes the amp controls, the amp's original cabinet and the reverb, never the
+pedal. The plugin remembers the last settings per amp and per pedal in its state; RESET
+buttons return only the active amp or pedal to its factory settings. Factory values are applied
+on the message thread; until then the audio thread uses the target values lock-free, so
+automated switches render like menu switches.
+
+The plugin header shows `v<version> | <commit>` (`*` = built with local changes); the footer
+shows product, version, branch, commit and build time. A footer button opens the licence and
+trademark notice.
+
+## Blackface '65 Reverb (after the AB763 schematic)
+
+AB763 Deluxe Reverb circuit, both channels. The amp runs through the coupled AB763 preamp
+network, a component-level 12AT7 phase inverter with the 820R/47R feedback inside the same
+Newton step, and the AB763 supply (GZ34, 32 uF, 4 H choke, 10k/16 uF filter chain); sag comes
+from the circuit. Normal channel (V1a, own treble/bass/volume, inputs 1/2, Y cable), Vibrato
+channel (fixed 47 pF bright capacitor at the volume pot), tremolo V5 (phase-shift oscillator, driver, neon and LDR at the
+intensity pot, footswitch at the bias filter node) and the original spring reverb (V3 12AT7
+with TR4 into the 8 ohm coil of a type 4AB3C1B tank, dispersive two-spring model calibrated to
+data-sheet values, recovery V4a, reverb pot, reverb footswitch). No master, as in the
+original.
+
+Power section: 6V6GT fitted to the RCA table (screen current from the law), output transformer
+after the Hammond 1750H (drop-in for the original: 21.4 H, 428 ohm, flux saturation), bias
+network from the schematic (470 ohm, diode, 25 uF, 10k pot, 10 k). Against the manufacturer's
+figures: 25 W at 5 % distortion against 22 W, supply nodes A-D within 2 % of the voltage chart,
+bias filter node -57 V against -55 V. All triodes use the C1-continuous Koren law
+(`TriodeKorenSmooth`).
+
+Component positions, sources and assumed values (tank, neon/LDR, replacement transformers):
+[ab763-component-map.md](ab763-component-map.md).
+
+## Tweed '59 4x10 (after the 5F6-A schematic)
+
+Both V1 channels (12AY7 from the GE table), original input and output networks, the six
+controls and POWER/STANDBY/GROUND, coupled V2/phase inverter (GE 12AX7 table), coupled 5881
+pair (Tung-Sol table), GZ34 supply with choke, filter and bias network, output transformer into
+four parallel speakers. All 85 printed schematic positions are mapped.
+
+The output transformer uses the Hammond 1750K values (replacement for the original 45249) plus
+an estimated winding capacitance (500 pF per half) and core loss (100 k plate to plate), see
+[tweed-ot-parasitics.md](tweed-ot-parasitics.md) and `reference-data/bassman-transformer/`.
+Tube data: `reference-data/tungsol5881/`, `reference-data/ge12ax7/`, `reference-data/ge12ay7/`;
+supply: `reference-data/bassman-supply/`.
+
+## Brit KT66 Tremolo '62 (after the 1962 combo schematic)
+
+Both input channels with their volumes, shared cathode and mixer; High/Low and parallel input
+selection. Tremolo on the Normal channel with speed, intensity and footswitch (680k driver).
+Phase inverter: 12AX7 long-tailed pair with dynamic coupling into the KT66 grids, see
+[brit-kt66-power-amp.md](brit-kt66-power-amp.md). The output transformer has flux-dependent
+core saturation (Drake 784-103, 8 k; core data of the drop-in replacement Hammond 1750Q):
+about 31 W into 8 ohm. Open-back alnico 2x12 with a Celestion Blue curve proxy and a dipole
+high-pass. Tremolo values and cabinet: `reference-data/bluesbreaker-source-audit.md`.
+
+## Class-A 30 Treble '63 (after the AC30 Top Boost drawings)
+
+JMI OS/065 issue 4 (11-9-64) plus Top Boost OS/010 issue 3 (15-2-65); values and model
+boundaries in [class-a30-reference.md](class-a30-reference.md). Brilliant channel with the Top
+Boost unit; treble/bass network, mixer, ECC83 phase inverter, Cut and EL84 grid coupling as one
+nodal network; 4x EL84 fitted to Mullard and Philips table values (`reference-data/el84-mullard/`),
+cathode bias 50 R || 250 uF, GZ34 supply with choke and filter chain including the DC load of
+the Vib/Trem section; sag only from these components. Quiescent voltages within 10 % of the
+printed values. Controls: Volume (Brilliant), Treble, Bass, Cut. No master, as in the
+original. Output stage and phase inverter are cross-checked against ngspice with the same
+laws (`reference-data/ac30-spice/`).
+
+## Brit Lead '81 (after the JCM800 2204 / 2203 schematics)
+
+MODEL 2204 (default): 50 W, two EL34, `PowerampEL34_2204`, 3.2 k transformer, 40 mA idle
+current, B+ 460 V / screen rail 455 V, supply with ~60 V sag at full drive. MODEL 2203: 100 W,
+four EL34, 1.75 k, supply after the manufacturer drawing (bridge, 2x 100 uF, 5 H choke, X and V1
+nodes): 477 V idle, 116 W at full drive against 115 W specified. Preamp, phase inverter and
+NFB/presence are the same for both, as in the original drawings. Both output transformers
+saturate with flux (Hammond 1750U / 1750N data). Cabinet: Celestion Vintage 30 proxy.
+
+Sources and values: [brit-lead-2204-output-stage.md](brit-lead-2204-output-stage.md),
+[brit-lead-2203-power-supply.md](brit-lead-2203-power-supply.md).
+
+## Brit Blues OD (after the BB-1 schematic)
+
+Two linked gain stages with a dual-stage drive pot, diodes, tone and load network. Topology
+after the EMS kit schematic (matching the 1992 production version): input 10n/1M, stage-2 input
+2x 220n + 2x 4k7, 47 pF feedback. Version switch on the pedal: production (4k7/3k3, 47 pF) or
+first run (27k/33k, 10 pF). Op-amp as an ideal amplifier with limited swing.
+
+## Green OD 9 (after the TS9 schematic)
+
+Clipping stage with the 1N4148 pair in the feedback, tone and output network, ideal buffers,
+simplified op-amp. Drive 500k A and level 100k A with audio taper (10 % at mid position). The
+CLEAN MOD switch (agreed exception to the original-controls rule) changes the 51 k in series
+with the drive pot to 4.7 k.
+
+## Yellow Asym OD (after the SD-1 schematic)
+
+Roland service notes 03.03.1981, sheet 2. Coupling, asymmetric diodes, tone and load network.
+Drive 1M A, tone 20k W. Buffers and op-amp are idealised.
+
+## Round Fuzz Ge (after the Fuzz Face schematic)
+
+Coupled Q1/Q2 KCL, fuzz, volume (500k A) and loaded output. The guitar is a fixed 8.2 k source
+impedance; germanium parameters are nominal.
+
+## Treble Booster (after the Rangemaster schematic)
+
+All nine R/C/Q positions of the GGG reference (JD Sleep, 2003-04-19) are mapped; coupled
+transistor/BOOST/output/load solver. C3 sits at an ideal battery. Germanium parameters and pot
+taper are nominal.
+
+## Pedal-to-amp coupling
+
+Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
+Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz Ge and Treble Booster from their volume or BOOST
+pot position. Pedals that load their own output solve against the amp's input network (grid
+leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
+Thevenin source enters the original jack and grid network of V1 directly. For the others
+RigManager applies
+
+H_div = R_leak / (R_out + R_leak), tau = (R_stopper + R_out || R_leak) * C_in
+
+as a latency-free one-pole low-pass before the first tube stage.
+
+## Cabinets
+
+All factory cabinets are proxies from manufacturer frequency curves, not measured or licensed
+IRs: Jensen P10Q (Tweed 4x10), Celestion Blue (Brit Alnico 2x12, open-back 2x12 Alnico),
+Jensen C12N (Blackface 1x12), Celestion G12M Greenback (Brit 25W 4x12) and Vintage 30 (Brit 60W
+4x12). 8 ohm frequency curve, minimum phase, mono, generated at the host rate in `prepare`. No
+microphone, enclosure or room; only the 2x12 Alnico open back adds a dipole high-pass for the
+open back. Sources: `reference-data/*-cabinet/`. The Celestion chart images stay outside the
+repository for licence reasons; URL and SHA-256 are in `source.json`
+(`reference-data/celestion-charts.md`).
+
+Output level: the line output follows the radiated power, not the speaker voltage:
+level ~ U / sqrt(Z_load) * 10^((S_1kHz + 10 lg N) / 20) with the 1 kHz sensitivity of the
+manufacturer curve, N drivers of the original cabinet and the rated load of the output stage
+(Tweed 4x10: 4x 8 ohm in parallel = 2 ohm, otherwise 8 ohm). Relative levels only, no absolute
+sound pressure (`tests/test_output_calibration.cpp`).
+
+## Tube evaluation
+
+Every model evaluates its triodes C1-continuously: Koren tubes through
+`wdf::TriodeKorenSmooth` (cubic Hermite tables of the exact law), the GE 12AX7/12AY7 tables
+through `wdf::TriodeTableC1` (bicubic Hermite with PCHIP node slopes). Current and its
+derivatives have no kinks, so the distortion does not depend on the supply voltage.
+
+## Oversampling and real time
+
+At 44.1/48 kHz the amp core runs with 4x oversampling, at 88.2/96 kHz with 2x, so at
+176.4/192 kHz in both cases. Latency 3.44 samples (4x) or 2.29 samples (2x); the 4x decimator is
+a half-band low-pass with > 70 dB stop-band attenuation from 30 kHz. On stereo tracks one rig
+runs for the guitar input.
+
+Windows builds use clang-cl; the plugin for releases is built with profile-guided optimisation
+(`tools/pgo/build_pgo.ps1`, output bit-identical to the plain build). With the Tweed 4x10 at full
+drive behind a pedal the p99 block time on the maintainer's PC is about 72 % of the 48 kHz/128
+deadline. CPU reference values: `tools/ci/cpu-baseline-windows.json`.
+
+## Approximations
+
+Oversampling, 16-sample control smoothing, fitted tube and transistor models, simplified
+transformers and supplies, and cabinet proxies are approximations of the original circuits.
+Sub-network checks in the tests compare the mathematical sub-models with independent
+solutions. Tests with a documented known deviation are listed with the reason in
+`tools/ci/test_suites.json` (`known_red`).

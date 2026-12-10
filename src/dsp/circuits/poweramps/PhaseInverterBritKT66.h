@@ -21,7 +21,7 @@ namespace dsp::circuits::poweramps {
  *  - Fender Musical Instruments, Tweed Bassman 5F6-A (1958/1960, Sheet 1).
  *    Scan Source: https://www.drtube.com/schematics/fender/bassman-5f6-a-schematic.gif
  *    SHA-256: 5ad1f6e4df855d96db011d65efaf2669b4ca5a80379ada4ba5f53476fd92b34c
- *  - Architecture & Real-Time Boundaries: docs/adr/0007-brit-kt66-phase-inverter-and-output-coupling.md.
+ *  - Architecture & Real-Time Boundaries: docs/brit-kt66-power-amp.md.
  * 
  * Physical Circuit Topology & Component Mapping:
  *  - Tube: 12AX7 / ECC83 dual triode (V4A inverting/input, V4B non-inverting/feedback).

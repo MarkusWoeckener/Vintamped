@@ -155,13 +155,13 @@
   },
   "known_red": {
     "wdf_adaptors_tests": {
-      "reason": "Red at 0.9.20 baseline: generic FMV notch depth and treble/bass cut-vs-boost (>10 dB) gates."
+      "reason": "Generic FMV tone-stack test: notch depth and treble/bass cut-vs-boost (>10 dB) gates."
     },
     "wdf_nonlinear_tests": {
-      "reason": "Red at 0.9.20 baseline: generic 12AX7 Koren LUT error, harmonic ratio and overdrive bound gates."
+      "reason": "Generic 12AX7 Koren LUT test: LUT error, harmonic ratio and overdrive bound gates."
     },
     "tetrode_5881_tests": {
-      "reason": "Red at 0.9.20 baseline: manufacturer holdout 27 (Ia, Vg 0 V) outside limit (nominal 5881 curve, see docs/implementation-status.md)."
+      "reason": "Manufacturer holdout 27 (Ia, Vg 0 V, Vp 20.6 V, Vs 200 V) outside its limit; the two 250 V panels of the data sheet disagree there (docs/reference-data/tungsol5881/README.md)."
     },
     "tetrode_5881_fast_tests": {
       "reason": "Same documented 5881 manufacturer holdout as tetrode_5881_tests."

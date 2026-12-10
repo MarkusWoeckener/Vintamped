@@ -32,7 +32,7 @@ schematic of an original circuit; the sources and every assumption are documente
 - **Wave digital filters (WDF):** nodal K-method solvers for nonlinear circuits with multiport
   adaptors; coupled Newton solvers where stages interact (preamp, phase inverter, output
   stage, supply).
-- **C1-continuous triode characteristics (#48, #51):** Koren triodes (12AX7, 12AT7) through the
+- **C1-continuous triode characteristics:** Koren triodes (12AX7, 12AT7) through the
   exact law from cubic Hermite tables; manufacturer curve sets (GE 12AX7, 12AY7) bicubic
   (Hermite, PCHIP slopes) instead of bilinear; Ia, gm and gp without kinks on the table grid.
 - **Power tubes:** EL34, 5881/6L6, 6V6GT, KT66 and EL84 fitted to manufacturer tables; output
@@ -73,14 +73,13 @@ schematic of an original circuit; the sources and every assumption are documente
 ### 2. Oversampling and smoothing
 - The amp core runs at 176.4/192 kHz: 4x oversampling at 44.1/48 kHz, 2x at 88.2/96 kHz, with
   minimum-phase IIR half-band filters (latency 3.44 or 2.29 samples).
-- Control changes are smoothed; WDF port resistances are updated every 16 samples
-  (ADR 0001, 0002).
+- Control changes are smoothed; WDF port resistances are updated every 16 samples.
 
 ### 3. Zero-latency partitioned convolver
 - **Head partition ($B = 64$ samples):** direct time-domain FIR for **0 samples latency**.
 - **Tail partitions:** overlap-save FFT convolution in the frequency domain.
 
-Design decisions are recorded in [docs/adr](docs/adr); the domain vocabulary is in
+Details: [docs/architecture.md](docs/architecture.md); the domain vocabulary is in
 [CONTEXT.md](CONTEXT.md).
 
 ---
@@ -90,19 +89,17 @@ Design decisions are recorded in [docs/adr](docs/adr); the domain vocabulary is 
 Every amp is one original circuit with a fixed preamp and power-amp path. There are no free
 preamp/power-amp combinations; factory variants are chosen in the amp's own panel (Brit Lead
 '81: switch MODEL 2204/2203). Pedal and cabinet are freely selectable. Each amp has only the
-controls of its original. Status per model (8 work packages):
-[docs/implementation-status.md](docs/implementation-status.md).
+controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 
-| Amp | Circuit | Output stage / supply | Factory cabinet (manufacturer-curve proxy) | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 | 8/8 |
-| **Tweed '59 4x10** | 5F6-A, both channels, POWER/STANDBY/GROUND | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 | 7/8 |
-| **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back | 6/8 |
-| **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3 | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 | 6/8 |
-| **Brit Lead '81** | 2204 (reference) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 | 5/8 |
+| Amp | Circuit | Output stage / supply | Factory cabinet (manufacturer-curve proxy) |
+| :--- | :--- | :--- | :--- |
+| **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 |
+| **Tweed '59 4x10** | 5F6-A, both channels, POWER/STANDBY/GROUND | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 |
+| **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back |
+| **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3 | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
+| **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
 
-No amp has been measured against an original unit. Pedals: Brit Blues OD, Green OD 9, Yellow
-Asym OD, Round Fuzz Ge, Treble Booster. The original circuits that were studied are listed
+Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz Ge, Treble Booster. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
 
 ---
@@ -110,15 +107,14 @@ under [Original circuits](#original-circuits).
 ## CPU cost
 
 The criterion is a test over ASIO at 48 kHz/128 samples (deadline 2.667 ms; at 96 kHz
-1.333 ms). All five amps have passed it on the maintainer's PC. Windows builds use clang-cl;
-release and listening-test builds of the plugin use profile-guided optimisation
-(`tools/pgo/build_pgo.ps1`), which makes the DSP about 15 % (clang-cl) plus 8-14 % (PGO) faster
-than the MSVC build behind the table below. At full drive behind a pedal the Tweed 4x10 reaches
+1.333 ms). All five amps run within it on the maintainer's PC. Windows builds use clang-cl;
+release builds of the plugin use profile-guided optimisation (`tools/pgo/build_pgo.ps1`), which
+makes the DSP about 15 % (clang-cl) plus 8-14 % (PGO) faster than the MSVC build behind the
+table below. At full drive behind a pedal the Tweed 4x10 reaches
 a p99 of about 72 % of the 48 kHz deadline there.
 
 Reference values of the CPU benchmark (`bench_cpu_models`, GitHub runner `windows-2022`, MSVC,
-no ASIO; baseline `tools/ci/cpu-baseline-windows.json`, recorded before PRs #34/#36, which make
-the Brit Lead '81 and the Blackface '65 a few percent more expensive), block 128:
+no ASIO; baseline `tools/ci/cpu-baseline-windows.json`), block 128:
 
 | Scenario | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
 | :--- | :--- | :--- |
@@ -151,7 +147,7 @@ cabinet convolution adds no latency.
 │   └── plugin/                 # JUCE processor/editor, amp models, per-model memory, build info
 ├── tests/                      # test programs (suites in tools/ci/test_suites.json), CPU benchmark
 ├── tools/                      # demo renderer, curve digitiser, CI scripts, PGO build, trademark check
-└── docs/                       # status, component maps, ADRs, reference data, release notes
+└── docs/                       # architecture, models, component maps, reference data
 ```
 
 ---
@@ -181,9 +177,9 @@ On Linux the plugin targets need the GTK, WebKit and ALSA development packages a
 `-DCMAKE_CXX_FLAGS="-DJUCE_WEB_BROWSER=0 -DJUCE_USE_CURL=0"`. Copying the built plugin to
 your plugin folders after a build is optional; see `AGENTS.md` (`VINTAMPED_DEPLOY_*`).
 
-GitHub Actions is currently paused; tests run locally. Commands for the accuracy and plugin
-suites and the CPU benchmark: [docs/agents/ci.md](docs/agents/ci.md). The accuracy suite
-starts with `tools/check_trademarks.py`. Known-red tests are listed with a reason in
+Commands for the accuracy and plugin suites and the CPU benchmark:
+[docs/agents/ci.md](docs/agents/ci.md). The accuracy suite
+starts with `tools/check_trademarks.py`. Tests with a documented known deviation are listed with the reason in
 `tools/ci/test_suites.json` (`known_red`). Accuracy limits are never loosened to make a test
 pass.
 

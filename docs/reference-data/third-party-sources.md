@@ -4,10 +4,10 @@ The tube, transformer and loudspeaker models are fitted to manufacturer data she
 web pages. The repo keeps everything that was **derived** from them (digitized points,
 axis calibration, fits, validation results, own plots) and, for every original document,
 its URL, size and SHA-256. The original PDFs, page renders/crops and saved web pages are
-not kept (issue #79). Those documents are copyrighted by their publishers or by the
+not kept. Those documents are copyrighted by their publishers or by the
 archives that scanned them; redistributing them with a public repo or a released plugin
 is not covered by any licence we have. Values read off a chart are facts used for
-measurement, so the derived data stays. The same rule already applies to the Celestion
+measurement, so the derived data stays. The same rule applies to the Celestion
 charts (`celestion-charts.md`).
 
 ## How to verify a source locally
@@ -17,9 +17,9 @@ its folder: `.gitignore` excludes these names) and compare its SHA-256 with the 
 Scripts that sample an image (`ge12ax7/sample-ge12ax7.py`) need the local copy and stop
 with a pointer to this file when it is missing. Tests and the plugin build never need it.
 
-## Removed files
+## Source documents
 
-| Former path | Source URL | Bytes | SHA-256 |
+| Local file name | Source URL | Bytes | SHA-256 |
 |---|---|---:|---|
 | `bassman-cabinet/p10q.html` | https://www.jensentone.com/vintage-alnico/p10q | 78185 | `88f84f1c1179ada1b0213072c6abd44260f1dd15b8943e65254d4b555eb7c458` |
 | `bassman-cabinet/p10q-specification.html` | https://www.jensentone.com/specification-sheet/35 | 46340 | `d1d67f6a26e4810cb2f057b8ead45a8cca171a3603cf41c5c577a9cd77a5a556` |
@@ -37,13 +37,10 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `tungsol5881/capacitance/tung-sol-capacitance-definitions-page19.pdf` | page 19 of https://w140.com/tekwiki/images/8/85/Technical_Data_of_Tung-Sol_Electron_Tubes_%281948%29.pdf | 30418 | `e0154fc2ffa8290768a35dbfaecb70be7b44fbeb61651667e03dfccdbc14344e` |
 | `tungsol5881/capacitance/manual-symbols-19.png` | render of that page 19 | 122512 | `83155af1f84e4a58160d688a816873b36d3f7c698f1119969a9f021c57afa2b8` |
 
-Hashes recorded in older manifests (`bassman-cabinet/manifest.json`,
-`bassman-supply/manifest.json`, `tungsol5881/manifest.json`, `source.json` files) stay as
-they are: they still identify the exact document each fit was made from.
+The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
+`tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the
+exact document each fit was made from.
 
-Kept on purpose: `bassman-cabinet/p10q-source-response.png` and
-`bassman-cabinet/validated-response.png` are our own plots of the digitized data, not
-copies of a manufacturer graphic.
-
-The files remain in the history of the private working repository; the public release is
-created as a fresh snapshot (issue #82).
+`bassman-cabinet/p10q-source-response.png` and
+`bassman-cabinet/validated-response.png` are own plots of the digitized data, not copies
+of a manufacturer graphic.

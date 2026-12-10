@@ -1,109 +1,70 @@
-# Nominal GE12AX7 plate-current surface
+# GE 12AX7 plate-current table
 
-Primary device source: General Electric12AX7 ET-T509B, June1953, pages1 and3,
-https://www.r-type.org/pdfs/12ax7.pdf. The PDF and its page3 rendering are not in
-the repo (see `../third-party-sources.md`). Device data supplements the pinned circuit schematic; it does not introduce
-a different amplifier revision. This is an average manufacturer model, not a
-measured valve specimen or a complete high-frequency/electrothermal device model.
+Source: General Electric 12AX7 ET-T509B, June 1953, pages 1 and 3,
+https://www.r-type.org/pdfs/12ax7.pdf (not stored here, see `../third-party-sources.md`).
+The table is the average manufacturer characteristic, not a measured specimen; it describes
+static plate current only (no grid current, capacitance, ageing or thermal behaviour).
 
-## Data and representation
+Used by the Tweed 4x10 (V1, V2 and phase inverter) and the Class-A 30 phase inverter through
+`wdf::makeDataSheet12AX7Params()`. The other amps use the Koren 12AX7 law.
 
-`ge12ax7-points.json`:65independent page3 plate-curve samples,44training/21held-out.
-`ge12ax7-extra.json`: one training zero-grid low-current point close to the axis,
-plus10independent held-out low-current points. Their pixel coordinates and
-conservative digitization estimates (+/-2V horizontal,+/-0.02mA vertical) are
-retained. These estimates are NOT manufacturer production tolerances.
-`sample-ge12ax7.py` reproduces the initial selections/centers; metadata records
-source pixels, affine axis correction and source hashes. Extra row centers were
-independently read after that script, before the interpolation fit was evaluated.
+## Data and construction
 
-A five-parameter Koren refit was attempted first. Three starts converged to the
-same solution; its nominal points passed but held-out errors reached27.01percent
-and training errors62.43percent. Negative results remain in task evidence
-`work/bassman-20261101/pi/fit-ge12ax7.json`. Merely altering Koren constants was
-therefore insufficient for the requested range.
+- `ge12ax7-points.json`: 65 page 3 plate-curve samples, 44 training / 21 held out.
+- `ge12ax7-extra.json`: one zero-grid low-current training point near the axis and 10
+  held-out low-current points. Source pixels and reading estimates (+-2 V horizontal,
+  +-0.02 mA vertical) are kept.
+- `sample-ge12ax7.py` reproduces the selection; `ge12ax7-points-meta.json` records source
+  pixels, the affine axis correction and source hashes.
 
-The generated256x256float current table spans Vgk=-30..+6V and Vpk=0..500V.
-At each training current level, monotone PCHIP interpolates plate voltage against
-grid voltage. These current contours are inverted with monotone PCHIP. The
-manufacturer page1 nominal points were not added to the interpolation training;
-they are independent acceptance checks. Runtime requires no Python/SciPy.
+`generate.py` builds a 256x256 float current table over Vgk -30..+6 V and Vpk 0..500 V. At
+each training current level monotone PCHIP interpolates plate voltage against grid voltage;
+these current contours are inverted with monotone PCHIP. The page 1 nominal points are not
+training data; they are checks.
 
-## Explicit continuation outside printed samples
+## Continuation outside the printed curves
 
-- Below the first0.207mA source contour: positive power continuation to zero plate
-  current, matching that contour's value and slope. This is not a measured cutoff
-  curve. The10extra low-current held-out points check it near0.121mA.
-- The extrapolated sub-microamp tails can cross between neighboring grid rows.
-  An upper monotone envelope removes these unphysical crossings. Its maximum
-  change is0.3633microamp, independently bounded below the20microamp scan-reading
-  uncertainty and reported in validation.json. This is not a hidden current clamp.
-- Beyond the highest printed contour: a positive constant plate conductance
-  derived from the highest two zero-grid current rows (0.0208173mS).
-- More-negative grids than-5V: translate the complete curve by nominal mu100,
-  rather than extrapolate independent contours until they cross.
-- Positive grids: continue from zero-grid current and its nonnegative derivative;
-  the derivative's upper monotone envelope preserves plate monotonicity.
-  Separate grid-current conduction must remain active in the circuit solver.
-- Beyond the generated table: recommended integration policy is the same table's
-  edge-cell linear continuation, zero current for Vpk<=0 or Vgk<-30. Do not return
-  to the old Koren law outside the table. The compiled evidence probe checks120
-  boundary/continuation points through Vgk100V/Vpk2000V for finite nonnegative
-  current and derivatives. These extreme voltages carry no hardware-fidelity claim.
+- Below the lowest contour (0.207 mA): power-law continuation to zero current, matching
+  that contour's value and slope; checked by the 10 low-current held-out points near
+  0.121 mA.
+- An upper monotone envelope removes crossings of neighbouring sub-microamp tails (largest
+  change 0.36 uA, below the 20 uA reading uncertainty).
+- Above the highest contour: constant plate conductance from the two highest zero-grid rows
+  (0.0208 mS).
+- Grids below -5 V: the complete curve translated by the nominal mu of 100.
+- Positive grids: continuation of the zero-grid current with a non-negative,
+  monotone-enveloped derivative. Grid current is modelled separately in the circuits.
+- Outside the table: linear continuation of edge value and edge gradient; zero current for
+  Vpk <= 0 or Vgk < -30 V.
 
-## Validation before header emission
+## Checks
 
-Run `python docs/reference-data/ge12ax7/generate.py` with NumPy/SciPy. It asserts
-finite nonnegative values, exact zero at zero plate, monotonically increasing
-current in both variables across all65536float entries, all held-out errors
-<=max(10percent,20microamp), and both primary nominal points (Ia5percent,gm/rp10percent).
-It validates the actual float32 table and production-style float reciprocal cell
-coordinates, not just a plotting function. The generated header is
-`src/dsp/wdf/DataSheet12AX7Table.h`, namespace `dsp::wdf::data_sheet_12ax7::table`.
+`python docs/reference-data/ge12ax7/generate.py` (NumPy, SciPy) asserts finite non-negative
+values, zero current at zero plate voltage, monotone current in both variables over all
+65536 entries, held-out errors within max(10 %, 20 uA) and both nominal points (Ia 5 %,
+gm/rp 10 %). It writes `src/dsp/wdf/DataSheet12AX7Table.h`
+(`dsp::wdf::data_sheet_12ax7::table`) and `validation.json`.
 
-Current compiled-header results:
-
-| Vpk/Vgk | GE Ia / gm / rp | Table Ia / gm / rp |
+| Vpk / Vgk | GE Ia / gm / rp | Table Ia / gm / rp |
 |---|---|---|
-|100/-1V|0.5mA /1.25mS /80k|0.500757mA /1.147644mS /86.658k|
-|250/-2V|1.2mA /1.6mS /62.5k|1.198196mA /1.646171mS /62.163k|
+| 100 / -1 V | 0.5 mA / 1.25 mS / 80 k | 0.501 mA / 1.148 mS / 86.7 k |
+| 250 / -2 V | 1.2 mA / 1.6 mS / 62.5 k | 1.198 mA / 1.646 mS / 62.2 k |
 
-The100V point lies exactly on a plate grid line in ideal arithmetic. One-sided
-cell slopes differ; validation uses the same floating reciprocal as production.
-Central finite-difference slopes average two cells and must not be mistaken for
-that actual Newton derivative.
+The 21 held-out curve points are within 4.55 %; the 10 low-current points within 18 uA
+(14.9 %), inside the 20 uA reading allowance. `tests/test_12ax7_curves.cpp`
+(`triode_12ax7_tests`) checks the runtime lookup against the same limits;
+`tests/test_tweed_pi.cpp` compares the Tweed phase inverter with independent nodal
+DC/transient/AC solutions.
 
-Original21held-out points: maximum4.549percent current error. Extra10low-current
-points: maximum18.012microamp (14.94percent) error, within the stated20microamp
-reading allowance. `validation.json` contains every prediction, versions and hashes.
-Compiled check evidence: task/work/bassman-20261101/pi/ax7-table-check.cpp/.txt.
+The 5F6-A voltage chart is not used to tune the table: its 385 V rail and 220/230 V plate
+values imply 3.56 mA and a 52.3 V cathode through the 14.69 k DC return, which does not match
+the printed 34 V cathode.
 
-Integration since0.9.16 explicitly selects makeDataSheet12AX7Params for Bassman V2 and
-PhaseInverterTweed only. Other amplifiers retain their existing device model;
-make12AX7Params has not been switched globally. Production lookup checks live in
-tests/test_12ax7_curves.cpp, and tests/test_tweed_pi.cpp compares the integrated
-PI against independent full nodal DC/transient/AC solutions. Delivery and host
-measurement details are recorded in docs/releases/0.9.16.md.
+## Runtime evaluation
 
-## Bassman voltage chart
-
-Do not retune this source-based characteristic to force the34V cathode annotation.
-The pinned chart's385V rail and220/230V plate centers imply3.562mA and52.324V cathode
-through the actual14.68875kDC return, so chart centers are not mutually consistent.
-Manufacturer-based correction may move cathode voltage upward. Circuit KCL and
-manufacturer curve checks are separate from that source annotation; see task
-`pi/12ax7-assessment.md` for the arithmetic and its limits.
-
-## Runtime evaluation since issue #51
-
-The runtime no longer interpolates the emitted table bilinearly (only C0: gm and gp jumped
-at every grid line and made small-signal k2/k3 depend periodically on the operating point).
-`wdf::TriodeTableC1` evaluates the same 65536 nodes with bicubic Hermite interpolation:
-stored node currents are reproduced exactly, node slopes are monotone PCHIP slopes along
-each axis, the cross slope is the mean central difference (zero next to plateaus of the
-monotone envelope). Outside the table the edge value and edge gradient continue linearly
-(C1 at the edge); zero current for Vpk<=0 or Vgk<-30 as before. Inside cells the bicubic
-patch can show slightly negative slopes (at most 27 nS, deep cutoff, Ia of a few uA) where
-the monotone envelope has plateaus; gated in `triode_c1_tests`. The validation numbers above
-were recorded with bilinear evaluation; `triode_12ax7_tests`/`triode_12ay7_tests` now run on
-the C1 evaluation with the unchanged limits.
+`wdf::TriodeTableC1` evaluates the 65536 nodes with bicubic Hermite interpolation: node
+currents are reproduced exactly, node slopes are monotone PCHIP slopes along each axis, the
+cross slope is the mean central difference (zero next to plateaus of the monotone envelope).
+Outside the table edge value and gradient continue linearly (C1 at the edge). Inside cells
+next to envelope plateaus the patch can have slightly negative slopes (at most 27 nS, deep
+cutoff, a few uA); `triode_c1_tests` checks this bound.

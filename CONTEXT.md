@@ -27,7 +27,7 @@
   presence or similar). Agreed exception: the CLEAN MOD switch of the Green OD 9.
 * **Pedal-to-amp impedance coupling:** the voltage divider $H_{div} = \frac{R_{leak}}{R_{out} + R_{leak}}$
   and low-pass time constant $\tau = (R_{stopper} + R_{out} \parallel R_{leak}) \cdot C_{in}$
-  between the pedal's output impedance and the amp's first grid (ADR 0004).
+  between the pedal's output impedance and the amp's first grid (`docs/models.md`).
 * **Green OD 9 CLEAN MOD:** switchable mode (`pedal_ts9_mod`). Stock: $R_3 = 51\,\text{k}\Omega$
   in series with the drive pot ($A_{v,\text{min}} \approx 11.85 / +21.5\,\text{dB}$). Clean mode:
   $R_3 = 4.7\,\text{k}\Omega$ ($A_{v,\text{min}} = 2.0 / +6\,\text{dB}$), so at drive 0 transients
@@ -41,7 +41,7 @@
 * **Oversampling:** the nonlinear amp chain runs at 176.4/192 kHz (4x at 44.1/48 kHz, 2x at
   88.2/96 kHz) with minimum-phase IIR half-band filters.
 * **Sub-sampled parameter smoothing:** control values are smoothed; WDF port resistances and
-  scattering matrices are updated every 16 samples (ADR 0001, 0002).
+  scattering matrices are updated every 16 samples (`docs/architecture.md`).
 * **Channel routing:** mono in (guitar; left, or L+R if they differ) -> mono amp DSP -> output
   on both channels.
 
@@ -82,9 +82,8 @@
   Alnico open back = Celestion Blue with approximated open-back radiation
   (`docs/reference-data/bluesbreaker-source-audit.md`), Blackface 1x12 = Jensen C12N 8 ohm,
   Brit 25W 4x12 = Celestion G12M Greenback, Brit Alnico 2x12 = Celestion Blue, Brit 60W 4x12 =
-  Celestion Vintage 30 (each `docs/reference-data/{deluxe,greenback,blue-alnico,v30}-cabinet/README.md`;
-  decision #19, implementation #20/#21). Folder names under `docs/reference-data` keep their
-  historical names.
+  Celestion Vintage 30 (each `docs/reference-data/{deluxe,greenback,blue-alnico,v30}-cabinet/README.md`).
+  Some folder names under `docs/reference-data` carry the names of the source circuits.
 * **Output level:** the line output follows radiated power (speaker sensitivity, number of
   drivers, rated load), so amps compare at realistic relative loudness.
 * **Custom IR loading:** `RigManager::loadWavIR` loads an external WAV impulse response; the

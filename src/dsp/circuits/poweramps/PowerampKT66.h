@@ -13,7 +13,7 @@ namespace dsp::circuits::poweramps {
  * 
  * Schematic Reference:
  *  - Marshall Amplification Ltd., JTM45 / Model 1962 "Tremolo 50W", Title: "BASIC SCHEMATIC FOR MARSHALL TREM AMPS TYPES 1961, 1962, 1987/T" (PI is V4).
- *  - Architecture & Coupling Specification: docs/adr/0007-brit-kt66-phase-inverter-and-output-coupling.md.
+ *  - Architecture & Coupling Specification: docs/brit-kt66-power-amp.md.
  * 
  * Physical topology:
  *  - Circuit-accurate 12AX7 Long-Tailed Pair (LTP) Phase Inverter with 82k/100k plate asymmetry,

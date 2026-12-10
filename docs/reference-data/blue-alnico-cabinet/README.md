@@ -1,16 +1,17 @@
-# BlueAlnico2x12 (AC30 preset): Celestion Blue manufacturer-curve proxy (#21)
+# Brit Alnico 2x12 (Class-A 30 cabinet): Celestion Blue manufacturer-curve proxy
 
 Same method, generator and limits as `../v30-cabinet/README.md`.
 
-- Data: `../celestion-blue-response.csv`, the Celestion Blue 8-ohm curve already
-  digitized for the Bluesbreaker cabinet (61 points from
-  https://celestion.com/wp-content/uploads/2019/09/T4427-Celestion-Blue-copy.jpg;
-  method and limits in `../bluesbreaker-source-audit.md`). Re-used, not re-traced.
+- Data: `../celestion-blue-response.csv`, the Celestion Blue 8 ohm curve also used for the
+  open-back 2x12 (61 points from
+  https://celestion.com/wp-content/uploads/2019/09/T4427-Celestion-Blue-copy.jpg; method and
+  limits in `../bluesbreaker-source-audit.md`).
 - Product page: https://celestion.com/product/Celestion-Blue/ (Fs 75 Hz).
-- Unlike `OpenBackAlnicoCabinet`, no open-back dipole high-pass is added here: the AC30
-  cabinet geometry is not documented in the repo, and #20 rules out guessed filters.
-  The AC30 2x12 is open-backed; the missing open-back bass loss is a known limit.
-- Output gain 2.8547163 (former synthetic Blue, left channel, 1 kHz, 48 kHz).
-- Validation 2026-12-08: max 0.130 dB (80–8k), 0.187 dB (40–18k), spread 0.024 dB.
+- No open-back dipole high-pass is applied for this cabinet (the Class-A 30 cabinet geometry
+  is not documented); the response is the driver curve alone.
+- Output level: Celestion Blue 1 kHz sensitivity (99.09 dB), two drivers
+  (`RigManager::cabAcoustics`).
+- Check (`driver_proxy_cabinet_tests`): max 0.130 dB (80 Hz-8 kHz), 0.187 dB (40 Hz-18 kHz),
+  cross-rate spread 0.024 dB.
 
-The chart image itself is not stored here (Celestion terms of use); see `../celestion-charts.md`.
+The chart image is not stored here (Celestion terms of use); see `../celestion-charts.md`.
