@@ -1,8 +1,8 @@
-#include "dsp/circuits/pedals/MarshallBluesbreaker.h"
+#include "dsp/circuits/pedals/BritBluesOD.h"
 #include "dsp/circuits/pedals/PotTaper.h"
-#include "dsp/circuits/pedals/TubeScreamerTS9.h"
-#include "dsp/circuits/pedals/SuperOverdriveSD1.h"
-#include "dsp/circuits/pedals/FuzzFace.h"
+#include "dsp/circuits/pedals/GreenOD9.h"
+#include "dsp/circuits/pedals/YellowAsymOD.h"
+#include "dsp/circuits/pedals/RoundFuzzGe.h"
 #include "dsp/circuits/pedals/TrebleBooster.h"
 
 #include "dsp/wdf/Triode12AX7.h"
@@ -108,11 +108,11 @@ HarmonicAnalysisResult analyzeHarmonics(const std::vector<float>& signal, double
 // -----------------------------------------------------------------------------
 // Test 1: Marshall Bluesbreaker BB-1 (1991/1992 Pre-95 UK "Original Wiring")
 // -----------------------------------------------------------------------------
-void testMarshallBluesbreaker() {
+void testBritBluesOD() {
     std::cout << "\n=== Test 1: Marshall Bluesbreaker BB-1 (1991) ===\n";
     const double sampleRate = 48000.0;
 
-    dsp::circuits::pedals::MarshallBluesbreaker bb{};
+    dsp::circuits::pedals::BritBluesOD bb{};
     bb.prepare(sampleRate);
 
     auto evalAnalyticalGain = [sampleRate](double freq, float drive, float tone, float vol, bool firstRun = false) -> double {
@@ -339,13 +339,13 @@ void testMarshallBluesbreaker() {
 
     // 2b. First production run (27k / 33k / 10 pF) vs later series (issue #61)
     {
-        using V = dsp::circuits::pedals::MarshallBluesbreaker::Version;
+        using V = dsp::circuits::pedals::BritBluesOD::Version;
         double maxErr = 0.0;
         double boostSeries = 0.0, boostFirst = 0.0;
         for (const bool first : { false, true }) {
             for (const float drive : { 0.25f, 1.0f }) {
                 for (const double f : { 200.0, 1000.0, 3000.0 }) {
-                    dsp::circuits::pedals::MarshallBluesbreaker p{};
+                    dsp::circuits::pedals::BritBluesOD p{};
                     p.prepare(sampleRate);
                     p.setVersion(first ? V::First : V::Series);
                     p.setDrive(drive);
@@ -495,16 +495,16 @@ void testMarshallBluesbreaker() {
 // -----------------------------------------------------------------------------
 // Test 2: TS9 Symmetrisches Clipping (~0.6V) & 720 Hz Mid-Hump
 // -----------------------------------------------------------------------------
-void testTubeScreamerTS9() {
+void testGreenOD9() {
     std::cout << "\n=== Test 2: Ibanez TS9 Tube Screamer ===\n";
     const double sampleRate = 48000.0;
     const double freq = 1000.0;
 
-    dsp::circuits::pedals::TubeScreamerTS9 ts9{};
-    ts9.prepare(sampleRate);
-    ts9.setDrive(1.0f);
-    ts9.setTone(0.5f);
-    ts9.setLevel(1.0f);
+    dsp::circuits::pedals::GreenOD9 greenOD9{};
+    greenOD9.prepare(sampleRate);
+    greenOD9.setDrive(1.0f);
+    greenOD9.setTone(0.5f);
+    greenOD9.setLevel(1.0f);
 
     // 1. Symmetrical 1+1 Diode Clipping @ 0.2V Input with authentic 9V ceiling
     const int numSamples = 2000;
@@ -512,7 +512,7 @@ void testTubeScreamerTS9() {
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
-        output[n] = ts9.processSample(vin);
+        output[n] = greenOD9.processSample(vin);
     }
 
     const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
@@ -530,11 +530,11 @@ void testTubeScreamerTS9() {
                  passClipping && passSymmetry, msgClip.str());
 
     // Level = 0.5 verification (A taper: ~10 % of the full-level output)
-    ts9.setLevel(0.5f);
+    greenOD9.setLevel(0.5f);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
-        output[n] = ts9.processSample(vin);
+        output[n] = greenOD9.processSample(vin);
     }
     const auto harmUnity = analyzeHarmonics(output, freq, sampleRate, 10);
     // 100k A level pot at 12 o'clock passes ~10 % of the track (issue #60): about a tenth
@@ -546,15 +546,15 @@ void testTubeScreamerTS9() {
 
     // 2. 720 Hz Mid-Hump Frequency Analysis
     // Small-signal linear measurement (0.2 mV input to prevent clipping)
-    ts9.setDrive(0.8f);
+    greenOD9.setDrive(0.8f);
     auto measureSmallGain = [&](double testFreq) -> float {
-        ts9.reset();
+        greenOD9.reset();
         const float peakIn = 0.0002f; // 0.2 mV
         float peakOut = 0.0f;
         for (int n = 0; n < numSamples; ++n) {
             const double t = static_cast<double>(n) / sampleRate;
             const float vin = peakIn * static_cast<float>(std::sin(2.0 * std::numbers::pi * testFreq * t));
-            const float out = ts9.processSample(vin);
+            const float out = greenOD9.processSample(vin);
             if (n > 500) peakOut = std::max(peakOut, std::abs(out));
         }
         return peakOut / peakIn;
@@ -574,18 +574,18 @@ void testTubeScreamerTS9() {
 
     // 3. Clean Mod Option Verification (Issue 19 & 28)
     // Compare Drive = 0.00 behavior between Stock (51k R3) and Clean Mod (4.7k R3)
-    ts9.setDrive(0.0f);
-    ts9.setLevel(0.7f);
-    ts9.setTone(0.5f);
+    greenOD9.setDrive(0.0f);
+    greenOD9.setLevel(0.7f);
+    greenOD9.setTone(0.5f);
 
     // 3a. Stock Mode: 250 mV pick transient crosses diode conduction threshold
-    ts9.setCleanMod(false);
-    ts9.reset();
+    greenOD9.setCleanMod(false);
+    greenOD9.reset();
     const float testInputPeak = 0.25f; // 250 mV pick transient
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = testInputPeak * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
-        output[n] = ts9.processSample(vin);
+        output[n] = greenOD9.processSample(vin);
     }
     const auto harmStockMinDrive = analyzeHarmonics(output, freq, sampleRate, 10);
     const bool passStockCrunch = (harmStockMinDrive.thd > 0.025); // > 2.5% THD audible vintage crunch
@@ -597,12 +597,12 @@ void testTubeScreamerTS9() {
     reportResult("TS9 Stock Minimum Drive Authentic Diode Breakup (>2.5% THD)", passStockCrunch, msgStock.str());
 
     // 3b. Clean Mod: 250 mV pick transient stays below diode threshold (<0.5% THD)
-    ts9.setCleanMod(true);
-    ts9.reset();
+    greenOD9.setCleanMod(true);
+    greenOD9.reset();
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = testInputPeak * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
-        output[n] = ts9.processSample(vin);
+        output[n] = greenOD9.processSample(vin);
     }
     const auto harmCleanMod = analyzeHarmonics(output, freq, sampleRate, 10);
     const bool passCleanModThd = (harmCleanMod.thd < 0.005); // < 0.5% THD pure clean pass-through
@@ -616,25 +616,25 @@ void testTubeScreamerTS9() {
                  passCleanModThd && passCleanModGain, msgClean.str());
 
     // 4. Physical Active Tone Control Sweep (3.5 kHz Response: Dark vs Bright)
-    ts9.reset();
-    ts9.setDrive(0.5f);
-    ts9.setLevel(0.7f);
-    ts9.setTone(0.0f); // Dark (treble shelving cut)
+    greenOD9.reset();
+    greenOD9.setDrive(0.5f);
+    greenOD9.setLevel(0.7f);
+    greenOD9.setTone(0.0f); // Dark (treble shelving cut)
     float peakToneDark = 0.0f;
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 3500.0 * t));
-        const float out = ts9.processSample(vin);
+        const float out = greenOD9.processSample(vin);
         if (n > 500) peakToneDark = std::max(peakToneDark, std::abs(out));
     }
 
-    ts9.reset();
-    ts9.setTone(1.0f); // Bright (treble shelving boost)
+    greenOD9.reset();
+    greenOD9.setTone(1.0f); // Bright (treble shelving boost)
     float peakToneBright = 0.0f;
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 3500.0 * t));
-        const float out = ts9.processSample(vin);
+        const float out = greenOD9.processSample(vin);
         if (n > 500) peakToneBright = std::max(peakToneBright, std::abs(out));
     }
 
@@ -650,7 +650,7 @@ void testTubeScreamerTS9() {
     // 5. TS9 Complete Small-Signal Discrete Transfer Matrix (30-4k Hz x 144 Pts)
     {
         using C = std::complex<double>;
-        auto ts9Reference = [](C s, double fs, float drive, float tone, float level, bool cleanMod,
+        auto greenOD9Reference = [](C s, double fs, float drive, float tone, float level, bool cleanMod,
                                double rLeak = 1000000.0, double rStopper = 0.0, double cIn = 0.0) -> C {
             (void)fs;
             const C h_c1 = 510000.0 / (511000.0 + 1.0 / (s * 22.0e-9));
@@ -728,7 +728,7 @@ void testTubeScreamerTS9() {
                     for (float levVal : {0.5f, 1.0f}) {
                         for (bool cleanVal : {false, true}) {
                             for (double fVal : {30.0, 100.0, 1000.0, 4000.0}) {
-                                dsp::circuits::pedals::TubeScreamerTS9 pedal{};
+                                dsp::circuits::pedals::GreenOD9 pedal{};
                                 pedal.prepare(fsVal);
                                 pedal.setDrive(drvVal);
                                 pedal.setTone(toneVal);
@@ -750,7 +750,7 @@ void testTubeScreamerTS9() {
                                 const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
 
                                 const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
-                                const C ref = ts9Reference(s, fsVal, drvVal, toneVal, levVal, cleanVal);
+                                const C ref = greenOD9Reference(s, fsVal, drvVal, toneVal, levVal, cleanVal);
 
                                 const double relErr = std::abs(meas - ref) / std::abs(ref) * 100.0;
                                 maxRelErr = std::max(maxRelErr, relErr);
@@ -771,27 +771,27 @@ void testTubeScreamerTS9() {
 
     // 6. Silence, Automation & Clean Mute Response (DC Decay & Reopen Check)
     {
-        ts9.reset();
-        ts9.setDrive(1.0f);
-        ts9.setTone(0.5f);
-        ts9.setLevel(1.0f);
+        greenOD9.reset();
+        greenOD9.setDrive(1.0f);
+        greenOD9.setTone(0.5f);
+        greenOD9.setLevel(1.0f);
 
         // 1 sec of 0.3V 440 Hz signal driving overdrive
         for (int n = 0; n < 48000; ++n) {
             const double t = static_cast<double>(n) / sampleRate;
-            (void)ts9.processSample(0.3f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t)));
+            (void)greenOD9.processSample(0.3f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t)));
         }
 
         // Mute: level = 0 (144000 samples = 3.0s decay for C9 = 10 uF, tau ~ 0.91s)
-        ts9.setLevel(0.0f);
+        greenOD9.setLevel(0.0f);
         float muteMax = 0.0f;
         for (int n = 0; n < 144000; ++n) {
-            const float out = ts9.processSample(0.0f);
+            const float out = greenOD9.processSample(0.0f);
             muteMax = std::max(muteMax, std::abs(out));
         }
 
         // Reopen against continuous reference: verify no frozen filter history
-        dsp::circuits::pedals::TubeScreamerTS9 refPedal{};
+        dsp::circuits::pedals::GreenOD9 refPedal{};
         refPedal.prepare(sampleRate);
         refPedal.setDrive(1.0f);
         refPedal.setTone(0.5f);
@@ -805,11 +805,11 @@ void testTubeScreamerTS9() {
         }
 
         // Both now reopen at level = 1.0 with 0 input
-        ts9.setLevel(1.0f);
+        greenOD9.setLevel(1.0f);
         refPedal.setLevel(1.0f);
         float maxReopenDelta = 0.0f;
         for (int n = 0; n < 4800; ++n) {
-            const float y = ts9.processSample(0.0f);
+            const float y = greenOD9.processSample(0.0f);
             const float yRef = refPedal.processSample(0.0f);
             maxReopenDelta = std::max(maxReopenDelta, std::abs(y - yRef));
         }
@@ -824,7 +824,7 @@ void testTubeScreamerTS9() {
 
     // 7. Thévenin Active Buffer Output Impedance (470 Ohm)
     {
-        const float zout = ts9.getOutputImpedance();
+        const float zout = greenOD9.getOutputImpedance();
         const bool passZout = (std::abs(zout - 470.0f) < 1.0e-3f);
         reportResult("TS9 Thévenin Active Buffer Output Impedance (470 Ohm)", passZout,
                      "Zout = " + std::to_string(zout) + " Ohm (matches R14 470R stopper)");
@@ -843,11 +843,11 @@ void testTubeScreamerTS9() {
 
         struct AmpSpec { const char* name; double rLeak; double rStopper; double cIn; };
         const AmpSpec amps[] = {
-            {"Bassman", 1000000.0, 34000.0, 160.0e-12},
-            {"JTM45", 1000000.0, 34000.0, 200.0e-12},
+            {"Tweed", 1000000.0, 34000.0, 160.0e-12},
+            {"BritKT66", 1000000.0, 34000.0, 200.0e-12},
             {"Blackface", 1000000.0, 34000.0, 200.0e-12},
-            {"JCM800", 1000000.0, 68000.0, 210.0e-12},
-            {"AC30", 1000000.0, 0.0, 200.0e-12}
+            {"BritLead", 1000000.0, 68000.0, 210.0e-12},
+            {"ClassA30", 1000000.0, 0.0, 200.0e-12}
         };
 
         double maxGridRelErr = 0.0;
@@ -855,7 +855,7 @@ void testTubeScreamerTS9() {
         for (const auto& amp : amps) {
             for (double fsVal : {48000.0, 192000.0}) {
                 for (double fVal : {30.0, 100.0, 1000.0, 4000.0}) {
-                    dsp::circuits::pedals::TubeScreamerTS9 pedal{};
+                    dsp::circuits::pedals::GreenOD9 pedal{};
                     pedal.prepare(fsVal);
                     pedal.setDrive(0.5f);
                     pedal.setTone(0.5f);
@@ -922,7 +922,7 @@ void testTubeScreamerTS9() {
     // 9. Mutation Rejection: Verifies actual pedal output rejects corrupted models
     // (missing C2, bypassed grid load, missing level coupling network, missing tone bias)
     {
-        dsp::circuits::pedals::TubeScreamerTS9 pedal{};
+        dsp::circuits::pedals::GreenOD9 pedal{};
         pedal.prepare(48000.0);
         pedal.setDrive(0.0f);
         pedal.setTone(0.5f);
@@ -1054,12 +1054,12 @@ void testTubeScreamerTS9() {
     // 10. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
     bool passMultiRate = true;
     for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
-        ts9.prepare(sr);
-        ts9.setDrive(1.0f);
-        ts9.setTone(0.8f);
-        ts9.setLevel(1.0f);
+        greenOD9.prepare(sr);
+        greenOD9.setDrive(1.0f);
+        greenOD9.setTone(0.8f);
+        greenOD9.setLevel(1.0f);
         for (int n = 0; n < 200; ++n) {
-            const float out = ts9.processSample(0.5f);
+            const float out = greenOD9.processSample(0.5f);
             if (std::isnan(out) || std::isinf(out) || std::abs(out) > 10.0f) {
                 passMultiRate = false;
                 break;
@@ -1072,13 +1072,13 @@ void testTubeScreamerTS9() {
 // -----------------------------------------------------------------------------
 // Test 3: Boss SD-1 Asymmetrisches Clipping & k2-Harmonische
 // -----------------------------------------------------------------------------
-void testSuperOverdriveSD1() {
+void testYellowAsymOD() {
     std::cout << "\n=== Test 3: Boss SD-1 Super Overdrive ===\n";
     const double sampleRate = 48000.0;
     const double freq = 1000.0;
 
-    dsp::circuits::pedals::SuperOverdriveSD1 sd1{};
-    sd1.prepare(sampleRate);
+    dsp::circuits::pedals::YellowAsymOD yellowAsymOD{};
+    yellowAsymOD.prepare(sampleRate);
 
     // 1. Independent Small-Signal Discrete Transfer Matrix vs Analytical KCL Model (144 points across Fs x Freq x Drive x Tone x Level)
     {
@@ -1099,7 +1099,7 @@ void testSuperOverdriveSD1() {
             return lower / (1.0 / (s * 1.0e-6) + 4700.0 + (1.0 - level) * 10000.0 + lower) * 1000000.0 / (22000.0 + 1.0 / (s * 47.0e-9) + 1000000.0);
         };
 
-        auto sd1PhysicalTransfer = [&](double fs, double f, float drive, float tone, float level) -> C {
+        auto yellowAsymODPhysicalTransfer = [&](double fs, double f, float drive, float tone, float level) -> C {
             const C s(0.0, 2.0 * fs * std::tan(std::numbers::pi * f / fs));
             const double rf = 33000.0 + dsp::circuits::pedals::taper::audio(static_cast<double>(drive)) * 1000000.0;
             constexpr double gd = 2.52e-9 * (1.0 / (2.0 * 1.752 * 0.02585) + 1.0 / (1.752 * 0.02585));
@@ -1112,7 +1112,7 @@ void testSuperOverdriveSD1() {
         };
 
         auto measureSmallSignalGain = [](double fs, float drive, float tone, float level, double testFreq) -> C {
-            dsp::circuits::pedals::SuperOverdriveSD1 pedal{};
+            dsp::circuits::pedals::YellowAsymOD pedal{};
             pedal.prepare(fs);
             pedal.setDrive(drive);
             pedal.setTone(tone);
@@ -1140,7 +1140,7 @@ void testSuperOverdriveSD1() {
                 for (float dVal : {0.0f, 0.5f, 1.0f}) {
                     for (float tVal : {0.0f, 0.5f, 1.0f}) {
                         for (float lVal : {0.5f, 1.0f}) {
-                            const C ref = sd1PhysicalTransfer(fsVal, fVal, dVal, tVal, lVal);
+                            const C ref = yellowAsymODPhysicalTransfer(fsVal, fVal, dVal, tVal, lVal);
                             const C meas = measureSmallSignalGain(fsVal, dVal, tVal, lVal, fVal);
                             const double relErr = std::abs(meas - ref) / std::abs(ref) * 100.0;
                             maxRelError = std::max(maxRelError, relErr);
@@ -1159,16 +1159,16 @@ void testSuperOverdriveSD1() {
     }
 
     // 2. Authentic Asymmetric 3-Diode (2+1) Clipping & k2-Harmonics
-    sd1.reset();
-    sd1.setDrive(1.0f);
-    sd1.setTone(0.5f);
-    sd1.setLevel(1.0f);
+    yellowAsymOD.reset();
+    yellowAsymOD.setDrive(1.0f);
+    yellowAsymOD.setTone(0.5f);
+    yellowAsymOD.setLevel(1.0f);
     const int numSamples = 2000;
     std::vector<float> output(numSamples);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
-        output[n] = sd1.processSample(vin);
+        output[n] = yellowAsymOD.processSample(vin);
     }
 
     const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
@@ -1195,11 +1195,11 @@ void testSuperOverdriveSD1() {
                  passOpampAsymm && passVpp && passK2, msg.str());
 
     // 3. Unity level verification at Level = 0.5
-    sd1.setLevel(0.5f);
+    yellowAsymOD.setLevel(0.5f);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * freq * t));
-        output[n] = sd1.processSample(vin);
+        output[n] = yellowAsymOD.processSample(vin);
     }
     const auto harmUnity = analyzeHarmonics(output, freq, sampleRate, 10);
     const bool passUnity = (harmUnity.posPeak >= 0.20f && harmUnity.posPeak <= 0.55f);
@@ -1207,25 +1207,25 @@ void testSuperOverdriveSD1() {
                  "Peak+ = " + std::to_string(harmUnity.posPeak) + " V");
 
     // 4. Active Tone Control Sweep (3.5 kHz Response: Dark vs Bright)
-    sd1.reset();
-    sd1.setDrive(0.5f);
-    sd1.setLevel(0.7f);
-    sd1.setTone(0.0f); // Dark (treble cut)
+    yellowAsymOD.reset();
+    yellowAsymOD.setDrive(0.5f);
+    yellowAsymOD.setLevel(0.7f);
+    yellowAsymOD.setTone(0.0f); // Dark (treble cut)
     float peakToneDark = 0.0f;
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 3500.0 * t));
-        const float out = sd1.processSample(vin);
+        const float out = yellowAsymOD.processSample(vin);
         if (n > 500) peakToneDark = std::max(peakToneDark, std::abs(out));
     }
 
-    sd1.reset();
-    sd1.setTone(1.0f); // Bright (treble boost)
+    yellowAsymOD.reset();
+    yellowAsymOD.setTone(1.0f); // Bright (treble boost)
     float peakToneBright = 0.0f;
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
         const float vin = 0.05f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 3500.0 * t));
-        const float out = sd1.processSample(vin);
+        const float out = yellowAsymOD.processSample(vin);
         if (n > 500) peakToneBright = std::max(peakToneBright, std::abs(out));
     }
 
@@ -1240,27 +1240,27 @@ void testSuperOverdriveSD1() {
 
     // 5. Silence, Automation & Clean Mute Response (DC Decay & Reopen Check)
     {
-        sd1.reset();
-        sd1.setDrive(1.0f);
-        sd1.setTone(0.5f);
-        sd1.setLevel(1.0f);
+        yellowAsymOD.reset();
+        yellowAsymOD.setDrive(1.0f);
+        yellowAsymOD.setTone(0.5f);
+        yellowAsymOD.setLevel(1.0f);
 
         // 1 sec of 0.3V 440 Hz signal driving asymmetric overdrive
         for (int n = 0; n < 48000; ++n) {
             const double t = static_cast<double>(n) / sampleRate;
-            (void)sd1.processSample(0.3f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t)));
+            (void)yellowAsymOD.processSample(0.3f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t)));
         }
 
         // Mute: level = 0
-        sd1.setLevel(0.0f);
+        yellowAsymOD.setLevel(0.0f);
         float muteMax = 0.0f;
         for (int n = 0; n < 48000; ++n) {
-            const float out = sd1.processSample(0.0f);
+            const float out = yellowAsymOD.processSample(0.0f);
             muteMax = std::max(muteMax, std::abs(out));
         }
 
         // Reopen against continuous reference: verify no frozen filter history
-        dsp::circuits::pedals::SuperOverdriveSD1 refPedal{};
+        dsp::circuits::pedals::YellowAsymOD refPedal{};
         refPedal.prepare(sampleRate);
         refPedal.setDrive(1.0f);
         refPedal.setTone(0.5f);
@@ -1274,11 +1274,11 @@ void testSuperOverdriveSD1() {
         }
 
         // Both now reopen at level = 1.0 with 0 input
-        sd1.setLevel(1.0f);
+        yellowAsymOD.setLevel(1.0f);
         refPedal.setLevel(1.0f);
         float maxReopenDelta = 0.0f;
         for (int n = 0; n < 4800; ++n) {
-            const float y = sd1.processSample(0.0f);
+            const float y = yellowAsymOD.processSample(0.0f);
             const float yRef = refPedal.processSample(0.0f);
             maxReopenDelta = std::max(maxReopenDelta, std::abs(y - yRef));
         }
@@ -1293,7 +1293,7 @@ void testSuperOverdriveSD1() {
 
     // 6. Thévenin Active Buffer Output Impedance (Rejects 0 Ohm and Passive Pot Bugs)
     {
-        const float zout = sd1.getOutputImpedance();
+        const float zout = yellowAsymOD.getOutputImpedance();
         const bool passZout = (std::abs(zout - 1000.0f) < 1.0e-3f);
         reportResult("SD-1 Thévenin Active Buffer Output Impedance (1000 Ohm)", passZout,
                      "Zout = " + std::to_string(zout) + " Ohm (matches R16 1k stopper)");
@@ -1327,11 +1327,11 @@ void testSuperOverdriveSD1() {
 
         struct AmpSpec { const char* name; double rLeak; double rStopper; double cIn; };
         const AmpSpec amps[] = {
-            {"Bassman", 1000000.0, 34000.0, 160.0e-12},
-            {"JTM45", 1000000.0, 34000.0, 200.0e-12},
+            {"Tweed", 1000000.0, 34000.0, 160.0e-12},
+            {"BritKT66", 1000000.0, 34000.0, 200.0e-12},
             {"Blackface", 1000000.0, 34000.0, 200.0e-12},
-            {"JCM800", 1000000.0, 68000.0, 210.0e-12},
-            {"AC30", 1000000.0, 0.0, 200.0e-12}
+            {"BritLead", 1000000.0, 68000.0, 210.0e-12},
+            {"ClassA30", 1000000.0, 0.0, 200.0e-12}
         };
 
         double maxGridRelErr = 0.0;
@@ -1339,7 +1339,7 @@ void testSuperOverdriveSD1() {
         for (const auto& amp : amps) {
             for (double fsVal : {48000.0, 192000.0}) {
                 for (double fVal : {30.0, 100.0, 1000.0, 4000.0}) {
-                    dsp::circuits::pedals::SuperOverdriveSD1 pedal{};
+                    dsp::circuits::pedals::YellowAsymOD pedal{};
                     pedal.prepare(fsVal);
                     pedal.setDrive(0.5f);
                     pedal.setTone(0.5f);
@@ -1385,12 +1385,12 @@ void testSuperOverdriveSD1() {
     // 8. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
     bool passMultiRate = true;
     for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
-        sd1.prepare(sr);
-        sd1.setDrive(1.0f);
-        sd1.setTone(0.8f);
-        sd1.setLevel(1.0f);
+        yellowAsymOD.prepare(sr);
+        yellowAsymOD.setDrive(1.0f);
+        yellowAsymOD.setTone(0.8f);
+        yellowAsymOD.setLevel(1.0f);
         for (int n = 0; n < 200; ++n) {
-            const float out = sd1.processSample(0.5f);
+            const float out = yellowAsymOD.processSample(0.5f);
             if (std::isnan(out) || std::isinf(out) || std::abs(out) > 10.0f) {
                 passMultiRate = false;
                 break;
@@ -1403,14 +1403,14 @@ void testSuperOverdriveSD1() {
 // -----------------------------------------------------------------------------
 // Test 4: Dallas-Arbiter Fuzz Face Sättigung & Dynamik
 // -----------------------------------------------------------------------------
-void testFuzzFace() {
+void testRoundFuzzGe() {
     std::cout << "\n=== Test 4: Dallas-Arbiter Fuzz Face (1966) ===\n";
     const double sampleRate = 48000.0;
     const double freq = 440.0;
 
     // 1. DC Quiescent Operating Point & Analytical KCL Node Voltages
     {
-        dsp::circuits::pedals::FuzzFace fuzz{};
+        dsp::circuits::pedals::RoundFuzzGe fuzz{};
         fuzz.prepare(sampleRate);
         fuzz.reset();
 
@@ -1449,7 +1449,7 @@ void testFuzzFace() {
         float maxSilenceAutoPeak = 0.0f;
 
         for (double fs : { 48000.0, 192000.0 }) {
-            dsp::circuits::pedals::FuzzFace fuzz{};
+            dsp::circuits::pedals::RoundFuzzGe fuzz{};
             fuzz.prepare(fs);
 
             // Silence Reset Peak (first 100 ms)
@@ -1490,13 +1490,13 @@ void testFuzzFace() {
             }
 
             // Reopen after 1s muted silence: verify no frozen LP history
-            dsp::circuits::pedals::FuzzFace p{};
+            dsp::circuits::pedals::RoundFuzzGe p{};
             p.prepare(fs);
             p.setVolume(1.0f);
             for (int n = 0; n < static_cast<int>(fs); ++n) {
                 (void)p.processSample(0.3f * std::cos(2.0f * std::numbers::pi_v<float> * 440.0f * static_cast<float>(n) / static_cast<float>(fs)));
             }
-            dsp::circuits::pedals::FuzzFace refPedal = p;
+            dsp::circuits::pedals::RoundFuzzGe refPedal = p;
             p.setVolume(0.0f);
             for (int n = 0; n < static_cast<int>(fs); ++n) {
                 (void)p.processSample(0.0f);
@@ -1528,7 +1528,7 @@ void testFuzzFace() {
         for (double fs : { 48000.0, 192000.0 }) {
             for (float v : { 0.0f, 0.5f, 1.0f }) {
                 for (double cin : { 160.0e-12, 200.0e-12, 210.0e-12 }) {
-                    dsp::circuits::pedals::FuzzFace fuzz{};
+                    dsp::circuits::pedals::RoundFuzzGe fuzz{};
                     fuzz.prepare(fs);
                     fuzz.setLoadParameters(1.0e6f, 34000.0f, static_cast<float>(cin));
                     fuzz.setVolume(v);
@@ -1562,7 +1562,7 @@ void testFuzzFace() {
 
     // 4. Coupled Q2 Collector-Base Saturation & Overdrive KCL Analytical Match
     {
-        dsp::circuits::pedals::FuzzFace fuzz{};
+        dsp::circuits::pedals::RoundFuzzGe fuzz{};
         fuzz.prepare(sampleRate);
         fuzz.setFuzz(1.0f);
         fuzz.reset();
@@ -1594,7 +1594,7 @@ void testFuzzFace() {
 
     // 5. Small-Signal Transfer Matrix (1 mV Input at 1 kHz across Fuzz & Volume)
     {
-        dsp::circuits::pedals::FuzzFace fuzz{};
+        dsp::circuits::pedals::RoundFuzzGe fuzz{};
         fuzz.prepare(sampleRate);
 
         struct FuzzPoint {
@@ -1663,7 +1663,7 @@ void testFuzzFace() {
 
     // 4. Heavy Fuzz Saturation & Asymmetrical Germanium Soft-Clipping
     {
-        dsp::circuits::pedals::FuzzFace fuzz{};
+        dsp::circuits::pedals::RoundFuzzGe fuzz{};
         fuzz.prepare(sampleRate);
         fuzz.setFuzz(1.0f);
         fuzz.setVolume(1.0f);
@@ -1699,7 +1699,7 @@ void testFuzzFace() {
 
     // 5. Dynamic Volume Cleanup @ Low Input
     {
-        dsp::circuits::pedals::FuzzFace fuzz{};
+        dsp::circuits::pedals::RoundFuzzGe fuzz{};
         fuzz.prepare(sampleRate);
         fuzz.setFuzz(0.3f);
         fuzz.setVolume(1.0f);
@@ -1724,7 +1724,7 @@ void testFuzzFace() {
 
     // 6. Thévenin Wiper Output Impedance (Rejects 0 Ohm Bug at Volume=1.0)
     {
-        dsp::circuits::pedals::FuzzFace fuzz{};
+        dsp::circuits::pedals::RoundFuzzGe fuzz{};
 
         fuzz.setVolume(0.0f);
         const float zoutMute = fuzz.getOutputImpedance();
@@ -1781,7 +1781,7 @@ void testFuzzFace() {
     // 7. Multi-Sample-Rate Stability (44.1 kHz to 192 kHz)
     {
         bool passMultiRate = true;
-        dsp::circuits::pedals::FuzzFace fuzz{};
+        dsp::circuits::pedals::RoundFuzzGe fuzz{};
         for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
             fuzz.prepare(sr);
             fuzz.setFuzz(1.0f);
@@ -1955,7 +1955,7 @@ void testFullChainIntegration() {
     const double sampleRate = 48000.0;
 
     // 1. Overdrive Pedal (TS9)
-    dsp::circuits::pedals::TubeScreamerTS9 pedal{};
+    dsp::circuits::pedals::GreenOD9 pedal{};
     pedal.prepare(sampleRate);
     pedal.setDrive(0.7f);
     pedal.setTone(0.6f);
@@ -1966,7 +1966,7 @@ void testFullChainIntegration() {
     preamp.prepare(sampleRate);
 
     // 3. FMV Tone Stack
-    dsp::circuits::ToneStack toneStack{ dsp::circuits::ToneStackType::Marshall };
+    dsp::circuits::ToneStack toneStack{ dsp::circuits::ToneStackType::Brit };
     toneStack.prepare(sampleRate);
     toneStack.setBass(0.6f);
     toneStack.setMiddle(0.5f);
@@ -2068,10 +2068,10 @@ int main() {
     std::cout << "====================================================\n";
 
     testPotTapers();
-    testMarshallBluesbreaker();
-    testTubeScreamerTS9();
-    testSuperOverdriveSD1();
-    testFuzzFace();
+    testBritBluesOD();
+    testGreenOD9();
+    testYellowAsymOD();
+    testRoundFuzzGe();
     testTrebleBooster();
     testFullChainIntegration();
 

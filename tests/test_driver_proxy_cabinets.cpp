@@ -24,10 +24,10 @@ using dsp::circuits::CabType;
 namespace {
 struct Case { CabType cab; const char* name; const char* csv; };
 const Case kCases[] = {
-    {CabType::Deluxe1x12, "Deluxe1x12 / Jensen C12N", "deluxe-cabinet/jensen-c12n-8ohm-response.csv"},
-    {CabType::Greenback4x12, "Greenback4x12 / G12M", "greenback-cabinet/celestion-g12m-greenback-8ohm-response.csv"},
+    {CabType::Blackface1x12, "Blackface1x12 / Jensen C12N", "deluxe-cabinet/jensen-c12n-8ohm-response.csv"},
+    {CabType::Brit25W4x12, "Brit25W4x12 / G12M", "greenback-cabinet/celestion-g12m-greenback-8ohm-response.csv"},
     {CabType::BlueAlnico2x12, "BlueAlnico2x12 / Celestion Blue", "celestion-blue-response.csv"},
-    {CabType::Vintage30_4x12, "Vintage30_4x12 / V30", "v30-cabinet/celestion-v30-8ohm-response.csv"},
+    {CabType::Brit60W4x12, "Brit60W4x12 / V30", "v30-cabinet/celestion-v30-8ohm-response.csv"},
 };
 
 std::vector<std::pair<double, double>> readCsv(const std::string& path) {
@@ -123,9 +123,9 @@ int main() {
 
     // Factory presets play their proxy.
     struct P { dsp::circuits::RigPreset preset; CabType cab; };
-    for (auto [preset, cab] : {P{dsp::circuits::RigPreset::Blackface65, CabType::Deluxe1x12},
-                               P{dsp::circuits::RigPreset::AC30Chime, CabType::BlueAlnico2x12},
-                               P{dsp::circuits::RigPreset::JCM800HighGain, CabType::Vintage30_4x12}}) {
+    for (auto [preset, cab] : {P{dsp::circuits::RigPreset::Blackface65, CabType::Blackface1x12},
+                               P{dsp::circuits::RigPreset::ClassA30Chime, CabType::BlueAlnico2x12},
+                               P{dsp::circuits::RigPreset::BritLeadHighGain, CabType::Brit60W4x12}}) {
         dsp::circuits::RigManager rig;
         rig.prepare(48000, 128);
         rig.setRigPreset(preset);

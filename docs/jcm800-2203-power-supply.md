@@ -1,7 +1,7 @@
 # JCM800 2203 Netzteil (100 W) — Quellen und Werte
 
-Ticket #43. Code: `src/dsp/circuits/poweramps/JCM800PowerSupply.h`, eingebunden in
-`PowerampEL34` (2203). Tests: `tests/test_jcm800_supply.cpp`, `tests/test_poweramps.cpp` (Test 9).
+Ticket #43. Code: `src/dsp/circuits/poweramps/BritLeadPowerSupply.h`, eingebunden in
+`PowerampEL34` (2203). Tests: `tests/test_brit_lead_supply.cpp`, `tests/test_poweramps.cpp` (Test 9).
 Der 2204 (`PowerampEL34_2204`) ist unverändert.
 
 Vorher: eine Hüllkurve mit 4 % Sag (5 ms / 50 ms) ohne Quelle, B+ fest 460 V, PI-Knoten und
@@ -30,7 +30,7 @@ Schirmgitterschiene als feste Bruchteile davon.
 | Drossel T3 | 5 H, 115 Ω | H194 |
 | R29 / C21 (X) | 10 kΩ / 50 µF | M88, M88P |
 | R8 / C21 (V1) | 10 kΩ / 50 µF | M88P |
-| Lasten | Anodenströme → C23, Schirmgitterströme → C22, PI-Strom aus dem Modell + 3,50 mA (V2a, V2b) → X, 1,16 mA (V1a, V1b) → V1-Knoten | Röhrenströme des Modells; Vorstufenströme aus dem Arbeitspunkt des `JCM800Preamp` |
+| Lasten | Anodenströme → C23, Schirmgitterströme → C22, PI-Strom aus dem Modell + 3,50 mA (V2a, V2b) → X, 1,16 mA (V1a, V1b) → V1-Knoten | Röhrenströme des Modells; Vorstufenströme aus dem Arbeitspunkt des `BritLeadPreamp` |
 | Ruhestrom | 44,77 mA je EL34 (Bias-Poti RV1 nachgestellt, −39,64 V statt −38 V) | Ruhestrom des bisherigen 2203-Modells beibehalten, damit #43 nur das Netzteil ändert |
 
 ## Ergebnisse

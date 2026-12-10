@@ -15,7 +15,7 @@ namespace dsp::circuits::preamps {
 // two independent cathodes or a muted second-channel resistor.
 class DualInputStage {
 public:
-    explicit DualInputStage(bool marshall=false):marshall_(marshall),lut_(marshall?wdf::TriodeKorenParameters{}:wdf::make12AY7Params()) {supply_=marshall?310.:325.;prepare(48000);}
+    explicit DualInputStage(bool brit=false):brit_(brit),lut_(brit?wdf::TriodeKorenParameters{}:wdf::make12AY7Params()) {supply_=brit?310.:325.;prepare(48000);}
     void prepare(double rate){rate_=rate;build(false);reset();}
     // Call only on a committed state or a restored pre-trial snapshot.
     // hist=-G*V-I, so changing G must preserve the actual endpoint V/I.
@@ -40,7 +40,7 @@ public:
     // original68k resistors, jack contacts and1M leaks share this input port.
     // Cin is a declared effective valve-capacitance approximation per grid.
     void enablePhysicalInput(double resistance,double capacitance=160e-12){
-        if(marshall_)return;
+        if(brit_)return;
         resistance=std::isfinite(resistance)?std::max(0.,resistance):0.;
         capacitance=std::isfinite(capacitance)?std::max(0.,capacitance):0.;
         if(physicalInput_&&sourceResistance_==resistance&&inputCapacitance_==capacitance)return;
@@ -75,7 +75,7 @@ public:
     // keep capacitor histories fixed for an outer coupled-port Newton iteration.
     double solveTrial(float in,double mixerCurrent=0.0){solve(in,false,mixerCurrent);return v_[7];}
     void commit(){
-        if(!marshall_){
+        if(!brit_){
             if(lastConverged_){
                 const std::array<double,4> curX={x_[0],x_[1],x_[2],x_[3]};
                 if(hasXCommitted_){
@@ -130,7 +130,7 @@ public:
     // Exact incremental -dVmixer/dIexternal at this nonlinear operating point.
     // Includes both triodes, their shared cathode and all passive/capacitor ports.
     double mixerPortResistance()const{
-        if(!marshall_){
+        if(!brit_){
             if(lastGg0_==0.0&&lastGg1_==0.0){
                 double di1=0.0,di3=0.0;
                 if(invAValid_){
@@ -237,9 +237,9 @@ private:
         for(int i=0;i<2;++i){double w=double(vol_[i])*vol_[i];branch(3+i,5+i,1/std::max(1e-3,1e6*(1-w)));branch(5+i,-1,1/std::max(1e-3,1e6*w));branch(5+i,7,1/270000.0);}
         // Normal-wiper tap: 100n, 10k, full 50k Intensity track and 33k.
         // Opening the original footswitch removes Q, not this passive load.
-        if(!physicalInput_)branch(10,11,marshall_?1./(10000+50000*(1-depth_)):1.);
-        branch(11,-1,marshall_?1./(33000+50000*depth_):1.);
-        const double c[8]={250e-6,20e-9,20e-9,100e-12,marshall_?500e-12:0,marshall_?100e-9:0,inputCapacitance_,inputCapacitance_};
+        if(!physicalInput_)branch(10,11,brit_?1./(10000+50000*(1-depth_)):1.);
+        branch(11,-1,brit_?1./(33000+50000*depth_):1.);
+        const double c[8]={250e-6,20e-9,20e-9,100e-12,brit_?500e-12:0,brit_?100e-9:0,inputCapacitance_,inputCapacitance_};
         for(int i=0;i<capacitorCount();++i){capG_[i]=dc?0:2*rate_*c[i];branch(ca_[i],cb_[i],capG_[i]);}
         // Rs=0 is an exact voltage boundary, not a small substitute resistor.
         if(physicalInput_&&sourceResistance_==0){for(int j=0;j<N;++j)a[10][j]=0;a[10][10]=1;}
@@ -256,7 +256,7 @@ private:
         collectorLogG_=std::log(R_[4][4]*1.98e-9/.027);
         capToVlin_={};
         invCol01_={};invCol7_={};invCol8_={};invCol9_={};invCol10_={};mCol_={};
-        if(!marshall_){
+        if(!brit_){
             static constexpr std::array<int,6> kMap={0,1,2,3,6,7};
             for(int cIdx=0;cIdx<6;++cIdx){
                 const int cap=kMap[cIdx];
@@ -290,7 +290,7 @@ private:
         }
     }
     void updateHistVlin() noexcept {
-        if(!marshall_){
+        if(!brit_){
 #if defined(__AVX2__)
             __m256d acc0=_mm256_setzero_pd(),acc1=_mm256_setzero_pd(),acc2=_mm256_setzero_pd();
             for(int cIdx=0;cIdx<4;++cIdx){
@@ -348,7 +348,7 @@ private:
     // Solve the monotone transistor/linear-port equation analytically through W.
     // Log-domain Lambert W avoids exponent overflow at pedal-level input swings.
     double collector(double target,double& slope) const noexcept {
-        slope=0;if(!marshall_||!tremolo_)return 0;
+        slope=0;if(!brit_||!tremolo_)return 0;
         constexpr double vt=.027;
         const double resistance=R_[4][4];
         const double offset=collectorOffset_;
@@ -366,7 +366,7 @@ private:
     }
     void solve(float input,bool dc,double mixerCurrent=0.0){
         const double in=dc?0:input*(physicalInput_?1.0:(input_>=3?.5:1.0));
-        if(!marshall_){
+        if(!brit_){
             const double b0=supply_/100000;
             const double b8=(!physicalInput_&&(input_==0||input_==2||input_==3))?in/34000:0.0;
             const double b9=(!physicalInput_&&(input_==1||input_==2||input_==4))?in/34000:0.0;
@@ -548,7 +548,7 @@ private:
                 for(int j=0;j<4;++j){a[i][j]=(i==j);for(int k=0;k<4;++k)a[i][j]+=(R_[i][k]-R_[i][4]*slope*R_[4][k])*jac[k][j];}
                 err=std::max(err,std::abs(a[i][4]));
             }
-            if(err<(marshall_?1e-5:1e-9)){converged=true;break;}
+            if(err<(brit_?1e-5:1e-9)){converged=true;break;}
             for(int k=0;k<4;++k){int p=k;for(int j=k+1;j<4;++j)if(std::abs(a[j][k])>std::abs(a[p][k]))p=j;
                 for(int j=k;j<5;++j)std::swap(a[p][j],a[k][j]);
                 for(int i=k+1;i<4;++i){double m=a[i][k]/a[k][k];for(int j=k;j<5;++j)a[i][j]-=m*a[k][j];}}
@@ -574,7 +574,7 @@ private:
     double invA00_=0.0,invA01_=0.0,invA10_=0.0,invA11_=0.0;
     bool hasXc_=false,invAValid_=false;
     bool tremolo_=false;float depth_=.5f;double base_=0,collectorOffset_=1.98e-9,collectorLogG_=0;
-    bool marshall_;wdf::Triode2DLUT lut_;
+    bool brit_;wdf::Triode2DLUT lut_;
     double supply_=325;
     bool physicalInput_=false;double sourceResistance_=0,inputCapacitance_=160e-12;
     double rate_=48000;int input_=0;std::array<float,2> vol_{.6f,0};

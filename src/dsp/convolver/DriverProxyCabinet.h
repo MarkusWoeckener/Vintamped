@@ -10,7 +10,7 @@
 #include <vector>
 namespace dsp::convolver {
 // Cabinet proxies built from manufacturer driver frequency curves, the same way as
-// BassmanCabinet.h: minimum phase from the published 8-ohm on-axis SPL (real cepstrum),
+// Tweed4x10Cabinet.h: minimum phase from the published 8-ohm on-axis SPL (real cepstrum),
 // generated at the host rate, unity at 1 kHz. NOT a measured cabinet, microphone or room.
 // No guessed resonators, mic EQ, open-back filter or stereo delay are added.
 // Sources/limits: docs/reference-data/{deluxe,greenback,blue-alnico,v30}-cabinet/README.md.
@@ -21,18 +21,18 @@ struct DriverProxyCabinet {
     // Which driver curve each legacy cabinet slot now uses.
     static bool covers(dsp::circuits::CabType cab) noexcept {
         using C = dsp::circuits::CabType;
-        return cab == C::Deluxe1x12 || cab == C::Greenback4x12 || cab == C::BlueAlnico2x12 || cab == C::Vintage30_4x12;
+        return cab == C::Blackface1x12 || cab == C::Brit25W4x12 || cab == C::BlueAlnico2x12 || cab == C::Brit60W4x12;
     }
 
     // Published curve relative to its 1 kHz value. Outside 20 Hz - 20 kHz the magnitude
-    // continues at 12 dB/oct below and 24 dB/oct above (as BassmanCabinet).
+    // continues at 12 dB/oct below and 24 dB/oct above (as Tweed4x10Cabinet).
     static double responseDb(dsp::circuits::CabType cab, double f) noexcept {
         using C = dsp::circuits::CabType;
         switch (cab) {
-            case C::Deluxe1x12: return lookup(driver_data::deluxeC12NResponse, driver_data::deluxeC12NReferenceDb, f);
-            case C::Greenback4x12: return lookup(driver_data::greenbackG12MResponse, driver_data::greenbackG12MReferenceDb, f);
+            case C::Blackface1x12: return lookup(driver_data::blackfaceC12NResponse, driver_data::blackfaceC12NReferenceDb, f);
+            case C::Brit25W4x12: return lookup(driver_data::brit25WG12MResponse, driver_data::brit25WG12MReferenceDb, f);
             case C::BlueAlnico2x12: return lookup(driver_data::blueAlnicoResponse, driver_data::blueAlnicoReferenceDb, f);
-            case C::Vintage30_4x12: return lookup(driver_data::vintage30Response, driver_data::vintage30ReferenceDb, f);
+            case C::Brit60W4x12: return lookup(driver_data::brit60WResponse, driver_data::brit60WReferenceDb, f);
             default: return 0.;
         }
     }

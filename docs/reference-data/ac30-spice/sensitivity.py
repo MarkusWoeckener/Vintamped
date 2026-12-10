@@ -5,7 +5,7 @@ For each variant a copy of src/ is made with one constexpr changed, sens_model.c
 built against it, and the output (192 kHz, 110 Hz sine through R9, real supply) is
 compared with the unchanged model over the last 0.5 s of 1 s.
 
-  EL84Mullard::kGridK         x0.25 and x4 (control-grid current law)
+  EL84DataSheet::kGridK         x0.25 and x4 (control-grid current law)
   PowerampEL84::kPrimaryCaa   50 / 100 / 400 / 800 pF (a-a shunt, 200 pF in the model)
   PowerampEL84::kPrimaryRcore 25k / 100k (a-a core loss, 50k in the model)
 
@@ -25,8 +25,8 @@ LOADS = [("8 R", 8.0, 0.0), ("6.2 R + 0.40 mH", 6.2, 0.40e-3)]
 
 VARIANTS = {
     "ref": None,
-    "gridK x0.25": ("EL84Mullard.h", "kGridK = 1.0e-3;", "kGridK = 0.25e-3;"),
-    "gridK x4": ("EL84Mullard.h", "kGridK = 1.0e-3;", "kGridK = 4.0e-3;"),
+    "gridK x0.25": ("EL84DataSheet.h", "kGridK = 1.0e-3;", "kGridK = 0.25e-3;"),
+    "gridK x4": ("EL84DataSheet.h", "kGridK = 1.0e-3;", "kGridK = 4.0e-3;"),
     "Caa 50 pF": ("PowerampEL84.h", "kPrimaryCaa = 200.0e-12;", "kPrimaryCaa = 50.0e-12;"),
     "Caa 100 pF": ("PowerampEL84.h", "kPrimaryCaa = 200.0e-12;", "kPrimaryCaa = 100.0e-12;"),
     "Caa 400 pF": ("PowerampEL84.h", "kPrimaryCaa = 200.0e-12;", "kPrimaryCaa = 400.0e-12;"),

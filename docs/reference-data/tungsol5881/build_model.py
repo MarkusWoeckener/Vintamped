@@ -94,7 +94,7 @@ lines.append('inline constexpr double cutoff='+fmt(fit.x[0])+',tailExponent='+fm
 lines.append('struct Anchor{double g,p,s,current,gm,gp;};')
 lines.append('inline constexpr std::array<Anchor,5> anchors{{'+','.join('{'+','.join(map(fmt,a))+'}' for a in anchors)+'}};')
 body=(r/'model_body.inc').read_text().replace('// COEFFICIENTS','\n'.join(lines))
-header=Path(__file__).resolve().parents[3]/'src/dsp/wdf/TungSol5881.h'
+header=Path(__file__).resolve().parents[3]/'src/dsp/wdf/Tube5881.h'
 header.write_text('#pragma once\n#include <array>\n#include <cmath>\n#include <cstddef>\n'+body,encoding='utf-8')
 (r/'local-model-calibration.json').write_text(json.dumps(dict(tail=fit.x.tolist(),plate_anchors=anchors,screen_factors=factors,status='runtime candidate; independent fidelity gate separate'),indent=2))
 print('generated',header)

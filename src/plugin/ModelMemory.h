@@ -63,7 +63,7 @@ template <int I> requires (I >= 0) inline constexpr int kIdx = I;
     if (id == "tremolo_enabled") return 0.0f;
     if (id == "bassman_power" || id == "bassman_standby_play") return 1.0f;
     if (id == "bassman_ground") return 0.0f;
-    if (id == "jcm800_model") return static_cast<float>(plugin_amp::kJCM800_2204);
+    if (id == "jcm800_model") return static_cast<float>(plugin_amp::kBritLead2204);
     if (id == "cab_type") return static_cast<float>(cfg.cab);
     if (id == "reverb_mix") return cfg.reverbMix;
     if (id == "reverb_dwell") return cfg.reverbDwell;

@@ -5,8 +5,8 @@
 #include <array>
 namespace dsp::convolver::driver_data {
 // Jensen C12N 8 ohm (jensentone.com chart data); source file docs/reference-data/deluxe-cabinet/jensen-c12n-8ohm-response.csv
-inline constexpr double deluxeC12NReferenceDb = 101.34900579220958; // SPL at 1 kHz
-inline constexpr std::array<std::array<double, 2>, 121> deluxeC12NResponse{{
+inline constexpr double blackfaceC12NReferenceDb = 101.34900579220958; // SPL at 1 kHz
+inline constexpr std::array<std::array<double, 2>, 121> blackfaceC12NResponse{{
     {20, 60.33818903},
     {21.1796875, 61.55672264},
     {22.4375, 63.04155458},
@@ -130,8 +130,8 @@ inline constexpr std::array<std::array<double, 2>, 121> deluxeC12NResponse{{
     {20000, 64.56683902},
 }};
 // Celestion G12M Greenback 8 ohm (digitized T1221 chart); source file docs/reference-data/greenback-cabinet/celestion-g12m-greenback-8ohm-response.csv
-inline constexpr double greenbackG12MReferenceDb = 98.115047044985147; // SPL at 1 kHz
-inline constexpr std::array<std::array<double, 2>, 121> greenbackG12MResponse{{
+inline constexpr double brit25WG12MReferenceDb = 98.115047044985147; // SPL at 1 kHz
+inline constexpr std::array<std::array<double, 2>, 121> brit25WG12MResponse{{
     {20, 68.2781},
     {21.1796875, 68.7591},
     {22.4375, 71.0011},
@@ -320,8 +320,8 @@ inline constexpr std::array<std::array<double, 2>, 61> blueAlnicoResponse{{
     {20000, 70.033223},
 }};
 // Celestion Vintage 30 8 ohm (digitized T3903 chart); source file docs/reference-data/v30-cabinet/celestion-v30-8ohm-response.csv
-inline constexpr double vintage30ReferenceDb = 100.85271680406393; // SPL at 1 kHz
-inline constexpr std::array<std::array<double, 2>, 121> vintage30Response{{
+inline constexpr double brit60WReferenceDb = 100.85271680406393; // SPL at 1 kHz
+inline constexpr std::array<std::array<double, 2>, 121> brit60WResponse{{
     {20, 76.8212},
     {21.1796875, 77.2743},
     {22.4375, 78.3317},

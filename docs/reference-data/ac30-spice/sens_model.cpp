@@ -16,7 +16,7 @@ int main(int argc,char**argv){
   const double fs=atof(argv[3]); const double amp=atof(argv[1]); const double f=110;
   auto p=std::make_unique<PowerampEL84>();
   if(argc>6){auto prm=p->supply_.getParameters(); prm.reservoirF=2.0; prm.screenNodeF=2.0; prm.c8=2.0; prm.c4=2.0; prm.cTb=2.0; p->supply_.setParameters(prm);}
-  p->setTopBoostSource(false); p->setSpeakerLoad(atof(argv[4]),atof(argv[5])); p->prepare(fs);
+  p->setToneUnitSource(false); p->setSpeakerLoad(atof(argv[4]),atof(argv[5])); p->prepare(fs);
   for(int i=0;i<fs*2;i++) (void)p->processSample(0.0f);
   FILE*o=fopen(argv[2],"wb");
   for(int i=0;i<fs*1.0;i++){double t=i/fs;double x=amp*std::sin(2*M_PI*f*t);

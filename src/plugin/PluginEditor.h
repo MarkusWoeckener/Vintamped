@@ -47,8 +47,8 @@ enum class KnobStyle {
     TweedBakelite,
     PointerFin,
     PedalKnurled,
-    PedalBluesbreaker,
-    PedalFuzzFace,
+    PedalBritBluesOD,
+    PedalRoundFuzzGe,
     PedalTrebleBooster,
     Standard
 };
@@ -65,9 +65,9 @@ public:
 /**
  * @brief Discrete miniature bat-handle toggle switch for TS-9 Clean Mod (pure vector).
  */
-class TS9ModToggleSwitch : public juce::ToggleButton {
+class GreenOD9ModToggleSwitch : public juce::ToggleButton {
 public:
-    TS9ModToggleSwitch();
+    GreenOD9ModToggleSwitch();
     /// Reuse the mini toggle for other pedal switches (off/on labels, tooltip).
     void setLabels(juce::String offLabel, juce::String onLabel);
 private:
@@ -77,12 +77,12 @@ public:
     void paintButton(juce::Graphics& g, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 };
 
-class WDFGuitarRigAudioProcessorEditor : public juce::AudioProcessorEditor,
+class VintampedAudioProcessorEditor : public juce::AudioProcessorEditor,
                                          public juce::AudioProcessorValueTreeState::Listener,
                                          private juce::Timer {
 public:
-    explicit WDFGuitarRigAudioProcessorEditor(WDFGuitarRigAudioProcessor&);
-    ~WDFGuitarRigAudioProcessorEditor() override;
+    explicit VintampedAudioProcessorEditor(VintampedAudioProcessor&);
+    ~VintampedAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -90,7 +90,7 @@ public:
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     void updatePedalKnobDimming(bool isBypassed);
     void updateContextualUI();
-    [[nodiscard]] juce::Slider& getRangemasterBoostSlider() noexcept { return rangemasterKnob_.slider; }
+    [[nodiscard]] juce::Slider& getTrebleBoosterBoostSlider() noexcept { return trebleBoosterKnob_.slider; }
     [[nodiscard]] juce::String getReleaseIdentity() const;
     [[nodiscard]] juce::String getBuildBadge() const;
     // Issue #78: licence, trademark disclaimer and third-party notices shown by the INFO button.
@@ -181,19 +181,19 @@ public:
 private:
     void timerCallback() override;
     void showLegalInfo();
-    void syncRangemasterControl();
-    void syncBassmanSwitchLabels();
+    void syncTrebleBoosterControl();
+    void syncTweedSwitchLabels();
     // Issue #78: licence, trademark disclaimer and third-party notices.
     juce::TextButton legalInfoButton_{"INFO / LIZENZ"};
     // Issue #68: reset only the active amp / pedal to its factory settings.
     juce::TextButton ampResetButton_{"RESET"}, pedalResetButton_{"RESET"};
     juce::Label releaseLabel_;
-    KnobControl rangemasterKnob_;
+    KnobControl trebleBoosterKnob_;
 
     void setupKnob(KnobControl& knob, const juce::String& paramId, const juce::String& labelText, const juce::String& suffix = "");
     void setupComboBox(ComboBoxControl& combo, const juce::String& paramId, const juce::String& labelText, const juce::StringArray& items);
 
-    WDFGuitarRigAudioProcessor& processor_;
+    VintampedAudioProcessor& processor_;
     juce::Slider outputLevelSlider_;
     juce::Label outputLevelLabel_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outputLevelAttachment_;
@@ -219,10 +219,10 @@ private:
     juce::ToggleButton tremoloButton_;
     std::unique_ptr<ButtonAttachment> tremoloAttachment_;
     ComboBoxControl inputChannelBox_;
-    ComboBoxControl jcm800ModelBox_;   // JCM800 panel: original model 2204 / 2203 (issue #39)
-    juce::TextButton bassmanPowerButton_, bassmanStandbyButton_;
-    std::unique_ptr<ButtonAttachment> bassmanPowerAttachment_, bassmanStandbyAttachment_;
-    ComboBoxControl bassmanGroundBox_;
+    ComboBoxControl britLeadModelBox_;   // JCM800 panel: original model 2204 / 2203 (issue #39)
+    juce::TextButton tweedPowerButton_, tweedStandbyButton_;
+    std::unique_ptr<ButtonAttachment> tweedPowerAttachment_, tweedStandbyAttachment_;
+    ComboBoxControl tweedGroundBox_;
     KnobControl bassKnob_;
     KnobControl middleKnob_;
     KnobControl trebleKnob_;
@@ -249,11 +249,11 @@ private:
     std::unique_ptr<ButtonAttachment> pedalBypassAttachment_;
 
     // TS-9 Clean Mod Mini Toggle Switch
-    TS9ModToggleSwitch ts9ModToggle_;
-    std::unique_ptr<ButtonAttachment> ts9ModAttachment_;
-    TS9ModToggleSwitch bbVersionToggle_;
+    GreenOD9ModToggleSwitch greenOD9ModToggle_;
+    std::unique_ptr<ButtonAttachment> greenOD9ModAttachment_;
+    GreenOD9ModToggleSwitch bbVersionToggle_;
     std::unique_ptr<ButtonAttachment> bbVersionAttachment_;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WDFGuitarRigAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VintampedAudioProcessorEditor)
 };
 

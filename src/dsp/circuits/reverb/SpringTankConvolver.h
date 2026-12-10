@@ -99,7 +99,7 @@ private:
         // Coil transducer parameters: resonant peak ~2.8 kHz
         constexpr float fCoilPeak = 2800.0f;
 
-        if (tankType_ == ReverbType::Accutronics_4AB3C1B) {
+        if (tankType_ == ReverbType::Tank4AB3C1B) {
             // Accutronics 4AB3C1B: Vintage 2-Spring Tank
             constexpr std::array<float, 2> delays = { 0.0292f, 0.0371f }; // 29.2 ms and 37.1 ms
             constexpr std::array<float, 2> springGains = { 1.0f, -0.85f }; // Out-of-phase pickup
@@ -312,7 +312,7 @@ private:
     }
 
     double sampleRate_ = 48000.0;
-    ReverbType tankType_ = ReverbType::Accutronics_4AB3C1B;
+    ReverbType tankType_ = ReverbType::Tank4AB3C1B;
 
     dsp::convolver::PartitionedConvolver convolver_;
     std::vector<float> irBuffer_;

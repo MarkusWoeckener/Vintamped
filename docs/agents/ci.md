@@ -25,6 +25,12 @@ python tools/ci/run_tests.py --suite accuracy --build-dir build/Release --log-di
 ```
 
 Requires Python with numpy. Do not add `/DNDEBUG`: several gates are `assert()`s.
+The suite starts with `trademark_check` (`tools/check_trademarks.py`, issue #80): it fails
+when a trademark model or manufacturer name appears in an identifier, a key-like string or
+a file name under `src/`, `tests/`, `tools/`, `cmake/` or `CMakeLists.txt`. Comments and
+prose strings may still cite the originals. New code uses the neutral names (Tweed 5F6-A,
+Brit KT66, Brit Lead, Class-A 30, Green OD 9, ...); `tools/trademarks/rename_rules.py`
+holds the full old-to-new list.
 A Linux build (GCC/Clang) in the cloud is a useful pre-check, but Windows/clang-cl
 remains the reference for the gate.
 
@@ -54,7 +60,7 @@ inlining and branch weights; the output is bit-identical to the plain build (che
 all bench scenarios).
 
 ```
-powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1                 # builds and deploys WDFGuitarRig_All
+powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1                 # builds and deploys Vintamped_All
 powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1 -Targets bench_cpu_models
 ```
 

@@ -5,14 +5,14 @@
 #    at 48 and 96 kHz and writes .profraw files.
 # 3. llvm-profdata merges them into <BuildDir>-gen/pgo/wdf.profdata.
 # 4. Optimised build (WDF_PGO=USE) of the requested targets in <BuildDir>.
-#    The default target WDFGuitarRig_All deploys the plugin after the build.
+#    The default target Vintamped_All deploys the plugin after the build.
 #
 # Run from the repository root in PowerShell (Git Bash rewrites /O2 into a path):
 #   powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1
 #   powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1 -Targets bench_cpu_models
 param(
     [string]$BuildDir = "build-pgo",
-    [string[]]$Targets = @("WDFGuitarRig_All"),
+    [string[]]$Targets = @("Vintamped_All"),
     [string]$TrainSeconds = "2",
     [string[]]$ExtraCMakeArgs = @()
 )

@@ -1,5 +1,5 @@
 #pragma once
-#include "BassmanPowerSupply.h"
+#include "TweedPowerSupply.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -29,7 +29,7 @@ namespace dsp::circuits::poweramps {
 //  - transformer winding resistance: NOT published. The default is an
 //    explicit fit so that the idle A node meets the 420 V chart value at
 //    117 VAC; nodes B, C and D are then predictions checked by tests.
-//  - GZ34 law: the Mullard fit shared with BassmanPowerSupply.
+//  - GZ34 law: the Mullard fit shared with TweedPowerSupply.
 //
 // Numerics: trapezoidal companions for all four capacitors and the choke.
 // The linear ladder B/C/D/choke is eliminated exactly, leaving one scalar
@@ -92,8 +92,8 @@ public:
         converged_ = false;
         double lo = -1.0e4, hi = 1.0e4;
         for (int it = 0; it < 40; ++it) {
-            const auto d1 = BassmanPowerSupply::gz34Anode(ac - a, params_.windingResistance);
-            const auto d2 = BassmanPowerSupply::gz34Anode(-ac - a, params_.windingResistance);
+            const auto d1 = TweedPowerSupply::gz34Anode(ac - a, params_.windingResistance);
+            const auto d2 = TweedPowerSupply::gz34Anode(-ac - a, params_.windingResistance);
             const double f = gA * a - hA + iLbase + iLslope * a + load.plate - d1.current - d2.current;
             if (f > 0) hi = std::min(hi, a); else lo = std::max(lo, a);
             const double df = gA + iLslope + d1.conductance + d2.conductance;

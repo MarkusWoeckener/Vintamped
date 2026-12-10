@@ -8,7 +8,7 @@ assumptions referred to the 8 R tap, 8 R resistive load. Rails are frozen
 (supply capacitors set to 2 F in the model, the model's rails fed as ideal
 sources to SPICE), drive is the hybrid input (sine through R9 220k into the mixer).
 
-Steps: `run_model -1 x` dumps `ge12ax7.tbl`; `run_model <amp> cpp<amp>.txt`;
+Steps: `run_model -1 x` dumps `data_sheet_12ax7.tbl`; `run_model <amp> cpp<amp>.txt`;
 `python3 make_netlist.py <amp> cpp<amp>.txt <amp>`; switch the netlist to
 `reltol=1e-4 method=gear` (trap stalls at t=0); `ngspice -b ac30_<amp>.cir`;
 `python3 compare.py <amp>`.

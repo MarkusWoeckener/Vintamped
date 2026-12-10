@@ -3,8 +3,8 @@
 #include "WDFNode.h"
 #include "WDFLinear.h"
 #include "WDFAdaptors.h"
-#include "GE12AY7Table.h"
-#include "GE12AX7Table.h"
+#include "DataSheet12AY7Table.h"
+#include "DataSheet12AX7Table.h"
 #include "TriodeKorenParameters.h"
 #include "TriodeKorenSmooth.h"
 #include "TriodeTableC1.h"
@@ -46,8 +46,8 @@ public:
     };
 
     static void fillTable(TableData& data, const TriodeKorenParameters& p) noexcept {
-        if (p.useGE12AY7) { data.table = ge12ay7::table; return; }
-        if (p.useGE12AX7) { data.table = ge12ax7::table; return; }
+        if (p.useDataSheet12AY7) { data.table = data_sheet_12ay7::table; return; }
+        if (p.useDataSheet12AX7) { data.table = data_sheet_12ax7::table; return; }
         const float dVgk = (MAX_VGK - MIN_VGK) / static_cast<float>(NUM_VGK - 1);
         const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
         for (size_t i = 0; i < NUM_VGK; ++i) {
@@ -79,10 +79,10 @@ public:
         return *s_table;
     }
 
-    static const TableData& getSharedTableGE12AX7() noexcept {
+    static const TableData& getSharedTableDataSheet12AX7() noexcept {
         static const auto data = []() {
             auto t = std::make_unique<TableData>();
-            fillTable(*t, makeGE12AX7Params());
+            fillTable(*t, makeDataSheet12AX7Params());
             return t;
         }();
         return *data;
@@ -103,12 +103,12 @@ public:
     explicit Triode2DLUT(const TriodeKorenParameters& params)
         : params_(params), smooth_(params)
     {
-        if (params.useGE12AY7) c1_ = &TriodeTableC1::shared(ge12ay7::table);
-        else if (params.useGE12AX7) c1_ = &TriodeTableC1::shared(ge12ax7::table);
+        if (params.useDataSheet12AY7) c1_ = &TriodeTableC1::shared(data_sheet_12ay7::table);
+        else if (params.useDataSheet12AX7) c1_ = &TriodeTableC1::shared(data_sheet_12ax7::table);
         const auto p12AX7 = make12AX7Params();
         const auto p12AY7 = make12AY7Params();
         auto isClose = [](const TriodeKorenParameters& a, const TriodeKorenParameters& b) noexcept {
-            return a.useGE12AY7 == b.useGE12AY7 && a.useGE12AX7 == b.useGE12AX7 &&
+            return a.useDataSheet12AY7 == b.useDataSheet12AY7 && a.useDataSheet12AX7 == b.useDataSheet12AX7 &&
                    std::abs(a.mu - b.mu) < 1e-3f &&
                    std::abs(a.Ex - b.Ex) < 1e-3f &&
                    std::abs(a.Kg - b.Kg) < 1e-1f &&
@@ -116,8 +116,8 @@ public:
                    std::abs(a.Kvb - b.Kvb) < 1e-1f;
         };
 
-        if (params.useGE12AX7 && !params.useGE12AY7) {
-            pTable_ = &getSharedTableGE12AX7();
+        if (params.useDataSheet12AX7 && !params.useDataSheet12AY7) {
+            pTable_ = &getSharedTableDataSheet12AX7();
         } else if (isClose(params, p12AX7)) {
             pTable_ = &getSharedTable12AX7();
         } else if (isClose(params, p12AY7)) {
@@ -136,9 +136,9 @@ public:
      * @brief Analytical calculation of Koren 12AX7 anode current Ia(Vgk, Vpk).
      */
     [[nodiscard]] static inline float computeAnalyticalIa(float vgk, float vpk, const TriodeKorenParameters& p) noexcept {
-        if (p.useGE12AY7 || p.useGE12AX7) {
+        if (p.useDataSheet12AY7 || p.useDataSheet12AX7) {
             double ia, gm, gp;
-            lookupManufacturer(vgk, vpk, p.useGE12AY7 ? ge12ay7::table : ge12ax7::table, ia, gm, gp);
+            lookupManufacturer(vgk, vpk, p.useDataSheet12AY7 ? data_sheet_12ay7::table : data_sheet_12ax7::table, ia, gm, gp);
             return static_cast<float>(ia);
         }
         if (vpk <= 0.0f) {
@@ -248,7 +248,7 @@ private:
         const float dVpk = (MAX_VPK - MIN_VPK) / static_cast<float>(NUM_VPK - 1);
         invDVgk_ = 1.0f / dVgk;
         invDVpk_ = 1.0f / dVpk;
-        const bool manufacturer = params_.useGE12AY7 || params_.useGE12AX7;
+        const bool manufacturer = params_.useDataSheet12AY7 || params_.useDataSheet12AX7;
         invGDouble_ = manufacturer ? double(NUM_VGK - 1) / (MAX_VGK - MIN_VGK) : double(invDVgk_);
         invPDouble_ = manufacturer ? double(NUM_VPK - 1) / (MAX_VPK - MIN_VPK) : double(invDVpk_);
         invGP_ = invGDouble_ * invPDouble_;

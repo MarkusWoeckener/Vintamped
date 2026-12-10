@@ -9,8 +9,8 @@ The archived PDF and image overlays are in the Codex task
 
 ## Reproduction and API
 Run `python docs/reference-data/ge12ay7/generate.py` using the versions in
-requirements.txt. This generates `src/dsp/wdf/GE12AY7Table.h` and validation.json.
-The header exports `dsp::wdf::ge12ay7::table`, a constexpr256x256 nested
+requirements.txt. This generates `src/dsp/wdf/DataSheet12AY7Table.h` and validation.json.
+The header exports `dsp::wdf::data_sheet_12ay7::table`, a constexpr256x256 nested
 std::array of float currents in AMPERES. Rows span Vgk=-30..6V, columns span
 Vpk=0..500V, both inclusive and uniform. Runtime has no Python/SciPy dependency.
 The header is frozen after the generator assertions pass; regeneration should

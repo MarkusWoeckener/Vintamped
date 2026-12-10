@@ -12,24 +12,24 @@ struct TriodeKorenParameters {
     float Kg = 1060.0f;      // Koren parameter Kg (anode current scale)
     float Ex = 1.4f;         // Exponent (approx. 1.4)
     float Rg0 = 1000.0f;     // Grid conduction resistance parameter (Ohms)
-    bool useGE12AY7 = false; // Nominal manufacturer curve table instead of Koren law
-    bool useGE12AX7 = false; // Explicitly selected per calibrated circuit
+    bool useDataSheet12AY7 = false; // Nominal manufacturer curve table instead of Koren law
+    bool useDataSheet12AX7 = false; // Explicitly selected per calibrated circuit
 };
 
 inline TriodeKorenParameters make12AX7Params() noexcept {
     return TriodeKorenParameters{ 100.0f, 600.0f, 300.0f, 1060.0f, 1.4f, 1000.0f };
 }
 
-inline TriodeKorenParameters makeGE12AX7Params() noexcept {
+inline TriodeKorenParameters makeDataSheet12AX7Params() noexcept {
     auto p = make12AX7Params();
-    p.useGE12AX7 = true;
+    p.useDataSheet12AX7 = true;
     return p;
 }
 
 inline TriodeKorenParameters make12AY7Params() noexcept {
     // GE 12AY7 nominal plate curves. Grid conduction remains a declared approximation.
     auto p = TriodeKorenParameters{};
-    p.useGE12AY7 = true;
+    p.useDataSheet12AY7 = true;
     return p;
 }
 

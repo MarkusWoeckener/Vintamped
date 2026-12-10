@@ -1,10 +1,10 @@
-#include "dsp/wdf/TungSol5881Fast.h"
+#include "dsp/wdf/Tube5881Fast.h"
 #include <iostream>
 #include <cmath>
 #include <chrono>
 #include <cstdint>
-using Fast=dsp::wdf::TungSol5881Fast;
-using Ref=dsp::wdf::TungSol5881;
+using Fast=dsp::wdf::Tube5881Fast;
+using Ref=dsp::wdf::Tube5881;
 int main(){auto t=std::chrono::steady_clock::now();Fast::prepare();std::cout<<"prepare_seconds "<<std::chrono::duration<double>(std::chrono::steady_clock::now()-t).count()<<std::endl;
  uint32_t seed=1234567;auto rnd=[&](){seed=1664525*seed+1013904223;return double(seed)/4294967296.;};
  int failed=0;double ma=0,ms=0,mratio=0;double worst[6]{};

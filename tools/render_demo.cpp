@@ -248,33 +248,33 @@ int main(int argc, char* argv[]) {
     // 2. Define Rig Presets
     const std::array<PresetConfig, 5> presets = {{
         {
-            dsp::circuits::RigPreset::Bluesbreaker62,
-            "1962 Marshall Bluesbreaker (JTM45 + KT66 + GZ34)",
-            "output_bluesbreaker62.wav",
+            dsp::circuits::RigPreset::BritKT66_62,
+            "Brit KT66 Tremolo '62 (KT66 + GZ34)",
+            "output_brit_kt66_62.wav",
             "Rich creamy tube overdrive with dynamic GZ34 rectifier sag and KT66 warmth"
         },
         {
             dsp::circuits::RigPreset::Tweed59,
-            "1959 Fender 5F6-A Tweed Bassman (6L6 Push-Pull)",
+            "Tweed '59 4x10 5F6-A (6L6 Push-Pull)",
             "output_tweed59.wav",
             "Organic touch-sensitive crunch with natural cathode-follower dynamics and 6L6 punch"
         },
         {
             dsp::circuits::RigPreset::Blackface65,
-            "1965 Fender Deluxe Reverb AB763 (6V6 + Bright Cap)",
+            "Blackface '65 Reverb AB763 (6V6 + Bright Cap)",
             "output_blackface65.wav",
             "Pristine glassy clean headroom with 120pF bright-cap sparkle and tight 6V6 response"
         },
         {
-            dsp::circuits::RigPreset::JCM800HighGain,
-            "1981 Marshall JCM800 2203 (10k Cold Clipper + EL34)",
-            "output_jcm800.wav",
+            dsp::circuits::RigPreset::BritLeadHighGain,
+            "Brit Lead '81 (10k Cold Clipper + EL34)",
+            "output_brit_lead.wav",
             "Aggressive high-gain crunch, asymmetric cold-clipper bite, and stiff EL34 power delivery"
         },
         {
-            dsp::circuits::RigPreset::AC30Chime,
-            "1963 Vox AC30 Top Boost (Class-A EL84 + Zero-NFB)",
-            "output_ac30.wav",
+            dsp::circuits::RigPreset::ClassA30Chime,
+            "Class-A 30 Treble '63 (Class-A EL84 + Zero-NFB)",
+            "output_class_a30.wav",
             "Signature British harmonic chime, open zero-NFB dynamics, and passive Cut control"
         }
     }};

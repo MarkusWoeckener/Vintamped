@@ -59,7 +59,7 @@ current in both variables across all65536float entries, all held-out errors
 <=max(10percent,20microamp), and both primary nominal points (Ia5percent,gm/rp10percent).
 It validates the actual float32 table and production-style float reciprocal cell
 coordinates, not just a plotting function. The generated header is
-`src/dsp/wdf/GE12AX7Table.h`, namespace `dsp::wdf::ge12ax7::table`.
+`src/dsp/wdf/DataSheet12AX7Table.h`, namespace `dsp::wdf::data_sheet_12ax7::table`.
 
 Current compiled-header results:
 
@@ -78,10 +78,10 @@ points: maximum18.012microamp (14.94percent) error, within the stated20microamp
 reading allowance. `validation.json` contains every prediction, versions and hashes.
 Compiled check evidence: task/work/bassman-20261101/pi/ax7-table-check.cpp/.txt.
 
-Integration since0.9.16 explicitly selects makeGE12AX7Params for Bassman V2 and
-PhaseInverterBassman only. Other amplifiers retain their existing device model;
+Integration since0.9.16 explicitly selects makeDataSheet12AX7Params for Bassman V2 and
+PhaseInverterTweed only. Other amplifiers retain their existing device model;
 make12AX7Params has not been switched globally. Production lookup checks live in
-tests/test_12ax7_curves.cpp, and tests/test_bassman_pi.cpp compares the integrated
+tests/test_12ax7_curves.cpp, and tests/test_tweed_pi.cpp compares the integrated
 PI against independent full nodal DC/transient/AC solutions. Delivery and host
 measurement details are recorded in docs/releases/0.9.16.md.
 

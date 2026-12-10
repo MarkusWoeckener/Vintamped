@@ -231,7 +231,7 @@ void testEndToEndRig() {
     preamp.prepare(sampleRate);
 
     // 2. Tone Stack (FMV Marshall JCM800 Style)
-    dsp::circuits::ToneStack toneStack{ dsp::circuits::ToneStackType::Marshall };
+    dsp::circuits::ToneStack toneStack{ dsp::circuits::ToneStackType::Brit };
     toneStack.prepare(sampleRate);
     toneStack.setBass(0.7f);
     toneStack.setMiddle(0.6f);

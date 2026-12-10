@@ -30,7 +30,7 @@
 
 ### Speaker & Akustik
 * **Klippel Non-linear Speaker:** Physikalische Simulation von Auslenkung $x$, Membran-Nichtlinearität $K_{ms}(x)$ und Gegeninduktion (Back-EMF) zurück in den Amp.
-* **Cabinet responses:** Alle sechs Werks-Boxen sind dokumentierte Herstellerkurven-Proxys (Mono, Minimalphase, Generierung zur Laufzeit in Host-Rate), keine Mikrofon-, Gehäuse- oder Raummessung. Tweed4x10 = Jensen P10Q (docs/reference-data/bassman-cabinet), Bluesbreaker2x12Alnico = Celestion Blue mit angenäherter offener Abstrahlung (docs/reference-data/bluesbreaker-source-audit.md), Deluxe1x12 = Jensen C12N 8 Ω, Greenback4x12 = Celestion G12M Greenback, BlueAlnico2x12 = Celestion Blue, Vintage30_4x12 = Celestion Vintage 30 (je docs/reference-data/{deluxe,greenback,blue-alnico,v30}-cabinet/README.md; Entscheidung #19, Umsetzung #20/#21).
+* **Cabinet responses:** Alle sechs Werks-Boxen sind dokumentierte Herstellerkurven-Proxys (Mono, Minimalphase, Generierung zur Laufzeit in Host-Rate), keine Mikrofon-, Gehäuse- oder Raummessung. Tweed4x10 = Jensen P10Q (docs/reference-data/bassman-cabinet), Bluesbreaker2x12Alnico = Celestion Blue mit angenäherter offener Abstrahlung (docs/reference-data/bluesbreaker-source-audit.md), Blackface1x12 = Jensen C12N 8 Ω, Brit25W4x12 = Celestion G12M Greenback, BlueAlnico2x12 = Celestion Blue, Brit60W4x12 = Celestion Vintage 30 (je docs/reference-data/{deluxe,greenback,blue-alnico,v30}-cabinet/README.md; Entscheidung #19, Umsetzung #20/#21).
 * **Custom IR Loader:** Dynamische Einbindung externer WAV-Impulsantworten zur Laufzeit.
 
 ### Plugin Integration

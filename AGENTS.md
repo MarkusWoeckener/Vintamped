@@ -15,7 +15,7 @@ GitHub Actions is paused; the CI gate is run locally. See `docs/agents/ci.md`.
 Single-context layout (`CONTEXT.md` + `docs/adr/` at root). See `docs/agents/domain.md`.
 
 ## Deployment & Binary Destinations (Zwingend nach jedem Build)
-Nach dem Bauen von `WDFGuitarRig_All` müssen die VST3- und Standalone-Dateien ausnahmslos an folgende 4 Zielorte synchronisiert werden:
+Nach dem Bauen von `Vintamped_All` müssen die VST3- und Standalone-Dateien ausnahmslos an folgende 4 Zielorte synchronisiert werden:
 1. `D:\Audio\VST-Plugins\` (`Vintamped.vst3` Bundle)
 2. `D:\Audio\VST-Plugins\VST3\` (`Vintamped.vst3` Bundle)
 3. `C:\Program Files\Common Files\VST3\` (`Vintamped.vst3` Bundle)

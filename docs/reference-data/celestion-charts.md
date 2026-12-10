@@ -35,5 +35,5 @@ Keep local copies under a name ending in `-chart-original.jpg`; `.gitignore` exc
 | Celestion Blue | https://celestion.com/wp-content/uploads/2019/09/T4427-Celestion-Blue-copy.jpg | not recorded | not recorded (digitized before hashes were kept) |
 
 If a hash no longer matches, Celestion has replaced the chart: re-digitize with
-`tools/digitize_celestion_chart.py` and check the cabinet tests before trusting the
+`tools/digitize_speaker_chart.py` and check the cabinet tests before trusting the
 old CSV.

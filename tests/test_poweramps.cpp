@@ -5,8 +5,8 @@
 #include "dsp/circuits/poweramps/PowerampEL84.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 
-#include "dsp/circuits/pedals/TubeScreamerTS9.h"
-#include "dsp/circuits/preamps/JCM800Preamp.h"
+#include "dsp/circuits/pedals/GreenOD9.h"
+#include "dsp/circuits/preamps/BritLeadPreamp.h"
 #include "dsp/speaker/KlippelModel.h"
 #include "dsp/speaker/ConeBreakup.h"
 #include "dsp/convolver/PartitionedConvolver.h"
@@ -307,25 +307,25 @@ void testKT66vsEL34Harmonics() {
 // =============================================================================
 // Test 4: Vox AC30 EL84 Class-A Zero-NFB Dynamikverhalten
 // =============================================================================
-void testVoxAC30DynamicBehavior() {
+void testClassA30DynamicBehavior() {
     std::cout << "\n=== Test 4: Vox AC30 EL84 Class-A Zero-NFB Dynamics & Cut ===\n";
 
     constexpr double sampleRate = 48000.0;
-    dsp::circuits::poweramps::PowerampEL84 ac30;
-    ac30.prepare(sampleRate);
-    ac30.setMaster(1.0f);
-    ac30.setCut(0.0f);
+    dsp::circuits::poweramps::PowerampEL84 classA30;
+    classA30.prepare(sampleRate);
+    classA30.setMaster(1.0f);
+    classA30.setCut(0.0f);
 
-    const float vkIdle = ac30.getCathodeVoltage();
+    const float vkIdle = classA30.getCathodeVoltage();
 
     // Heavy sustained signal (150 ms = 7200 samples)
     constexpr int heavySamples = 7200;
     for (int i = 0; i < heavySamples; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
-        (void)ac30.processSample(2.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t)));
+        (void)classA30.processSample(2.0f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t)));
     }
 
-    const float vkDriven = ac30.getCathodeVoltage();
+    const float vkDriven = classA30.getCathodeVoltage();
     const float biasShift = vkDriven - vkIdle;
 
     std::ostringstream msg1;
@@ -337,13 +337,13 @@ void testVoxAC30DynamicBehavior() {
     reportResult("Vox AC30 Class-A Dynamic Cathode Bias Shift", passedBias, msg1.str());
 
     // Cut Control Test (5 kHz damping)
-    ac30.reset();
-    ac30.setCut(0.0f);
-    const double respOpen = measureFourierResponse(ac30, 5000.0, sampleRate, 0.05f);
+    classA30.reset();
+    classA30.setCut(0.0f);
+    const double respOpen = measureFourierResponse(classA30, 5000.0, sampleRate, 0.05f);
 
-    ac30.reset();
-    ac30.setCut(1.0f);
-    const double respCut = measureFourierResponse(ac30, 5000.0, sampleRate, 0.05f);
+    classA30.reset();
+    classA30.setCut(1.0f);
+    const double respCut = measureFourierResponse(classA30, 5000.0, sampleRate, 0.05f);
 
     const double cutDampingDb = 20.0 * std::log10((respOpen + 1e-9) / (respCut + 1e-9));
 
@@ -429,8 +429,8 @@ void testFullChainIntegration() {
     constexpr double sampleRate = 48000.0;
 
     // Signal chain components:
-    dsp::circuits::pedals::TubeScreamerTS9 pedal;
-    dsp::circuits::preamps::JCM800Preamp preamp;
+    dsp::circuits::pedals::GreenOD9 pedal;
+    dsp::circuits::preamps::BritLeadPreamp preamp;
     dsp::circuits::poweramps::PowerampEL34 poweramp;
     dsp::speaker::KlippelModel speaker;
     dsp::speaker::ConeBreakup breakup;
@@ -570,7 +570,7 @@ void testPoweramp6L6Tweed() {
     // Settled, coherent 1-second windows contain exactly440cycles. The old
     // rounded ten-period window and unsupported THD>5% floor mixed leakage,
     // startup and a guessed hardware target. Verify nonlinear behavior here;
-    // component/KCL accuracy is checked independently in test_bassman_pi.cpp.
+    // component/KCL accuracy is checked independently in test_tweed_pi.cpp.
     double gain[2]{}, harmonicRatio[2]{}; bool stable=true;
     for(int level=0;level<2;++level) {
         const float amplitude=level==0 ? .05f : 10.f;
@@ -602,7 +602,7 @@ void testPoweramp6L6Tweed() {
 // =============================================================================
 // Test 8: JTM45 PI-Rail Sag Coupling & Single Grid Voltage Transfer
 // =============================================================================
-void testJTM45PIRailSagAndKT66SingleGridTransfer() {
+void testBritKT66PIRailSagAndKT66SingleGridTransfer() {
     std::cout << "\n=== Test 8: JTM45 PI Rail Sag Coupling & Exact Grid Voltage Transfer ===\n";
 
     dsp::circuits::poweramps::PowerampKT66 amp;
@@ -663,7 +663,7 @@ void testJTM45PIRailSagAndKT66SingleGridTransfer() {
 // =============================================================================
 // Test 9: JCM800 2203 4x EL34 Quiescent Current Baseline & Silence Supply Invariance
 // =============================================================================
-// Since #43 the 2203 runs on the drawn HT supply (JCM800PowerSupply): the anode
+// Since #43 the 2203 runs on the drawn HT supply (BritLeadPowerSupply): the anode
 // node carries 100 Hz bridge ripple, so the former "B+ = 460 V, sag < 10 mV"
 // check of the sag envelope no longer applies. Checked instead over 1 s of
 // silence: idle current per valve = the bias set point (kIdleAnodeCurrent),
@@ -715,11 +715,11 @@ int main() {
     testPhaseInverter();
     testTubeRectifierSag();
     testKT66vsEL34Harmonics();
-    testVoxAC30DynamicBehavior();
+    testClassA30DynamicBehavior();
     testNFBPresenceResonanceAndBackEMF();
     testFullChainIntegration();
     testPoweramp6L6Tweed();
-    testJTM45PIRailSagAndKT66SingleGridTransfer();
+    testBritKT66PIRailSagAndKT66SingleGridTransfer();
     testEL34IdleSilenceSag();
 
     std::cout << "\n====================================================\n";

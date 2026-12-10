@@ -1,6 +1,6 @@
 # Original Bassman power/bias supply implementation
 
-2026-11-01. New `BassmanPowerSupply.h` and `test_bassman_supply.cpp` frozen after `results.txt` passed. Parent owns amplifier integration and delivery.
+2026-11-01. New `TweedPowerSupply.h` and `test_tweed_supply.cpp` frozen after `results.txt` passed. Parent owns amplifier integration and delivery.
 
 ## Implemented topology and boundaries
 

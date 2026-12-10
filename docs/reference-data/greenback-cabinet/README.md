@@ -1,4 +1,4 @@
-# Greenback4x12: Celestion G12M Greenback manufacturer-curve proxy (#21)
+# Brit25W4x12: Celestion G12M Greenback manufacturer-curve proxy (#21)
 
 Same method, generator and limits as `../v30-cabinet/README.md`: one driver's
 published 8-ohm on-axis response, minimum phase, no microphone or 4x12 enclosure.
@@ -13,6 +13,6 @@ published 8-ohm on-axis response, minimum phase, no microphone or 4x12 enclosure
 - Digitized trace: `chart-trace.csv`; CSV: `celestion-g12m-greenback-8ohm-response.csv`.
 - Output gain 3.8348940 (former synthetic Greenback, left channel, 1 kHz, 48 kHz).
 - Validation 2026-12-08: max 0.167 dB (80–8k), 0.241 dB (40–18k), spread 0.022 dB.
-- No factory preset uses Greenback4x12 today; it is selectable as cabinet.
+- No factory preset uses Brit25W4x12 today; it is selectable as cabinet.
 
 The chart image itself is not stored here (Celestion terms of use); see `../celestion-charts.md`.

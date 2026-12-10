@@ -2,8 +2,8 @@
 
 #include "PowerampBase.h"
 #include "PowerampEL34.h"
-#include "PhaseInverterJCM800.h"
-#include "NFBNetworkJCM800.h"
+#include "PhaseInverterBritLead.h"
+#include "NFBNetworkBritLead.h"
 #include "OutputTransformerFluxCore.h"
 #include <algorithm>
 #include <cmath>
@@ -76,7 +76,7 @@ public:
     static constexpr float kFullPowerSagVolts = 60.0f;    // [AB]
     static constexpr float kReservoirCapacitance = 100.0e-6f; // [AB]
     // Rise of total EL34 supply current (anode + screen, both tubes) above idle
-    // at full output, measured on this model (tests/test_jcm800_2204.cpp).
+    // at full output, measured on this model (tests/test_brit_lead_2204.cpp).
     static constexpr float kFullPowerCurrentRise = 0.180f;
     static constexpr float kSourceResistance = kFullPowerSagVolts / kFullPowerCurrentRise; // ~333 Ohm
     static constexpr float kSagTau = kSourceResistance * kReservoirCapacitance;          // ~33 ms
@@ -209,11 +209,11 @@ public:
     }
 
     // Diagnostics / sub-component access
-    [[nodiscard]] const PhaseInverterJCM800& getPhaseInverter() const noexcept { return phaseInverter_; }
+    [[nodiscard]] const PhaseInverterBritLead& getPhaseInverter() const noexcept { return phaseInverter_; }
     [[nodiscard]] const PowerSupplySag& getSag() const noexcept { return sag_; }
     [[nodiscard]] const OutputTransformerFluxCore& getTransformer() const noexcept { return transformer_; }
-    [[nodiscard]] const NFBNetworkJCM800& getNFB() const noexcept { return nfb_; }
-    [[nodiscard]] NFBNetworkJCM800& getNFB() noexcept { return nfb_; }
+    [[nodiscard]] const NFBNetworkBritLead& getNFB() const noexcept { return nfb_; }
+    [[nodiscard]] NFBNetworkBritLead& getNFB() noexcept { return nfb_; }
     [[nodiscard]] inline float getVnfb() const noexcept { return prevVnfb_; }
     [[nodiscard]] const EL34BranchResult& getLastBranch1() const noexcept { return lastBranch1_; }
     [[nodiscard]] const EL34BranchResult& getLastBranch2() const noexcept { return lastBranch2_; }
@@ -241,10 +241,10 @@ private:
     PowerampEL34::EL34BranchCache cache1_{};
     PowerampEL34::EL34BranchCache cache2_{};
 
-    PhaseInverterJCM800 phaseInverter_;
+    PhaseInverterBritLead phaseInverter_;
     PowerSupplySag sag_{kNominalBPlus, kSagHeadroom * kFullPowerSagVolts / kNominalBPlus, kSagTau, kSagTau};
     OutputTransformerFluxCore transformer_{kPrimaryImpedance, 8.0f, kPrimaryInductance, coreKneeFluxLinkage()};
-    NFBNetworkJCM800 nfb_;
+    NFBNetworkBritLead nfb_;
 };
 
 } // namespace dsp::circuits::poweramps

@@ -1,9 +1,9 @@
 #include "dsp/circuits/preamps/CathodeFollower.h"
-#include "dsp/circuits/preamps/BluesbreakerPreamp.h"
-#include "dsp/circuits/preamps/JCM800Preamp.h"
-#include "dsp/circuits/preamps/BassmanPreamp.h"
+#include "dsp/circuits/preamps/BritKT66Preamp.h"
+#include "dsp/circuits/preamps/BritLeadPreamp.h"
+#include "dsp/circuits/preamps/TweedPreamp.h"
 #include "dsp/circuits/preamps/BlackfacePreamp.h"
-#include "dsp/circuits/preamps/AC30Preamp.h"
+#include "dsp/circuits/preamps/ClassA30Preamp.h"
 
 #include "dsp/circuits/ToneStack.h"
 #include "dsp/speaker/KlippelModel.h"
@@ -187,10 +187,10 @@ void testCathodeFollower() {
 // =============================================================================
 // Test 2: Marshall JTM45 / 1962 Bluesbreaker Preamp
 // =============================================================================
-void testBluesbreakerPreamp() {
+void testBritKT66Preamp() {
     std::cout << "\n=== Test 2: Marshall JTM45 / 1962 Bluesbreaker Preamp ===\n";
 
-    dsp::circuits::preamps::BluesbreakerPreamp bb;
+    dsp::circuits::preamps::BritKT66Preamp bb;
     constexpr double sampleRate = 48000.0;
     bb.prepare(sampleRate);
 
@@ -285,31 +285,31 @@ void testBluesbreakerPreamp() {
 // =============================================================================
 // Test 3: Marshall JCM800 2203 Cold-Clipper Asymmetry & k2 Dominance
 // =============================================================================
-void testJCM800ColdClipper() {
+void testBritLeadColdClipper() {
     std::cout << "\n=== Test 3: Marshall JCM800 2203 Cold-Clipper ===\n";
 
-    dsp::circuits::preamps::JCM800Preamp jcm;
+    dsp::circuits::preamps::BritLeadPreamp britLead;
     constexpr double sampleRate = 48000.0;
-    jcm.prepare(sampleRate);
-    jcm.setPreampGain(0.85f);
-    jcm.setMasterVolume(0.8f);
-    jcm.setTreble(0.5f);
-    jcm.setMiddle(0.5f);
-    jcm.setBass(0.5f);
+    britLead.prepare(sampleRate);
+    britLead.setPreampGain(0.85f);
+    britLead.setMasterVolume(0.8f);
+    britLead.setTreble(0.5f);
+    britLead.setMiddle(0.5f);
+    britLead.setBass(0.5f);
 
     constexpr int warmup = 20000;
     constexpr int numSamples = 9600;
 
     for (int i = 0; i < warmup; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
-        (void)jcm.processSample(0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
+        (void)britLead.processSample(0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t)));
     }
 
     std::vector<float> signal(numSamples);
     for (int i = 0; i < numSamples; ++i) {
         const double t = static_cast<double>(warmup + i) / sampleRate;
         const float in = 0.08f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 1000.0 * t));
-        signal[i] = jcm.processSample(in);
+        signal[i] = britLead.processSample(in);
     }
 
     const auto harm = analyzeHarmonics(signal, 1000.0, sampleRate, 10);
@@ -331,15 +331,15 @@ void testJCM800ColdClipper() {
                  passedAsym && passedK2, msg.str());
 
     // Test 3b: Pre-Gain 470k || 470pF Treble-Peaker Network and 1000pF Bright-Cap
-    jcm.reset();
-    jcm.setPreampGain(0.3f); // Reduced gain setting where Treble Peaker & Bright Cap provide typical Marshall Lead Bite
-    jcm.setMasterVolume(0.8f);
-    jcm.setTreble(0.5f);
-    jcm.setMiddle(0.5f);
-    jcm.setBass(0.5f);
+    britLead.reset();
+    britLead.setPreampGain(0.3f); // Reduced gain setting where Treble Peaker & Bright Cap provide typical Marshall Lead Bite
+    britLead.setMasterVolume(0.8f);
+    britLead.setTreble(0.5f);
+    britLead.setMiddle(0.5f);
+    britLead.setBass(0.5f);
 
-    const double respTreble = measureFourierResponse(jcm, 4000.0, sampleRate, 0.005f);
-    const double respBass = measureFourierResponse(jcm, 200.0, sampleRate, 0.005f);
+    const double respTreble = measureFourierResponse(britLead, 4000.0, sampleRate, 0.005f);
+    const double respBass = measureFourierResponse(britLead, 200.0, sampleRate, 0.005f);
     const double trebleBoostDb = 20.0 * std::log10((respTreble + 1e-9) / (respBass + 1e-9));
 
     std::ostringstream msgPeaker;
@@ -350,9 +350,9 @@ void testJCM800ColdClipper() {
     reportResult("JCM800 2203 Pre-Gain Treble Peaker & Bright Cap Lead Bite", peakerPassed, msgPeaker.str());
 
     // Test 3c: Galvanic DC-Coupling V2a/V2b Operating Point & Grid Conduction
-    const float vp2a = jcm.getV2aPlateVoltage();
-    const float vk2b = jcm.getV2bCathodeVoltage();
-    const float ig2b = jcm.getV2bGridCurrent();
+    const float vp2a = britLead.getV2aPlateVoltage();
+    const float vk2b = britLead.getV2bCathodeVoltage();
+    const float ig2b = britLead.getV2bGridCurrent();
 
     std::ostringstream msgDc;
     msgDc << "DC Operating Points: V2a Vp = " << std::fixed << std::setprecision(1) << vp2a
@@ -366,32 +366,32 @@ void testJCM800ColdClipper() {
 // =============================================================================
 // Test 4: Fender 5F6-A Tweed Bassman Preamp
 // =============================================================================
-void testBassmanPreamp() {
+void testTweedPreamp() {
     std::cout << "\n=== Test 4: Fender 5F6-A Tweed Bassman Preamp ===\n";
 
-    dsp::circuits::preamps::BassmanPreamp bassman;
+    dsp::circuits::preamps::TweedPreamp tweed;
     constexpr double sampleRate = 48000.0;
-    bassman.prepare(sampleRate);
-    bassman.setVolume(0.3f);
+    tweed.prepare(sampleRate);
+    tweed.setVolume(0.3f);
 
     // Test 1: Treble EQ response at 4 kHz
-    bassman.setTreble(0.99f);
-    bassman.setBass(0.5f);
-    bassman.setMiddle(0.5f);
-    const double respTrebleHigh = measureFourierResponse(bassman, 4000.0, sampleRate, 0.001f);
+    tweed.setTreble(0.99f);
+    tweed.setBass(0.5f);
+    tweed.setMiddle(0.5f);
+    const double respTrebleHigh = measureFourierResponse(tweed, 4000.0, sampleRate, 0.001f);
 
-    bassman.setTreble(0.01f);
-    const double respTrebleLow = measureFourierResponse(bassman, 4000.0, sampleRate, 0.001f);
+    tweed.setTreble(0.01f);
+    const double respTrebleLow = measureFourierResponse(tweed, 4000.0, sampleRate, 0.001f);
 
     const double trebleBoostDb = 20.0 * std::log10((respTrebleHigh + 1e-9) / (respTrebleLow + 1e-9));
 
     // Test 2: Bass EQ response at 80 Hz
-    bassman.setTreble(0.5f);
-    bassman.setBass(0.99f);
-    const double respBassHigh = measureFourierResponse(bassman, 80.0, sampleRate, 0.001f);
+    tweed.setTreble(0.5f);
+    tweed.setBass(0.99f);
+    const double respBassHigh = measureFourierResponse(tweed, 80.0, sampleRate, 0.001f);
 
-    bassman.setBass(0.01f);
-    const double respBassLow = measureFourierResponse(bassman, 80.0, sampleRate, 0.001f);
+    tweed.setBass(0.01f);
+    const double respBassLow = measureFourierResponse(tweed, 80.0, sampleRate, 0.001f);
 
     const double bassBoostDb = 20.0 * std::log10((respBassHigh + 1e-9) / (respBassLow + 1e-9));
 
@@ -403,19 +403,19 @@ void testBassmanPreamp() {
     reportResult("Fender 5F6-A Bassman Tone Stack & Preamp Transfer Behavior", passed, msg.str());
 
     // Test 3: Physical Tweed Grid Conduction Compression (V2a/V2b direct coupling)
-    bassman.setVolume(0.8f);
-    bassman.setTreble(0.5f);
-    bassman.setBass(0.5f);
-    bassman.setMiddle(0.5f);
-    bassman.reset();
+    tweed.setVolume(0.8f);
+    tweed.setTreble(0.5f);
+    tweed.setBass(0.5f);
+    tweed.setMiddle(0.5f);
+    tweed.reset();
 
     constexpr int kLen = 4800;
     float maxGridCurrent = 0.0f;
     for (int i = 0; i < kLen; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
         const float in = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
-        (void)bassman.processSample(in);
-        maxGridCurrent = std::max(maxGridCurrent, bassman.getV2bGridCurrent());
+        (void)tweed.processSample(in);
+        maxGridCurrent = std::max(maxGridCurrent, tweed.getV2bGridCurrent());
     }
 
     std::ostringstream msgComp;
@@ -460,22 +460,22 @@ void testBlackfaceBrightCap() {
 // =============================================================================
 // Test 6: Vox AC30 Top Boost & Cut Control
 // =============================================================================
-void testVoxAC30CutControl() {
+void testClassA30CutControl() {
     std::cout << "\n=== Test 6: Vox AC30 Top Boost & Cut Control ===\n";
 
-    dsp::circuits::preamps::AC30Preamp ac30;
+    dsp::circuits::preamps::ClassA30Preamp classA30;
     constexpr double sampleRate = 48000.0;
-    ac30.prepare(sampleRate);
-    ac30.setGain(0.3f);
-    ac30.setTreble(0.5f);
-    ac30.setBass(0.5f);
+    classA30.prepare(sampleRate);
+    classA30.setGain(0.3f);
+    classA30.setTreble(0.5f);
+    classA30.setBass(0.5f);
 
     // Measure high-frequency response at 5 kHz with Cut = 0.0 (Wide Open) vs Cut = 1.0 (Max Cut)
-    ac30.setCut(0.0f);
-    const double respBright = measureFourierResponse(ac30, 5000.0, sampleRate, 0.001f);
+    classA30.setCut(0.0f);
+    const double respBright = measureFourierResponse(classA30, 5000.0, sampleRate, 0.001f);
 
-    ac30.setCut(1.0f);
-    const double respCut = measureFourierResponse(ac30, 5000.0, sampleRate, 0.001f);
+    classA30.setCut(1.0f);
+    const double respCut = measureFourierResponse(classA30, 5000.0, sampleRate, 0.001f);
 
     const double cutDampingDb = 20.0 * std::log10((respBright + 1e-9) / (respCut + 1e-9));
     std::ostringstream msg;
@@ -488,8 +488,8 @@ void testVoxAC30CutControl() {
 
     // 2. Measure Tone Stack 100 Hz vs 1000 Hz Bass Balance with authentic 500pF Brilliant coupling
     // Authentic Brilliant channel rolls off subbass below 600 Hz (-6 dB to +4 dB rel 1 kHz) for chime
-    const double resp100 = measureFourierResponse(ac30, 100.0, sampleRate, 0.001f);
-    const double resp1000 = measureFourierResponse(ac30, 1000.0, sampleRate, 0.001f);
+    const double resp100 = measureFourierResponse(classA30, 100.0, sampleRate, 0.001f);
+    const double resp1000 = measureFourierResponse(classA30, 1000.0, sampleRate, 0.001f);
     const double bassRelMidDb = 20.0 * std::log10((resp100 + 1e-9) / (resp1000 + 1e-9));
 
     std::ostringstream bassMsg;
@@ -500,10 +500,10 @@ void testVoxAC30CutControl() {
     reportResult("Vox AC30 Top Boost Balanced Bass-to-Mid Voicing", bassPassed, bassMsg.str());
 
     // 3. Verify V1a Shared Cathode Bias (Vk ~ 3.0V) and V2a-V2b DC Coupling (~200V DC)
-    ac30.reset();
-    const float vk1a = ac30.getV1aCathodeVoltage();
-    const float vp2a = ac30.getV2aPlateVoltage();
-    const float vk2b = ac30.getV2bCathodeVoltage();
+    classA30.reset();
+    const float vk1a = classA30.getV1aCathodeVoltage();
+    const float vp2a = classA30.getV2aPlateVoltage();
+    const float vk2b = classA30.getV2bCathodeVoltage();
 
     std::ostringstream dcMsg;
     dcMsg << "DC Operating Points: V1a Vk = " << std::fixed << std::setprecision(2) << vk1a
@@ -513,13 +513,13 @@ void testVoxAC30CutControl() {
     reportResult("Vox AC30 Top Boost V1a Bias & V2 Galvanic DC-Coupling", dcPassed, dcMsg.str());
 
     // 4. Verify Physical Grid Conduction Compression on V2b Cathode Follower under Overdrive
-    ac30.setGain(1.0f);
+    classA30.setGain(1.0f);
     float peakIg2b = 0.0f;
     for (int i = 0; i < 4800; ++i) {
         const double t = static_cast<double>(i) / sampleRate;
         const float in = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 440.0 * t));
-        (void)ac30.processSample(in);
-        peakIg2b = std::max(peakIg2b, ac30.getV2bGridCurrent());
+        (void)classA30.processSample(in);
+        peakIg2b = std::max(peakIg2b, classA30.getV2bGridCurrent());
     }
     std::ostringstream igMsg;
     igMsg << "V2b Peak Grid Current Ig = " << std::fixed << std::setprecision(4)
@@ -537,7 +537,7 @@ void testFullChainIntegration() {
     constexpr double sampleRate = 48000.0;
 
     // Components:
-    dsp::circuits::preamps::JCM800Preamp preamp;
+    dsp::circuits::preamps::BritLeadPreamp preamp;
     dsp::speaker::KlippelModel speaker;
     dsp::speaker::ConeBreakup breakup;
     dsp::convolver::PartitionedConvolver cabConvolver;
@@ -655,11 +655,11 @@ int main() {
     std::cout << "====================================================\n";
 
     testCathodeFollower();
-    testBluesbreakerPreamp();
-    testJCM800ColdClipper();
-    testBassmanPreamp();
+    testBritKT66Preamp();
+    testBritLeadColdClipper();
+    testTweedPreamp();
     testBlackfaceBrightCap();
-    testVoxAC30CutControl();
+    testClassA30CutControl();
     testFullChainIntegration();
     testTriodeStageWarmStartDeadBand();
 

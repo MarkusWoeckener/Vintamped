@@ -75,7 +75,7 @@ The new response is therefore a **documented proxy**, not an original IR:
   Cone breakup is linear in the proxy; historical dynamic compression,
   driver differences, enclosure resonances and off-axis radiation remain open.
 
-The former Greenback4x12 and other legacy cabinets were generated from
+The former Brit25W4x12 and other legacy cabinets were generated from
 damped sinusoidal functions, not captured IRs. Their earlier "reference" /
 "calibrated SM57/R121" descriptions were unsupported. Existing custom cabinet
 choices remain available; the Bluesbreaker factory configuration now selects

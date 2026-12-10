@@ -7,7 +7,7 @@ The intermediate eight-node matrix/residual and their copy are gone. The whole
 callers retain the original matrix assignment through compile-time selection.
 No equations, component laws, summation order, Newton seed, stopping limits,
 line searches, callback side effects or adaptive commit/rollback rules change.
-Only `src/dsp/circuits/preamps/BassmanV2PI.h` changes in production.
+Only `src/dsp/circuits/preamps/TweedV2PI.h` changes in production.
 
 ## Measured result
 

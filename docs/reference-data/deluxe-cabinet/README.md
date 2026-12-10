@@ -1,4 +1,4 @@
-# Deluxe1x12 (Blackface65 preset): Jensen C12N 8-ohm manufacturer-curve proxy (#21)
+# Blackface1x12 (Blackface65 preset): Jensen C12N 8-ohm manufacturer-curve proxy (#21)
 
 Same method, generator and limits as `../v30-cabinet/README.md`.
 

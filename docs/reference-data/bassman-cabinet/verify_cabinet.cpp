@@ -1,10 +1,10 @@
-#include "dsp/convolver/BassmanCabinet.h"
+#include "dsp/convolver/Tweed4x10Cabinet.h"
 #include <array>
 #include <fstream>
 #include <cstring>
 #include <iostream>
 #include <cmath>
-using Cab=dsp::convolver::BassmanCabinet;
+using Cab=dsp::convolver::Tweed4x10Cabinet;
 int main(){int fail=0;
  for(int rate:{44100,48000,96000}){
   std::array<float,Cab::capacity>a{},b{};

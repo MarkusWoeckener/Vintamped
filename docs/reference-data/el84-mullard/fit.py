@@ -2,7 +2,7 @@
 
 Issue #46 refit. Run from this directory: python3 fit.py  (numpy + scipy, ~1-2 min).
 Writes fit_params.json; the constants go into
-src/dsp/circuits/poweramps/EL84Mullard.h.
+src/dsp/circuits/poweramps/EL84DataSheet.h.
 
 Law (voltages relative to cathode, same as the C++ code):
   E   = Vg1 + Vg2/mu + c,  Es = s*ln(1+exp(E/s)),  Ik = G*Es^ex
@@ -17,7 +17,7 @@ families only shape the knee):
   - Philips push-pull tables (class AB Rk 130 and class B fixed bias, with and
     without drive), solved with two valves and an ideal 8k a-a transformer.
   - Mullard 454-3 anode family and 454-4 transfer curve (shape only).
-  - Gate penalties: the accuracy gates of tests/test_ac30_output.cpp
+  - Gate penalties: the accuracy gates of tests/test_class_a30_output.cpp
     (454-1 Ia 3 %, Ig2 6 %, gm 5 %, ra 25 %, class AB power 8 %) are kept with
     margin, so the near-cutoff improvement is not bought by loosening them.
 
@@ -54,7 +54,7 @@ def model(p, Va, Vg2, Vg1):
     return Ia, Ig2
 
 
-# Two valves, ideal OT: same procedure as el84PushPull() in tests/test_ac30_output.cpp.
+# Two valves, ideal OT: same procedure as el84PushPull() in tests/test_class_a30_output.cpp.
 N = 96
 PHASE = np.sin(2 * np.pi * np.arange(N) / N)
 

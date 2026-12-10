@@ -1,6 +1,6 @@
 // Generated coefficients represent manufacturer curves; see adjacent reference README.
 namespace dsp::wdf {
-namespace tungsol5881_detail {
+namespace tube5881_detail {
 struct V {
  double v=0,g=0,p=0,s=0;
  constexpr V()=default;
@@ -126,14 +126,14 @@ inline V screen(V g,V p,V s){
  else factor=curve(screenFactor,gn);
  return positive(screenBase(pn)*factor*power(r,1.5));
 }
-} // namespace tungsol5881_detail
-class TungSol5881 {
+} // namespace tube5881_detail
+class Tube5881 {
 public:
  struct Result {double ia,is,dIa_dVg,dIa_dVp,dIa_dVs,dIs_dVg,dIs_dVp,dIs_dVs;};
  // Amperes, A/V. vg/vp/vs are electrode-to-cathode voltages.
  // Source fidelity limits remain distinct from numerical/circuit correctness.
  static Result evaluate(double vg,double vp,double vs) noexcept {
-  using namespace tungsol5881_detail;
+  using namespace tube5881_detail;
   if(!std::isfinite(vg)||!std::isfinite(vp)||!std::isfinite(vs)||vs<=0)return {};
   V g{vg,1,0,0},p{vp,0,1,0},s{vs,0,0,1};
   V a=plate(g,p,s)*.001,b=screen(g,p,s)*.001;
