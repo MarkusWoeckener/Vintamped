@@ -4,7 +4,7 @@ Result: host's proposed equivalent is correctly referred and preserves the CT co
 
 ## Source and CT mapping
 
-Primary: retained `1750K.pdf`, Hammond Manufacturing, visually inspected both pages; SHA2562336197d5a936ca3eb22a94481a1136c012600e42810c402352e4222202e84ae. This is a modern replacement specification, not a measured original45249. Page1 specifies full Brown–Blue primary4000ohm CT, secondary2ohm; full-primary DCR89.43ohm, secondary0.180ohm; open-secondary primary inductance12.5H and short-secondary leakage3.34mH, both measured1kHz/1V. Page2 frequency response uses source resistance4kohm and a2ohm resistive load. Its near-flat curve is not a license to add an arbitrary speaker-loaded HF pole.
+Primary: `1750K.pdf`, Hammond Manufacturing (not in the repo, see `../third-party-sources.md`), visually inspected both pages; SHA2562336197d5a936ca3eb22a94481a1136c012600e42810c402352e4222202e84ae. This is a modern replacement specification, not a measured original45249. Page1 specifies full Brown–Blue primary4000ohm CT, secondary2ohm; full-primary DCR89.43ohm, secondary0.180ohm; open-secondary primary inductance12.5H and short-secondary leakage3.34mH, both measured1kHz/1V. Page2 frequency response uses source resistance4kohm and a2ohm resistive load. Its near-flat curve is not a license to add an arbitrary speaker-loaded HF pole.
 
 |Quantity|Mapping|Value|
 |---|---|---:|

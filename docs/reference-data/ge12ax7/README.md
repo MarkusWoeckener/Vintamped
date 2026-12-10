@@ -1,8 +1,8 @@
 # Nominal GE12AX7 plate-current surface
 
 Primary device source: General Electric12AX7 ET-T509B, June1953, pages1 and3,
-https://www.r-type.org/pdfs/12ax7.pdf. Original PDF and page3 rendering are retained
-here. Device data supplements the pinned circuit schematic; it does not introduce
+https://www.r-type.org/pdfs/12ax7.pdf. The PDF and its page3 rendering are not in
+the repo (see `../third-party-sources.md`). Device data supplements the pinned circuit schematic; it does not introduce
 a different amplifier revision. This is an average manufacturer model, not a
 measured valve specimen or a complete high-frequency/electrothermal device model.
 

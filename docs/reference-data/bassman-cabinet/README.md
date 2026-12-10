@@ -6,7 +6,7 @@
 
 Fender's own history distinguishes the early 5D6 P10R-equipped four-speaker Bassman from the 1959 5F6-A's upgraded P10Q drivers. That is the basis for selecting P10Q rather than the current P10R reissue configuration: https://www.fender.com/articles/parts-and-accessories/going-low-the-history-of-the-bassman . See fender-source.md for retrieval status.
 
-The modern driver source is https://www.jensentone.com/vintage-alnico/p10q and https://www.jensentone.com/specification-sheet/35 . Jensen publishes121 exact sound-pressure points per impedance variant in its embedded chart JSON. The retained CSV selects ONLY Sound Pressure - 8 ohms, not the impedance trace or16-ohm driver. The manufacturer's measurement conditions are IEC baffle,1W/1m, anechoic; impedance is a separate free-air measurement: https://www.jensentone.com/what-is-frequency-response-chart . Original HTML, JSON and a readable plot are retained.
+The modern driver source is https://www.jensentone.com/vintage-alnico/p10q and https://www.jensentone.com/specification-sheet/35 . Jensen publishes121 exact sound-pressure points per impedance variant in its embedded chart JSON. The retained CSV selects ONLY Sound Pressure - 8 ohms, not the impedance trace or16-ohm driver. The manufacturer's measurement conditions are IEC baffle,1W/1m, anechoic; impedance is a separate free-air measurement: https://www.jensentone.com/what-is-frequency-response-chart . The chart values (CSV) and an own plot of them are kept; the saved Jensen web pages are not (see `../third-party-sources.md`).
 
 ## API and signal meaning
 
