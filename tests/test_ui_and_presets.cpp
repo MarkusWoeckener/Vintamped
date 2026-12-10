@@ -212,6 +212,49 @@ void testAmpSelectionWithoutCustom() {
     reportResult("Other amps process audio with the switch set", renderPeak(*processor) > 1.0e-5f);
 }
 
+// Issue #75: the visible model names are neutral (no trademarks). Hosts store choice
+// parameters by ID and index, so a project saved with the old labels must load the
+// same amp, pedal, cab and tank.
+void testNeutralNamesKeepSavedState() {
+    std::cout << "\n--- Test 2c: Neutral Model Names Keep Saved Projects ---\n";
+    juce::XmlElement xml("Parameters");
+    auto add = [&xml](const char* id, float v) { auto* e = xml.createNewChildElement("PARAM"); e->setAttribute("id", id); e->setAttribute("value", v); };
+    add("rig_preset", 3.f);   // was "63 AC30"
+    add("pedal_type", 2.f);   // was "TS9"
+    add("cab_type", 4.f);     // was "Vintage30 4x12"
+    add("reverb_type", 1.f);  // was "Accutronics 9AB3C1B (3-Spring)"
+    add("jcm800_model", 1.f); // "2203 100W"
+    juce::MemoryBlock saved;
+    juce::AudioProcessor::copyXmlToBinary(xml, saved);
+    auto processor = std::make_unique<WDFGuitarRigAudioProcessor>();
+    processor->setStateInformation(saved.getData(), int(saved.getSize()));
+    auto& apvts = processor->getAPVTS();
+    auto choice = [&apvts](const char* id) { return dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter(id)); };
+    const bool sameIndex = choice("rig_preset")->getIndex() == 3 && choice("pedal_type")->getIndex() == 2 &&
+                           choice("cab_type")->getIndex() == 4 && choice("reverb_type")->getIndex() == 1 &&
+                           choice("jcm800_model")->getIndex() == 1;
+    const bool newNames = choice("rig_preset")->getCurrentChoiceName() == "Class-A 30 Treble '63" &&
+                          choice("pedal_type")->getCurrentChoiceName() == "Green OD 9" &&
+                          choice("cab_type")->getCurrentChoiceName() == "Brit 60W 4x12" &&
+                          choice("reverb_type")->getCurrentChoiceName().startsWith("3-Spring Long Tank");
+    reportResult("Old project loads the same amp/pedal/cab/tank under the new names", sameIndex && newNames,
+                 choice("rig_preset")->getCurrentChoiceName().toStdString() + " | " +
+                 choice("pedal_type")->getCurrentChoiceName().toStdString() + " | " +
+                 choice("cab_type")->getCurrentChoiceName().toStdString());
+
+    const juce::StringArray marks{"Fender", "Marshall", "Vox", "VOX", "Bassman", "Deluxe", "JCM", "JTM", "AC30",
+                                  "Bluesbreaker", "TS9", "Screamer", "SD1", "SD-1", "Fuzz Face", "FuzzFace",
+                                  "Rangemaster", "Greenback", "Vintage30", "Celestion", "Jensen", "Accutronics"};
+    juce::String visible;
+    for (auto* p : processor->getParameters()) {
+        visible << p->getName(256) << "\n";
+        if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p)) visible << c->choices.joinIntoString("\n") << "\n";
+    }
+    juce::String found;
+    for (const auto& m : marks) if (visible.contains(m)) found << m << " ";
+    reportResult("Parameter names and choices carry no trademark model names", found.isEmpty(), found.toStdString());
+}
+
 // States saved before issue #39 (rig preset "Custom", preamp_type, poweramp_type).
 void testLegacyStateMigration() {
     std::cout << "\n--- Test 2b: Legacy Custom / Poweramp State Migration ---\n";
@@ -453,7 +496,7 @@ void testContextualLabelsAndStyling() {
     // 4. Test Unified Amplifier Chassis Titles & Authentic Badges (Issue 28)
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Blackface65));
     reportResult("Blackface '65 Unified Amp Title & Subtitle",
-                 editor->getAmpSectionTitle() == "2. AMPLIFIER: '65 BLACKFACE DELUXE REVERB" &&
+                 editor->getAmpSectionTitle() == "2. AMPLIFIER: '65 BLACKFACE REVERB (AB763)" &&
                  editor->getAmpSectionSubtitle().contains("SPRING REVERB"),
                  editor->getAmpSectionTitle().toStdString() + " | " + editor->getAmpSectionSubtitle().toStdString());
 
@@ -462,7 +505,7 @@ void testContextualLabelsAndStyling() {
 
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::AC30Chime));
     reportResult("AC30 '63 Unified Amp Title & Subtitle",
-                 editor->getAmpSectionTitle() == "2. AMPLIFIER: '63 AC30 TOP BOOST" &&
+                 editor->getAmpSectionTitle() == "2. AMPLIFIER: '63 CLASS-A 30 TREBLE" &&
                  editor->getAmpSectionSubtitle().contains("CHIME"),
                  editor->getAmpSectionTitle().toStdString() + " | " + editor->getAmpSectionSubtitle().toStdString());
 
@@ -471,7 +514,7 @@ void testContextualLabelsAndStyling() {
 
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::Bluesbreaker62));
     reportResult("Bluesbreaker '62 Unified Amp Title & Gold Accent",
-                 editor->getAmpSectionTitle() == "2. AMPLIFIER: BLUESBREAKER 1962" &&
+                 editor->getAmpSectionTitle() == "2. AMPLIFIER: '62 BRIT KT66 TREMOLO" &&
                  editor->getAmpChassisAccent() == juce::Colour(0xffd4af37));
 
     processor->applySmartPresetDefaults(dsp::circuits::RigPreset::Bluesbreaker62);
@@ -552,7 +595,7 @@ void testRangemasterOriginalControlAndRelease() {
     reportResult("Switching back restores both Fuzz Face knobs",!boost.isVisible() && visiblePedalKnobs==2);
     reportResult("Loaded editor exposes version, git state and build time",editor->getReleaseIdentity().contains(WDF_RELEASE_VERSION) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::gitBranch())) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::gitCommit())) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::buildTime())) && editor->getBuildBadge().contains(juce::String::fromUTF8(wdf::build::gitCommit())));
     const auto report=editor->getImplementationReport();
-    reportResult("Progress exposes scope and open components for all ten models",report.contains("Keine Bauteilquote") && report.contains("[OFFEN] Alle Bauteile") && report.contains("Rangemaster") && report.contains("JCM800"));
+    reportResult("Progress exposes scope and open components for all ten models",report.contains("Keine Bauteilquote") && report.contains("[OFFEN] Alle Bauteile") && report.contains("Treble Booster OC44") && report.contains("Brit Lead"));
 }
 
 // Issue #67: an amp change sets only the amp; the pedal stays as it is, and the
@@ -907,6 +950,7 @@ int main() {
         std::cout << "Running testAmpSelectionWithoutCustom()..." << std::endl;
         testAmpSelectionWithoutCustom();
         testLegacyStateMigration();
+        testNeutralNamesKeepSavedState();
         std::cout << "testAmpSelectionWithoutCustom() done." << std::endl;
 
         std::cout << "Running testAPVTSStateSaveRestore()..." << std::endl;
