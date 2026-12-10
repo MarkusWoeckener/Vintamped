@@ -117,7 +117,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "cab_type", 1 },
         "Cab Type",
-        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico offen" },
+        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back" },
         0
     ));
 
@@ -164,7 +164,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "pedal_bb_version", 1 },
         "Brit Blues OD Version",
-        juce::StringArray{ "Serie", "Erste Version" },
+        juce::StringArray{ "Production", "First Run" },
         0
     ));
 
