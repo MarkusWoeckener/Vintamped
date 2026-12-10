@@ -81,7 +81,7 @@ double measureFourierRMS(auto& amp, dsp::speaker::KlippelModel* speaker, double 
 
 int main() {
     std::cout << "===============================================================================\n";
-    std::cout << "  WDF GUITAR RIG - SOFTWARE AUDIT: AMP <-> SPEAKER COUPLING & DAMPING FACTOR   \n";
+    std::cout << "  VINTAMPED - SOFTWARE AUDIT: AMP <-> SPEAKER COUPLING & DAMPING FACTOR   \n";
     std::cout << "===============================================================================\n\n";
 
     dsp::speaker::KlippelModel speaker;

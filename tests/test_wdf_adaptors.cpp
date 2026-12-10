@@ -486,7 +486,7 @@ void testPreampToneStackIntegration() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - ADAPTORS & TONE STACK TESTS      \n";
+    std::cout << "  VINTAMPED - ADAPTORS & TONE STACK TESTS      \n";
     std::cout << "====================================================\n";
 
     testWDFAdaptorsAndEnergyConservation();

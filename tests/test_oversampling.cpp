@@ -210,7 +210,7 @@ void test_2x_mode_at_96k() {
 
 int main() {
     std::cout << "==================================================" << std::endl;
-    std::cout << "  WDF Guitar Rig - 4x Oversampling Test Suite" << std::endl;
+    std::cout << "  Vintamped - 4x Oversampling Test Suite" << std::endl;
     std::cout << "==================================================" << std::endl;
 
     test_oversampling_initialization();

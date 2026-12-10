@@ -409,7 +409,8 @@ if(BUILD_PLUGIN)
         PLUGIN_MANUFACTURER_CODE MWGt
         PLUGIN_CODE Wdfg
         FORMATS VST3 Standalone
-        PRODUCT_NAME WDF Guitar Rig
+        PRODUCT_NAME "Vintamped"
+        PLUGIN_NAME "Vintamped"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT FALSE
@@ -590,16 +591,24 @@ if(BUILD_PLUGIN)
     # Automated Post-Build Deployment to Standard Plugin Destinations (Issue #30)
     # --------------------------------------------------------------------------
     if(WIN32)
-        set(DEPLOY_SRC_VST3 "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/$<CONFIG>/VST3/WDF.vst3")
-        set(DEPLOY_SRC_EXE  "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/$<CONFIG>/Standalone/WDF.exe")
+        set(DEPLOY_SRC_VST3 "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/$<CONFIG>/VST3/Vintamped.vst3")
+        set(DEPLOY_SRC_EXE  "${CMAKE_CURRENT_BINARY_DIR}/WDFGuitarRig_artefacts/$<CONFIG>/Standalone/Vintamped.exe")
 
-        set(DEST_VST3_1 "D:/Audio/VST-Plugins/WDF.vst3")
-        set(DEST_VST3_2 "D:/Audio/VST-Plugins/VST3/WDF.vst3")
-        set(DEST_VST3_3 "C:/Program Files/Common Files/VST3/WDF.vst3")
-        set(DEST_EXE    "D:/Audio/VST-Plugins/WDF.exe")
+        set(DEST_VST3_1 "D:/Audio/VST-Plugins/Vintamped.vst3")
+        set(DEST_VST3_2 "D:/Audio/VST-Plugins/VST3/Vintamped.vst3")
+        set(DEST_VST3_3 "C:/Program Files/Common Files/VST3/Vintamped.vst3")
+        set(DEST_EXE    "D:/Audio/VST-Plugins/Vintamped.exe")
+
+        # Bundles from before the rename (#77) carry the same VST3 class ID;
+        # remove them so hosts do not see the plugin twice.
+        set(OLD_VST3_1 "D:/Audio/VST-Plugins/WDF.vst3")
+        set(OLD_VST3_2 "D:/Audio/VST-Plugins/VST3/WDF.vst3")
+        set(OLD_VST3_3 "C:/Program Files/Common Files/VST3/WDF.vst3")
+        set(OLD_EXE    "D:/Audio/VST-Plugins/WDF.exe")
 
         add_custom_target(deploy_binaries
-            COMMENT "Synchronizing WDF.vst3 bundle and Standalone executable to system audio directories..."
+            COMMENT "Synchronizing Vintamped.vst3 bundle and Standalone executable to system audio directories..."
+            COMMAND ${CMAKE_COMMAND} -E rm -rf "${OLD_VST3_1}" "${OLD_VST3_2}" "${OLD_VST3_3}" "${OLD_EXE}"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_1}"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_2}"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${DEST_VST3_3}"
@@ -610,7 +619,7 @@ if(BUILD_PLUGIN)
 
         add_custom_command(TARGET WDFGuitarRig_All POST_BUILD
             COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --config $<CONFIG> --target deploy_binaries
-            COMMENT "Auto-deploying WDF plugin artifacts to all 4 standard destinations..."
+            COMMENT "Auto-deploying Vintamped plugin artifacts to all 4 standard destinations..."
             VERBATIM
         )
     endif()

@@ -1,4 +1,6 @@
-# WDFGuitarRig
+# Vintamped
+
+*Vintage Amp & Pedal Simulation* (VST3 `Vintamped.vst3`, Standalone `Vintamped.exe`)
 
 **High-Performance Real-Time Physical Circuit & Hybrid-Speaker Guitar Simulation**  
 *Developed in Modern C++20 with AVX2/FMA SIMD Acceleration, Zero-Latency Convolution, and JUCE 8 Plugin Integration.*
@@ -19,7 +21,7 @@
 
 ## Projektübersicht
 
-`WDFGuitarRig` ist eine vollintegrierte, echtzeitfähige Gitarrenverstärker- und Lautsprechersimulation. Kern des Projekts ist die physikalisch akkurate Modellierung historischer Röhrenschaltungen und Lautsprecher ohne statistische Black-Box-Neuronalnetze, sondern durch exakte Zustandsraum- und Wave-Digital-Filter-Methoden.
+Vintamped ist eine vollintegrierte, echtzeitfähige Gitarrenverstärker- und Lautsprechersimulation. Kern des Projekts ist die physikalisch akkurate Modellierung historischer Röhrenschaltungen und Lautsprecher ohne statistische Black-Box-Neuronalnetze, sondern durch exakte Zustandsraum- und Wave-Digital-Filter-Methoden.
 
 ### Highlights
 - **C++20 Audio-Engine:** Vollständig echtzeitsicher (`noexcept`, Zero-Heap-Allocations im Audio-Thread).

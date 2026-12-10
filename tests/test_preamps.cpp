@@ -651,7 +651,7 @@ void testTriodeStageWarmStartDeadBand() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - TUBE PREAMPS & CATHODE FOLLOWER (C++20)\n";
+    std::cout << "  VINTAMPED - TUBE PREAMPS & CATHODE FOLLOWER (C++20)\n";
     std::cout << "====================================================\n";
 
     testCathodeFollower();

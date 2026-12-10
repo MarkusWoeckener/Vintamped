@@ -939,7 +939,7 @@ int main() {
     juce::MessageManager::getInstance()->setCurrentThreadAsMessageThread();
 
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - UI & SMART PRESETS TEST SUITE    \n";
+    std::cout << "  VINTAMPED - UI & SMART PRESETS TEST SUITE    \n";
     std::cout << "====================================================\n";
 
     try {

@@ -359,7 +359,7 @@ void testFullChainIntegration() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - SPEAKER & BREAKUP TESTS (C++20)  \n";
+    std::cout << "  VINTAMPED - SPEAKER & BREAKUP TESTS (C++20)  \n";
     std::cout << "====================================================\n";
 
     testThieleSmallResonance();

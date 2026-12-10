@@ -226,7 +226,7 @@ int main() {
     juce::MessageManager::getInstance()->setCurrentThreadAsMessageThread();
 
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - SAMPLE-RATE & BUFFER STRESS TESTS\n";
+    std::cout << "  VINTAMPED - SAMPLE-RATE & BUFFER STRESS TESTS\n";
     std::cout << "====================================================\n";
 
     try {

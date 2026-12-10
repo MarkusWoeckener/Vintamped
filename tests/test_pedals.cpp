@@ -2064,7 +2064,7 @@ void testPotTapers() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - ANALOG & WDF PEDALS TESTS (C++20)\n";
+    std::cout << "  VINTAMPED - ANALOG & WDF PEDALS TESTS (C++20)\n";
     std::cout << "====================================================\n";
 
     testPotTapers();
