@@ -3,7 +3,7 @@
 *Vintage Amp & Pedal Simulation* (VST3 `Vintamped.vst3`, Standalone `Vintamped.exe`)
 
 **High-Performance Real-Time Physical Circuit & Hybrid-Speaker Guitar Simulation**  
-*Developed in Modern C++20 with AVX2/FMA SIMD Acceleration, Zero-Latency Convolution, and JUCE 8 Plugin Integration.*
+*Developed in Modern C++20 with AVX2/FMA SIMD Acceleration, Zero-Latency Convolution, and JUCE 7 Plugin Integration.*
 
 ---
 
@@ -15,7 +15,8 @@
 5. [Projektstruktur](#projektstruktur)
 6. [Bauanleitung & Testausführung](#bauanleitung--testausführung)
 7. [Audio-Demo-Renderer Tool](#audio-demo-renderer-tool)
-8. [Lizenz & Entwicklungsprinzipien](#lizenz--entwicklungsprinzipien)
+8. [Vorbilder](#vorbilder)
+9. [Lizenz, Marken & Entwicklungsprinzipien](#lizenz-marken--entwicklungsprinzipien)
 
 ---
 
@@ -34,7 +35,7 @@ Vintamped ist eine vollintegrierte, echtzeitfähige Gitarrenverstärker- und Lau
   2. Modale Papiermembran-Resonanzsynthese (Cone Breakup).
   3. Latenzfreier Partitioned FFT-Convolver (Head FIR + Tail Overlap-Save FFT mit AVX2/FMA).
 - **Bidirektionale Kopplung:** Rückführung der Lautsprecher-Gegen-EMK (Back-EMF) in die Gegenkopplungsschleife (NFB) der Endstufe.
-- **JUCE 8 APVTS:** VST3 und Standalone; das Plugin zeigt Version, Commit und Build-Zeit des geladenen Builds.
+- **JUCE 7 APVTS:** VST3 und Standalone; das Plugin zeigt Version, Commit und Build-Zeit des geladenen Builds.
 
 ---
 
@@ -67,19 +68,20 @@ Vintamped ist eine vollintegrierte, echtzeitfähige Gitarrenverstärker- und Lau
 
 Jeder Amp ist eine Originalschaltung mit festem Vor- und Endstufenpfad. Es gibt keine
 freien Preamp/Poweramp-Kombinationen und kein "Custom"-Rig; Werksvarianten waehlt der
-Amp im eigenen Panel (JCM800: Schalter MODELL 2204/2203). Pedal und Box sind frei
+Amp im eigenen Panel (Brit Lead '81: Schalter MODELL 2204/2203). Pedal und Box sind frei
 waehlbar. Stand je Modell (8 Arbeitspakete): [docs/implementation-status.md](docs/implementation-status.md).
 
-| Amp | Referenz | Endstufe / Netzteil | Werksbox (Herstellerkurven-Proxy) | Stand |
+| Amp | Schaltung | Endstufe / Netzteil | Werksbox (Herstellerkurven-Proxy) | Stand |
 | :--- | :--- | :--- | :--- | :--- |
-| **'65 Blackface Deluxe** | Fender AB763 Deluxe Reverb, beide Kanaele, Tremolo V5, Federhall 4AB3C1B | 2x 6V6, 12AT7-PI, GZ34-Netzteil | Jensen C12N 1x12 | 7/8 |
-| **'59 Tweed Bassman** | Fender 5F6-A, beide Kanaele, Power/Standby/Ground | 2x 5881, GZ34-Netzteil, Hammond-1750K-Proxy | Jensen P10Q 4x10 | 7/8 |
-| **'62 Bluesbreaker** | Marshall 1962 mit Tremolo | 2x KT66, GZ34 | Celestion Blue 2x12, offen | 6/8 |
-| **'63 AC30 Chime** | Vox JMI OS/065 iss. 4 + Top Boost OS/010 iss. 3 | 4x EL84 Kathodenbias, GZ34-Netzteil | Celestion Blue | 6/8 |
-| **'81 JCM800** | Marshall 2204 (Referenz) oder 2203 | 2x EL34 / 4x EL34, flussabhaengige Kernsaettigung | Celestion Vintage 30 4x12 | 5/8 |
+| **Blackface '65 Reverb** | AB763, beide Kanaele, Tremolo V5, Federhall Typ 4AB3C1B | 2x 6V6, 12AT7-PI, GZ34-Netzteil | Blackface 1x12 | 7/8 |
+| **Tweed '59 4x10** | 5F6-A, beide Kanaele, Power/Standby/Ground | 2x 5881, GZ34-Netzteil, Ersatztrafo-Proxy | Tweed 4x10 | 7/8 |
+| **Brit KT66 Tremolo '62** | 1962-Combo mit Tremolo | 2x KT66, GZ34 | 2x12 Alnico offen | 6/8 |
+| **Class-A 30 Treble '63** | Werkszeichnungen OS/065 iss. 4 + Treble-Boost OS/010 iss. 3 | 4x EL84 Kathodenbias, GZ34-Netzteil | Brit Alnico 2x12 | 6/8 |
+| **Brit Lead '81** | 2204 (Referenz) oder 2203 | 2x EL34 / 4x EL34, flussabhaengige Kernsaettigung | Brit 60W 4x12 | 5/8 |
 
-Kein Amp ist gegen ein Originalgeraet gemessen. Pedale: Bluesbreaker BB-1, TS9, SD-1,
-Fuzz Face Ge, Rangemaster (Treble Booster).
+Kein Amp ist gegen ein Originalgeraet gemessen. Pedale: Brit Blues OD, Green OD 9,
+Yellow Asym OD, Round Fuzz Ge, Treble Booster. Welche Originalschaltungen untersucht
+wurden, steht unter [Vorbilder](#vorbilder).
 
 ---
 
@@ -90,14 +92,14 @@ Frist 2,667 ms; bei 96 kHz 1,333 ms). Alle fuenf Amps sind so abgenommen.
 
 Richtwerte des CPU-Benchmarks (`bench_cpu_models`, GitHub-Runner `windows-2022`, MSVC,
 ohne ASIO; Baseline `tools/ci/cpu-baseline-windows.json`, erstellt vor PR #34/#36, die
-JCM800 bzw. AB763 um einige Prozent verteuern), Block 128:
+Brit Lead '81 bzw. Blackface '65 um einige Prozent verteuern), Block 128:
 
 | Szenario | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
 | :--- | :--- | :--- |
-| Teuerster Amp allein | AC30 628 / 814 us, Bassman 533 / 897 us | AC30 316 / 416 us, Bassman 254 / 443 us |
-| Guenstigster Amp | JCM800 2204 315 / 414 us | JCM800 2204 162 / 226 us |
-| Schlechteste Pedal+Bassman-Kette | Treble Booster 735 / 1365 us | SD-1 362 / 628 us |
-| Groesste Spitze nach Regler-/Preset-/Pedalwechsel | 1645 us (Pedalwechsel, Bassman) | 968 us (Pedalwechsel, Bassman) |
+| Teuerster Amp allein | Class-A 30 628 / 814 us, Tweed 4x10 533 / 897 us | Class-A 30 316 / 416 us, Tweed 4x10 254 / 443 us |
+| Guenstigster Amp | Brit Lead '81 (2204) 315 / 414 us | Brit Lead '81 (2204) 162 / 226 us |
+| Schlechteste Pedal+Tweed-4x10-Kette | Treble Booster 735 / 1365 us | SD-1 362 / 628 us |
+| Groesste Spitze nach Regler-/Preset-/Pedalwechsel | 1645 us (Pedalwechsel, Tweed 4x10) | 968 us (Pedalwechsel, Tweed 4x10) |
 
 Latenz durch Oversampling: 3,44 Samples bei 4x (44,1/48 kHz), 2,29 Samples bei 2x
 (88,2/96 kHz). Die Faltung der Box ist latenzfrei.
@@ -111,11 +113,11 @@ WDFGuitarRig/
 ├── CMakeLists.txt              # Build: Tests, Benchmark, Demo-Tool, JUCE-Plugin (VST3/Standalone)
 ├── src/
 │   ├── dsp/
-│   │   ├── circuits/           # RigManager, AB763Amplifier, BassmanAmplifier
-│   │   │   ├── pedals/         # BB-1, TS9, SD-1, Fuzz Face, Treble Booster
-│   │   │   ├── preamps/        # AB763, 5F6-A, JTM45, AC30, JCM800, Tremolos
+│   │   ├── circuits/           # RigManager und Amp-Gesamtschaltungen
+│   │   │   ├── pedals/         # Overdrive-, Fuzz- und Treble-Booster-Schaltungen
+│   │   │   ├── preamps/        # Vorstufen (AB763, 5F6-A, 1962, OS/065, 2203/2204), Tremolos
 │   │   │   ├── poweramps/      # 6V6, 5881/6L6, KT66, EL84, EL34 (2203/2204), PIs, Netzteile
-│   │   │   └── reverb/         # Federhall (Accutronics 4AB3C1B), Hall-IRs
+│   │   │   └── reverb/         # Federhall (Typ 4AB3C1B/9AB3C1B), Hall-IRs
 │   │   ├── convolver/          # Partitionierte Faltung, Box-Proxys aus Herstellerkurven
 │   │   ├── speaker/            # Lautsprecherlast, Cone Breakup
 │   │   └── wdf/                # WDF-Primitive, Roehren, Dioden, Adaptoren
@@ -154,17 +156,74 @@ cmake --build build --target render_demo
 ```
 
 ### Erzeugte Audio-Dateien
-1. `output_bluesbreaker62.wav` – '62 Marshall Bluesbreaker (JTM45 + KT66 + GZ34)
-2. `output_tweed59.wav` – '59 Fender Tweed Bassman (5F6-A + 6L6)
-3. `output_blackface65.wav` – '65 Fender Deluxe Reverb AB763 (6V6 + Bright-Cap)
-4. `output_jcm800.wav` – '81 Marshall JCM800 (Werkspreset)
-5. `output_ac30.wav` – '63 Vox AC30 Top Boost (Class-A EL84 + Zero-NFB)
+1. `output_bluesbreaker62.wav` – Brit KT66 Tremolo '62 (KT66 + GZ34)
+2. `output_tweed59.wav` – Tweed '59 4x10 (5F6-A + 5881)
+3. `output_blackface65.wav` – Blackface '65 Reverb (AB763, 6V6 + Bright-Cap)
+4. `output_jcm800.wav` – Brit Lead '81 (Werkspreset)
+5. `output_ac30.wav` – Class-A 30 Treble '63 (Class-A EL84, ohne Gegenkopplung)
+
+Die Dateinamen folgen noch den internen Codenamen (Umbenennung: Issue #80).
 
 ---
 
-## Lizenz & Entwicklungsprinzipien
+## Vorbilder
+
+Die Modelle simulieren die Schaltungen folgender Originalgeraete. Die Herstellernamen
+stehen hier nur, um zu beschreiben, welche Schaltung untersucht wurde (siehe
+[Markenhinweis](#markenhinweis)).
+
+| Name im Plugin | Originalschaltung (Vorbild) |
+| :--- | :--- |
+| Blackface '65 Reverb | Fender Deluxe Reverb, Schaltung AB763 |
+| Tweed '59 4x10 | Fender Bassman, Schaltung 5F6-A |
+| Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker"-Combo |
+| Class-A 30 Treble '63 | Vox AC30 (JMI) mit Top-Boost, Zeichnungen OS/065 + OS/010 |
+| Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 (50 W) bzw. 2203 (100 W) |
+| Brit Blues OD | Marshall Bluesbreaker-Pedal (BB-1) |
+| Green OD 9 | Ibanez Tube Screamer TS9 |
+| Yellow Asym OD | Boss SD-1 Super OverDrive |
+| Round Fuzz Ge | Arbiter/Dallas Fuzz Face (Germanium) |
+| Treble Booster | Dallas Rangemaster Treble Booster (OC44) |
+| Box Blackface 1x12 | 1x12 mit Jensen C12N |
+| Box Tweed 4x10 | 4x10 mit Jensen P10Q |
+| Box Brit 25W 4x12 | 4x12 mit Celestion G12M "Greenback" |
+| Box Brit Alnico 2x12 | 2x12 mit Celestion Alnico Blue |
+| Box Brit 60W 4x12 | 4x12 mit Celestion Vintage 30 |
+| Box 2x12 Alnico offen | offene 2x12 mit Celestion Alnico Blue (1962-Combo) |
+| Hall Typ 4AB3C1B / 9AB3C1B | Accutronics-Federhallspiralen dieser Typen |
+
+Die Boxen sind Proxys aus veroeffentlichten Herstellerkurven, keine gemessenen
+Impulsantworten der Originale.
+
+---
+
+## Lizenz, Marken & Entwicklungsprinzipien
+
+### Lizenz
+
+Copyright (C) 2026 Markus Woeckener.
+
+Dieses Programm ist freie Software: Es darf unter den Bedingungen der GNU General
+Public License Version 3, wie von der Free Software Foundation veroeffentlicht,
+weitergegeben und/oder veraendert werden. Es wird OHNE JEDE GEWAEHRLEISTUNG
+bereitgestellt, sogar ohne die implizite Gewaehrleistung der MARKTFAEHIGKEIT oder der
+EIGNUNG FUER EINEN BESTIMMTEN ZWECK. Den vollstaendigen Lizenztext enthaelt
+[LICENSE](LICENSE).
+
+Verwendete Fremdsoftware (JUCE, VST3-SDK, optional ASIO-SDK) und deren Lizenzen:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Markenhinweis
+
+Alle genannten Produkt- und Herstellernamen sind Marken ihrer jeweiligen Inhaber. Es
+besteht keine Verbindung zu diesen Herstellern und keine Billigung durch sie. Die Namen
+dienen nur zur Beschreibung der Schaltungen, deren Klang untersucht wurde.
+
+VST ist eine Marke der Steinberg Media Technologies GmbH, eingetragen in Europa und
+anderen Laendern. ASIO ist eine Marke der Steinberg Media Technologies GmbH.
+
+### Entwicklungsprinzipien
 
 - **YAGNI:** Minimaler, hochoptimierter Diff ohne spekulative Abstraktionen.
 - **DRY:** Wiederverwendung von WDF-Primitiven und SIMD-Kerneln.
-- **Clean-Code:** C++20 Standard-Bordmittel vor externen Abhängigkeiten.
-- **Lizenz:** Proprietary / MW-Guitars.
+- **Clean-Code:** C++20 Standard-Bordmittel vor externen Abhaengigkeiten.

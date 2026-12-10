@@ -467,6 +467,9 @@ if(BUILD_PLUGIN)
 
     target_compile_definitions(WDFGuitarRig PRIVATE
         JUCE_VST3_CAN_REPLACE_VST2=0
+        # Issue #78: the plugin uses JUCE under its GPLv3 option, which allows
+        # removing the splash screen. A JUCE Personal licence would require it.
+        JUCE_DISPLAY_SPLASH_SCREEN=0
     )
 
     # 14. UI & Smart Presets Test Suite

@@ -255,6 +255,37 @@ void testNeutralNamesKeepSavedState() {
     reportResult("Parameter names and choices carry no trademark model names", found.isEmpty(), found.toStdString());
 }
 
+// Issue #78: the plugin shows licence, trademark disclaimer and third-party notices.
+void testLegalNoticeVisible() {
+    std::cout << "\n--- Test 2d: Licence and Trademark Notice in the Plugin ---\n";
+    const auto notice = WDFGuitarRigAudioProcessorEditor::getLegalNotice();
+    const bool content = notice.contains("GNU General Public License Version 3") &&
+                         notice.contains("OHNE JEDE") &&
+                         notice.contains("Alle genannten Produkt- und Herstellernamen sind Marken ihrer jeweiligen Inhaber") &&
+                         notice.contains("keine Billigung durch sie") &&
+                         notice.contains("JUCE 7.0.12") && notice.contains("VST3-SDK");
+    reportResult("Legal notice carries GPLv3, warranty disclaimer, trademark disclaimer and third-party list", content);
+
+    auto p = std::make_unique<WDFGuitarRigAudioProcessor>();
+    auto e = std::make_unique<WDFGuitarRigAudioProcessorEditor>(*p);
+    juce::Component* button = nullptr;
+    for (auto* c : e->getChildren()) if (c->getName() == "Legal Info") button = c;
+    const bool onScreen = button != nullptr && button->isVisible() && !button->getBounds().isEmpty() &&
+                          e->getLocalBounds().contains(button->getBounds());
+    juce::String overlaps;
+    if (button != nullptr)
+        for (auto* c : e->getChildren())
+            // The test binaries keep JUCE's default splash overlay; the plugin target
+            // disables it (JUCE_DISPLAY_SPLASH_SCREEN=0, GPLv3 option).
+            if (c != button && c->isVisible() && dynamic_cast<juce::JUCESplashScreen*>(c) == nullptr &&
+                c->getBounds().intersects(button->getBounds()))
+                overlaps << c->getName() << " " << c->getBounds().toString() << "; ";
+    reportResult("INFO / LIZENZ button is visible inside the editor and overlaps no other control",
+                 onScreen && overlaps.isEmpty(),
+                 (button ? button->getBounds().toString() + " in " + e->getLocalBounds().toString() : juce::String("missing"))
+                     .toStdString() + " overlaps: " + overlaps.toStdString());
+}
+
 // States saved before issue #39 (rig preset "Custom", preamp_type, poweramp_type).
 void testLegacyStateMigration() {
     std::cout << "\n--- Test 2b: Legacy Custom / Poweramp State Migration ---\n";
@@ -951,6 +982,7 @@ int main() {
         testAmpSelectionWithoutCustom();
         testLegacyStateMigration();
         testNeutralNamesKeepSavedState();
+        testLegalNoticeVisible();
         std::cout << "testAmpSelectionWithoutCustom() done." << std::endl;
 
         std::cout << "Running testAPVTSStateSaveRestore()..." << std::endl;
