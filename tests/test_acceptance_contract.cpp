@@ -1,6 +1,5 @@
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/circuits/RigManager.h"
-#include "dsp/convolver/EmbeddedReverbIRs.h"
 #include "dsp/convolver/PartitionedConvolver.h"
 #include "plugin/PluginProcessor.h"
 #include "plugin/AmpModels.h"
@@ -96,78 +95,63 @@ void reportResult(const std::string& testName, bool passed, const std::string& m
 }
 
 // =============================================================================
-// CHECK 1: IR-RATE
+// CHECK 1: NO REVERB WITHOUT AN ORIGINAL REVERB
 // =============================================================================
-bool checkIrRate() {
+// Only the AB763 has a reverb in its original circuit. On every other amp the shared
+// reverb_mix parameter (e.g. automated by a host) must not change the output at all.
+bool checkNoReverbWithoutOriginal() {
     std::cout << "\n=======================================================\n";
-    std::cout << "CHECK 1: IR-RATE (Sample-Rate Adapted AKG BX20 IR & Convolver)\n";
+    std::cout << "CHECK 1: NO REVERB ON AMPS WITHOUT AN ORIGINAL REVERB\n";
     std::cout << "=======================================================\n";
 
-    const double sampleRates[] = { 44100.0, 48000.0, 96000.0 };
-    bool allPass = true;
-
-    for (double sr : sampleRates) {
-        const size_t expectedLen = static_cast<size_t>(std::round(81920.0 * sr / 48000.0));
-        std::vector<float> irL, irR;
-        dsp::convolver::EmbeddedReverbIRs::getResampledStereoIR(sr, irL, irR);
-
-        const size_t actualLen = irL.size();
-        const bool lenOk = (actualLen == expectedLen) && (irR.size() == expectedLen);
-
-        float peakL = 0.0f, peakR = 0.0f;
-        for (float v : irL) peakL = std::max(peakL, std::abs(v));
-        for (float v : irR) peakR = std::max(peakR, std::abs(v));
-
-        std::cout << "  Rate " << std::fixed << std::setprecision(0) << sr << " Hz: "
-                  << "Expected Len = " << expectedLen << ", Actual Len = " << actualLen
-                  << ", PeakL = " << std::setprecision(5) << peakL;
-
-        if (sr == 48000.0) {
-            float maxDiff = 0.0f;
-            for (size_t i = 0; i < 81920; ++i) {
-                maxDiff = std::max(maxDiff, std::abs(irL[i] - dsp::convolver::kAkgBx20Left[i]));
-                maxDiff = std::max(maxDiff, std::abs(irR[i] - dsp::convolver::kAkgBx20Right[i]));
+    using namespace dsp::circuits;
+    constexpr double sr = 48000.0;
+    constexpr size_t block = 128, blocks = 375; // 1 s
+    auto render = [&](RigPreset preset, float reverb) {
+        auto rig = std::make_unique<RigManager>();
+        rig->prepare(sr, block);
+        rig->setRigPreset(preset);
+        rig->setReverbMix(reverb);
+        rig->reset();
+        std::vector<float> in(block), l(block), r(block), out;
+        out.reserve(2 * block * blocks);
+        size_t n = 0;
+        for (size_t b = 0; b < blocks; ++b) {
+            for (size_t i = 0; i < block; ++i, ++n) {
+                const double t = static_cast<double>(n) / sr;
+                in[i] = t < 0.5 ? static_cast<float>(0.3 * std::sin(2.0 * std::numbers::pi * 196.0 * t)) : 0.0f;
             }
-            std::cout << ", 48k Exact Diff = " << std::scientific << maxDiff << "\n";
-            if (maxDiff != 0.0f) allPass = false;
-        } else {
-            std::cout << ", Resampled OK\n";
+            // Ramp the control mid-signal like host automation.
+            if (b == blocks / 4) rig->setTargetReverbMix(1.0f - reverb);
+            rig->processBlockStereo(in.data(), l.data(), r.data(), block);
+            out.insert(out.end(), l.begin(), l.end());
+            out.insert(out.end(), r.begin(), r.end());
         }
+        return out;
+    };
 
-        if (!lenOk || peakL < 0.1f) allPass = false;
-
-        // Verify impulse response through the real convolution engine
-        dsp::convolver::PartitionedConvolver convL(128, expectedLen);
-        dsp::convolver::PartitionedConvolver convR(128, expectedLen);
-        convL.loadImpulseResponse(irL.data(), irL.size());
-        convR.loadImpulseResponse(irR.data(), irR.size());
-
-        const float invPeakL = (peakL > 1e-9f) ? (1.0f / peakL) : 1.0f;
-        const float invPeakR = (peakR > 1e-9f) ? (1.0f / peakR) : 1.0f;
-
-        double maxConvDiffL = 0.0;
-        double maxConvDiffR = 0.0;
-
-        for (size_t n = 0; n < expectedLen; ++n) {
-            const float inVal = (n == 0) ? 1.0f : 0.0f;
-            const float outL = convL.processSample(inVal);
-            const float outR = convR.processSample(inVal);
-            const double expL = static_cast<double>(irL[n]) * invPeakL;
-            const double expR = static_cast<double>(irR[n]) * invPeakR;
-            maxConvDiffL = std::max(maxConvDiffL, std::abs(static_cast<double>(outL) - expL));
-            maxConvDiffR = std::max(maxConvDiffR, std::abs(static_cast<double>(outR) - expR));
-        }
-
-        std::cout << "    [Convolver Path Error]: maxDiffL = " << std::scientific << maxConvDiffL
-                  << ", maxDiffR = " << maxConvDiffR << " (Tolerance = 1.0e-5)\n";
-
-        if (maxConvDiffL > 1e-5 || maxConvDiffR > 1e-5) {
-            allPass = false;
-        }
+    bool allPass = true;
+    for (auto preset : { RigPreset::Tweed59, RigPreset::BritKT66_62, RigPreset::ClassA30Chime, RigPreset::BritLeadHighGain }) {
+        const auto off = render(preset, 0.0f);
+        const auto on = render(preset, 1.0f);
+        double maxDiff = 0.0;
+        for (size_t i = 0; i < off.size(); ++i) maxDiff = std::max(maxDiff, static_cast<double>(std::abs(off[i] - on[i])));
+        const bool ok = maxDiff == 0.0;
+        std::cout << "  Preset " << static_cast<int>(preset) << ": reverb_mix 0 vs 1, max diff = " << std::scientific << maxDiff
+                  << (ok ? "  PASS" : "  FAIL") << "\n";
+        allPass = allPass && ok;
     }
 
-    reportResult("IR-RATE: Sample-Rate Convolver Adaptation (44.1k, 48k, 96k)", allPass,
-                 allPass ? "Exact lengths, bit-exact 48k baseline, and convolver output match <= 1e-5" : "Mismatch detected");
+    // The AB763's own REVERB pot still acts.
+    const auto bfDry = render(RigPreset::Blackface65, 0.0f);
+    const auto bfWet = render(RigPreset::Blackface65, 1.0f);
+    double bfDiff = 0.0;
+    for (size_t i = 0; i < bfDry.size(); ++i) bfDiff = std::max(bfDiff, static_cast<double>(std::abs(bfDry[i] - bfWet[i])));
+    std::cout << "  AB763: REVERB 0 vs 10, max diff = " << std::scientific << bfDiff << "\n";
+    allPass = allPass && bfDiff > 1.0e-4;
+
+    reportResult("NO-REVERB: reverb_mix has no effect on amps without an original reverb", allPass,
+                 allPass ? "Bit-identical output on Tweed, Brit KT66, Class-A 30, Brit Lead; AB763 REVERB acts" : "Reverb mismatch");
     return allPass;
 }
 
@@ -249,7 +233,7 @@ bool checkAutomation() {
 // =============================================================================
 bool checkBedienung() {
     std::cout << "\n=======================================================\n";
-    std::cout << "CHECK 3: BEDIENUNG (UI Reverb Controls & Host State Roundtrip)\n";
+    std::cout << "CHECK 3: BEDIENUNG (REVERB Control & Host State Roundtrip)\n";
     std::cout << "=======================================================\n";
 
     VintampedAudioProcessor processor;
@@ -303,41 +287,40 @@ bool checkBedienung() {
               << "    reverb_dwell: expected=0.81, loaded=" << loadedDwell << "\n"
               << "    reverb_type: expected=1.00, loaded=" << loadedType << "\n";
 
-    // 3. Verify Editor creation and Blackface UI widget state
-    bool dwellHidden = false;
-    bool typeDisabled = false;
-    bool mixLabelCorrect = false;
+    // 3. Verify the REVERB control: shown with the AB763, hidden on amps without a reverb
+    bool bfReverbShown = false;
+    bool otherReverbHidden = false;
 
     {
         auto* editor = processor.createEditor();
         if (editor != nullptr) {
             editor->setSize(1000, 750);
-            processor.applySmartPresetDefaults(dsp::circuits::RigPreset::Blackface65);
-            editor->resized();
-
             auto* wdfEditor = dynamic_cast<VintampedAudioProcessorEditor*>(editor);
+            auto selectAmp = [&](dsp::circuits::RigPreset preset) {
+                auto* p = processor.getAPVTS().getParameter("rig_preset");
+                p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(static_cast<int>(preset))));
+                processor.applySmartPresetDefaults(preset);
+                editor->resized();
+            };
             if (wdfEditor != nullptr) {
-                const bool dwellSliderVis = wdfEditor->getReverbDwellKnob().slider.isVisible();
-                const bool dwellLabelVis = wdfEditor->getReverbDwellKnob().label.isVisible();
-                dwellHidden = (!dwellSliderVis && !dwellLabelVis);
+                selectAmp(dsp::circuits::RigPreset::Blackface65);
+                const auto& knob = wdfEditor->getReverbMixKnob();
+                bfReverbShown = knob.slider.isVisible() && knob.label.getText() == "REVERB";
 
-                typeDisabled = !wdfEditor->getReverbTypeBox().comboBox.isEnabled();
+                selectAmp(dsp::circuits::RigPreset::Tweed59);
+                otherReverbHidden = !knob.slider.isVisible() && !knob.label.isVisible();
 
-                const juce::String mixText = wdfEditor->getReverbMixKnob().label.getText();
-                mixLabelCorrect = (mixText == "REVERB (STUDIO)");
-
-                std::cout << "  Blackface UI Widget Verification:\n"
-                          << "    Dwell Hidden: " << (dwellHidden ? "PASS" : "FAIL") << " (slider=" << dwellSliderVis << ", label=" << dwellLabelVis << ")\n"
-                          << "    Tank Type Disabled: " << (typeDisabled ? "PASS" : "FAIL") << "\n"
-                          << "    Active Reverb Label: '" << mixText << "' -> " << (mixLabelCorrect ? "PASS" : "FAIL") << "\n";
+                std::cout << "  REVERB control:\n"
+                          << "    AB763 shows REVERB: " << (bfReverbShown ? "PASS" : "FAIL") << " (label '" << knob.label.getText() << "')\n"
+                          << "    Tweed hides it: " << (otherReverbHidden ? "PASS" : "FAIL") << "\n";
             }
             delete editor;
         }
     }
 
-    const bool passBedienung = paramsExist && stateXmlValid && valuesMatch && dwellHidden && typeDisabled && mixLabelCorrect;
-    reportResult("BEDIENUNG: UI Clean Layout, Widget Visibility & State Roundtrip", passBedienung,
-                 passBedienung ? "Host IDs preserved, state roundtrip exact, Dwell hidden, Tank disabled, Reverb studio labeled" : "UI or State mismatch");
+    const bool passBedienung = paramsExist && stateXmlValid && valuesMatch && bfReverbShown && otherReverbHidden;
+    reportResult("BEDIENUNG: REVERB control & State Roundtrip", passBedienung,
+                 passBedienung ? "Host IDs preserved, state roundtrip exact, REVERB only on the AB763" : "UI or State mismatch");
     return passBedienung;
 }
 
@@ -798,7 +781,7 @@ int main(int argc, char* argv[]) {
     std::cout << "  (Evaluation of Contract Criteria per Issue #2 / #2305)\n";
     std::cout << "=========================================================\n";
 
-    bool p1 = checkIrRate();
+    bool p1 = checkNoReverbWithoutOriginal();
     bool p2 = checkAutomation();
     bool p3 = checkBedienung();
 

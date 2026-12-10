@@ -174,9 +174,7 @@ public:
         std::unique_ptr<ComboBoxAttachment> attachment;
     };
 
-    [[nodiscard]] const KnobControl& getReverbDwellKnob() const noexcept { return reverbDwellKnob_; }
     [[nodiscard]] const KnobControl& getReverbMixKnob() const noexcept { return reverbMixKnob_; }
-    [[nodiscard]] const ComboBoxControl& getReverbTypeBox() const noexcept { return reverbTypeBox_; }
 
 private:
     void timerCallback() override;
@@ -228,9 +226,7 @@ private:
     KnobControl trebleKnob_;
 
     // Spring Reverb Controls
-    KnobControl reverbDwellKnob_;
     KnobControl reverbMixKnob_;
-    ComboBoxControl reverbTypeBox_;
 
     // Poweramp & Master Controls
     KnobControl presenceKnob_;

@@ -43,9 +43,6 @@
         "name": "embedded_irs_tests"
       },
       {
-        "name": "reverb_tests"
-      },
-      {
         "name": "audit_speaker_coupling"
       },
       {

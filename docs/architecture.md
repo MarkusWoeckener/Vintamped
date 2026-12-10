@@ -51,9 +51,8 @@ The Blackface '65 has the original AB763 spring reverb inside its coupled preamp
 stage V4a, REVERB pot and reverb footswitch. The tank runs at 48 kHz at most. Details:
 [ab763-component-map.md](ab763-component-map.md).
 
-The other amps show no reverb control. For them the shared parameter `reverb_mix` drives a
-convolution with an embedded studio spring-reverb impulse response (`EmbeddedReverbIRs`,
-resampled to the host rate) after the cabinet; at `reverb_mix` 0 the branch is skipped.
+The other amps have no reverb in their original circuits: they show no reverb control and
+ignore the shared parameter `reverb_mix`.
 
 ## Parameters and state
 

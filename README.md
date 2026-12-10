@@ -139,7 +139,7 @@ cabinet convolution adds no latency.
 │   │   │   ├── pedals/         # overdrive, fuzz and treble booster circuits
 │   │   │   ├── preamps/        # preamps (AB763, 5F6-A, 1962, OS/065, 2203/2204), tremolos
 │   │   │   ├── poweramps/      # 6V6, 5881/6L6, KT66, EL84, EL34 (2203/2204), PIs, supplies
-│   │   │   └── reverb/         # spring reverb (type 4AB3C1B/9AB3C1B), reverb IRs
+│   │   │   └── reverb/         # AB763 spring reverb tank (type 4AB3C1B)
 │   │   ├── convolver/          # partitioned convolution, cabinet proxies from speaker curves
 │   │   ├── speaker/            # speaker load, cone breakup
 │   │   ├── utils/              # smoothing
@@ -229,7 +229,7 @@ names appear here only to describe which circuit was studied (see the
 | Cabinet Brit Alnico 2x12 | 2x12 with Celestion Alnico Blue |
 | Cabinet Brit 60W 4x12 | 4x12 with Celestion Vintage 30 |
 | Cabinet 2x12 Alnico open back | open 2x12 with Celestion Alnico Blue (1962 combo) |
-| Reverb type 4AB3C1B / 9AB3C1B | Accutronics spring reverb tanks of these types |
+| Reverb tank type 4AB3C1B | Accutronics spring reverb tank of this type |
 
 The cabinets are proxies built from published manufacturer curves, not measured impulse
 responses of the originals.

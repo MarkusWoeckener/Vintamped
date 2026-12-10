@@ -29,9 +29,7 @@
 #include "dsp/convolver/PartitionedConvolver.h"
 #include "dsp/convolver/EmbeddedCabinetIRs.h"
 #include "dsp/convolver/WavLoader.h"
-#include "dsp/convolver/EmbeddedReverbIRs.h"
 #include "dsp/wdf/Oversampler4x.h"
-#include "dsp/circuits/reverb/SpringReverb.h"
 #include "dsp/utils/SmoothedValue.h"
 #include "dsp/circuits/RigEnums.h"
 
@@ -193,19 +191,7 @@ public:
         preampClassA30_.setLinkedPoweramp(&powerampEL84_);
         applyClassA30Linking();
 
-        // 3.5. Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
-        springReverb_.prepare(ampRate, maxBlockSize_);
-
-        // 3.6. Studio Reverb (AKG BX20E1 resampled to host sample rate)
         subBlockPhase_ = 0;
-        reverbMixRampCoeff_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.020)));
-        const size_t targetIrLen = dsp::convolver::EmbeddedReverbIRs::getTargetLength(sampleRate_);
-        revConvolverL_.prepare(maxBlockSize_, targetIrLen);
-        revConvolverR_.prepare(maxBlockSize_, targetIrLen);
-        std::vector<float> irL, irR;
-        dsp::convolver::EmbeddedReverbIRs::getResampledStereoIR(sampleRate_, irL, irR);
-        revConvolverL_.loadImpulseResponse(irL.data(), irL.size());
-        revConvolverR_.loadImpulseResponse(irR.data(), irR.size());
 
         // 4. Speaker, Breakup, Cabinet Convolver (Stereo L & R)
         openBackAlnicoCabLength_=convolver::OpenBackAlnicoCabinet::generate(sampleRate_,openBackAlnicoCabIR_.data());
@@ -234,7 +220,6 @@ public:
         smoothedSagAmount_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedPowerampMaster_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedReverbMix_.reset(sampleRate_, kDefaultRampTimeSec);
-        smoothedReverbDwell_.reset(sampleRate_, kDefaultRampTimeSec);
 
         isCabPrepared_ = false;
         dcBlockerR_ = static_cast<float>(1.0 - 2.0 * std::numbers::pi * 25.0 / ampRate);
@@ -276,12 +261,7 @@ public:
         powerampEL34_2204_.reset();
         powerampEL84_.reset();
 
-        springReverb_.reset();
-        revConvolverL_.reset();
-        revConvolverR_.reset();
-        reverbWetActive_ = false;
         subBlockPhase_ = 0;
-        currentReverbMix_ = preampType_ == PreampType::BlackfaceAB763 ? 0.0f : targetReverbMix_;
 
         speaker_.reset();
         coneBreakup_.reset();
@@ -322,8 +302,6 @@ public:
         setSagAmount(cfg.sag);
         setMaster(cfg.powerampMaster);
         setReverbMix(cfg.reverbMix);
-        setReverbDwell(cfg.reverbDwell);
-        setReverbType(cfg.reverbType);
         applyAllCurrentParams();
         updateInputCoupling();
     }
@@ -407,11 +385,11 @@ public:
     }
 
 
-    // --- Spring / Studio Reverb Parameter Controls ---
+    // --- REVERB control: the AB763's own 100k reverb pot. Amps without a reverb in the
+    // original circuit ignore it. ---
     inline void setReverbMix(float mix) noexcept {
         targetReverbMix_ = std::clamp(mix, 0.0f, 1.0f);
         smoothedReverbMix_.setCurrentAndTargetValue(targetReverbMix_);
-        springReverb_.setMix(targetReverbMix_);
         preampBlackface_.setReverb(targetReverbMix_);
     }
 
@@ -423,26 +401,10 @@ public:
     inline void setReverbMixInstant(float mix) noexcept {
         targetReverbMix_ = std::clamp(mix, 0.0f, 1.0f);
         preampBlackface_.setReverb(targetReverbMix_);
-        currentReverbMix_ = preampType_ == PreampType::BlackfaceAB763 ? 0.0f : targetReverbMix_;
         smoothedReverbMix_.setCurrentAndTargetValue(targetReverbMix_);
     }
 
-    inline void setReverbDwell(float dwell) noexcept {
-        smoothedReverbDwell_.setCurrentAndTargetValue(dwell);
-        springReverb_.setDwell(dwell);
-    }
-
-    inline void setReverbType(ReverbType type) noexcept {
-        springReverb_.setTankType(type);
-    }
-
     [[nodiscard]] inline float getReverbMix() const noexcept { return targetReverbMix_; }
-    [[nodiscard]] inline float getReverbDwell() const noexcept { return springReverb_.getDwell(); }
-    [[nodiscard]] inline ReverbType getReverbType() const noexcept { return springReverb_.getTankType(); }
-
-    inline void setTargetReverbDwell(float dwell) noexcept {
-        smoothedReverbDwell_.setTargetValue(dwell);
-    }
 
     void setCabType(CabType cab) noexcept {
         if (cab == cabType_ && isCabPrepared_) {
@@ -822,7 +784,6 @@ public:
             vPreamp = vPreDc;
 
         // Note: Preamp BlackfaceAB763 provides the complete modular dry path.
-        // Studio Reverb (AKG BX20E1) is processed post-cab at base rate.
 
         // 3. Poweramp Stage with bidirectional Speaker Back-EMF
 
@@ -893,8 +854,7 @@ public:
                smoothedPresence_.isSmoothing()   ||
                smoothedSagAmount_.isSmoothing()  ||
                smoothedPowerampMaster_.isSmoothing() ||
-               smoothedReverbMix_.isSmoothing()  ||
-               smoothedReverbDwell_.isSmoothing();
+               smoothedReverbMix_.isSmoothing();
     }
 
     inline void advanceAndApplySmoothing(size_t numSamples) noexcept {
@@ -945,17 +905,8 @@ public:
         if (smoothedReverbMix_.isSmoothing()) {
             smoothedReverbMix_.skip(numSamples);
             targetReverbMix_ = smoothedReverbMix_.getCurrentValue();
-            if (preampType_ != PreampType::BlackfaceAB763) {
-                springReverb_.setMix(targetReverbMix_);
-            }
             // AB763: the REVERB knob is the amp's own 100k reverb pot (issue #32).
             preampBlackface_.setReverb(targetReverbMix_);
-        }
-        if (smoothedReverbDwell_.isSmoothing()) {
-            smoothedReverbDwell_.skip(numSamples);
-            if (preampType_ != PreampType::BlackfaceAB763) {
-                springReverb_.setDwell(smoothedReverbDwell_.getCurrentValue());
-            }
         }
     }
 
@@ -1039,23 +990,8 @@ public:
             // 5. 4th-Order Subsonic Filtering (< 35 Hz rumble cutoff)
             const float outClean = subsonicFilterL_.processSample(rawOut);
 
-            // 6. Continuous Studio Reverb (AKG BX20E1) post-cab at base rate
-            float finalOut = outClean;
-            if (stepReverbActive()) {
-                float rawWetL = 0.0f, rawWetR = 0.0f;
-                if (revConvolverL_.canShareInputWith(revConvolverR_)) {
-                    revConvolverL_.processStereoSharedInput(revConvolverR_, outClean, rawWetL, rawWetR);
-                } else {
-                    rawWetL = revConvolverL_.processSample(outClean);
-                    rawWetR = revConvolverR_.processSample(outClean);
-                }
-                const float wet = 0.5f * (rawWetL + rawWetR) * kReverbReturnGain;
-                const float dryGain = 1.0f - currentReverbMix_;
-                const float wetGain = currentReverbMix_;
-                finalOut = dryGain * outClean + wetGain * wet;
-            }
             currentOutputGain_ += outputGainRamp_ * (targetOutputGain_ - currentOutputGain_);
-            buffer[i] = applySafetyLimiter(currentOutputGain_ * finalOut);
+            buffer[i] = applySafetyLimiter(currentOutputGain_ * outClean);
         }
     }
 
@@ -1138,28 +1074,9 @@ public:
             const float outCleanL = subsonicFilterL_.processSample(rawOutL);
             const float outCleanR = subsonicFilterR_.processSample(rawOutR);
 
-            // 6. Continuous Studio Reverb (AKG BX20E1) post-cab at base rate
-            float finalOutL = outCleanL;
-            float finalOutR = outCleanR;
-            if (stepReverbActive()) {
-                const float monoIn = 0.5f * (outCleanL + outCleanR);
-                float rawWetL = 0.0f, rawWetR = 0.0f;
-                if (revConvolverL_.canShareInputWith(revConvolverR_)) {
-                    revConvolverL_.processStereoSharedInput(revConvolverR_, monoIn, rawWetL, rawWetR);
-                } else {
-                    rawWetL = revConvolverL_.processSample(monoIn);
-                    rawWetR = revConvolverR_.processSample(monoIn);
-                }
-                const float wetL = rawWetL * kReverbReturnGain;
-                const float wetR = rawWetR * kReverbReturnGain;
-                const float dryGain = 1.0f - currentReverbMix_;
-                const float wetGain = currentReverbMix_;
-                finalOutL = dryGain * outCleanL + wetGain * wetL;
-                finalOutR = dryGain * outCleanR + wetGain * wetR;
-            }
             currentOutputGain_ += outputGainRamp_ * (targetOutputGain_ - currentOutputGain_);
-            outL[i] = applySafetyLimiter(currentOutputGain_ * finalOutL);
-            outR[i] = applySafetyLimiter(currentOutputGain_ * finalOutR);
+            outL[i] = applySafetyLimiter(currentOutputGain_ * outCleanL);
+            outR[i] = applySafetyLimiter(currentOutputGain_ * outCleanR);
         }
     }
 
@@ -1299,10 +1216,6 @@ public:
     [[nodiscard]] inline const convolver::PartitionedConvolver& getCabConvolverL() const noexcept { return cabConvolverL_; }
     [[nodiscard]] inline convolver::PartitionedConvolver& getCabConvolverR() noexcept { return cabConvolverR_; }
     [[nodiscard]] inline const convolver::PartitionedConvolver& getCabConvolverR() const noexcept { return cabConvolverR_; }
-    [[nodiscard]] inline convolver::PartitionedConvolver& getRevConvolverL() noexcept { return revConvolverL_; }
-    [[nodiscard]] inline const convolver::PartitionedConvolver& getRevConvolverL() const noexcept { return revConvolverL_; }
-    [[nodiscard]] inline convolver::PartitionedConvolver& getRevConvolverR() noexcept { return revConvolverR_; }
-    [[nodiscard]] inline const convolver::PartitionedConvolver& getRevConvolverR() const noexcept { return revConvolverR_; }
 
     inline void loadCabinetIR(const float* irData, size_t irLength) noexcept {
         builtinCab_ = false;
@@ -1371,9 +1284,6 @@ private:
     poweramps::PowerampEL34_2204 powerampEL34_2204_;
     poweramps::PowerampEL84 powerampEL84_;
 
-    // Physical Spring Reverb (WDF 12AT7 Driver + Convolver Tank)
-    dsp::circuits::reverb::SpringReverb springReverb_;
-
     // Speaker, Breakup, Dual Convolvers (Stereo L & R)
     std::array<float,convolver::OpenBackAlnicoCabinet::capacity> openBackAlnicoCabIR_{};
     size_t openBackAlnicoCabLength_=0;
@@ -1396,14 +1306,8 @@ private:
     SubsonicFilter4thOrder subsonicFilterL_;
     SubsonicFilter4thOrder subsonicFilterR_;
 
-    // Studio Reverb (AKG BX20E1 81k stereo impulse response)
-    convolver::PartitionedConvolver revConvolverL_;
-    convolver::PartitionedConvolver revConvolverR_;
+    // REVERB pot position (AB763 only).
     float targetReverbMix_ = 0.0f;
-    float currentReverbMix_ = 0.0f;
-    float reverbMixRampCoeff_ = 0.001f;
-    bool reverbWetActive_ = false;
-    static constexpr float kReverbReturnGain = 0.075f;
     size_t subBlockPhase_ = 0;
 
     // The output gate follows the guitar input. On the AB763 the spring tank is part of the
@@ -1417,23 +1321,6 @@ private:
         constexpr float kIdleReturn = 2.0e-4f;
         const float v = static_cast<float>(std::abs(preampBlackface_.getTankOutputVoltage())) - kIdleReturn;
         return v > 0.0f ? v * (1.0f / 0.35f) : 0.0f;
-    }
-
-    [[nodiscard]] inline bool stepReverbActive() noexcept {
-        // The AB763 has its own spring reverb in the amp path: no studio reverb after the cab.
-        const float target = preampType_ == PreampType::BlackfaceAB763 ? 0.0f : targetReverbMix_;
-        if (target <= 1.0e-6f && currentReverbMix_ <= 1.0e-6f) {
-            if (reverbWetActive_) [[unlikely]] {
-                revConvolverL_.reset();
-                revConvolverR_.reset();
-                reverbWetActive_ = false;
-            }
-            currentReverbMix_ = 0.0f;
-            return false;
-        }
-        currentReverbMix_ += reverbMixRampCoeff_ * (target - currentReverbMix_);
-        reverbWetActive_ = true;
-        return true;
     }
 
     float backEMF_ = 0.0f;
@@ -1532,7 +1419,6 @@ private:
     dsp::utils::SmoothedValue<float> smoothedSagAmount_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedPowerampMaster_{0.80f};
     dsp::utils::SmoothedValue<float> smoothedReverbMix_{0.0f};
-    dsp::utils::SmoothedValue<float> smoothedReverbDwell_{0.50f};
 
     // Internal circuit parameter applicators
     inline void applyPedalDrive(float val) noexcept {
@@ -1682,7 +1568,6 @@ private:
         applySagAmount(smoothedSagAmount_.getCurrentValue());
         applyMaster(smoothedPowerampMaster_.getCurrentValue());
         setReverbMix(smoothedReverbMix_.getCurrentValue());
-        setReverbDwell(smoothedReverbDwell_.getCurrentValue());
     }
 };
 
