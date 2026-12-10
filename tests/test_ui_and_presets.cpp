@@ -244,7 +244,7 @@ void testNeutralNamesKeepSavedState() {
 
     const juce::StringArray marks{"Fender", "Marshall", "Vox", "VOX", "Bassman", "Deluxe", "JCM", "JTM", "AC30", // trademark-check: allow
                                   "Bluesbreaker", "TS9", "Screamer", "SD1", "SD-1", "Fuzz Face", "FuzzFace", // trademark-check: allow
-                                  "Rangemaster", "Greenback", "Vintage30", "Celestion", "Jensen", "Accutronics"}; // trademark-check: allow
+                                  "Rangemaster", "Greenback", "Vintage30", "Celestion", "Jensen", "Accutronics", "AKG"}; // trademark-check: allow
     juce::String visible;
     for (auto* p : processor->getParameters()) {
         visible << p->getName(256) << "\n";
@@ -259,11 +259,11 @@ void testNeutralNamesKeepSavedState() {
 void testLegalNoticeVisible() {
     std::cout << "\n--- Test 2d: Licence and Trademark Notice in the Plugin ---\n";
     const auto notice = VintampedAudioProcessorEditor::getLegalNotice();
-    const bool content = notice.contains("GNU General Public License Version 3") &&
-                         notice.contains("OHNE JEDE") &&
-                         notice.contains("Alle genannten Produkt- und Herstellernamen sind Marken ihrer jeweiligen Inhaber") &&
-                         notice.contains("keine Billigung durch sie") &&
-                         notice.contains("JUCE 7.0.12") && notice.contains("VST3-SDK");
+    const bool content = notice.contains("GNU General Public License version 3") &&
+                         notice.contains("WITHOUT ANY") &&
+                         notice.contains("All product and manufacturer names mentioned are trademarks of their respective owners") &&
+                         notice.contains("not affiliated with or endorsed by") &&
+                         notice.contains("JUCE 7.0.12") && notice.contains("VST3 SDK");
     reportResult("Legal notice carries GPLv3, warranty disclaimer, trademark disclaimer and third-party list", content);
 
     auto p = std::make_unique<VintampedAudioProcessor>();
@@ -280,7 +280,7 @@ void testLegalNoticeVisible() {
             if (c != button && c->isVisible() && dynamic_cast<juce::JUCESplashScreen*>(c) == nullptr &&
                 c->getBounds().intersects(button->getBounds()))
                 overlaps << c->getName() << " " << c->getBounds().toString() << "; ";
-    reportResult("INFO / LIZENZ button is visible inside the editor and overlaps no other control",
+    reportResult("INFO / LICENCE button is visible inside the editor and overlaps no other control",
                  onScreen && overlaps.isEmpty(),
                  (button ? button->getBounds().toString() + " in " + e->getLocalBounds().toString() : juce::String("missing"))
                      .toStdString() + " overlaps: " + overlaps.toStdString());
@@ -625,7 +625,7 @@ void testTrebleBoosterOriginalControlAndRelease() {
         if(slider->isVisible() && slider->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag && slider->getX()<editor->getWidth()*0.27f) ++visiblePedalKnobs;
     reportResult("Switching back restores both Fuzz Face knobs",!boost.isVisible() && visiblePedalKnobs==2);
     reportResult("Loaded editor exposes version, git state and build time",editor->getReleaseIdentity().contains(WDF_RELEASE_VERSION) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::gitBranch())) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::gitCommit())) && editor->getReleaseIdentity().contains(juce::String::fromUTF8(wdf::build::buildTime())) && editor->getBuildBadge().contains(juce::String::fromUTF8(wdf::build::gitCommit())));
-    reportResult("Build info line names the product Vintamped, not WDF",editor->getReleaseIdentity().startsWith("Geladen: Vintamped "));
+    reportResult("Build info line names the product Vintamped, not WDF",editor->getReleaseIdentity().startsWith("Loaded: Vintamped "));
 }
 
 // Issue #67: an amp change sets only the amp; the pedal stays as it is, and the

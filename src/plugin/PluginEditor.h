@@ -184,7 +184,7 @@ private:
     void syncTrebleBoosterControl();
     void syncTweedSwitchLabels();
     // Issue #78: licence, trademark disclaimer and third-party notices.
-    juce::TextButton legalInfoButton_{"INFO / LIZENZ"};
+    juce::TextButton legalInfoButton_{"INFO / LICENCE"};
     // Issue #68: reset only the active amp / pedal to its factory settings.
     juce::TextButton ampResetButton_{"RESET"}, pedalResetButton_{"RESET"};
     juce::Label releaseLabel_;

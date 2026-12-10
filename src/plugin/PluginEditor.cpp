@@ -822,7 +822,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     legalInfoButton_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff26384b));
     legalInfoButton_.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     legalInfoButton_.onClick = [this] { showLegalInfo(); };
-    legalInfoButton_.setTooltip("Lizenz (GPLv3), Markenhinweis und verwendete Fremdsoftware.");
+    legalInfoButton_.setTooltip("Licence (GPLv3), trademark notice and third-party software.");
     addAndMakeVisible(legalInfoButton_);
     for (auto* b : { &ampResetButton_, &pedalResetButton_ }) {
         b->setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2a2d34));
@@ -830,10 +830,10 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
         addAndMakeVisible(b);
     }
     ampResetButton_.setName("Amp Reset");
-    ampResetButton_.setTooltip("Setzt nur diesen Amp auf seine Werkseinstellung zurueck. Die gemerkten Einstellungen der anderen Amps bleiben.");
+    ampResetButton_.setTooltip("Resets only this amp to its factory settings. The remembered settings of the other amps stay.");
     ampResetButton_.onClick = [this] { processor_.resetActiveAmp(); updateContextualUI(); };
     pedalResetButton_.setName("Pedal Reset");
-    pedalResetButton_.setTooltip("Setzt nur dieses Pedal auf seine Werkseinstellung zurueck. Die gemerkten Einstellungen der anderen Pedale bleiben.");
+    pedalResetButton_.setTooltip("Resets only this pedal to its factory settings. The remembered settings of the other pedals stay.");
     pedalResetButton_.onClick = [this] { processor_.resetActivePedal(); updateContextualUI(); };
     setupKnob(trebleBoosterKnob_, "pedal_drive", "BOOST");
     trebleBoosterKnob_.attachment.reset();
@@ -861,7 +861,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
                   { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz Ge", "Treble Booster" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
-                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico offen" });
+                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
@@ -873,7 +873,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupKnob(tremoloIntensityKnob_, "tremolo_intensity", "INTENSITY");
     tremoloButton_.setButtonText("TREMOLO / FOOTSWITCH");
     tremoloButton_.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
-    tremoloButton_.setTooltip("Original-Tremolo auf Kanal II (Normal); Speed und Intensity auf der Frontplatte.");
+    tremoloButton_.setTooltip("Original tremolo on channel II (Normal); speed and intensity on the front panel.");
     addAndMakeVisible(tremoloButton_);
     tremoloAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"tremolo_enabled",tremoloButton_);
     setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOL");
@@ -881,15 +881,15 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupKnob(normalBassKnob_, "bass_normal", "NORMAL BASS");
     reverbPedalButton_.setButtonText("REVERB / FOOTSWITCH");
     reverbPedalButton_.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
-    reverbPedalButton_.setTooltip("Original-Hallpedal des Blackface-Reverb-Combos (AB763): aus = V4a-Gitter an Masse, der Tank klingt weiter.");
+    reverbPedalButton_.setTooltip("Original reverb footswitch of the AB763 reverb combo: off = V4a grid to ground, the tank keeps decaying.");
     addAndMakeVisible(reverbPedalButton_);
     reverbPedalAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"reverb_footswitch",reverbPedalButton_);
-    setupComboBox(inputChannelBox_, "amp_input", "EINGANG / KABEL", {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"});
-    setupComboBox(britLeadModelBox_, "jcm800_model", "MODELL",
+    setupComboBox(inputChannelBox_, "amp_input", "INPUT / CABLE", {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"});
+    setupComboBox(britLeadModelBox_, "jcm800_model", "MODEL",
                   {"2204 (50W, 2x EL34)", "2203 (100W, 4x EL34)"});
     britLeadModelBox_.comboBox.setName("Brit Lead Model");
-    britLeadModelBox_.comboBox.setTooltip("Original-Modell des Brit Lead: 2204 (50 W, 2x EL34, 3.2k-Ausgangsuebertrager) "
-                                        "oder 2203 (100 W, 4x EL34, 1.75k). Gleiche Frontplatte, andere Endstufe.");
+    britLeadModelBox_.comboBox.setTooltip("Original model of the Brit Lead: 2204 (50 W, 2x EL34, 3.2k output transformer) "
+                                        "or 2203 (100 W, 4x EL34, 1.75k). Same front panel, different output stage.");
     britLeadModelBox_.comboBox.onChange = [this] { updateContextualUI(); };
     for(auto* button : {&tweedPowerButton_, &tweedStandbyButton_}) {
         button->setClickingTogglesState(true);
@@ -902,13 +902,13 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     }
     tweedPowerButton_.setName("Tweed Power");
     tweedStandbyButton_.setName("Tweed Standby");
-    tweedPowerButton_.setTooltip("Original AC SWITCH: schaltet die primaere Versorgung des Tweed 4x10 (5F6-A).");
-    tweedStandbyButton_.setTooltip("Original STANDBY: SPIEL verbindet Gleichrichter und Reservoir; STANDBY trennt sie. Heizung und Bias bleiben bei POWER EIN versorgt.");
+    tweedPowerButton_.setTooltip("Original AC SWITCH: switches the primary supply of the Tweed 4x10 (5F6-A).");
+    tweedStandbyButton_.setTooltip("Original STANDBY: PLAY connects rectifier and reservoir; STANDBY disconnects them. Heaters and bias stay supplied while POWER is ON.");
     tweedPowerAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bassman_power",tweedPowerButton_);
     tweedStandbyAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bassman_standby_play",tweedStandbyButton_);
     setupComboBox(tweedGroundBox_,"bassman_ground","GROUND",{"AC SWITCH SIDE","FUSE SIDE"});
     tweedGroundBox_.comboBox.setName("Tweed Ground");
-    tweedGroundBox_.comboBox.setTooltip("Original GROUND: 0.05 uF zur oberen Netzader vor AC SWITCH (Standard) oder zur unteren Netzader vor der Sicherung. Keine zusaetzliche Mittelstellung.");
+    tweedGroundBox_.comboBox.setTooltip("Original GROUND: 0.05 uF to the upper mains lead before the AC SWITCH (default) or to the lower mains lead before the fuse. No extra centre position.");
     tweedGroundBox_.comboBox.setColour(juce::ComboBox::backgroundColourId,juce::Colours::black);
     tweedGroundBox_.comboBox.setColour(juce::ComboBox::textColourId,juce::Colours::white);
     tweedGroundBox_.label.setColour(juce::Label::textColourId,juce::Colours::white);
@@ -922,11 +922,11 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupKnob(sagKnob_, "sag_amount", "SAG");
     setupKnob(masterKnob_, "master", "MASTER");
 
-    // Setup Reverb Controls (AKG BX20E1 Studio Reverb)
+    // Setup Reverb Controls (studio spring reverb, modelled on the AKG BX20E1)
     setupKnob(reverbDwellKnob_, "reverb_dwell", "DWELL (INACTIVE)");
-    setupKnob(reverbMixKnob_, "reverb_mix", "REVERB (AKG)");
+    setupKnob(reverbMixKnob_, "reverb_mix", "REVERB (STUDIO)");
     setupComboBox(reverbTypeBox_, "reverb_type", "REVERB MODEL",
-                  { "AKG BX20E1 Studio" });
+                  { "Studio Spring" });
 
     // Setup Cab Bypass Toggle Button
     cabBypassButton_.setButtonText("CAB BYPASS");
@@ -955,8 +955,8 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     // Bluesbreaker factory version switch (issue #61), same mini toggle on the pedal.
     bbVersionToggle_.setButtonText("BB VERSION");
     bbVersionToggle_.setName("Brit Blues OD Version");
-    bbVersionToggle_.setLabels("SERIE", "ERSTE");
-    bbVersionToggle_.setTooltip("Pedal-Version: Serie (Massezweig 4k7/3k3, 47 pF) oder allererste Version (27k/33k, 10 pF)");
+    bbVersionToggle_.setLabels("PROD", "FIRST");
+    bbVersionToggle_.setTooltip("Pedal version: production (ground leg 4k7/3k3, 47 pF) or very first run (27k/33k, 10 pF)");
     addChildComponent(bbVersionToggle_);
     bbVersionAttachment_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "pedal_bb_version", bbVersionToggle_);
@@ -1993,8 +1993,8 @@ void VintampedAudioProcessorEditor::resized()
     hideKnob(normalTrebleKnob_);hideKnob(normalBassKnob_);
     const bool ab763 = preamp == dsp::circuits::PreampType::BlackfaceAB763;
     tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::BritKT66 || ab763);
-    tremoloButton_.setTooltip(ab763 ? "Original-Vibratopedal des Blackface-Reverb-Combos (geschlossen = an): V5-Oszillator, Neon/LDR im Vibrato-Kanal."
-                                    : "Original-Tremolo auf Kanal II (Normal); Speed und Intensity auf der Frontplatte.");
+    tremoloButton_.setTooltip(ab763 ? "Original vibrato footswitch of the AB763 reverb combo (closed = on): V5 oscillator, neon/LDR in the Vibrato channel."
+                                    : "Original tremolo on channel II (Normal); speed and intensity on the front panel.");
     tremoloButton_.setBounds(int(faceX+420*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
     reverbPedalButton_.setVisible(ab763);
     reverbPedalButton_.setBounds(int(faceX+690*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
@@ -2136,7 +2136,7 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
 
     gainKnob_.label.setText(getGainKnobLabel(), juce::dontSendNotification);
     normalVolumeKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::BritKT66 ? "LOUDNESS II" : "NORMAL VOL", juce::dontSendNotification);
-    reverbMixKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::BlackfaceAB763 ? "REVERB" : "REVERB (AKG)", juce::dontSendNotification);
+    reverbMixKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::BlackfaceAB763 ? "REVERB" : "REVERB (STUDIO)", juce::dontSendNotification);
     bassKnob_.label.setText(getBassKnobLabel(), juce::dontSendNotification);
     middleKnob_.label.setText(getMiddleKnobLabel(), juce::dontSendNotification);
     trebleKnob_.label.setText(getTrebleKnobLabel(), juce::dontSendNotification);
@@ -2861,9 +2861,9 @@ juce::String VintampedAudioProcessorEditor::getBuildBadge() const {
         + (wdf::build::gitDirty() ? "*" : "");
 }
 juce::String VintampedAudioProcessorEditor::getReleaseIdentity() const {
-    return juce::String("Geladen: ") + kLegalProductName + " " WDF_RELEASE_VERSION " | Stand: "
+    return juce::String("Loaded: ") + kLegalProductName + " " WDF_RELEASE_VERSION " | Source: "
         + juce::String::fromUTF8(wdf::build::gitBranch()) + " @ " + juce::String::fromUTF8(wdf::build::gitCommit())
-        + (wdf::build::gitDirty() ? " + lokale Aenderungen" : "")
+        + (wdf::build::gitDirty() ? " + local changes" : "")
         + " | Build: " + juce::String::fromUTF8(wdf::build::buildTime());
 }
 void VintampedAudioProcessorEditor::syncTrebleBoosterControl() {
@@ -2874,31 +2874,31 @@ void VintampedAudioProcessorEditor::syncTrebleBoosterControl() {
     }
 }
 void VintampedAudioProcessorEditor::syncTweedSwitchLabels() {
-    tweedPowerButton_.setButtonText(tweedPowerButton_.getToggleState()?"POWER: EIN":"POWER: AUS");
-    tweedStandbyButton_.setButtonText(tweedStandbyButton_.getToggleState()?"STANDBY: SPIEL":"STANDBY: RUHE");
+    tweedPowerButton_.setButtonText(tweedPowerButton_.getToggleState()?"POWER: ON":"POWER: OFF");
+    tweedStandbyButton_.setButtonText(tweedStandbyButton_.getToggleState()?"STANDBY: PLAY":"STANDBY: STANDBY");
 }
 void VintampedAudioProcessorEditor::timerCallback() { syncTrebleBoosterControl(); syncTweedSwitchLabels(); }
 juce::String VintampedAudioProcessorEditor::getLegalNotice() {
     return juce::String(kLegalProductName) + " " WDF_RELEASE_VERSION " - Vintage Amp & Pedal Simulation\n"
         "Copyright (C) 2026 Markus Woeckener\n\n"
-        "LIZENZ\n"
-        "Dieses Programm ist freie Software unter der GNU General Public License Version 3 (GPLv3).\n"
-        "Es darf unter deren Bedingungen weitergegeben und veraendert werden. Es wird OHNE JEDE\n"
-        "GEWAEHRLEISTUNG bereitgestellt, auch ohne die implizite Gewaehrleistung der MARKTFAEHIGKEIT\n"
-        "oder der EIGNUNG FUER EINEN BESTIMMTEN ZWECK. Lizenztext: Datei LICENSE im Quellcode,\n"
+        "LICENCE\n"
+        "This program is free software under the GNU General Public License version 3 (GPLv3).\n"
+        "You may redistribute and modify it under those terms. It is distributed WITHOUT ANY\n"
+        "WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A\n"
+        "PARTICULAR PURPOSE. Licence text: file LICENSE in the source code,\n"
         "https://www.gnu.org/licenses/gpl-3.0.html\n\n"
-        "MARKENHINWEIS\n"
-        "Alle genannten Produkt- und Herstellernamen sind Marken ihrer jeweiligen Inhaber. Es besteht\n"
-        "keine Verbindung zu diesen Herstellern und keine Billigung durch sie. Die Namen dienen nur zur\n"
-        "Beschreibung der Schaltungen, deren Klang untersucht wurde.\n"
-        "VST ist eine Marke der Steinberg Media Technologies GmbH, eingetragen in Europa und anderen\n"
-        "Laendern. ASIO ist eine Marke der Steinberg Media Technologies GmbH.\n\n"
-        "FREMDSOFTWARE (Details: THIRD_PARTY_NOTICES.md im Quellcode)\n"
-        "- JUCE 7.0.12, Raw Material Software Ltd., unter GPLv3 (Teile ISC)\n"
-        "- VST3-SDK 3.7.8, Steinberg Media Technologies GmbH, unter GPLv3\n"
-        "- zlib (zlib-Lizenz), libpng (libpng-Lizenz), FLAC und Ogg Vorbis (BSD), in JUCE enthalten\n"
+        "TRADEMARK NOTICE\n"
+        "All product and manufacturer names mentioned are trademarks of their respective owners.\n"
+        "Vintamped is not affiliated with or endorsed by these manufacturers. The names are used\n"
+        "only to describe the circuits whose sound was studied.\n"
+        "VST is a trademark of Steinberg Media Technologies GmbH, registered in Europe and other\n"
+        "countries. ASIO is a trademark of Steinberg Media Technologies GmbH.\n\n"
+        "THIRD-PARTY SOFTWARE (details: THIRD_PARTY_NOTICES.md in the source code)\n"
+        "- JUCE 7.0.12, Raw Material Software Ltd., under GPLv3 (parts ISC)\n"
+        "- VST3 SDK 3.7.8, Steinberg Media Technologies GmbH, under GPLv3\n"
+        "- zlib (zlib licence), libpng (libpng licence), FLAC and Ogg Vorbis (BSD), included in JUCE\n"
         "- IJG libjpeg: This software is based in part on the work of the Independent JPEG Group.\n"
-        "- Windows-Standalone mit ASIO: ASIO-SDK, Steinberg Media Technologies GmbH, unter GPLv3\n";
+        "- Windows standalone with ASIO: ASIO SDK, Steinberg Media Technologies GmbH, under GPLv3\n";
 }
 void VintampedAudioProcessorEditor::showLegalInfo() {
     auto content = std::make_unique<juce::TextEditor>();
@@ -2908,7 +2908,7 @@ void VintampedAudioProcessorEditor::showLegalInfo() {
     content->setColour(juce::TextEditor::textColourId, juce::Colours::white);
     content->setText(getLegalNotice()); content->setSize(920,650);
     juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned(content.release()); options.dialogTitle = juce::String(kLegalProductName) + " - Lizenz und Hinweise";
+    options.content.setOwned(content.release()); options.dialogTitle = juce::String(kLegalProductName) + " - Licence and notices";
     options.dialogBackgroundColour = juce::Colours::black; options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = true; options.resizable = true; options.componentToCentreAround = this;
     options.launchAsync();

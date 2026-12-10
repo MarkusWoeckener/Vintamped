@@ -324,7 +324,7 @@ bool checkBedienung() {
                 typeDisabled = !wdfEditor->getReverbTypeBox().comboBox.isEnabled();
 
                 const juce::String mixText = wdfEditor->getReverbMixKnob().label.getText();
-                mixLabelCorrect = (mixText == "REVERB (AKG)");
+                mixLabelCorrect = (mixText == "REVERB (STUDIO)");
 
                 std::cout << "  Blackface UI Widget Verification:\n"
                           << "    Dwell Hidden: " << (dwellHidden ? "PASS" : "FAIL") << " (slider=" << dwellSliderVis << ", label=" << dwellLabelVis << ")\n"
@@ -337,7 +337,7 @@ bool checkBedienung() {
 
     const bool passBedienung = paramsExist && stateXmlValid && valuesMatch && dwellHidden && typeDisabled && mixLabelCorrect;
     reportResult("BEDIENUNG: UI Clean Layout, Widget Visibility & State Roundtrip", passBedienung,
-                 passBedienung ? "Host IDs preserved, state roundtrip exact, Dwell hidden, Tank disabled, Reverb AKG labeled" : "UI or State mismatch");
+                 passBedienung ? "Host IDs preserved, state roundtrip exact, Dwell hidden, Tank disabled, Reverb studio labeled" : "UI or State mismatch");
     return passBedienung;
 }
 

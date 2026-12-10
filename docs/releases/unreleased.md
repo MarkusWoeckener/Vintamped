@@ -19,7 +19,11 @@ items were checked by ear in a DAW before merging.
 - Third-party data sheets and saved web pages removed from `docs/reference-data`; they are
   referenced by URL and SHA-256 instead (#79, PR #83).
 - Documentation translated to English and cleaned for publication; internal notes removed
-  from the repository (#81).
+  from the repository (#81, PR #91).
+- All plugin texts in English (tooltips, licence dialog, switch labels such as POWER ON/OFF,
+  STANDBY PLAY, MODEL, INPUT / CABLE); the studio reverb is labelled "REVERB (STUDIO)" /
+  "Studio Spring" instead of a manufacturer name. Saved projects are unaffected: only display
+  texts changed, no parameter IDs or choice indices.
 
 ## Amps
 
