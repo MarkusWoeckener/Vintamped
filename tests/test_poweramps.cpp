@@ -709,7 +709,7 @@ void testEL34IdleSilenceSag() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - POWER AMPS & TUBE SAG (C++20)\n";
+    std::cout << "  VINTAMPED - POWER AMPS & TUBE SAG (C++20)\n";
     std::cout << "====================================================\n";
 
     testPhaseInverter();

@@ -22,7 +22,7 @@ Die physikalische Realität dieser Baugruppe ist hochgradig nichtlinear und elek
    - Phasenkorrekte Summation mit dem Dry-Pfad über einen $3.3\,\text{M}\Omega$-Widerstand, gebrückt mit einem $10\,\text{pF}$-Peaking-Kondensator (erhält die Blackface-typischen silbrigen Obertöne).
 
 ### Ursprüngliche Entwurfsziele (Research / Evaluation)
-Für die digitale Emulation in WDF Guitar Rig sollte eine praxistaugliche Lösung gefunden werden, die:
+Für die digitale Emulation in Vintamped sollte eine praxistaugliche Lösung gefunden werden, die:
 - Das charakteristische Ansprechverhalten (Chirp, Dwell-Kompression, Frequenzgang) akustisch überzeugend abbildet.
 - Latenzfrei (0 Samples) im Signalpfad arbeitet.
 - Das strenge CPU-Budget bei 48 kHz Kernabtastrate einhält.

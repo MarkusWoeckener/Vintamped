@@ -692,13 +692,13 @@ bool checkDeploy() {
         return fA.eof() && fB.eof();
     };
 
-    const std::string builtVst3 = "build/WDFGuitarRig_artefacts/Release/VST3/WDF.vst3/Contents/x86_64-win/WDF.vst3";
-    const std::string builtExe  = "build/WDFGuitarRig_artefacts/Release/Standalone/WDF.exe";
+    const std::string builtVst3 = "build/WDFGuitarRig_artefacts/Release/VST3/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
+    const std::string builtExe  = "build/WDFGuitarRig_artefacts/Release/Standalone/Vintamped.exe";
 
-    const std::string destVst3_1 = "D:/Audio/VST-Plugins/WDF.vst3/Contents/x86_64-win/WDF.vst3";
-    const std::string destVst3_2 = "D:/Audio/VST-Plugins/VST3/WDF.vst3/Contents/x86_64-win/WDF.vst3";
-    const std::string destVst3_3 = "C:/Program Files/Common Files/VST3/WDF.vst3/Contents/x86_64-win/WDF.vst3";
-    const std::string destExe    = "D:/Audio/VST-Plugins/WDF.exe";
+    const std::string destVst3_1 = "D:/Audio/VST-Plugins/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
+    const std::string destVst3_2 = "D:/Audio/VST-Plugins/VST3/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
+    const std::string destVst3_3 = "C:/Program Files/Common Files/VST3/Vintamped.vst3/Contents/x86_64-win/Vintamped.vst3";
+    const std::string destExe    = "D:/Audio/VST-Plugins/Vintamped.exe";
 
     bool allDeployPass = true;
 
@@ -713,7 +713,7 @@ bool checkDeploy() {
     checkTarget("Destination 1 (D:/Audio/VST-Plugins)", builtVst3, destVst3_1);
     checkTarget("Destination 2 (D:/Audio/VST-Plugins/VST3)", builtVst3, destVst3_2);
     checkTarget("Destination 3 (C:/Program Files/Common Files/VST3)", builtVst3, destVst3_3);
-    checkTarget("Destination 4 (Standalone D:/Audio/VST-Plugins/WDF.exe)", builtExe, destExe);
+    checkTarget("Destination 4 (Standalone D:/Audio/VST-Plugins/Vintamped.exe)", builtExe, destExe);
 
     reportResult("DEPLOY: Standard Destination Bit-Exact Synchronization", allDeployPass,
                  allDeployPass ? "All 3 VST3 locations and Standalone match built Release binaries bit-for-bit" : "Deployment mismatch");

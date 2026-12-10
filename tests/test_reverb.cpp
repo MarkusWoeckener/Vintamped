@@ -419,7 +419,7 @@ void testV3DriverGridCoupling() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - PHYSICAL SPRING REVERB TESTS     \n";
+    std::cout << "  VINTAMPED - PHYSICAL SPRING REVERB TESTS     \n";
     std::cout << "====================================================\n";
 
     testDriverHarmonicSaturation();

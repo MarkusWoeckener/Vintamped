@@ -842,7 +842,7 @@ void testSingleSpeakerCouplingAndOutputTrim() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - RIG MANAGER & 5 PRESETS (C++20)\n";
+    std::cout << "  VINTAMPED - RIG MANAGER & 5 PRESETS (C++20)\n";
     std::cout << "====================================================\n";
 
     testSingleSpeakerCouplingAndOutputTrim();

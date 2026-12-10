@@ -285,7 +285,7 @@ void testPedalToneSmoothingInputCoupling() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - PARAMETER SMOOTHING & SUB-SAMPLING\n";
+    std::cout << "  VINTAMPED - PARAMETER SMOOTHING & SUB-SAMPLING\n";
     std::cout << "====================================================\n";
 
     testSmoothedValueLinear();

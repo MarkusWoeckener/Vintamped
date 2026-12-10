@@ -750,7 +750,7 @@ int main(int argc, char* argv[]) {
     juce::MessageManager::getInstance()->setCurrentThreadAsMessageThread();
 
     std::cout << "================================================================================\n";
-    std::cout << "  WDF GUITAR RIG - CPU LOAD & THROUGHPUT BENCHMARK SUITE (PHASE 4)\n";
+    std::cout << "  VINTAMPED - CPU LOAD & THROUGHPUT BENCHMARK SUITE (PHASE 4)\n";
     std::cout << "================================================================================\n";
 
     const bool blackfaceOnly = (argc > 1 && (std::string(argv[1]) == "--blackface" || std::string(argv[1]) == "-b"));

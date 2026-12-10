@@ -311,7 +311,7 @@ void testEndToEndRig() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - CONVOLVER & RIG TESTS (C++20)   \n";
+    std::cout << "  VINTAMPED - CONVOLVER & RIG TESTS (C++20)   \n";
     std::cout << "====================================================\n";
 
     testDeltaImpulseReconstruction();

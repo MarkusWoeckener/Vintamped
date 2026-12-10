@@ -223,7 +223,7 @@ struct PresetConfig {
 
 int main(int argc, char* argv[]) {
     std::cout << "================================================================================\n";
-    std::cout << "  WDF GUITAR RIG - AUDIO DEMO RENDERER (C++20 / AVX2)\n";
+    std::cout << "  VINTAMPED - AUDIO DEMO RENDERER (C++20 / AVX2)\n";
     std::cout << "================================================================================\n";
 
     constexpr double sampleRate = 48000.0;

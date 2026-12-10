@@ -159,7 +159,7 @@ int main() {
     juce::MessageManager::getInstance()->setCurrentThreadAsMessageThread();
 
     std::cout << "================================================================================\n";
-    std::cout << "  WDF GUITAR RIG - DENORMAL IMMUNITY & RT SAFETY TEST SUITE (PHASE 4)\n";
+    std::cout << "  VINTAMPED - DENORMAL IMMUNITY & RT SAFETY TEST SUITE (PHASE 4)\n";
     std::cout << "================================================================================\n";
 
     try {

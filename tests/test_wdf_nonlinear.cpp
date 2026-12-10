@@ -308,7 +308,7 @@ void testTriodeStageAmplifier() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - NON-LINEAR TESTS & 12AX7 (C++20) \n";
+    std::cout << "  VINTAMPED - NON-LINEAR TESTS & 12AX7 (C++20) \n";
     std::cout << "====================================================\n";
 
     testDiodePair();

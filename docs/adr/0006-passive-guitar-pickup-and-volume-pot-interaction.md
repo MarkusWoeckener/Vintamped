@@ -119,7 +119,7 @@ Warum säubert das Fuzz Face beim Zurückdrehen des Gitarrenvolumens so radikal 
 
 ### 4. UI- und Workflow-Empfehlungen
 
-Für die Integration in WDF Guitar Rig wurden drei Varianten evaluiert:
+Für die Integration in Vintamped wurden drei Varianten evaluiert:
 
 | Kriterium | Option A: Vollautomatische Hintergrund-Kompensation | Option B: Separates "Virtual Guitar" Frontpanel-Modul | Option C: Intelligenter "Rig Input Conditioner" im Header (Empfohlen) |
 |---|---|---|---|

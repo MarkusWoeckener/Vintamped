@@ -223,7 +223,7 @@ void testCustomWavLoader() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  WDF GUITAR RIG - EMBEDDED IRS & STEREO CONVOLUTION\n";
+    std::cout << "  VINTAMPED - EMBEDDED IRS & STEREO CONVOLUTION\n";
     std::cout << "====================================================\n";
 
     testEmbeddedCabinetIRs();

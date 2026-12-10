@@ -269,7 +269,7 @@ void testLinearPrimitives() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "    WDF GUITAR RIG - UNIT TEST SUITE (C++20)        \n";
+    std::cout << "    VINTAMPED - UNIT TEST SUITE (C++20)        \n";
     std::cout << "====================================================\n";
 
     testLinearPrimitives();
