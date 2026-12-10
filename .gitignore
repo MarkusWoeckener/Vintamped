@@ -50,3 +50,19 @@ _deps-cache/
 
 # Celestion chart originals: not redistributable, see docs/reference-data/celestion-charts.md
 *-chart-original.jpg
+
+# Third-party data sheets and saved web pages: not redistributable, see docs/reference-data/third-party-sources.md
+docs/reference-data/bassman-cabinet/p10q.html
+docs/reference-data/bassman-cabinet/p10q-specification.html
+docs/reference-data/bassman-transformer/1750K.pdf
+docs/reference-data/bassman-supply/gz34-mullard.pdf
+docs/reference-data/bassman-supply/gz34-p3.png
+docs/reference-data/ge12ax7/ge-12ax7.pdf
+docs/reference-data/ge12ax7/ge12ax7-3.png
+docs/reference-data/tungsol5881/tung-sol-5881-archive.pdf
+docs/reference-data/tungsol5881/archive-*.png
+docs/reference-data/tungsol5881/fixed-knee.png
+docs/reference-data/tungsol5881/ul-knee.png
+docs/reference-data/tungsol5881/capacitance/*.pdf
+docs/reference-data/tungsol5881/capacitance/page1.png
+docs/reference-data/tungsol5881/capacitance/manual-symbols-19.png
