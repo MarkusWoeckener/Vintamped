@@ -18,6 +18,41 @@ else()
     set(WDF_DSP_OPT_FLAGS -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+# Profile-guided optimisation (#66), clang and clang-cl only. Two builds:
+#   WDF_PGO=GENERATE   instrumented build; run bench_cpu_models as training,
+#                      then llvm-profdata merge -o wdf.profdata *.profraw
+#   WDF_PGO=USE        optimised build with WDF_PGO_PROFILE=<path>/wdf.profdata
+# Script and steps: tools/pgo/ and docs/agents/ci.md. PGO only changes code
+# layout, inlining and branch weights; FP semantics stay strict.
+set(WDF_PGO "OFF" CACHE STRING "Profile-guided optimisation: OFF, GENERATE or USE")
+set_property(CACHE WDF_PGO PROPERTY STRINGS OFF GENERATE USE)
+set(WDF_PGO_PROFILE "" CACHE FILEPATH "Merged .profdata for WDF_PGO=USE")
+if(NOT WDF_PGO STREQUAL "OFF")
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        message(FATAL_ERROR "WDF_PGO needs clang or clang-cl (found ${CMAKE_CXX_COMPILER_ID})")
+    endif()
+    if(WDF_PGO STREQUAL "GENERATE")
+        add_compile_options(-fprofile-instr-generate)
+        if(MSVC)
+            # link.exe needs the directory of clang_rt.profile-x86_64.lib.
+            execute_process(COMMAND "${CMAKE_CXX_COMPILER}" /clang:-print-resource-dir
+                OUTPUT_VARIABLE WDF_CLANG_RESOURCE_DIR OUTPUT_STRIP_TRAILING_WHITESPACE)
+            add_link_options("/LIBPATH:${WDF_CLANG_RESOURCE_DIR}/lib/windows")
+        else()
+            add_link_options(-fprofile-instr-generate)
+        endif()
+    elseif(WDF_PGO STREQUAL "USE")
+        if(NOT EXISTS "${WDF_PGO_PROFILE}")
+            message(FATAL_ERROR "WDF_PGO=USE needs WDF_PGO_PROFILE=<existing .profdata>")
+        endif()
+        add_compile_options("-fprofile-instr-use=${WDF_PGO_PROFILE}"
+            -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
+    else()
+        message(FATAL_ERROR "WDF_PGO must be OFF, GENERATE or USE")
+    endif()
+    message(STATUS "WDF_PGO=${WDF_PGO}")
+endif()
+
 # Global Include directories
 include_directories(
     src
