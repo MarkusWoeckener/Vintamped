@@ -99,6 +99,8 @@ public:
     [[nodiscard]] juce::String getReleaseIdentity() const;
     [[nodiscard]] juce::String getBuildBadge() const;
     [[nodiscard]] juce::String getImplementationReport() const;
+    // Issue #78: licence, trademark disclaimer and third-party notices shown by the INFO button.
+    [[nodiscard]] static juce::String getLegalNotice();
 
     // Contextual Potentiometer & Section Label Getters (Issue 22)
     [[nodiscard]] juce::String getDriveKnobLabel() const;
@@ -185,9 +187,12 @@ public:
 private:
     void timerCallback() override;
     void showImplementationStatus();
+    void showLegalInfo();
     void syncRangemasterControl();
     void syncBassmanSwitchLabels();
     juce::TextButton ampStatusButton_, pedalStatusButton_;
+    // Issue #78: licence, trademark disclaimer and third-party notices.
+    juce::TextButton legalInfoButton_{"INFO / LIZENZ"};
     // Issue #68: reset only the active amp / pedal to its factory settings.
     juce::TextButton ampResetButton_{"RESET"}, pedalResetButton_{"RESET"};
     juce::Label releaseLabel_;

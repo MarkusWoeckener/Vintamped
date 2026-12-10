@@ -975,6 +975,12 @@ WDFGuitarRigAudioProcessorEditor::WDFGuitarRigAudioProcessorEditor(WDFGuitarRigA
         b->setTooltip("Abgeschlossene Arbeitspakete. Keine Bauteil- oder Klangtreuequote. Anklicken fuer alle Modelle und offene Punkte.");
         addAndMakeVisible(b);
     }
+    legalInfoButton_.setName("Legal Info");
+    legalInfoButton_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff26384b));
+    legalInfoButton_.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    legalInfoButton_.onClick = [this] { showLegalInfo(); };
+    legalInfoButton_.setTooltip("Lizenz (GPLv3), Markenhinweis und verwendete Fremdsoftware.");
+    addAndMakeVisible(legalInfoButton_);
     for (auto* b : { &ampResetButton_, &pedalResetButton_ }) {
         b->setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2a2d34));
         b->setColour(juce::TextButton::textColourOffId, juce::Colour(0xfff0f2f5));
@@ -1972,7 +1978,8 @@ void WDFGuitarRigAudioProcessorEditor::resized()
 
     const int footerY = int(h - 67.0f * scale);
     pedalStatusButton_.setBounds(int(14*scale), footerY, int(265*scale), int(29*scale));
-    ampStatusButton_.setBounds(int(289*scale), footerY, int(677*scale), int(29*scale));
+    ampStatusButton_.setBounds(int(289*scale), footerY, int(547*scale), int(29*scale));
+    legalInfoButton_.setBounds(int(846*scale), footerY, int(120*scale), int(29*scale));
     releaseLabel_.setFont(juce::Font(16.0f * scale, juce::Font::bold));
     releaseLabel_.setBounds(int(14*scale), footerY + int(33*scale), int(w - 28*scale), int(28*scale));
 
@@ -3066,6 +3073,43 @@ void WDFGuitarRigAudioProcessorEditor::showImplementationStatus() {
     content->setText(getImplementationReport()); content->setSize(920,650);
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned(content.release()); options.dialogTitle = "WDF - Umsetzung und offene Schaltungen";
+    options.dialogBackgroundColour = juce::Colours::black; options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = true; options.resizable = true; options.componentToCentreAround = this;
+    options.launchAsync();
+}
+// Product name chosen in #73. The host-visible PRODUCT_NAME moves to it in #77.
+static constexpr const char* kLegalProductName = "Vintamped";
+juce::String WDFGuitarRigAudioProcessorEditor::getLegalNotice() {
+    return juce::String(kLegalProductName) + " " WDF_RELEASE_VERSION " - Vintage Amp & Pedal Simulation\n"
+        "Copyright (C) 2026 Markus Woeckener\n\n"
+        "LIZENZ\n"
+        "Dieses Programm ist freie Software unter der GNU General Public License Version 3 (GPLv3).\n"
+        "Es darf unter deren Bedingungen weitergegeben und veraendert werden. Es wird OHNE JEDE\n"
+        "GEWAEHRLEISTUNG bereitgestellt, auch ohne die implizite Gewaehrleistung der MARKTFAEHIGKEIT\n"
+        "oder der EIGNUNG FUER EINEN BESTIMMTEN ZWECK. Lizenztext: Datei LICENSE im Quellcode,\n"
+        "https://www.gnu.org/licenses/gpl-3.0.html\n\n"
+        "MARKENHINWEIS\n"
+        "Alle genannten Produkt- und Herstellernamen sind Marken ihrer jeweiligen Inhaber. Es besteht\n"
+        "keine Verbindung zu diesen Herstellern und keine Billigung durch sie. Die Namen dienen nur zur\n"
+        "Beschreibung der Schaltungen, deren Klang untersucht wurde.\n"
+        "VST ist eine Marke der Steinberg Media Technologies GmbH, eingetragen in Europa und anderen\n"
+        "Laendern. ASIO ist eine Marke der Steinberg Media Technologies GmbH.\n\n"
+        "FREMDSOFTWARE (Details: THIRD_PARTY_NOTICES.md im Quellcode)\n"
+        "- JUCE 7.0.12, Raw Material Software Ltd., unter GPLv3 (Teile ISC)\n"
+        "- VST3-SDK 3.7.8, Steinberg Media Technologies GmbH, unter GPLv3\n"
+        "- zlib (zlib-Lizenz), libpng (libpng-Lizenz), FLAC und Ogg Vorbis (BSD), in JUCE enthalten\n"
+        "- IJG libjpeg: This software is based in part on the work of the Independent JPEG Group.\n"
+        "- Windows-Standalone mit ASIO: ASIO-SDK, Steinberg Media Technologies GmbH, unter GPLv3\n";
+}
+void WDFGuitarRigAudioProcessorEditor::showLegalInfo() {
+    auto content = std::make_unique<juce::TextEditor>();
+    content->setMultiLine(true); content->setReadOnly(true); content->setScrollbarsShown(true);
+    content->setFont(juce::Font(18.0f));
+    content->setColour(juce::TextEditor::backgroundColourId, juce::Colours::black);
+    content->setColour(juce::TextEditor::textColourId, juce::Colours::white);
+    content->setText(getLegalNotice()); content->setSize(920,650);
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned(content.release()); options.dialogTitle = juce::String(kLegalProductName) + " - Lizenz und Hinweise";
     options.dialogBackgroundColour = juce::Colours::black; options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = true; options.resizable = true; options.componentToCentreAround = this;
     options.launchAsync();
