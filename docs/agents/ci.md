@@ -44,6 +44,24 @@ The baseline was recorded on a GitHub `windows-2022` runner. Numbers from the lo
 PC are not directly comparable: judge regressions relative to a bench run of `main`
 on the same machine, not only against the stored baseline.
 
+## Profile-guided build (PGO, deployed plugin)
+
+Since #66 the plugin for listening tests and releases is built with clang-cl PGO. The
+script makes an instrumented build, trains it with `bench_cpu_models` (all amps, pedal
+chains, events and full-drive scenarios at 48 and 96 kHz), merges the profile with
+`llvm-profdata` and builds the requested targets with it. PGO only changes code layout,
+inlining and branch weights; the output is bit-identical to the plain build (checked on
+all bench scenarios).
+
+```
+powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1                 # builds and deploys WDFGuitarRig_All
+powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1 -Targets bench_cpu_models
+```
+
+The CMake switch behind it is `WDF_PGO=OFF|GENERATE|USE` with `WDF_PGO_PROFILE=<.profdata>`
+(clang or clang-cl only). Tests and benchmarks for PR gates still use the plain build
+above unless a PR is about PGO itself.
+
 ## Merge rule
 
 Auto-merge (non-sound-changing PRs, Codex comments worked) now needs the local
