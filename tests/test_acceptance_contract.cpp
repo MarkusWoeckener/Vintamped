@@ -22,6 +22,9 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <mmsystem.h>
 #endif
@@ -172,7 +175,9 @@ bool checkAutomation() {
     }
 
     auto renderPartition = [&](const std::vector<size_t>& blockSizes) {
-        RigManager rig;
+        // Heap allocation: RigManager is too large for the default 1 MB Windows stack.
+        auto rigPtr = std::make_unique<RigManager>();
+        auto& rig = *rigPtr;
         rig.prepare(48000.0, 1024);
         rig.setRigPreset(RigPreset::Blackface65);
         rig.setReverbMixInstant(0.2f);
@@ -236,7 +241,8 @@ bool checkBedienung() {
     std::cout << "CHECK 3: BEDIENUNG (REVERB Control & Host State Roundtrip)\n";
     std::cout << "=======================================================\n";
 
-    VintampedAudioProcessor processor;
+    auto processorPtr = std::make_unique<VintampedAudioProcessor>(); // heap: too large for the default stack
+    auto& processor = *processorPtr;
 
     // 1. Verify Host Parameter IDs are preserved
     auto* pMix = processor.getAPVTS().getParameter("reverb_mix");
@@ -262,7 +268,8 @@ bool checkBedienung() {
     const bool stateXmlValid = (stateXml != nullptr);
 
     // Load state into fresh instance B and verify loaded values
-    VintampedAudioProcessor processorFresh;
+    auto processorFreshPtr = std::make_unique<VintampedAudioProcessor>(); // heap: too large for the default stack
+    auto& processorFresh = *processorFreshPtr;
     if (stateXmlValid) {
         processorFresh.getAPVTS().replaceState(juce::ValueTree::fromXml(*stateXml));
     }
@@ -373,7 +380,8 @@ bool checkCallback(dsp::circuits::RigPreset testedPreset = dsp::circuits::RigPre
     bool allCallbackPass = true;
 
     for (const auto& tc : cases) {
-        VintampedAudioProcessor processor;
+        auto processorPtr = std::make_unique<VintampedAudioProcessor>(); // heap: too large for the default stack
+        auto& processor = *processorPtr;
         processor.setPlayConfigDetails(1, 2, tc.sr, tc.blockSize);
         processor.prepareToPlay(tc.sr, tc.blockSize);
 
