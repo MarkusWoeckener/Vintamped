@@ -38,7 +38,7 @@ MARKS = [
     'topboost', 'top_boost', 'ibanez', 'tubescreamer', 'tube_screamer', 'screamer', 'ts9', 'ts808', 'boss',
     'sd1', 'superoverdrive', 'dallas', 'arbiter', 'fuzzface', 'fuzz_face', 'rangemaster', 'celestion',
     'greenback', 'vintage30', 'jensen', 'accutronics', 'tungsol', 'tung_sol', 'mullard', 'hammond',
-    'ge12a', 'hiwatt', 'mesaboogie', 'klon', 'ampeg', 'guitarrig', 'guitar_rig',
+    'ge12a', 'hiwatt', 'mesaboogie', 'klon', 'ampeg', 'guitarrig', 'guitar_rig', 'champ',
 ]
 MARK_RE = re.compile('|'.join(MARKS), re.I)
 # Parameter IDs from before the rename. They are stored in hosts' projects and
@@ -96,7 +96,7 @@ REFERENCE_DATA = 'docs/reference-data/'
 MODEL_MARKS = [
     'fender', 'bassman', 'deluxe', 'marshall', 'jcm', 'jtm', 'bluesbreaker', 'plexi', 'vox', 'ac30',
     'topboost', 'ibanez', 'tubescreamer', 'screamer', 'ts9', 'ts808', 'boss', 'sd1', 'superoverdrive',
-    'dallas', 'arbiter', 'fuzzface', 'rangemaster', 'hiwatt', 'mesaboogie', 'klon', 'ampeg', 'guitarrig',
+    'dallas', 'arbiter', 'fuzzface', 'rangemaster', 'hiwatt', 'mesaboogie', 'klon', 'ampeg', 'guitarrig', 'champ',
 ]
 MODEL_MARK_RE = re.compile('|'.join(MODEL_MARKS), re.I)
 HEADING = re.compile(r'^\s{0,3}#{1,6}\s')

@@ -54,12 +54,13 @@ struct Model {
     const char* name;
 };
 
-constexpr std::array<Model, 6> kModels = {{
+constexpr std::array<Model, 7> kModels = {{
     {RigPreset::Blackface65, "blackface_ab763", "Blackface '65 Reverb (AB763)"},
     {RigPreset::Tweed59, "tweed_5f6a", "Tweed '59 4x10 (5F6-A)"},
     {RigPreset::BritKT66_62, "brit_kt66_62", "Brit KT66 Tremolo '62"},
     {RigPreset::ClassA30Chime, "class_a30_tone_unit", "Class-A 30 Treble '63"},
     {RigPreset::BritLeadHighGain, "brit_lead_2204", "Brit Lead '81 (2204)"},  // preset uses the 2204 since #24
+    {RigPreset::Tweed58_1x8, "tweed_5f1", "Tweed '58 1x8 (5F1)"},
     {RigPreset::ClassA15EF86, "class_a15_ef86", "Class-A 15 '60 (EF86)"},
 }};
 

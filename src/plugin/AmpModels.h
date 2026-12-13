@@ -10,7 +10,7 @@
 // combinations.
 namespace plugin_amp {
 
-inline constexpr int kNumAmps = 6; // RigPreset::Blackface65 .. RigPreset::ClassA15EF86
+inline constexpr int kNumAmps = 7; // RigPreset::Blackface65 .. RigPreset::ClassA15EF86
 
 /// JCM800 model switch ("jcm800_model"): index 0 = 2204 (50 W, 2x EL34), the
 /// project's JCM800 reference; index 1 = 2203 (100 W, 4x EL34).
@@ -32,6 +32,11 @@ inline constexpr int kBritLead2203 = 1;
                                            : dsp::circuits::PowerampType::EL34_50W;
     }
     return dsp::circuits::getPresetConfig(amp).poweramp;
+}
+
+/// Amps drawn with the tweed panel look (lacquered tweed, chrome panel, bakelite knobs).
+[[nodiscard]] inline constexpr bool hasTweedLook(dsp::circuits::RigPreset amp) noexcept {
+    return amp == dsp::circuits::RigPreset::Tweed59 || amp == dsp::circuits::RigPreset::Tweed58_1x8;
 }
 
 } // namespace plugin_amp

@@ -241,6 +241,8 @@ private:
 
     juce::ToggleButton oversamplingButton_;
     std::unique_ptr<ButtonAttachment> oversamplingAttachment_;
+    juce::ToggleButton levelMatchButton_;
+    std::unique_ptr<ButtonAttachment> levelMatchAttachment_;
 
     // Stompbox Pedal Footswitch & Jewel LED Bypass Button
     StompboxFootswitchButton pedalBypassButton_;

@@ -36,6 +36,10 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `tungsol5881/capacitance/page1.png` | render of page 1 of `tung-sol-6l6-6l6g.pdf` | 162030 | `40872f5b7ad4cc14dace4cf4853b16317733017b64e2540c670ed002fe0b47a3` |
 | `tungsol5881/capacitance/tung-sol-capacitance-definitions-page19.pdf` | page 19 of https://w140.com/tekwiki/images/8/85/Technical_Data_of_Tung-Sol_Electron_Tubes_%281948%29.pdf | 30418 | `e0154fc2ffa8290768a35dbfaecb70be7b44fbeb61651667e03dfccdbc14344e` |
 | `tungsol5881/capacitance/manual-symbols-19.png` | render of that page 19 | 122512 | `83155af1f84e4a58160d688a816873b36d3f7c698f1119969a9f021c57afa2b8` |
+| `tweed-1x8-cabinet/p8r.html` | https://www.jensentone.com/vintage-alnico/p8r | 79143 | `d61fc9ddef4dbfcdb76a97dbafbaeba4dc9c2b18f9539211c7aff0ede48cdfcf` |
+| `tweed-1x8-cabinet/p8r-chart.html` | https://www.jensentone.com/frequency-response-chart/44/0 | 52152 | `8083125835136342ae6a4c9d1a3cb3c7751120dcb16bc0aae97f782ff7c6c75d` |
+| `tweed-1x8/5f1-schematic.png` | https://robrobinette.com/images/Guitar/HowAmpsWork/5F1_Schematic_Fender.png (factory drawing "Model 5F1") | 203078 | `4834837e1d051e6cfefcc9cbe728168c6f8c2292a994987db1abb7fd9653ce6b` |
+| `tweed-1x8/1750C.pdf` | https://www.hammfg.com/files/parts/pdf/1750C.pdf | 832793 | `0b746ca926ba47aa5b82a00faa2bf93660784341757e5d95ce85e77009fa990c` |
 | `class-a15/oa31.jpg` (JMI OA/031, 29-4-60) | https://www.voxac30.org.uk/images/schematics/closeups/oa31.jpg | 11287130 | `9669bbe172ca2c9d3ce9fc907cee2bc453bee817b3d13050c94eab623db1763c` |
 | `ef86-philips/EF86.pdf` | https://frank.pocnet.net/sheets/030/e/EF86.pdf | 325248 | `592ad4ce9298e12412813114dc69aae1aff768c1a907ca38b310ed3afd07c705` |
 | `ez81-philips/EZ81.pdf` | https://frank.pocnet.net/sheets/030/e/EZ81.pdf | 652247 | `5bbb887c98ea58ecc2e8f5c77256d10d606456438bd01209b6b59454d4112711` |

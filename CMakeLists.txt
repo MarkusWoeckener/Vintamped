@@ -316,6 +316,19 @@ if(NOT MSVC)
     target_compile_options(brit_lead_ot_core_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+# Tweed '58 1x8 after the 5F1 schematic (#108)
+add_executable(tweed_1x8_tests
+    tests/test_tweed_1x8.cpp
+)
+target_include_directories(tweed_1x8_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(tweed_1x8_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(tweed_1x8_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # JCM800 2203 HT supply from the drawing (#43)
 add_executable(brit_lead_supply_tests
     tests/test_brit_lead_supply.cpp
