@@ -19,6 +19,7 @@
 #include "dsp/circuits/poweramps/Poweramp6L6.h"
 #include "dsp/circuits/TweedAmplifier.h"
 #include "dsp/circuits/AB763Amplifier.h"
+#include "dsp/circuits/Tweed1x8Amplifier.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
 #include "dsp/circuits/poweramps/PowerampEL34_2204.h"
@@ -144,6 +145,10 @@ public:
     // 12AT7 PI, 6V6 pair, AB763 supply); every other combination keeps the modular stages.
     bool isCompleteAB763()const noexcept {return preampType_==PreampType::BlackfaceAB763&&powerampType_==PowerampType::_6V6_22W;}
     const AB763Amplifier& getAB763Amplifier()const noexcept{return ab763Amplifier_;}
+    // The 1x8 combo (5F1) has one fixed circuit: preamp, single-ended 6V6 and its supply.
+    bool isCompleteTweed1x8()const noexcept {return preampType_==PreampType::Tweed5F1;}
+    const Tweed1x8Amplifier& getTweed1x8Amplifier()const noexcept{return tweed1x8Amplifier_;}
+    Tweed1x8Amplifier& getTweed1x8AmplifierMutable()noexcept{return tweed1x8Amplifier_;}
 
     [[nodiscard]] inline float getCouplingB0() const noexcept { return couplingB0_; }
     [[nodiscard]] inline float reviewCouplingB0() const noexcept { return getCouplingB0(); }
@@ -184,6 +189,7 @@ public:
         poweramp6L6_.prepare(ampRate);
         tweedAmplifier_.prepare(ampRate);
         ab763Amplifier_.prepare(ampRate);
+        tweed1x8Amplifier_.prepare(ampRate);
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
         powerampEL34_2204_.prepare(ampRate);
@@ -256,6 +262,7 @@ public:
         tweedAmplifier_.reset();
         // Settles the AB763 supply and re-solves the preamp/PI quiescent points at its rails.
         ab763Amplifier_.reset(preampBlackface_);
+        tweed1x8Amplifier_.reset();
         poweramp6V6_.reset();
         powerampEL34_.reset();
         powerampEL34_2204_.reset();
@@ -380,6 +387,8 @@ public:
             case PowerampType::EL34_100W: return powerampEL34_.getLoadImpedance();
             case PowerampType::EL34_50W: return powerampEL34_2204_.getLoadImpedance();
             case PowerampType::EL84_30W: return powerampEL84_.getLoadImpedance();
+            // The 1x8 solve returns the speaker terminal voltage (voice coil and back-EMF inside).
+            case PowerampType::SingleEnded6V6: return isCompleteTweed1x8()?0.f:poweramp6V6_.getLoadImpedance();
         }
         return 0.40f;
     }
@@ -675,6 +684,10 @@ public:
                 return { 1000000.0f, 68000.0f, 210.0e-12f };
             case PreampType::ClassA30ToneUnit:
                 return { 1000000.0f, 0.0f, 200.0e-12f };
+            case PreampType::Tweed5F1:
+                // INPUT 1: 1M, both 68k in parallel (34k); INPUT 2: 68k/68k divider (136k).
+                // Cin: V1a Miller capacitance, Cgk + Cgp (1 + |A|) with |A| ~ 33 (1.5k unbypassed).
+                return { inputChannel_>=3 ? 136000.0f : 1000000.0f, 34000.0f, 60.0e-12f };
         }
         return { 1000000.0f, 34000.0f, 200.0e-12f };
     }
@@ -744,6 +757,8 @@ public:
         }else if(isCompleteAB763()){
             vPoweramp=ab763Amplifier_.processSample(vGrid,backEMF,preampBlackface_);
             ab763RailDriven_=true;
+        }else if(isCompleteTweed1x8()){
+            vPoweramp=tweed1x8Amplifier_.processSample(vGrid,backEMF);
         }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;
@@ -772,6 +787,8 @@ public:
             case PreampType::ClassA30ToneUnit:
                 vPreamp = preampClassA30_.processSample(vGrid);
                 break;
+            case PreampType::Tweed5F1:
+                break; // always the complete 1x8 path (isCompleteTweed1x8)
         }
 
         // DC Blocker after Preamp Stage
@@ -805,6 +822,10 @@ public:
                 break;
             case PowerampType::EL84_30W:
                 vPoweramp = powerampEL84_.processSample(vPreamp, backEMF);
+                break;
+            case PowerampType::SingleEnded6V6:
+                // Modular fallback only; the 1x8 output stage needs its own preamp network.
+                vPoweramp = poweramp6V6_.processSample(vPreamp, backEMF);
                 break;
         }
 
@@ -1279,6 +1300,7 @@ private:
     poweramps::Poweramp6L6 poweramp6L6_;
     TweedAmplifier tweedAmplifier_;
     AB763Amplifier ab763Amplifier_;
+    Tweed1x8Amplifier tweed1x8Amplifier_;
     poweramps::Poweramp6V6 poweramp6V6_;
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL34_2204 powerampEL34_2204_;
@@ -1337,6 +1359,7 @@ private:
     inline void updateInputCoupling() noexcept {
         const float rOut = getCurrentPedalOutputImpedance();
         const auto spec = getPreampInputSpec();
+        tweed1x8Amplifier_.setInputStopper(spec.rStopper);
         const bool internallyLoadedPedal=!pedalBypass_ &&
             (pedalType_==PedalType::RoundFuzzGe || pedalType_==PedalType::YellowAsymOD ||
              pedalType_==PedalType::GreenOD9 || pedalType_==PedalType::TrebleBooster);
@@ -1464,6 +1487,7 @@ private:
             case PreampType::BlackfaceAB763:  preampBlackface_.setVolume(val); break;
             case PreampType::BritLead:          preampBritLead_.setPreampGain(val); break;
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setGain(val); break;
+            case PreampType::Tweed5F1:          tweed1x8Amplifier_.setVolume(val); break; // the only control
         }
     }
 
@@ -1474,6 +1498,7 @@ private:
             case PreampType::BlackfaceAB763:  preampBlackface_.setBass(val); break;
             case PreampType::BritLead:          preampBritLead_.setBass(val); break;
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setBass(val); break;
+            case PreampType::Tweed5F1:          break; // no tone controls in the original
         }
     }
 
@@ -1485,6 +1510,7 @@ private:
             case PreampType::BritLead:          preampBritLead_.setMiddle(val); break;
             // The AC30 has no Middle; this slot is its Cut control (VR3, clockwise = more cut).
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setCut(val); break;
+            case PreampType::Tweed5F1:          break;
         }
     }
 
@@ -1495,6 +1521,7 @@ private:
             case PreampType::BlackfaceAB763:  preampBlackface_.setTreble(val); break;
             case PreampType::BritLead:          preampBritLead_.setTreble(val); break;
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setTreble(val); break;
+            case PreampType::Tweed5F1:          break;
         }
     }
 
@@ -1503,6 +1530,7 @@ private:
             case PowerampType::KT66_30W:  powerampKT66_.setPresence(val); break;
             case PowerampType::_6L6_45W:  poweramp6L6_.setPresence(val); break;
             case PowerampType::_6V6_22W:  break;
+            case PowerampType::SingleEnded6V6: break;
             case PowerampType::EL34_100W:  powerampEL34_.setPresence(val); break;
             case PowerampType::EL34_50W:   powerampEL34_2204_.setPresence(val); break;
             case PowerampType::EL84_30W:
@@ -1520,7 +1548,8 @@ private:
 
     inline void applyMaster(float val) noexcept {
         if (preampType_ == PreampType::Tweed5F6A || preampType_ == PreampType::BritKT66 ||
-            preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::ClassA30ToneUnit)
+            preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::ClassA30ToneUnit ||
+            preampType_ == PreampType::Tweed5F1)
             val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::BritLead) {
             preampBritLead_.setMasterVolume(val);
@@ -1540,6 +1569,7 @@ private:
                 case PowerampType::EL34_100W:  powerampEL34_.setMaster(val); break;
                 case PowerampType::EL34_50W:   powerampEL34_2204_.setMaster(val); break;
                 case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
+                case PowerampType::SingleEnded6V6: poweramp6V6_.setMaster(val); break;
             }
         }
     }

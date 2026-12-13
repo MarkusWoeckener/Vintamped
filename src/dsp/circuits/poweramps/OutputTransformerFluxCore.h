@@ -90,6 +90,89 @@ public:
         return std::pow(knee8, 1.0 / 8.0);
     }
 
+    /**
+     * @brief Flux linkage at which the magnetising branch carries the DC
+     *        current @p idc (single-ended stage: the whole quiescent plate
+     *        current flows through the primary and pre-magnetises the core).
+     *        Solves lambda / Lp * (1 + (lambda/knee)^8) = idc (monotonic).
+     */
+    [[nodiscard]] static double dcFluxLinkage(double idc, double primaryInductance, double knee) noexcept {
+        const double lp = std::max(primaryInductance, 1.0e-3);
+        const double kn = std::max(knee, 1.0e-9);
+        const double sign = idc < 0.0 ? -1.0 : 1.0;
+        const double target = std::abs(idc);
+        double l = std::min(target * lp, kn * std::pow(target * lp / kn, 1.0 / 9.0));
+        for (int it = 0; it < 60; ++it) {
+            const double x8 = pow8(l / kn);
+            const double f = l / lp * (1.0 + x8) - target;
+            const double step = f / ((1.0 + 9.0 * x8) / lp);
+            l -= step;
+            if (l < 0.0) l = 0.0;
+            if (std::abs(step) <= 1.0e-14 * (1.0 + l)) break;
+        }
+        return sign * l;
+    }
+
+    /**
+     * @brief Core THD at a sine of rated power across the primary with a DC
+     *        current @p idc through the primary (single-ended transformer).
+     *
+     * Same equivalent circuit as kneeFromRating (current-source drive into
+     * Zprimary parallel to the magnetising branch), evaluated numerically:
+     * lambda(t) = lambdaDC + Lambda sin(wt); the harmonics of the magnetising
+     * current develop their voltages across Zprimary || j n w Lp. With DC the
+     * operating point sits off the centre of the B-H curve, so even harmonics
+     * appear (the 2nd dominates).
+     */
+    [[nodiscard]] static double coreDistortionWithDC(double ratedPowerW, double frequencyHz, double zPrimary,
+                                                     double primaryInductance, double knee, double idc) noexcept {
+        constexpr int kN = 256;
+        constexpr int kMaxHarmonic = 19;
+        const double w = 2.0 * std::numbers::pi * frequencyHz;
+        const double vPeak = std::sqrt(2.0 * ratedPowerW * zPrimary);
+        const double lambdaPeak = vPeak / w;
+        const double l0 = dcFluxLinkage(idc, primaryInductance, knee);
+        std::array<double, kN> im{};
+        for (int k = 0; k < kN; ++k) {
+            const double l = l0 + lambdaPeak * std::sin(2.0 * std::numbers::pi * k / kN);
+            const double x8 = pow8(l / knee);
+            im[static_cast<std::size_t>(k)] = l / primaryInductance * x8;   // nonlinear part only
+        }
+        double sumSq = 0.0;
+        for (int n = 2; n <= kMaxHarmonic; ++n) {
+            double re = 0.0, imag = 0.0;
+            for (int k = 0; k < kN; ++k) {
+                const double ph = 2.0 * std::numbers::pi * n * k / kN;
+                re += im[static_cast<std::size_t>(k)] * std::cos(ph);
+                imag += im[static_cast<std::size_t>(k)] * std::sin(ph);
+            }
+            const double amp = 2.0 / kN * std::sqrt(re * re + imag * imag);
+            const double xl = n * w * primaryInductance;
+            const double zPar = zPrimary * xl / std::sqrt(zPrimary * zPrimary + xl * xl);
+            const double v = amp * zPar;
+            sumSq += v * v;
+        }
+        return std::sqrt(sumSq) / vPeak;
+    }
+
+    /**
+     * @brief Knee flux linkage of a single-ended (DC pre-magnetised) core: the
+     *        knee for which the core alone gives @p thd at rated power, the
+     *        given frequency and the rated primary DC current @p idc.
+     *        Bisection on log(knee); THD falls monotonically with the knee.
+     */
+    [[nodiscard]] static double kneeFromRatingWithDC(double ratedPowerW, double frequencyHz, double zPrimary,
+                                                     double primaryInductance, double thd, double idc) noexcept {
+        double lo = 1.0e-3, hi = 1.0e3;   // V*s
+        for (int it = 0; it < 80; ++it) {
+            const double mid = std::sqrt(lo * hi);
+            const double d = coreDistortionWithDC(ratedPowerW, frequencyHz, zPrimary, primaryInductance, mid, idc);
+            if (d > thd) lo = mid; else hi = mid;
+            if (hi / lo < 1.0 + 1.0e-10) break;
+        }
+        return std::sqrt(lo * hi);
+    }
+
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         halfT_ = 0.5 / sampleRate_;

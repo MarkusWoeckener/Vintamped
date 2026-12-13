@@ -91,7 +91,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "rig_preset", 1 },
         "Rig Preset",
-        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81" },
+        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8" },
         0
     ));
 
@@ -115,7 +115,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "cab_type", 1 },
         "Cab Type",
-        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back" },
+        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8" },
         0
     ));
 
@@ -420,7 +420,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, 5));
     const auto powerampType = plugin_amp::powerampFor(rigPreset, britLeadModel);
-    const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 5));
+    const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 6));
 
     // The controls of a newly selected amp are loaded on the message thread
     // (ModelMemory); the audio thread only switches the circuit.
@@ -560,7 +560,9 @@ void VintampedAudioProcessor::migrateLegacyAmpSelection(juce::ValueTree& state) 
     const bool legacy = param("preamp_type").isValid() || param("poweramp_type").isValid();
     if (rig.isValid()) {
         int rigIndex = static_cast<int>(std::round(valueOf("rig_preset", 0.0f)));
-        const bool wasCustom = rigIndex >= kLegacyCustom;
+        // Index 5 was "Custom" only in states from before #39 (they still carry
+        // preamp_type/poweramp_type); since #108 index 5 is the Tweed '58 1x8.
+        const bool wasCustom = legacy && rigIndex >= kLegacyCustom;
         if (wasCustom) rigIndex = static_cast<int>(std::round(valueOf("preamp_type", 0.0f)));
         rigIndex = static_cast<int>(plugin_amp::ampFromIndex(rigIndex));
         rig.setProperty("value", rigIndex, nullptr);
