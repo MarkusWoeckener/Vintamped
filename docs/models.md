@@ -104,7 +104,14 @@ nodes): 477 V idle, 116 W at full drive against 115 W specified. Preamp, phase i
 NFB/presence are the same for both, as in the original drawings. Both output transformers
 saturate with flux (Hammond 1750U / 1750N data). Cabinet: Celestion Vintage 30 proxy.
 
-Sources and values: [brit-lead-2204-output-stage.md](brit-lead-2204-output-stage.md),
+Preamp after the 1981 master volume drawing, every position checked against it. INPUT on the
+panel: High (default) through the first stage, or Low, which goes straight onto the 470k/470p
+network before the Preamp Volume, as the original Low jack does (about 34 dB less gain). The
+preamp stages run on the supply voltages of the drawing's voltage table (2204: 256/264 V,
+2203: 280/290 V); the model meets its DC operating points within 4 %.
+
+Sources and values: [brit-lead-preamp.md](brit-lead-preamp.md),
+[brit-lead-2204-output-stage.md](brit-lead-2204-output-stage.md),
 [brit-lead-2203-power-supply.md](brit-lead-2203-power-supply.md).
 
 ## Brit Blues OD (after the BB-1 schematic)
