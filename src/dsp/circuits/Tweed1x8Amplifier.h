@@ -49,7 +49,7 @@ class Tweed1x8Amplifier {
 public:
     using Supply = poweramps::Tweed1x8PowerSupply;
     // Circuit values (5F1 schematic, docs/tweed-1x8-reference.md)
-    static constexpr double kRa = 100.0e3, kRk = 1.5e3, kCc = 0.022e-6, kPot = 1.0e6;
+    static constexpr double kRa = 100.0e3, kRk = 1.5e3, kCc = 0.02e-6, kPot = 1.0e6;
     static constexpr double kRfb = 22.0e3, kRg3 = 220.0e3, kRk3 = 470.0, kCk3 = 25.0e-6;
     static constexpr double kCgk = 1.6e-12, kCgp = 1.7e-12;   // 12AX7 per section (RCA)
     static constexpr double kGridR0 = 1000.0;

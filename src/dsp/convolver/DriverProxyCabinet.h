@@ -13,7 +13,7 @@ namespace dsp::convolver {
 // Tweed4x10Cabinet.h: minimum phase from the published 8-ohm on-axis SPL (real cepstrum),
 // generated at the host rate, unity at 1 kHz. NOT a measured cabinet, microphone or room.
 // No guessed resonators, mic EQ, open-back filter or stereo delay are added.
-// Sources/limits: docs/reference-data/{deluxe,greenback,blue-alnico,v30}-cabinet/README.md.
+// Sources/limits: docs/reference-data/{deluxe,greenback,blue-alnico,v30,tweed-1x8}-cabinet/README.md.
 // generate() allocates FFT buffers: call during prepare only.
 struct DriverProxyCabinet {
     static constexpr std::size_t capacity = 8192;
@@ -21,7 +21,7 @@ struct DriverProxyCabinet {
     // Which driver curve each legacy cabinet slot now uses.
     static bool covers(dsp::circuits::CabType cab) noexcept {
         using C = dsp::circuits::CabType;
-        return cab == C::Blackface1x12 || cab == C::Brit25W4x12 || cab == C::BlueAlnico2x12 || cab == C::Brit60W4x12;
+        return cab == C::Blackface1x12 || cab == C::Brit25W4x12 || cab == C::BlueAlnico2x12 || cab == C::Brit60W4x12 || cab == C::Tweed1x8;
     }
 
     // Published curve relative to its 1 kHz value. Outside 20 Hz - 20 kHz the magnitude
@@ -33,6 +33,7 @@ struct DriverProxyCabinet {
             case C::Brit25W4x12: return lookup(driver_data::brit25WG12MResponse, driver_data::brit25WG12MReferenceDb, f);
             case C::BlueAlnico2x12: return lookup(driver_data::blueAlnicoResponse, driver_data::blueAlnicoReferenceDb, f);
             case C::Brit60W4x12: return lookup(driver_data::brit60WResponse, driver_data::brit60WReferenceDb, f);
+            case C::Tweed1x8: return lookup(driver_data::tweed1x8P8RResponse, driver_data::tweed1x8P8RReferenceDb, f);
             default: return 0.;
         }
     }

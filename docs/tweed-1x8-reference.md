@@ -7,6 +7,14 @@ and output stage) and `src/dsp/circuits/poweramps/Tweed1x8PowerSupply.h` (supply
 
 ## References
 
+- **[F]** Factory drawing "Champ-Amp schematic, Model 5F1" (as reproduced on
+  robrobinette.com/How_Amps_Work.htm; URL and SHA-256 in
+  `reference-data/third-party-sources.md`). Values printed on it: inputs 68k/68k and 1 MEG,
+  12AX7 plate loads 100k (2), cathode resistors 1500 (2, V1a not bypassed), coupling
+  capacitors .02-600 (2), 1 MEG volume, 22k feedback from the speaker side of the OT to the
+  V1b cathode, 220k 6V6 grid leak, 470 ohm || 25-25 at the 6V6 cathode, supply 16-450 at the
+  rectifier, 10k to the 6V6 screen node (8-450), 22k to the 12AX7 plate node (8-450), 5Y3GT,
+  .05-600 mains capacitor. All values below that [F] prints are taken from it.
 - **[S]** 5F1 schematic with voltage annotations and component designators, as explained by
   R. Robinette, "How Tube Amps Work" (robrobinette.com/How_Amps_Work.htm) and
   "Reading Tube Amp Schematics" (robrobinette.com/Reading_Tube_Amp_Schematics.htm):
@@ -16,11 +24,12 @@ and output stage) and `src/dsp/circuits/poweramps/Tweed1x8PowerSupply.h` (supply
   filter capacitor, B+1 360 V (OT primary), B+2 325 V (6V6 screen, pin 4), B+3 250 V (V1),
   power transformer 325-0-325 VAC, 6.3 V and 5 V heaters, 5Y3 rectifier. The V1a cathode
   has no bypass capacitor in the original ("adding one is a common modification").
-- **[K]** Parts list of a 5F1 replica kit (StewMac "'57 Mini Tweed 5W amp kit" instructions,
+- **[K]** (cross-check only) Parts list of a 5F1 replica kit (StewMac "'57 Mini Tweed 5W amp kit" instructions,
   eyelet board): 100k plate loads (2), 1.5k (2), 68k (2), 1M, 220k (6V6 grid leak), 22k (2:
   speaker feedback and B+2 -> B+3), 10k 2 W, 470 ohm 1 W, 25 uF (1, at the 6V6 cathode),
   .022 uF (2), filter capacitors 16 uF (B+1), 8 uF (B+2), 8 uF (B+3), 1M volume pot, 4 ohm 8"
-  speaker. Fills the values [S] does not print.
+  speaker. Agrees with [F] except the coupling capacitors (.022 uF in the kit, .02 uF on the
+  factory drawing; the model uses .02 uF).
 - **[HM]** Hammond 1750C, drop-in replacement for the original single-ended output transformer
   (Hammond 1750 series list: Champ, 5C1/5E1/5F1, AA764/AB764; drawing
   hammfg.com/files/parts/pdf/1750C.pdf): 5000/8000 ohm : 3.2 ohm, 5 W, 50 mA DC,
@@ -46,20 +55,20 @@ and output stage) and `src/dsp/circuits/poweramps/Tweed1x8PowerSupply.h` (supply
 
 | Schematic position | Value | Model | Source |
 |---|---|---|---|
-| INPUT 1 / INPUT 2, R2/R3 | 68k each, R1 1M | input 1: 1M leak, 34k series (both 68k in parallel); input 2: 68k/68k divider (136k) | [S][K] |
+| INPUT 1 / INPUT 2, R2/R3 | 68k each, R1 1M | input 1: 1M leak, 34k series (both 68k in parallel); input 2: 68k/68k divider (136k) | [F] |
 | V1a 12AX7 | GE table, C1 bicubic | node network | [GE] |
-| V1a plate load | 100k from B+3 | | [K] |
-| V1a cathode R4 | 1.5k, not bypassed | | [S] |
-| C1 | .022 uF | trapezoidal | [K] |
-| VOLUME | 1M, audio taper, CCW to ground, wiper to V1b grid | `pedals::taper::audio` | [S] |
+| V1a plate load | 100k from B+3 | | [F] |
+| V1a cathode R4 | 1.5k, not bypassed | | [F] |
+| C1 | .02 uF | trapezoidal | [F] |
+| VOLUME | 1M, audio taper, CCW to ground, wiper to V1b grid | `pedals::taper::audio` | [F] |
 | V1b Miller capacitances | Cgk 1.6 pF, Cgp 1.7 pF | inside the network | [GE] |
-| V1b plate load | 100k from B+3 | | [K] |
-| V1b cathode R6 | 1.5k | | [S] |
-| R13 speaker feedback | 22k from the speaker jack to the V1b cathode | | [S][K] |
-| C2 | .022 uF | | [K] |
-| 6V6 grid leak R9 | 220k | | [K] |
+| V1b plate load | 100k from B+3 | | [F] |
+| V1b cathode R6 | 1.5k | | [F] |
+| R13 speaker feedback | 22k from the speaker jack to the V1b cathode | | [F] |
+| C2 | .02 uF | | [F] |
+| 6V6 grid leak R9 | 220k | | [F] |
 | 6V6GT | RCA table fit (`Tube6V6GT`) | anode behind the OT copper, screen on B+2 | [R][S] |
-| 6V6 cathode R8 / C6 | 470 ohm / 25 uF | | [S] |
+| 6V6 cathode R8 / C6 | 470 ohm / 25 uF | | [F] |
 | Output transformer | 8000 : 3.2 ohm, 20.42 H, 255.84 / 0.295 ohm DCR, 74.48 mH leakage | single-ended, DC pre-magnetised core | [HM] |
 | Primary winding capacitance | not published | 500 pF (estimate as for the Tweed 4x10 transformer, `tweed-ot-parasitics.md`) | - |
 | Speaker | P8R 4 ohm: Re 3 ohm, Le 0.21 mH | voice coil inside the solve, motional EMF from the speaker model | [J] |
@@ -87,11 +96,11 @@ and the flyback voltage would be unbounded; the estimated winding capacitance bo
 | Power transformer, high voltage | 325-0-325 VAC (117 VAC mains) | `highVoltageRms`, `mainsRms` | [S] |
 | Power transformer, winding resistance | not printed | 245 ohm per half, **fitted** to B+1 = 360 V | [S] |
 | V3 5Y3GT | full wave | I = k V^1.5, k from 50 V at 125 mA | [Y] |
-| B+1 filter (OT primary) | 16 uF | trapezoidal | [S][K] |
-| R10 B+1 -> B+2 | 10k 2 W | | [S][K] |
-| B+2 filter (6V6 screen) | 8 uF | | [K] |
-| R11 B+2 -> B+3 | 22k | | [K] |
-| B+3 filter (V1 plate loads) | 8 uF | | [K] |
+| B+1 filter (OT primary) | 16 uF | trapezoidal | [F] |
+| R10 B+1 -> B+2 | 10k 2 W | | [F][S] |
+| B+2 filter (6V6 screen) | 8 uF | | [F] |
+| R11 B+2 -> B+3 | 22k | | [F] |
+| B+3 filter (V1 plate loads) | 8 uF | | [F] |
 
 The 5Y3 law reproduces the data sheet's capacitor-input operation within 2.5 % (399.7 V at
 62.5 mA, 357.8 V at 125 mA).

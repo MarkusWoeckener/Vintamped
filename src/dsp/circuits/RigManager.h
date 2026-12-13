@@ -464,6 +464,14 @@ public:
                 coneBreakup_.setAmount(0.f);
                 break;
             }
+            case CabType::Tweed1x8: {
+                // Jensen P8R 4 ohm T/S (docs/tweed-1x8-reference.md): Re 3.0, Le 0.21 mH,
+                // Bl 3.72, Mms 9.3 g, Rms = 2 pi Fs Mms / Qms, Kms = 1 / Cms (164 um/N).
+                speaker_.setParameters({3.0f,.00021f,3.72f,.0093f,.8694f,6097.561f,
+                    0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+                coneBreakup_.setAmount(0.f);
+                break;
+            }
             case CabType::BlueAlnico2x12: {
                 speaker_.setParameters({ 6.2f, 0.00040f, 10.0f, 0.022f, 1.3f, 5800.0f, 14500.0f, 21000.0f, 3.2e10f, 105.0f, 2.0f, 1.7f, 0.00393f });
                 // Manufacturer driver curve already holds the cone resonances/breakup
@@ -475,6 +483,8 @@ public:
         // AC30 output stage solves its own secondary current into this voice coil.
         powerampEL84_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
                                      static_cast<double>(speaker_.getParameters().Le0));
+        tweed1x8Amplifier_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
+                                          static_cast<double>(speaker_.getParameters().Le0));
         generateAndLoadCabinetIR(cab);
     }
 
@@ -519,6 +529,7 @@ public:
             case CabType::BlueAlnico2x12:         return {99.094033130592209, 2}; // Celestion Blue (AC30)
             case CabType::Brit60W4x12:         return {100.85271680406393, 4}; // Celestion V30
             case CabType::OpenBackAlnico2x12: return {99.094033130592209, 2}; // Celestion Blue
+            case CabType::Tweed1x8:              return {convolver::driver_data::tweed1x8P8RReferenceDb, 1}; // Jensen P8R
         }
         return {kAcousticReferenceDb, 1};
     }
@@ -530,11 +541,15 @@ public:
     /// Nominal speaker load of the active output stage (ohm): the 6L6/5881 stage
     /// (complete Bassman and modular Poweramp6L6 alike) drives a 2-ohm secondary,
     /// every other stage its 8-ohm tap.
-    [[nodiscard]] float ampLoadOhms() const noexcept { return powerampType_ == PowerampType::_6L6_45W ? 2.0f : 8.0f; }
+    [[nodiscard]] float ampLoadOhms() const noexcept {
+        if (powerampType_ == PowerampType::_6L6_45W) return 2.0f;
+        if (powerampType_ == PowerampType::SingleEnded6V6) return 4.0f; // 5F1: one 4-ohm P8R
+        return 8.0f;
+    }
     /// Gain from speaker terminal voltage to line output, without the fixed 0.05 * 0.15 line scale.
     [[nodiscard]] float acousticOutputGain() const noexcept {
         const float cabGain = builtinCab_ ? cabGain_[static_cast<std::size_t>(cabType_)] : 1.0f;
-        return cabGain * (powerampType_ == PowerampType::_6L6_45W ? 2.0f : 1.0f); // sqrt(8 / Zload)
+        return cabGain * std::sqrt(8.0f / ampLoadOhms());
     }
 
     [[nodiscard]] inline RigPreset getRigPreset() const noexcept { return currentPreset_; }
@@ -1311,13 +1326,13 @@ private:
     size_t openBackAlnicoCabLength_=0;
     std::array<float,convolver::Tweed4x10Cabinet::capacity> tweed4x10CabIR_{};
     size_t tweed4x10CabLength_=0;
-    static constexpr std::array<CabType,4> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12};
-    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,4> driverProxyCabIR_{};
-    std::array<size_t,4> driverProxyCabLength_{};
+    static constexpr std::array<CabType,5> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8};
+    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,5> driverProxyCabIR_{};
+    std::array<size_t,5> driverProxyCabLength_{};
     bool builtinCab_=false;
     // cabAcousticGain per CabType, evaluated once (std::pow is not constexpr).
-    inline static const std::array<float, 6> cabGain_ = [] {
-        std::array<float, 6> g{};
+    inline static const std::array<float, 7> cabGain_ = [] {
+        std::array<float, 7> g{};
         for (std::size_t i = 0; i < g.size(); ++i) g[i] = cabAcousticGain(static_cast<CabType>(i));
         return g;
     }();

@@ -857,11 +857,11 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     // Amp selection: each entry is one original amp with its own preamp and power amp
     // (issue #39). Amps with several factory models switch them on their own panel.
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
-                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81" });
+                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
                   { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz Ge", "Treble Booster" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
-                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back" });
+                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
@@ -2005,6 +2005,16 @@ void VintampedAudioProcessorEditor::resized()
         for (int i = 0; i < 5; ++i) {
             inputChannelBox_.comboBox.changeItemText(i + 1, tweed1x8 ? oneChannel[i] : ab763 ? blackface[i] : generic[i]);
             inputChannelBox_.comboBox.setItemEnabled(i + 1, !tweed1x8 || i == 0 || i == 3);
+        }
+        // changeItemText does not refresh the closed box's label: show the renamed choice of
+        // the current parameter value (silently; the parameter itself is unchanged).
+        auto& box = inputChannelBox_.comboBox;
+        if (auto* input = processor_.getAPVTS().getRawParameterValue("amp_input")) {
+            const int id = juce::jlimit(1, 5, static_cast<int>(std::lround(input->load())) + 1);
+            if (box.getText() != box.getItemText(id - 1)) {
+                box.setSelectedId(0, juce::dontSendNotification);
+                box.setSelectedId(id, juce::dontSendNotification);
+            }
         }
     }
     inputChannelBox_.comboBox.setVisible(dual || ab763 || tweed1x8);

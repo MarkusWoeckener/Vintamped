@@ -47,7 +47,7 @@ void testRestoredControlsSurviveAudio() {
     auto step=[&](auto& p){ buffer.clear(); midi.clear(); p.processBlock(buffer,midi); };
     auto set=[](auto& p,const char* id,float v){auto* x=p.getAPVTS().getParameter(id);x->setValueNotifyingHost(x->convertTo0to1(v));};
     auto matches=[&](auto& p){for(int i=0;i<6;++i)if(std::abs(p.getAPVTS().getRawParameterValue(ids[i])->load()-values[i])>1e-5f)return false;return true;};
-    for(int rig=0;rig<5;++rig){
+    for(int rig=0;rig<6;++rig){
         auto source=std::make_unique<VintampedAudioProcessor>();prepare(*source);
         set(*source,"rig_preset",float(rig));step(*source);step(*source);
         for(int i=0;i<6;++i) { set(*source,ids[i],values[i]); }
@@ -62,7 +62,7 @@ void testRestoredControlsSurviveAudio() {
             reportResult("Saved controls survive audio rig "+std::to_string(rig)+(restoreBeforePrepare?" load-first":" prepare-first"),matches(*restored));
             restored->releaseResources();prepare(*restored);step(*restored);step(*restored);
             reportResult("Controls survive audio restart rig "+std::to_string(rig),matches(*restored));
-            const int next=(rig+1)%5;set(*restored,"rig_preset",float(next));step(*restored);step(*restored);
+            const int next=(rig+1)%6;set(*restored,"rig_preset",float(next));step(*restored);step(*restored);
             const auto cfg=dsp::circuits::getPresetConfig(static_cast<dsp::circuits::RigPreset>(next));
             reportResult("Explicit factory selection still loads defaults rig "+std::to_string(next),
                 std::abs(restored->getAPVTS().getRawParameterValue("gain")->load()-cfg.gain)<1e-5f &&
@@ -176,8 +176,8 @@ void testAmpSelectionWithoutCustom() {
     auto processor = std::make_unique<VintampedAudioProcessor>();
     auto& apvts = processor->getAPVTS();
     auto* rig = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("rig_preset"));
-    reportResult("Rig selector lists the 5 original amps, no Custom",
-                 rig != nullptr && rig->choices.size() == 5 && !rig->choices.contains("Custom"));
+    reportResult("Rig selector lists the 6 original amps, no Custom",
+                 rig != nullptr && rig->choices.size() == 6 && !rig->choices.contains("Custom"));
     reportResult("No separate preamp / power amp selectors",
                  apvts.getParameter("preamp_type") == nullptr && apvts.getParameter("poweramp_type") == nullptr);
     auto* model = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("jcm800_model"));
