@@ -773,7 +773,8 @@ public:
             vPoweramp=ab763Amplifier_.processSample(vGrid,backEMF,preampBlackface_);
             ab763RailDriven_=true;
         }else if(isCompleteTweed1x8()){
-            vPoweramp=tweed1x8Amplifier_.processSample(vGrid,backEMF);
+            // INPUT 2 is the 68k/68k divider (V/2, Thevenin 34k as the stopper), as the AB763.
+            vPoweramp=tweed1x8Amplifier_.processSample(inputChannel_>=3 ? 0.5f*vGrid : vGrid,backEMF);
         }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;

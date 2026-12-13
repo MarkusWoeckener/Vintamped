@@ -185,6 +185,31 @@ int main() {
         report("rig output finite and rising with VOLUME", low > 0.0 && mid > low && high > mid,
                fmt("rms %.4f / %.4f / %.4f", low, mid, high));
         report("1x8 path converged in the rig", rig->getTweed1x8Amplifier().getFailures() == 0, "");
+        // INPUT 2 = 68k/68k divider: about 6 dB less drive than INPUT 1 at small signal.
+        auto smallRms = [&](int input) {
+            rig->setInputChannel(input);
+            rig->setGain(0.1f);
+            rig->reset();
+            std::vector<float> buf(128);
+            double s = 0.0, im = 0.0;
+            int cnt = 0;
+            for (int b = 0; b < 375; ++b) {
+                for (int i = 0; i < 128; ++i)
+                    buf[i] = static_cast<float>(0.02 * std::sin(2.0 * std::numbers::pi * 400.0 * (b * 128 + i) / 48000.0));
+                rig->processBlock(buf.data(), buf.size());
+                // 400 Hz component only (the hum floor dominates the plain RMS at small drive).
+                if (b > 200) for (int i = 0; i < 128; ++i) {
+                    const double ph = 2.0 * std::numbers::pi * 400.0 * (b * 128 + i) / 48000.0;
+                    s += buf[i] * std::cos(ph); im += buf[i] * std::sin(ph); ++cnt;
+                }
+            }
+            return std::hypot(s, im) / cnt;
+        };
+        const double in1 = smallRms(0), in2 = smallRms(3);
+        const double dropDb = 20.0 * std::log10(in1 / in2);
+        report("INPUT 2 is the 68k/68k divider (5-7 dB below INPUT 1)", dropDb > 5.0 && dropDb < 7.0,
+               fmt("%.2f dB", dropDb));
+        rig->setInputChannel(0);
     }
 
     std::printf("\n%d failure(s)\n", failures);

@@ -55,7 +55,7 @@ and output stage) and `src/dsp/circuits/poweramps/Tweed1x8PowerSupply.h` (supply
 
 | Schematic position | Value | Model | Source |
 |---|---|---|---|
-| INPUT 1 / INPUT 2, R2/R3 | 68k each, R1 1M | input 1: 1M leak, 34k series (both 68k in parallel); input 2: 68k/68k divider (136k) | [F] |
+| INPUT 1 / INPUT 2, R2/R3 | 68k each, R1 1M | input 1: 1M leak, 34k series (both 68k in parallel); input 2: 68k/68k divider (V/2 at the grid, 136k load, 34k Thevenin) | [F] |
 | V1a 12AX7 | GE table, C1 bicubic | node network | [GE] |
 | V1a plate load | 100k from B+3 | | [F] |
 | V1a cathode R4 | 1.5k, not bypassed | | [F] |
