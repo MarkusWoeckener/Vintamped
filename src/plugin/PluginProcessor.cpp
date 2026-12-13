@@ -41,6 +41,7 @@ VintampedAudioProcessor::VintampedAudioProcessor()
     masterParam_ = apvts_.getRawParameterValue("master");
     outputLevelParam_ = apvts_.getRawParameterValue("output_db");
     cabBypassParam_ = apvts_.getRawParameterValue("cab_bypass");
+    levelMatchParam_ = apvts_.getRawParameterValue("level_match");
     cabTypeParam_ = apvts_.getRawParameterValue("cab_type");
     oversamplingParam_ = apvts_.getRawParameterValue("oversampling_enabled");
     reverbMixParam_ = apvts_.getRawParameterValue("reverb_mix");
@@ -263,9 +264,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
 
     // Global digital output trim is separate from original amplifier controls.
     // -15 dB leaves headroom before the safety limiter without reducing amp drive.
+    // Up to +24 dB so quiet amps (one 8" speaker, level match off) still reach full scale.
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "output_db", 1 }, "Output Level",
-        juce::NormalisableRange<float>(-36.0f, 0.0f, 0.1f), -15.0f));
+        juce::NormalisableRange<float>(dsp::circuits::RigManager::kOutputLevelMinDb,
+                                       dsp::circuits::RigManager::kOutputLevelMaxDb, 0.1f), -15.0f));
     // Append only: preserve all existing host parameter indices.
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"volume_normal",1}, "Normal Volume", juce::NormalisableRange<float>(0.0f,1.0f,0.01f), 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"amp_input",1}, "Amp Input Jack", juce::StringArray{"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"}, 0));
@@ -280,6 +283,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"treble_normal",1}, "Normal Treble", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"bass_normal",1}, "Normal Bass", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"reverb_footswitch",1}, "Reverb Footswitch", true));
+    // Append only: per-amp level match after the speaker (on = all amps about equally loud
+    // at full drive; off = the real loudness differences, RigManager::levelMatchDb).
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"level_match",1}, "Level Match", true));
     return { params.begin(), params.end() };
 }
 
@@ -291,6 +297,7 @@ void VintampedAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
 
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
         rigManagers_[ch].setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
+        rigManagers_[ch].setLevelMatch(levelMatchParam_->load(std::memory_order_relaxed) > 0.5f);
         rigManagers_[ch].prepare(validSampleRate, validBlockSize);
     }
 
@@ -438,6 +445,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
                                    amp(tweedStandbyPlayParam_, plugin_memory::kIdx<ampParamIndex("bassman_standby_play")>)>.5f,
                                    static_cast<int>(std::round(amp(tweedGroundParam_, plugin_memory::kIdx<ampParamIndex("bassman_ground")>))));
         rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
+        rig.setLevelMatch(levelMatchParam_->load(std::memory_order_relaxed) > 0.5f);
         rig.setTremolo(amp(tremoloSpeedParam_, plugin_memory::kIdx<ampParamIndex("tremolo_speed")>),amp(tremoloIntensityParam_, plugin_memory::kIdx<ampParamIndex("tremolo_intensity")>),amp(tremoloEnabledParam_, plugin_memory::kIdx<ampParamIndex("tremolo_enabled")>)>.5f);
         rig.setTargetNormalVolume(amp(normalVolumeParam_, plugin_memory::kIdx<ampParamIndex("volume_normal")>));
         rig.setInputChannel(static_cast<int>(std::round(amp(inputChannelParam_, plugin_memory::kIdx<ampParamIndex("amp_input")>))));

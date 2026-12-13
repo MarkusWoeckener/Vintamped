@@ -812,6 +812,12 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     outputLevelLabel_.setColour(juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible(outputLevelSlider_);addAndMakeVisible(outputLevelLabel_);
     outputLevelAttachment_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "output_db", outputLevelSlider_);
+    levelMatchButton_.setButtonText("LEVEL MATCH");
+    levelMatchButton_.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6e8eb));
+    levelMatchButton_.setTooltip("On: every amp about as loud as the others at full drive. "
+                                 "Off: the real loudness differences between the original amps.");
+    addAndMakeVisible(levelMatchButton_);
+    levelMatchAttachment_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "level_match", levelMatchButton_);
 
     releaseLabel_.setText(getReleaseIdentity(), juce::dontSendNotification);
     releaseLabel_.setMinimumHorizontalScale(0.6f);  // long branch names must stay fully readable
@@ -1813,6 +1819,7 @@ void VintampedAudioProcessorEditor::resized()
     releaseLabel_.setBounds(int(14*scale), footerY + int(33*scale), int(w - 28*scale), int(28*scale));
 
     outputLevelLabel_.setFont(juce::Font(16.0f * scale, juce::Font::bold));
+    levelMatchButton_.setBounds(int(240*scale), int(8*scale), int(150*scale), int(32*scale));
     outputLevelLabel_.setBounds(int(400*scale), int(8*scale), int(80*scale), int(32*scale));
     outputLevelSlider_.setBounds(int(480*scale), int(8*scale), int(340*scale), int(32*scale));
 

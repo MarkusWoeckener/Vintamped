@@ -180,6 +180,12 @@ void testAmpSelectionWithoutCustom() {
                  rig != nullptr && rig->choices.size() == 6 && !rig->choices.contains("Custom"));
     reportResult("No separate preamp / power amp selectors",
                  apvts.getParameter("preamp_type") == nullptr && apvts.getParameter("poweramp_type") == nullptr);
+    auto* outputDb = dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter("output_db"));
+    reportResult("OUTPUT reaches +24 dB, default -15 dB",
+                 outputDb != nullptr && outputDb->range.start == -36.0f && outputDb->range.end == 24.0f &&
+                 std::abs(outputDb->get() + 15.0f) < 1e-4f);
+    auto* levelMatch = dynamic_cast<juce::AudioParameterBool*>(apvts.getParameter("level_match"));
+    reportResult("LEVEL MATCH exists and is on by default", levelMatch != nullptr && levelMatch->get());
     auto* model = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("jcm800_model"));
     reportResult("JCM800 model switch defaults to the 2204 reference",
                  model != nullptr && model->choices.size() == 2 && model->getIndex() == plugin_amp::kBritLead2204);

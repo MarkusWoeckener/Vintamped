@@ -293,6 +293,7 @@ public:
      */
     void setRigPreset(RigPreset preset) noexcept {
         currentPreset_ = preset;
+        updateTargetOutputGain();
         if (preset == RigPreset::Custom) return;
 
         const auto cfg = getPresetConfig(preset);
@@ -324,6 +325,7 @@ public:
         preampType_ = preamp;
         powerampType_ = poweramp;
         currentPreset_ = RigPreset::Custom;
+        updateTargetOutputGain();
         setMaster(0.85f);
         applyAllCurrentParams();
         updateInputCoupling();
@@ -369,6 +371,7 @@ public:
     inline void setPreampType(PreampType preamp) noexcept {
         preampType_ = preamp;
         currentPreset_ = RigPreset::Custom;
+        updateTargetOutputGain();
         applyAllCurrentParams();
         updateInputCoupling();
     }
@@ -376,6 +379,7 @@ public:
     inline void setPowerampType(PowerampType poweramp) noexcept {
         powerampType_ = poweramp;
         currentPreset_ = RigPreset::Custom;
+        updateTargetOutputGain();
         applyAllCurrentParams();
     }
 
@@ -654,9 +658,39 @@ public:
     [[nodiscard]] inline float getMasterGain() const noexcept { return getMaster(); }
 
     // Digital recording level only; outside all physical amp/cab/reverb feedback.
+    static constexpr float kOutputLevelMinDb = -36.0f, kOutputLevelMaxDb = 24.0f;
     inline void setOutputLevelDb(float db) noexcept {
-        targetOutputGain_ = std::pow(10.0f, std::clamp(db, -36.0f, 0.0f) / 20.0f);
+        db = std::clamp(db, kOutputLevelMinDb, kOutputLevelMaxDb);
+        if (db == outputLevelDb_) return;
+        outputLevelDb_ = db;
+        updateTargetOutputGain();
     }
+
+    // Level match (on by default): a fixed trim per amp after the speaker, so every amp is
+    // about as loud as the loudest one at full drive. Off = the calibrated radiated level
+    // (acousticOutputGain), i.e. the real loudness differences between the originals.
+    // Values: chord-like test signal (E2/B2/E3/B3, 0.3 V peak sum), VOLUME/GAIN full,
+    // factory defaults and cabinet, RMS of the line output relative to Brit Lead '81
+    // (test_output_calibration). The circuit itself is not changed.
+    [[nodiscard]] static constexpr float levelMatchDb(RigPreset amp) noexcept {
+        switch (amp) {
+            case RigPreset::Blackface65:      return 8.5f;
+            case RigPreset::Tweed59:          return 0.6f;
+            case RigPreset::BritKT66_62:      return 5.3f;
+            case RigPreset::ClassA30Chime:    return 2.8f;
+            case RigPreset::BritLeadHighGain: return 0.0f;
+            case RigPreset::Tweed58_1x8:      return 15.6f;
+            case RigPreset::Custom:           return 0.0f;
+        }
+        return 0.0f;
+    }
+    inline void setLevelMatch(bool on) noexcept {
+        if (on == levelMatch_) return;
+        levelMatch_ = on;
+        updateTargetOutputGain();
+    }
+    [[nodiscard]] bool getLevelMatch() const noexcept { return levelMatch_; }
+    [[nodiscard]] float getTargetOutputGain() const noexcept { return targetOutputGain_; }
 
     inline void setCabBypass(bool bypass) noexcept {
         cabBypass_ = bypass;
@@ -1434,6 +1468,12 @@ private:
     float targetOutputGain_ = 1.0f;
     float currentOutputGain_ = 1.0f;
     float outputGainRamp_ = 0.001f;
+    float outputLevelDb_ = 0.0f;
+    bool levelMatch_ = false;
+    inline void updateTargetOutputGain() noexcept {
+        const float trim = levelMatch_ ? levelMatchDb(currentPreset_) : 0.0f;
+        targetOutputGain_ = std::pow(10.0f, (outputLevelDb_ + trim) / 20.0f);
+    }
     float envDecay_ = 0.000416f;
 
     // 50 ms Soft-Start Fade-In ramp
