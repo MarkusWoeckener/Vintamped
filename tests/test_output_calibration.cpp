@@ -177,7 +177,7 @@ int main() {
         for (int k = 0; k < 375; ++k) {
             for (int i = 0; i < 128; ++i) {
                 double x = 0;
-                for (double ff : f) x += 0.025 * std::sin(2 * std::numbers::pi * ff * double(k * 128 + i) / 48000.0);
+                for (double ff : f) x += 0.1 * std::sin(2 * std::numbers::pi * ff * double(k * 128 + i) / 48000.0);
                 b[size_t(i)] = float(x);
             }
             rig->processBlock(b.data(), 128);

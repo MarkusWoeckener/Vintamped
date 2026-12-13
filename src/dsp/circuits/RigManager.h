@@ -669,18 +669,18 @@ public:
     // Level match (on by default in the plugin): a fixed trim per amp after the speaker, so
     // every amp at its factory settings is about as loud as the Brit Lead '81 when the amp
     // is switched. Off = the calibrated radiated level (acousticOutputGain), i.e. the real
-    // loudness differences between the originals. Values: chord E2/B2/E3/B3 at 25 mV peak
-    // per note (about a single-coil guitar), factory controls and cabinet, RMS of the line
+    // loudness differences between the originals. Values: chord E2/B2/E3/B3 at 0.1 full scale
+    // per note (35 mV at the jack, 1.0 = 0.35 V; a DAW input around -20 dBFS peak), factory controls and cabinet, RMS of the line
     // output relative to the Brit Lead '81 (test_output_calibration). The circuit itself is
     // not changed; turned up further, a clean amp gets louder as the original does.
     [[nodiscard]] static constexpr float levelMatchDb(RigPreset amp) noexcept {
         switch (amp) {
-            case RigPreset::Blackface65:      return 20.9f;
-            case RigPreset::Tweed59:          return 13.1f;
-            case RigPreset::BritKT66_62:      return 14.0f;
-            case RigPreset::ClassA30Chime:    return 9.0f;
+            case RigPreset::Blackface65:      return 11.5f;
+            case RigPreset::Tweed59:          return 2.2f;
+            case RigPreset::BritKT66_62:      return 6.6f;
+            case RigPreset::ClassA30Chime:    return 3.7f;
             case RigPreset::BritLeadHighGain: return 0.0f;
-            case RigPreset::Tweed58_1x8:      return 38.4f;
+            case RigPreset::Tweed58_1x8:      return 26.8f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;
