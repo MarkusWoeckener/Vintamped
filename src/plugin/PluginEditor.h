@@ -218,6 +218,7 @@ private:
     std::unique_ptr<ButtonAttachment> tremoloAttachment_;
     ComboBoxControl inputChannelBox_;
     ComboBoxControl britLeadModelBox_;   // JCM800 panel: original model 2204 / 2203 (issue #39)
+    ComboBoxControl britLeadInputBox_;   // Brit Lead input jacks High / Low (issue #94)
     juce::TextButton tweedPowerButton_, tweedStandbyButton_;
     std::unique_ptr<ButtonAttachment> tweedPowerAttachment_, tweedStandbyAttachment_;
     ComboBoxControl tweedGroundBox_;

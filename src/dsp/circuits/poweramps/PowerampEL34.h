@@ -191,13 +191,14 @@ public:
     static constexpr float kLoadImpedance = 0.40f;
 
     // --- HT supply loads of the preamp (#43) ---
-    // DC currents of the BritLeadPreamp model's operating point (its stages run on a
-    // fixed 350 V rail): V2a (R12 100k, 207.2 V plate) 1.43 mA + V2b cathode
-    // follower (R13 100k, 207.5 V cathode) 2.08 mA on node X; V1a (266.9 V) 0.83 mA
-    // + V1b (317.0 V) 0.33 mA on the C21b node. Constant loads (< 4 % of the idle
-    // supply current); the preamp rails themselves are not coupled to the supply.
-    static constexpr double kPreampXCurrent = 3.50e-3;
-    static constexpr double kPreampV1Current = 1.16e-3;
+    // DC currents of the BritLeadPreamp operating point with the 2203 supply nodes of the
+    // 1981 voltage table (node 6 290 V, node 5 280 V): V2a (R12 100k, 169.6 V plate)
+    // 1.20 mA + V2b cathode follower (R13 100k, 169.9 V cathode) 1.70 mA on node X;
+    // first stage (214.4 V) 0.66 mA + cold clipper (253.8 V) 0.26 mA on the C21b node.
+    // Constant loads (< 4 % of the idle supply current); the preamp nodes themselves are
+    // not coupled to the supply.
+    static constexpr double kPreampXCurrent = 2.90e-3;
+    static constexpr double kPreampV1Current = 0.92e-3;
 
     /// Current drawn by the V3 long-tailed pair from node X (plate resistors R18 82k, R21 100k).
     [[nodiscard]] double phaseInverterSupplyCurrent(float vX) const noexcept {

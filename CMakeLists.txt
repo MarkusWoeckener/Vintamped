@@ -252,6 +252,19 @@ if(NOT MSVC)
     target_compile_options(brit_lead_pi_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+# Brit Lead '81 preamp input jacks High / Low (issue #94)
+add_executable(brit_lead_preamp_tests
+    tests/test_brit_lead_preamp.cpp
+)
+target_include_directories(brit_lead_preamp_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(brit_lead_preamp_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(brit_lead_preamp_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 add_executable(class_a30_output_tests
     tests/test_class_a30_output.cpp
 )

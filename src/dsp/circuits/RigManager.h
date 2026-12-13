@@ -292,6 +292,7 @@ public:
         pedalType_ = cfg.pedal;
         preampType_ = cfg.preamp;
         powerampType_ = cfg.poweramp;
+        updateBritLeadPreampSupply();
         setCabType(cfg.cab);
 
         setGain(cfg.gain);
@@ -368,6 +369,7 @@ public:
 
     inline void setPowerampType(PowerampType poweramp) noexcept {
         powerampType_ = poweramp;
+        updateBritLeadPreampSupply();
         currentPreset_ = RigPreset::Custom;
         applyAllCurrentParams();
     }
@@ -574,6 +576,21 @@ public:
         preampTweed_.setInputChannel(channel); preampBritKT66_.setInputChannel(channel); preampBlackface_.setInputChannel(channel);
         updateInputCoupling();
     }
+    // Brit Lead preamp supply nodes follow the MODEL switch (2204 / 2203 voltage table).
+    inline void updateBritLeadPreampSupply() noexcept {
+        using preamps::BritLeadPreamp;
+        if (powerampType_ == PowerampType::EL34_100W)
+            preampBritLead_.setSupplyVoltages(BritLeadPreamp::kV1Node2203, BritLeadPreamp::kV2Node2203);
+        else if (powerampType_ == PowerampType::EL34_50W)
+            preampBritLead_.setSupplyVoltages(BritLeadPreamp::kV1Node2204, BritLeadPreamp::kV2Node2204);
+    }
+    // Brit Lead input jack: false = High (J1), true = Low (J2, bypasses the first stage).
+    inline void setBritLeadLowInput(bool low) noexcept {
+        if(low==preampBritLead_.isLowInput()) return;
+        preampBritLead_.setLowInput(low);
+        updateInputCoupling();
+    }
+    [[nodiscard]] inline bool getBritLeadLowInput() const noexcept { return preampBritLead_.isLowInput(); }
     inline void setTargetGain(float val) noexcept { smoothedGain_.setTargetValue(val); }
     [[nodiscard]] inline float getSmoothedGain() const noexcept { return smoothedGain_.getCurrentValue(); }
 
@@ -672,7 +689,10 @@ public:
                 // Input 1: 1M; Input 2: 68k/68k divider (136k); Y cable into both Input 1: 500k.
                 return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 200.0e-12f };
             case PreampType::BritLead:
-                return { 1000000.0f, 68000.0f, 210.0e-12f };
+                // High: R2 1M at the jack, R3 68k to the first grid. Low: the jack sees
+                // R5 470k (|| C4) in series with VR1 1M; no grid at the jack.
+                return preampBritLead_.isLowInput() ? AmpInputSpec{ 1470000.0f, 0.0f, 0.0f }
+                                                    : AmpInputSpec{ 1000000.0f, 68000.0f, 210.0e-12f };
             case PreampType::ClassA30ToneUnit:
                 return { 1000000.0f, 0.0f, 200.0e-12f };
         }
