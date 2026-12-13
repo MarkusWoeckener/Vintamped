@@ -1,0 +1,19 @@
+{
+  "source": "https://www.jensentone.com/vintage-alnico/p8r (retrieved 2026-12-13)",
+  "impedance_ohm": 4,
+  "Re_ohm": 3,
+  "Fs_hz": 129,
+  "Qms": 8.67,
+  "Qes": 3.09,
+  "Qes_note": "Jensen lists a single Qes value for all impedances",
+  "Qts": 1.43,
+  "Mms_g": 9.3,
+  "Cms_um_per_N": 164,
+  "Bl_Tm": 3.72,
+  "Vas_l": 10.5,
+  "Xmax_mm": 1,
+  "Sd_cm2": 213.8,
+  "Le_mH_at_1kHz": 0.21,
+  "sensitivity_dB_1W_1m": 94.1,
+  "rated_power_W": 25
+}

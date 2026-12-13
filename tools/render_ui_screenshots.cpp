@@ -25,6 +25,7 @@ int main(int argc, char** argv) {
         {"amp-brit_kt66_pedal-brit_blues_od", RigPreset::BritKT66_62, PedalType::BritBluesOD},
         {"amp-class_a30_pedal-treblebooster", RigPreset::ClassA30Chime, PedalType::TrebleBooster},
         {"amp-brit_lead_pedal-round_fuzz_ge", RigPreset::BritLeadHighGain, PedalType::RoundFuzzGe},
+        {"amp-tweed_1x8_pedal-none", RigPreset::Tweed58_1x8, PedalType::None},
         {"amp-blackface_pedal-none", RigPreset::Blackface65, PedalType::None},
     };
 
