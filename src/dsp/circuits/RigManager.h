@@ -560,7 +560,25 @@ public:
         smoothedGain_.setCurrentAndTargetValue(val);
         applyGain(val);
     }
-    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBritKT66_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); }
+    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBritKT66_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); preampClassA30_.setVibTremFootswitch(enabled); }
+    /**
+     * Class-A 30 channel controls (OS/065): input jack(s) (0 Brilliant, 1 Normal, 2 Vib/Trem,
+     * 3 Y into Brilliant + Normal, 4 Y into Brilliant + Vib/Trem), Normal volume VR1,
+     * Vib/Trem volume VR4, speed switch SW1 (0 slow .. 2 fast), Vib/Trem switch SW3.
+     * The footswitch SW2 follows setTremolo()'s enabled flag.
+     */
+    inline void setClassA30Channels(int input, float normalVolume, float vibTremVolume, int speed, bool tremolo) noexcept {
+        input = std::clamp(input, 0, 4);
+        if (input != classA30Input_) {
+            classA30Input_ = input;
+            preampClassA30_.setInput(static_cast<preamps::ClassA30Preamp::Input>(input));
+            updateInputCoupling();
+        }
+        if (normalVolume != preampClassA30_.getNormalVolume()) preampClassA30_.setNormalVolume(normalVolume);
+        if (static_cast<double>(vibTremVolume) != preampClassA30_.getVibTrem().getVolume()) preampClassA30_.setVibTremVolume(vibTremVolume);
+        preampClassA30_.setVibTremSpeed(static_cast<preamps::ClassA30VibTrem::Speed>(std::clamp(speed, 0, 2)));
+        preampClassA30_.setVibTremTremolo(tremolo);
+    }
     // AB763 Normal channel tone controls (issue #30); the Normal volume shares setNormalVolume().
     inline void setNormalTreble(float val) noexcept { preampBlackface_.setNormalTreble(val); }
     inline void setNormalBass(float val) noexcept { preampBlackface_.setNormalBass(val); }
@@ -674,7 +692,8 @@ public:
             case PreampType::BritLead:
                 return { 1000000.0f, 68000.0f, 210.0e-12f };
             case PreampType::ClassA30ToneUnit:
-                return { 1000000.0f, 0.0f, 200.0e-12f };
+                // One input: 1M grid leak; Y cable into two channels: two 1M leaks in parallel.
+                return { classA30Input_>=3 ? 500000.0f : 1000000.0f, 0.0f, 200.0e-12f };
         }
         return { 1000000.0f, 34000.0f, 200.0e-12f };
     }
@@ -1257,6 +1276,7 @@ private:
     PowerampType powerampType_ = PowerampType::KT66_30W;
     CabType cabType_ = CabType::Brit25W4x12;
     int inputChannel_ = 0;
+    int classA30Input_ = 0;
     bool isCabPrepared_ = false;
 
     // Pedals
