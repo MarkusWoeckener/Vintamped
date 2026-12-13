@@ -183,10 +183,11 @@ manufacturer curve, N drivers of the original cabinet and the rated load of the 
 sound pressure (`tests/test_output_calibration.cpp`).
 
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
-every amp at full drive is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3, 0.3 V peak,
-VOLUME/GAIN full, factory cabinet): Blackface '65 +8.5 dB, Tweed '59 +0.6, Brit KT66 +5.3,
-Class-A 30 +2.8, Brit Lead 0, Tweed '58 1x8 +15.6 (`RigManager::levelMatchDb`). Off, the
-calibrated loudness differences above remain. The circuit is not changed either way. OUTPUT
+every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
+25 mV peak per note, factory controls and cabinet): Blackface '65 +20.9 dB, Tweed '59 +13.1,
+Brit KT66 +14.0, Class-A 30 +9.0, Brit Lead 0, Tweed '58 1x8 +38.4 (`RigManager::levelMatchDb`).
+Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated
+loudness differences above remain. The circuit is not changed either way. OUTPUT
 is a digital trim from -36 to +24 dB (default -15 dB) in front of the safety limiter.
 
 ## Tube evaluation

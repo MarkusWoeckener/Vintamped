@@ -160,15 +160,14 @@ int main() {
     m << "Bassman - AB763 at full power = " << 20 * std::log10(tweed / blackface) << " dB (ratings: +4.9 dB)";
     report(tweed > blackface, "Bassman louder than Deluxe Reverb at full power", m.str());
 
-    // Level match (#108): with the per-amp trim every amp's full-drive chord level lies within
-    // 1 dB of the Brit Lead '81; without it the calibrated loudness differences stay.
+    // Level match (#108): with the per-amp trim every amp's chord level at its factory
+    // settings lies within 1 dB of the Brit Lead '81; without it the calibrated loudness
+    // differences stay.
     auto chordDb = [](RigPreset p, bool match) {
         auto rig = std::make_unique<RigManager>();
         rig->prepare(48000, 128);
         rig->setRigPreset(p);
-        rig->setGain(1.f);
-        rig->setNormalVolume(1.f);
-        rig->setReverbMixInstant(0.f);
+        rig->setGain(dsp::circuits::getPresetConfig(p).gain);
         rig->setOutputLevelDb(0.f);
         rig->setLevelMatch(match);
         const double f[] = {82.41, 123.47, 164.81, 246.94}; // E2 B2 E3 B3
@@ -178,7 +177,7 @@ int main() {
         for (int k = 0; k < 375; ++k) {
             for (int i = 0; i < 128; ++i) {
                 double x = 0;
-                for (double ff : f) x += 0.075 * std::sin(2 * std::numbers::pi * ff * double(k * 128 + i) / 48000.0);
+                for (double ff : f) x += 0.025 * std::sin(2 * std::numbers::pi * ff * double(k * 128 + i) / 48000.0);
                 b[size_t(i)] = float(x);
             }
             rig->processBlock(b.data(), 128);
@@ -194,7 +193,7 @@ int main() {
         lm << "amp " << int(p) << ": match on " << on << " dBFS (ref " << reference << "), off " << off
            << " dBFS, trim " << RigManager::levelMatchDb(p) << " dB";
         report(std::abs(on - reference) < 1.0 && std::abs(on - off - RigManager::levelMatchDb(p)) < 0.05,
-               "level match: full-drive level within 1 dB of the loudest amp", lm.str());
+               "level match: factory-setting level within 1 dB of the Brit Lead", lm.str());
     }
 
     std::cout << "OUTPUT CALIBRATION SUMMARY: " << failures << " FAILED\n";

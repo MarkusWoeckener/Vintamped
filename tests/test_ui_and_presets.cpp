@@ -967,6 +967,39 @@ void testPerModelMemory() {
 
 } // namespace
 
+
+// LEVEL MATCH in the real processor: switching it changes the output by the amp's trim.
+void testLevelMatchInPlugin() {
+    std::cout << "\n--- Level match in the plugin (#108) ---\n";
+    auto run = [](int rig, bool match, float gain) {
+        auto p = std::make_unique<VintampedAudioProcessor>();
+        p->setPlayConfigDetails(1, 2, 48000, 128);
+        p->prepareToPlay(48000, 128);
+        auto set = [&](const char* id, float v) { auto* x = p->getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+        juce::AudioBuffer<float> buffer(2, 128);
+        juce::MidiBuffer midi;
+        set("rig_preset", float(rig));
+        for (int k = 0; k < 4; ++k) { buffer.clear(); p->processBlock(buffer, midi); }
+        set("level_match", match ? 1.f : 0.f);
+        set("gain", gain);
+        double s = 0; int n = 0;
+        for (int k = 0; k < 375; ++k) {
+            for (int i = 0; i < 128; ++i)
+                buffer.setSample(0, i, float(0.1 * std::sin(2 * juce::MathConstants<double>::pi * 196.0 * (k * 128 + i) / 48000.0)));
+            buffer.clear(1, 0, 128);
+            p->processBlock(buffer, midi);
+            if (k > 200) for (int i = 0; i < 128; ++i) { s += double(buffer.getSample(0, i)) * buffer.getSample(0, i); ++n; }
+        }
+        return 10 * std::log10(s / n + 1e-30);
+    };
+    for (int rig : {0, 1, 5}) {
+        const double on = run(rig, true, 1.f), off = run(rig, false, 1.f);
+        const double trim = dsp::circuits::RigManager::levelMatchDb(static_cast<dsp::circuits::RigPreset>(rig));
+        reportResult("LEVEL MATCH raises amp " + std::to_string(rig) + " by its trim (" + std::to_string(on - off) + " dB vs " + std::to_string(trim) + ")",
+                     std::abs(on - off - trim) < 0.5);
+    }
+}
+
 int main() {
     std::cout << std::unitbuf;
     std::cerr << std::unitbuf;
@@ -997,6 +1030,7 @@ int main() {
         testOriginalDualChannels();
         testAmpChangeKeepsPedal();
         testPerModelMemory();
+        testLevelMatchInPlugin();
         std::cout << "testAPVTSStateSaveRestore() done." << std::endl;
 
         std::cout << "Running testPedalBypassParameterAndState()..." << std::endl;
