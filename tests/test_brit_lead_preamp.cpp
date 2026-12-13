@@ -150,6 +150,20 @@ int main(int argc, char** argv) {
         check(rig->getBritLeadLowInput() && spec.rLeak == 1.47e6f && spec.rStopper == 0.0f,
               "Low jack: R5 470k + VR1 1M, no grid stopper");
         rig->setBritLeadLowInput(false);
+        // High -> Low while a signal is present: the resistive Low coupling must not keep
+        // the old filter history (no ringing at z = -1 after the input goes silent).
+        std::vector<float> buf(512);
+        for (int i = 0; i < 512; ++i) buf[i] = 0.2f * float(std::sin(2.0 * std::numbers::pi * 220.0 * i / 48000.0));
+        rig->processBlock(buf.data(), 512);
+        rig->setBritLeadLowInput(true);
+        float history = 0.0f;
+        for (int b = 0; b < 4; ++b) {
+            std::fill(buf.begin(), buf.end(), 0.0f);
+            rig->processBlock(buf.data(), 512);
+            history = std::max(history, std::abs(rig->getInputCouplingHistory()));
+        }
+        check(history == 0.0f, "Silent input after High -> Low leaves no coupling history at the grid");
+        rig->setBritLeadLowInput(false);
         check(!rig->getBritLeadLowInput() && rig->getPreampInputSpec().rStopper == 68000.0f, "Back to High");
     }
 

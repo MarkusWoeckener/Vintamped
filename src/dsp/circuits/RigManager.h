@@ -591,6 +591,8 @@ public:
         updateInputCoupling();
     }
     [[nodiscard]] inline bool getBritLeadLowInput() const noexcept { return preampBritLead_.isLowInput(); }
+    /// State of the pedal-to-amp input coupling filter (tests).
+    [[nodiscard]] inline float getInputCouplingHistory() const noexcept { return couplingS1_; }
     inline void setTargetGain(float val) noexcept { smoothedGain_.setTargetValue(val); }
     [[nodiscard]] inline float getSmoothedGain() const noexcept { return smoothedGain_.getCurrentValue(); }
 
@@ -1392,6 +1394,13 @@ private:
         const float rParallel = (rOut * spec.rLeak) / std::max(rSum, 1.0f);
         const float rThev = spec.rStopper + rParallel;
         const double tau = static_cast<double>(rThev) * static_cast<double>(spec.cIn);
+        if (!(tau > 0.0)) {
+            // No input capacitance (Brit Lead Low jack): a plain resistive divider. The
+            // bilinear form would put its pole at z = -1 and keep stale history alive.
+            couplingB0_ = hDiv;
+            couplingB1_ = couplingA1_ = couplingS1_ = 0.0f;
+            return;
+        }
 
         const double rate = (ampRate_ > 1000.0) ? ampRate_ : (oversamplingEnabled_ ? (sampleRate_ * dsp::wdf::Oversampler4x::factorForRate(sampleRate_)) : sampleRate_);
         const double K = 2.0 * rate;
