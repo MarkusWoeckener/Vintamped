@@ -88,6 +88,7 @@ int main() {
         {CabType::BlueAlnico2x12, "AC30 2x Blue", "celestion-blue-response.csv", 2},
         {CabType::Brit60W4x12, "4x V30", "v30-cabinet/celestion-v30-8ohm-response.csv", 4},
         {CabType::OpenBackAlnico2x12, "Bluesbreaker 2x Blue", "celestion-blue-response.csv", 2},
+        {CabType::Tweed1x8, "Tweed 1x P8R", "tweed-1x8-cabinet/jensen-p8r-4ohm-response.csv", 1},
     };
     for (const auto& c : cabs) {
         const auto a = RigManager::cabAcoustics(c.cab);
@@ -110,6 +111,7 @@ int main() {
         {"ClassA30", RigPreset::ClassA30Chime, false, 8, CabType::BlueAlnico2x12},
         {"JCM800 2204", RigPreset::BritLeadHighGain, false, 8, CabType::Brit60W4x12},
         {"JCM800 2203", RigPreset::BritLeadHighGain, true, 8, CabType::Brit60W4x12},
+        {"Tweed 1x8 5F1", RigPreset::Tweed58_1x8, false, 4, CabType::Tweed1x8},
     };
     // Function-level: the load follows the active power stage, also in a modular rig
     // (6L6 stage behind a non-Bassman preamp still drives its 2-ohm secondary).
@@ -157,6 +159,42 @@ int main() {
     std::ostringstream m;
     m << "Bassman - AB763 at full power = " << 20 * std::log10(tweed / blackface) << " dB (ratings: +4.9 dB)";
     report(tweed > blackface, "Bassman louder than Deluxe Reverb at full power", m.str());
+
+    // Level match (#108): with the per-amp trim every amp's chord level at its factory
+    // settings lies within 1 dB of the Brit Lead '81; without it the calibrated loudness
+    // differences stay.
+    auto chordDb = [](RigPreset p, bool match) {
+        auto rig = std::make_unique<RigManager>();
+        rig->prepare(48000, 128);
+        rig->setRigPreset(p);
+        rig->setGain(dsp::circuits::getPresetConfig(p).gain);
+        rig->setOutputLevelDb(0.f);
+        rig->setLevelMatch(match);
+        const double f[] = {82.41, 123.47, 164.81, 246.94}; // E2 B2 E3 B3
+        std::vector<float> b(128);
+        double s = 0;
+        int n = 0;
+        for (int k = 0; k < 375; ++k) {
+            for (int i = 0; i < 128; ++i) {
+                double x = 0;
+                for (double ff : f) x += 0.1 * std::sin(2 * std::numbers::pi * ff * double(k * 128 + i) / 48000.0);
+                b[size_t(i)] = float(x);
+            }
+            rig->processBlock(b.data(), 128);
+            if (k > 200) for (float v : b) { s += double(v) * v; ++n; }
+        }
+        return 10 * std::log10(s / n);
+    };
+    const double reference = chordDb(RigPreset::BritLeadHighGain, true);
+    for (auto p : {RigPreset::Blackface65, RigPreset::Tweed59, RigPreset::BritKT66_62, RigPreset::ClassA30Chime,
+                   RigPreset::BritLeadHighGain, RigPreset::Tweed58_1x8}) {
+        const double on = chordDb(p, true), off = chordDb(p, false);
+        std::ostringstream lm;
+        lm << "amp " << int(p) << ": match on " << on << " dBFS (ref " << reference << "), off " << off
+           << " dBFS, trim " << RigManager::levelMatchDb(p) << " dB";
+        report(std::abs(on - reference) < 1.0 && std::abs(on - off - RigManager::levelMatchDb(p)) < 0.05,
+               "level match: factory-setting level within 1 dB of the Brit Lead", lm.str());
+    }
 
     std::cout << "OUTPUT CALIBRATION SUMMARY: " << failures << " FAILED\n";
     return failures == 0 ? 0 : 1;

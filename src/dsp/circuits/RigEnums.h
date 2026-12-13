@@ -3,7 +3,8 @@
 namespace dsp::circuits {
 
 /**
- * @brief Available Rig Presets (5 authentic historical rigs + Custom modular routing).
+ * @brief Available Rig Presets (6 authentic historical rigs + Custom modular routing).
+ * New amps are appended before Custom: the plugin stores the amp as a choice index.
  */
 enum class RigPreset {
     Blackface65,
@@ -11,6 +12,7 @@ enum class RigPreset {
     BritKT66_62,
     ClassA30Chime,
     BritLeadHighGain,
+    Tweed58_1x8,      // after the 5F1 schematic (#108)
     Custom
 };
 
@@ -35,7 +37,8 @@ enum class PreampType {
     BritKT66,
     ClassA30ToneUnit,
     BritLead2203,
-    BritLead = BritLead2203
+    BritLead = BritLead2203,
+    Tweed5F1          // V1a/V1b of the 1x8 combo; always solved with its own output stage
 };
 
 /**
@@ -50,7 +53,8 @@ enum class PowerampType {
     EL84_30W_ClassA,
     EL84_30W = EL84_30W_ClassA,
     EL34_100W,       // Marshall JCM800 2203 (4x EL34, 1.75k OT)
-    EL34_50W         // Marshall JCM800 2204 (2x EL34, 3.2k OT), JCM800 reference (#24)
+    EL34_50W,        // Marshall JCM800 2204 (2x EL34, 3.2k OT), JCM800 reference (#24)
+    SingleEnded6V6   // 5F1: one 6V6GT, cathode bias, single-ended OT (#108)
 };
 
 /**
@@ -62,7 +66,8 @@ enum class CabType {
     Brit25W4x12,
     BlueAlnico2x12,
     Brit60W4x12,
-    OpenBackAlnico2x12 // appended: preserve existing saved cabinet IDs
+    OpenBackAlnico2x12, // appended: preserve existing saved cabinet IDs
+    Tweed1x8            // appended (#108): Jensen P8R proxy
 };
 
 /**
@@ -131,6 +136,15 @@ struct PresetConfig {
                 .preamp = PreampType::BritLead2203,
                 .poweramp = PowerampType::EL34_50W,
                 .cab = CabType::Brit60W4x12,
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
+            };
+        case RigPreset::Tweed58_1x8:
+            return {
+                .pedal = PedalType::None,
+                .preamp = PreampType::Tweed5F1,
+                .poweramp = PowerampType::SingleEnded6V6,
+                .cab = CabType::Tweed1x8,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };

@@ -104,6 +104,7 @@ private:
     std::atomic<float>* masterParam_ = nullptr;
     std::atomic<float>* outputLevelParam_ = nullptr;
     std::atomic<float>* cabBypassParam_ = nullptr;
+    std::atomic<float>* levelMatchParam_ = nullptr;
     std::atomic<float>* cabTypeParam_ = nullptr;
     std::atomic<float>* oversamplingParam_ = nullptr;
     std::atomic<float>* reverbMixParam_ = nullptr;

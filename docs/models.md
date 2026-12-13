@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains five amps, five pedals, six cabinets and the spring reverb of the
+Vintamped contains six amps, five pedals, seven cabinets and the spring reverb of the
 Blackface '65. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -15,6 +15,7 @@ to identify the source circuit.
 | Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo | 2x12 Alnico open back (Celestion Blue) |
 | Class-A 30 Treble '63 | Vox AC30 with Top Boost (JMI OS/065, OS/010) | Brit Alnico 2x12 (Celestion Blue) |
 | Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 / 2203 | Brit 60W 4x12 (Celestion Vintage 30) |
+| Tweed '58 1x8 | Fender Champ 5F1 | Tweed 1x8 (Jensen P8R) |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
 | Green OD 9 | Ibanez Tube Screamer TS9 | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
@@ -110,6 +111,20 @@ saturate with flux (Hammond 1750U / 1750N data). Cabinet: Celestion Vintage 30 p
 Sources and values: [brit-lead-2204-output-stage.md](brit-lead-2204-output-stage.md),
 [brit-lead-2203-power-supply.md](brit-lead-2203-power-supply.md).
 
+## Tweed '58 1x8 (after the 5F1 schematic)
+
+One channel with INPUT 1 (1M, 34k) and INPUT 2 (68k/68k divider) and the single VOLUME control
+(1M audio taper). V1a (1.5k cathode, not bypassed) and V1b (1.5k cathode with the 22k feedback
+from the speaker jack) drive one 6V6GT with cathode bias (470 ohm, 25 uF) and the screen on
+B+2. The single-ended output transformer (Hammond 1750C data, 8k : 3.2 ohm, 20.42 H) carries
+the plate current's DC, which pre-magnetises its core: saturation is asymmetric and its knee
+follows from the transformer's 5 W / 50 mA rating. Supply: 5Y3GT, 16 uF, 10k, 8 uF, 22k,
+8 uF; B+1 360 V (fitted), B+2 312 V and B+3 270 V against 325 V and 250 V on the schematic,
+6V6 cathode 19.2 V. The whole circuit including the speaker's voice coil is one nodal Newton
+solve per sample. Clean output up to about 4 W; the 2nd harmonic dominates at moderate level.
+Cabinet: Jensen P8R proxy, 4 ohm. Sources and values:
+[tweed-1x8-reference.md](tweed-1x8-reference.md).
+
 ## Brit Blues OD (after the BB-1 schematic)
 
 Two linked gain stages with a dual-stage drive pot, diodes, tone and load network. Topology
@@ -156,7 +171,7 @@ as a latency-free one-pole low-pass before the first tube stage.
 ## Cabinets
 
 All factory cabinets are proxies from manufacturer frequency curves, not measured or licensed
-IRs: Jensen P10Q (Tweed 4x10), Celestion Blue (Brit Alnico 2x12, open-back 2x12 Alnico),
+IRs: Jensen P10Q (Tweed 4x10), Jensen P8R (Tweed 1x8), Celestion Blue (Brit Alnico 2x12, open-back 2x12 Alnico),
 Jensen C12N (Blackface 1x12), Celestion G12M Greenback (Brit 25W 4x12) and Vintage 30 (Brit 60W
 4x12). 8 ohm frequency curve, minimum phase, mono, generated at the host rate in `prepare`. No
 microphone, enclosure or room; only the 2x12 Alnico open back adds a dipole high-pass for the
@@ -167,8 +182,18 @@ repository for licence reasons; URL and SHA-256 are in `source.json`
 Output level: the line output follows the radiated power, not the speaker voltage:
 level ~ U / sqrt(Z_load) * 10^((S_1kHz + 10 lg N) / 20) with the 1 kHz sensitivity of the
 manufacturer curve, N drivers of the original cabinet and the rated load of the output stage
-(Tweed 4x10: 4x 8 ohm in parallel = 2 ohm, otherwise 8 ohm). Relative levels only, no absolute
+(Tweed 4x10: 4x 8 ohm in parallel = 2 ohm, Tweed 1x8: 4 ohm, otherwise 8 ohm). Relative levels only, no absolute
 sound pressure (`tests/test_output_calibration.cpp`).
+
+LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
+every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
+0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
+Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8 (`RigManager::levelMatchDb`).
+A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
+the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
+Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated
+loudness differences above remain. The circuit is not changed either way. OUTPUT
+is a digital trim from -36 to +24 dB (default -15 dB) in front of the safety limiter.
 
 ## Tube evaluation
 
