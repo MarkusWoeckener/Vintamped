@@ -26,6 +26,7 @@ int main(int argc, char** argv) {
         {"amp-class_a30_pedal-treblebooster", RigPreset::ClassA30Chime, PedalType::TrebleBooster},
         {"amp-brit_lead_pedal-round_fuzz_ge", RigPreset::BritLeadHighGain, PedalType::RoundFuzzGe},
         {"amp-blackface_pedal-none", RigPreset::Blackface65, PedalType::None},
+        {"amp-class_a15_pedal-none", RigPreset::ClassA15EF86, PedalType::None},
     };
 
     for (const auto& s : shots) {

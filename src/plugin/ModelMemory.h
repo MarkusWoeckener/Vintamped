@@ -22,12 +22,12 @@
 namespace plugin_memory {
 
 /// Controls that belong to an amp (its panel, its built-in reverb and its cabinet).
-inline constexpr std::array<const char*, 21> kAmpParams{
+inline constexpr std::array<const char*, 22> kAmpParams{
     "gain", "bass", "middle", "treble", "presence", "sag_amount", "master",
     "volume_normal", "amp_input", "treble_normal", "bass_normal", "reverb_footswitch",
     "tremolo_speed", "tremolo_intensity", "tremolo_enabled",
     "bassman_power", "bassman_standby_play", "bassman_ground",
-    "jcm800_model",
+    "jcm800_model", "brilliance",
     "cab_type", "reverb_mix"};
 
 /// Controls that belong to a pedal. The footswitch (pedal_bypass) is not a pedal

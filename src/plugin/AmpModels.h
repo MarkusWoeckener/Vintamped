@@ -10,7 +10,7 @@
 // combinations.
 namespace plugin_amp {
 
-inline constexpr int kNumAmps = 5; // RigPreset::Blackface65 .. RigPreset::BritLeadHighGain
+inline constexpr int kNumAmps = 6; // RigPreset::Blackface65 .. RigPreset::ClassA15EF86
 
 /// JCM800 model switch ("jcm800_model"): index 0 = 2204 (50 W, 2x EL34), the
 /// project's JCM800 reference; index 1 = 2203 (100 W, 4x EL34).

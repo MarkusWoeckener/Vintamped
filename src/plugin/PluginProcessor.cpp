@@ -44,6 +44,7 @@ VintampedAudioProcessor::VintampedAudioProcessor()
     cabTypeParam_ = apvts_.getRawParameterValue("cab_type");
     oversamplingParam_ = apvts_.getRawParameterValue("oversampling_enabled");
     reverbMixParam_ = apvts_.getRawParameterValue("reverb_mix");
+    brillianceParam_ = apvts_.getRawParameterValue("brilliance");
 
     // A fresh instance starts with the factory settings of its amp and pedal.
     modelMemory_.loadFactorySettingsForActiveModels();
@@ -91,7 +92,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "rig_preset", 1 },
         "Rig Preset",
-        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81" },
+        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Class-A 15 '60" },
         0
     ));
 
@@ -115,7 +116,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "cab_type", 1 },
         "Cab Type",
-        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back" },
+        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Brit Alnico 1x12" },
         0
     ));
 
@@ -272,6 +273,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"tremolo_speed",1}, "Tremolo Speed", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"tremolo_intensity",1}, "Tremolo Intensity", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"tremolo_enabled",1}, "Tremolo Footswitch", false));
+    // Class-A 15 brilliance switch SW5 (original control; off shorts C5 250 pF).
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"brilliance",1}, "Brilliance", false));
     // Append only: the original Bassman switches keep existing host indices intact.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_power",1}, "Tweed Power", true));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_standby_play",1}, "Tweed Standby Play", true));
@@ -420,7 +423,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, 5));
     const auto powerampType = plugin_amp::powerampFor(rigPreset, britLeadModel);
-    const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 5));
+    const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, 6));
 
     // The controls of a newly selected amp are loaded on the message thread
     // (ModelMemory); the audio thread only switches the circuit.
@@ -444,6 +447,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         rig.setNormalTreble(amp(normalTrebleParam_, plugin_memory::kIdx<ampParamIndex("treble_normal")>));
         rig.setNormalBass(amp(normalBassParam_, plugin_memory::kIdx<ampParamIndex("bass_normal")>));
         rig.setReverbFootswitch(amp(reverbPedalParam_, plugin_memory::kIdx<ampParamIndex("reverb_footswitch")>)>.5f);
+        rig.setBrilliance(amp(brillianceParam_, plugin_memory::kIdx<ampParamIndex("brilliance")>)>.5f);
     }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
@@ -560,7 +564,7 @@ void VintampedAudioProcessor::migrateLegacyAmpSelection(juce::ValueTree& state) 
     const bool legacy = param("preamp_type").isValid() || param("poweramp_type").isValid();
     if (rig.isValid()) {
         int rigIndex = static_cast<int>(std::round(valueOf("rig_preset", 0.0f)));
-        const bool wasCustom = rigIndex >= kLegacyCustom;
+        const bool wasCustom = legacy && rigIndex >= kLegacyCustom;
         if (wasCustom) rigIndex = static_cast<int>(std::round(valueOf("preamp_type", 0.0f)));
         rigIndex = static_cast<int>(plugin_amp::ampFromIndex(rigIndex));
         rig.setProperty("value", rigIndex, nullptr);

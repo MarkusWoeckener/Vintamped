@@ -88,6 +88,7 @@ int main() {
         {CabType::BlueAlnico2x12, "AC30 2x Blue", "celestion-blue-response.csv", 2},
         {CabType::Brit60W4x12, "4x V30", "v30-cabinet/celestion-v30-8ohm-response.csv", 4},
         {CabType::OpenBackAlnico2x12, "Bluesbreaker 2x Blue", "celestion-blue-response.csv", 2},
+        {CabType::BlueAlnico1x12, "Class-A 15 1x Blue", "celestion-blue-response.csv", 1},
     };
     for (const auto& c : cabs) {
         const auto a = RigManager::cabAcoustics(c.cab);
@@ -110,6 +111,7 @@ int main() {
         {"ClassA30", RigPreset::ClassA30Chime, false, 8, CabType::BlueAlnico2x12},
         {"JCM800 2204", RigPreset::BritLeadHighGain, false, 8, CabType::Brit60W4x12},
         {"JCM800 2203", RigPreset::BritLeadHighGain, true, 8, CabType::Brit60W4x12},
+        {"ClassA15", RigPreset::ClassA15EF86, false, 15, CabType::BlueAlnico1x12},
     };
     // Function-level: the load follows the active power stage, also in a modular rig
     // (6L6 stage behind a non-Bassman preamp still drives its 2-ohm secondary).

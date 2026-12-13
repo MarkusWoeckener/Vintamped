@@ -10,7 +10,7 @@
 ## Contents
 1. [Overview](#overview)
 2. [Architecture & core technology](#architecture--core-technology)
-3. [The five amps](#the-five-amps)
+3. [The six amps](#the-six-amps)
 4. [CPU cost](#cpu-cost)
 5. [Project structure](#project-structure)
 6. [Building & testing](#building--testing)
@@ -84,7 +84,7 @@ Details: [docs/architecture.md](docs/architecture.md); the domain vocabulary is 
 
 ---
 
-## The five amps
+## The six amps
 
 Every amp is one original circuit with a fixed preamp and power-amp path. There are no free
 preamp/power-amp combinations; factory variants are chosen in the amp's own panel (Brit Lead
@@ -98,6 +98,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back |
 | **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3 | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
 | **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
+| **Class-A 15 '60** | factory drawing OA/031 (EF86 Normal channel, Volume, Brilliance, Cut) | 2x EL84 cathode bias, EZ81 supply | Brit Alnico 1x12 |
 
 Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz Ge, Treble Booster. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
@@ -107,7 +108,7 @@ under [Original circuits](#original-circuits).
 ## CPU cost
 
 The criterion is a test over ASIO at 48 kHz/128 samples (deadline 2.667 ms; at 96 kHz
-1.333 ms). All five amps run within it on the maintainer's PC. Windows builds use clang-cl;
+1.333 ms). All six amps run within it on the maintainer's PC. Windows builds use clang-cl;
 release builds of the plugin use profile-guided optimisation (`tools/pgo/build_pgo.ps1`), which
 makes the DSP about 15 % (clang-cl) plus 8-14 % (PGO) faster than the MSVC build behind the
 table below. At full drive behind a pedal the Tweed 4x10 reaches
@@ -189,7 +190,7 @@ pass.
 
 `tools/render_demo.cpp` (CMake target `render_demo`) generates a 5-second guitar signal
 (power chord E2-A2-D3-G3 with string harmonics and sustain decay) and renders it to 24-bit PCM
-WAV files for all five amps:
+WAV files for all six amps:
 
 ```bash
 cmake --build build --target render_demo
@@ -202,6 +203,7 @@ Output files:
 3. `output_blackface65.wav` - Blackface '65 Reverb (AB763, 6V6 + bright cap)
 4. `output_brit_lead.wav` - Brit Lead '81 (factory preset)
 5. `output_class_a30.wav` - Class-A 30 Treble '63 (class-A EL84, no negative feedback)
+6. `output_class_a15.wav` - Class-A 15 '60 (EF86, 2x EL84, EZ81)
 
 ---
 
@@ -218,6 +220,7 @@ names appear here only to describe which circuit was studied (see the
 | Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo |
 | Class-A 30 Treble '63 | Vox AC30 (JMI) with Top Boost, drawings OS/065 + OS/010 |
 | Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 (50 W) and 2203 (100 W) |
+| Class-A 15 '60 | Vox AC15 (JMI) with EF86, drawing OA/031 |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) |
 | Green OD 9 | Ibanez Tube Screamer TS9 |
 | Yellow Asym OD | Boss SD-1 Super OverDrive |
@@ -227,6 +230,7 @@ names appear here only to describe which circuit was studied (see the
 | Cabinet Tweed 4x10 | 4x10 with Jensen P10Q |
 | Cabinet Brit 25W 4x12 | 4x12 with Celestion G12M "Greenback" |
 | Cabinet Brit Alnico 2x12 | 2x12 with Celestion Alnico Blue |
+| Cabinet Brit Alnico 1x12 | 1x12 with Celestion Alnico Blue (AC15 combo) |
 | Cabinet Brit 60W 4x12 | 4x12 with Celestion Vintage 30 |
 | Cabinet 2x12 Alnico open back | open 2x12 with Celestion Alnico Blue (1962 combo) |
 | Reverb tank type 4AB3C1B | Accutronics spring reverb tank of this type |

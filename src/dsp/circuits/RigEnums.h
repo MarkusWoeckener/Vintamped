@@ -11,6 +11,7 @@ enum class RigPreset {
     BritKT66_62,
     ClassA30Chime,
     BritLeadHighGain,
+    ClassA15EF86,    // appended: preserve the saved indices of the amps above
     Custom
 };
 
@@ -35,7 +36,8 @@ enum class PreampType {
     BritKT66,
     ClassA30ToneUnit,
     BritLead2203,
-    BritLead = BritLead2203
+    BritLead = BritLead2203,
+    ClassA15EF86     // complete Class-A 15 Normal channel lives in PowerampClassA15
 };
 
 /**
@@ -50,7 +52,8 @@ enum class PowerampType {
     EL84_30W_ClassA,
     EL84_30W = EL84_30W_ClassA,
     EL34_100W,       // Marshall JCM800 2203 (4x EL34, 1.75k OT)
-    EL34_50W         // Marshall JCM800 2204 (2x EL34, 3.2k OT), JCM800 reference (#24)
+    EL34_50W,        // Marshall JCM800 2204 (2x EL34, 3.2k OT), JCM800 reference (#24)
+    EL84_15W_ClassA15 // Vox AC15 (2x EL84, EF86 Normal channel, OA/031)
 };
 
 /**
@@ -62,7 +65,8 @@ enum class CabType {
     Brit25W4x12,
     BlueAlnico2x12,
     Brit60W4x12,
-    OpenBackAlnico2x12 // appended: preserve existing saved cabinet IDs
+    OpenBackAlnico2x12, // appended: preserve existing saved cabinet IDs
+    BlueAlnico1x12      // appended: one Celestion Blue (Class-A 15 combo)
 };
 
 /**
@@ -131,6 +135,15 @@ struct PresetConfig {
                 .preamp = PreampType::BritLead2203,
                 .poweramp = PowerampType::EL34_50W,
                 .cab = CabType::Brit60W4x12,
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
+            };
+        case RigPreset::ClassA15EF86:
+            return {
+                .pedal = PedalType::None,
+                .preamp = PreampType::ClassA15EF86,
+                .poweramp = PowerampType::EL84_15W_ClassA15,
+                .cab = CabType::BlueAlnico1x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
