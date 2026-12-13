@@ -65,7 +65,8 @@ pot's own wiper source resistance.
 
 Two nodal networks (`TriodeNodalNetwork.h`): the audio path at the oversampled rate and the
 oscillator with its splitter at about 12 kHz; the splitter outputs drive the modulator grid
-resistors as sources.
+resistors as sources. Both side channels run at every volume setting, as in the amp; the volume
+pots only set how much reaches the mixer.
 
 | Position | Value |
 |---|---|

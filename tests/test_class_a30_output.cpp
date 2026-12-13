@@ -605,6 +605,27 @@ void testNormalChannel() {
            fmt(brilliant, 2) + " V -> " + fmt(brilliantNormalUp, 2) + " V");
 }
 
+void testVolumeFromZero() {
+    std::cout << "\n--- Channel volume raised from 0 (no stale state) ---\n";
+    constexpr double rate = 96000.0;
+    // Silent input, vibrato running. Volume 0 for 3 s, then 0.6; compare with the same window
+    // when the volume was 0.6 all along (the LFO's own low-frequency output).
+    auto peakAfter = [&](float before) {
+        Chain c(rate);
+        c.pre->setInput(ClassA30Preamp::Input::VibTrem);
+        c.pre->setGain(0.0f);
+        c.pre->setVibTremVolume(before);
+        for (int i = 0; i < int(3 * rate); ++i) (void)c.step(0.0f);
+        c.pre->setVibTremVolume(0.6f);
+        double p = 0;
+        for (int i = 0; i < int(rate); ++i) p = std::max(p, std::abs(double(c.step(0.0f))));
+        return p;
+    };
+    const double fromZero = peakAfter(0.0f), steady = peakAfter(0.6f);
+    report("Vib/Trem volume 0 -> 0.6 with silent input gives no transient (peak < 2x steady + 0.1 V)",
+           fromZero < 2.0 * steady + 0.1, fmt(fromZero, 3) + " V vs " + fmt(steady, 3) + " V steady");
+}
+
 void testRatedOutput() {
     std::cout << "\n--- Output power and cathode bias under drive ---\n";
     constexpr double rate = 192000.0;
@@ -694,6 +715,7 @@ int main() {
     testOscillator();
     testVibTrem();
     testNormalChannel();
+    testVolumeFromZero();
     std::cout << "\nAC30 OUTPUT SUMMARY: " << gPasses << " PASSED, " << gFailures << " FAILED.\n";
     return gFailures == 0 ? 0 : 1;
 }

@@ -230,12 +230,13 @@ private:
     inline void processSideChannels(float vIn) noexcept {
         const bool normalIn = input_ == Input::Normal || input_ == Input::BrilliantNormal;
         const bool vibIn = input_ == Input::VibTrem || input_ == Input::BrilliantVibTrem;
-        double vNormal = 0.0, vVib = 0.0;
-        // A channel at zero volume contributes nothing (wiper at 0 V); its valves keep idling.
-        if (normalVolume_ > 0.0f) vNormal = v1bStage_.processSample(normalIn ? vIn : 0.0f);
+        // Both channels run at every volume, as in the amp: the pot only sets how much of the
+        // pot-top voltage reaches the mixer. Freezing a channel at volume 0 would leave its
+        // capacitors out of step with the moving LFO and supply and give a transient when the
+        // volume comes up again.
+        const double vNormal = v1bStage_.processSample(normalIn ? vIn : 0.0f);
         vibTrem_.setSupplyVoltage(linkedPoweramp_->getRails().vibTrem);
-        if (vibTrem_.getVolume() > 0.0) vVib = vibTrem_.processSample(vibIn ? vIn : 0.0f);
-        else vibTrem_.advanceLfo();
+        const double vVib = vibTrem_.processSample(vibIn ? vIn : 0.0f);
         linkedPoweramp_->setChannelSources(vNormal, vVib);
         linkedPoweramp_->setVibTremCurrent(vibTrem_.supplyCurrent());
     }
