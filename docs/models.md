@@ -87,11 +87,14 @@ high-pass. Tremolo values and cabinet: `reference-data/bluesbreaker-source-audit
 
 JMI OS/065 issue 4 (11-9-64) plus Top Boost OS/010 issue 3 (15-2-65); values and model
 boundaries in [class-a30-reference.md](class-a30-reference.md). Brilliant channel with the Top
-Boost unit; treble/bass network, mixer, ECC83 phase inverter, Cut and EL84 grid coupling as one
+Boost unit, Normal channel (V1b) and Vib/Trem channel (V7 preamp and splitter, V8 phase
+modulator, V9 phase-shift oscillator); treble/bass network, mixer, ECC83 phase inverter, Cut and EL84 grid coupling as one
 nodal network; 4x EL84 fitted to Mullard and Philips table values (`reference-data/el84-mullard/`),
-cathode bias 50 R || 250 uF, GZ34 supply with choke and filter chain including the DC load of
-the Vib/Trem section; sag only from these components. Quiescent voltages within 10 % of the
-printed values. Controls: Volume (Brilliant), Treble, Bass, Cut. No master, as in the
+cathode bias 50 R || 250 uF, GZ34 supply with choke and filter chain, the Vib/Trem section on
+its own R42/C19 node; sag only from these components. Quiescent voltages within 10 % of the
+printed values (V9 cathodes reported only). Controls: Brilliant, Normal and Vib/Trem volume,
+Treble, Bass, Cut, Vib/Trem speed (3 positions), Vib/Trem switch, footswitch, input jack
+selection including Y-cable linking. No master, as in the
 original. Output stage and phase inverter are cross-checked against ngspice with the same
 laws (`reference-data/ac30-spice/`).
 

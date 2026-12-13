@@ -412,6 +412,199 @@ Drive drive(double amp, double rate) {
     return {p / m, std::sqrt(std::max(0.0, e - fund) / fund), vk / m, scr / m, ik / m, ia / m, ig2 / m, ipi / m};
 }
 
+// ---------------------------------------------------------------------------
+// Normal and Vib/Trem channels (issue #93, OS/065 issue 4)
+// ---------------------------------------------------------------------------
+using dsp::circuits::preamps::ClassA30Preamp;
+using dsp::circuits::preamps::ClassA30VibTrem;
+
+struct Chain {
+    std::unique_ptr<ClassA30Preamp> pre = std::make_unique<ClassA30Preamp>();
+    std::unique_ptr<PowerampEL84> pa = std::make_unique<PowerampEL84>();
+    explicit Chain(double rate) {
+        pa->prepare(rate); pre->prepare(rate);
+        pre->setLinkedPoweramp(pa.get());
+        pa->reset(); pre->reset();
+    }
+    float step(float vIn) { return pa->processSample(pre->processSample(vIn), 0.0f); }
+};
+
+void testChannelQuiescent() {
+    std::cout << "\n--- Vib/Trem section quiescent voltages vs JMI OS/065 issue 4 ---\n";
+    constexpr double rate = 96000.0;
+    Chain c(rate);
+    c.pre->setVibTremVolume(0.5f);                    // audio network running
+    c.pre->setVibTremFootswitch(false);               // effect off: oscillator stopped
+    for (int i = 0; i < int(rate); ++i) (void)c.step(0.0f);
+    for (int i = 0; i < int(3 * rate); ++i) (void)c.step(0.0f); // oscillation decays
+    // Valve-voltmeter readings: average over 2 s.
+    const auto& v = c.pre->getVibTrem();
+    double s[10] = {};
+    const int n = int(2 * rate);
+    for (int i = 0; i < n; ++i) {
+        (void)c.step(0.0f);
+        const double x[10] = {v.v7aAnode(), v.v7aCathode(), v.v7bAnode(), v.v7bCathode(), 0.5 * (v.v8Anode(0) + v.v8Anode(1)),
+                              v.v8Cathode(), v.v9aAnode(), v.v9aCathode(), v.v9bAnode(), v.v9bCathode()};
+        for (int k = 0; k < 10; ++k) s[k] += x[k] / n;
+    }
+    struct Item { const char* name; double model, printed; bool gate = true; };
+    const Item items[] = {
+        {"V7a anode (140 V)", s[0], 140.0}, {"V7a cathode (1.2 V)", s[1], 1.2},
+        {"V7b anode (200 V)", s[2], 200.0}, {"V7b cathode (18 V)", s[3], 18.0},
+        {"V8 anodes (75 V)", s[4], 75.0},   {"V8 cathode (3 V)", s[5], 3.0},
+        {"V9a anode (120 V)", s[6], 120.0},
+        // Not gated: with R60 270k and R68 3k9 as printed, an anode at 120 V allows at most
+        // (218 - 120) V / 270k = 0.36 mA, i.e. 1.4 V on R68; the printed 1.7 V does not fit
+        // the printed anode voltage and resistors.
+        {"V9a cathode (1.7 V)", s[7], 1.7, false},
+        {"V9b anode (195 V)", s[8], 195.0},
+        // Not gated: the printed pair (195 V anode, 26 V cathode) needs 1.1 mA at Vgk -1.6 V;
+        // the nominal GE 12AX7 table gives about 0.9 mA there (valve spread, as for the PI).
+        {"V9b cathode (26 V)", s[9], 26.0, false},
+    };
+    for (const auto& it : items) {
+        const double dev = it.model / it.printed - 1.0;
+        const std::string msg = fmt(it.model) + " V vs " + fmt(it.printed, 1) + " V printed (" + fmt(100 * dev, 1) + " %)";
+        if (it.gate) report(std::string("Quiescent ") + it.name, std::abs(dev) < 0.10, msg);
+        else std::cout << "  [INFO] Quiescent " << it.name << " - " << msg << "\n";
+    }
+    const auto& r = c.pa->getRails();
+    report("Vib/Trem node B (R42 22k / C19 32 uF) carries the section's own current",
+           std::abs((r.screen - r.vibTrem) / 22.0e3 - v.supplyCurrent()) < 0.2e-3,
+           "node B " + fmt(r.vibTrem, 1) + " V, R42 current " + fmt((r.screen - r.vibTrem) / 22.0e3 * 1e3) +
+           " mA, valve currents " + fmt(v.supplyCurrent() * 1e3) + " mA");
+}
+
+void test12AU7Law() {
+    std::cout << "\n--- ECC82 law (V8 modulator) vs RCA 12AU7 typical operation ---\n";
+    const dsp::wdf::Triode2DLUT lut(ClassA30VibTrem::make12AU7Params());
+    struct Row { double vp, vg, ia; };
+    const Row rows[] = {{100.0, 0.0, 11.8e-3}, {250.0, -8.5, 10.5e-3}};
+    double worst = 0.0; std::string d;
+    for (const auto& r : rows) {
+        const double ia = lut.lookupIaDouble(r.vg, r.vp);
+        worst = std::max(worst, std::abs(ia / r.ia - 1.0));
+        d += fmt(r.vp, 0) + " V/" + fmt(r.vg, 1) + " V: " + fmt(ia * 1e3) + " vs " + fmt(r.ia * 1e3) + " mA; ";
+    }
+    report("12AU7 anode current at the sheet's two operating points within 10 %", worst < 0.10, d);
+}
+
+struct Lfo { double hz, pp; };
+Lfo measureLfo(ClassA30VibTrem& v, double rate, double seconds) {
+    double prev = v.lfoA(), t0 = -1, t1 = 0, mx = -1e9, mn = 1e9; int cross = 0;
+    const int n = int(seconds * rate);
+    for (int i = 0; i < n; ++i) {
+        v.advanceLfo();
+        const double a = v.lfoA();
+        if (i > n / 2) {
+            mx = std::max(mx, a); mn = std::min(mn, a);
+            if (prev < 0 && a >= 0) { if (t0 < 0) t0 = i; t1 = i; ++cross; }
+        }
+        prev = a;
+    }
+    return {cross > 1 ? (cross - 1) / ((t1 - t0) / rate) : 0.0, mx - mn};
+}
+
+void testOscillator() {
+    std::cout << "\n--- V9 phase-shift oscillator, speed switch SW1, footswitch SW2 ---\n";
+    constexpr double rate = 96000.0;
+    double f[3];
+    std::string d;
+    bool running = true;
+    for (int sp = 0; sp < 3; ++sp) {
+        ClassA30VibTrem v; v.prepare(rate); v.setSpeed(ClassA30VibTrem::Speed(sp)); v.reset();
+        const Lfo l = measureLfo(v, rate, 6.0);
+        f[sp] = l.hz; running = running && l.pp > 2.0;
+        d += fmt(l.hz) + " Hz (" + fmt(l.pp, 1) + " Vpp); ";
+    }
+    // The drawing prints no frequency; the ladder (3x .01 uF, 1M / R6x / 1M) sets it.
+    report("Oscillator runs in every speed position, slow < medium < fast, 3..12 Hz",
+           running && f[0] < f[1] && f[1] < f[2] && f[0] > 3.0 && f[2] < 12.0, d);
+    ClassA30VibTrem v; v.prepare(rate); v.reset();
+    (void)measureLfo(v, rate, 2.0);
+    v.setFootswitch(false);
+    (void)measureLfo(v, rate, 3.0);
+    const Lfo off = measureLfo(v, rate, 1.0);
+    report("Footswitch open stops the oscillator (LFO a below 50 mVpp after 3 s)", off.pp < 0.05, fmt(off.pp * 1e3, 1) + " mVpp");
+}
+
+// Envelope and phase (I/Q against the 1 kHz input, per period) of a tone through the
+// Vib/Trem channel. The phase is only read while the envelope is above 30 % of its peak.
+struct Mod { double ampDepth, phaseDevDeg, level; bool converged; };
+Mod modulation(bool trem, double rate) {
+    Chain c(rate);
+    c.pre->setInput(ClassA30Preamp::Input::VibTrem);
+    c.pre->setVibTremVolume(0.6f);
+    c.pre->setVibTremTremolo(trem);
+    const double w = 2.0 * std::numbers::pi * 1000.0 / rate;
+    for (int i = 0; i < int(rate); ++i) (void)c.step(float(0.05 * std::sin(w * i)));
+    const int per = int(rate / 1000.0), periods = 2000;
+    std::vector<double> env(periods), ph(periods);
+    bool conv = true;
+    long idx = long(rate);
+    for (int p = 0; p < periods; ++p) {
+        double I = 0, Q = 0;
+        for (int k = 0; k < per; ++k, ++idx) {
+            const double y = c.step(float(0.05 * std::sin(w * idx)));
+            conv = conv && c.pre->getVibTrem().audioConverged();
+            I += y * std::sin(w * idx); Q += y * std::cos(w * idx);
+        }
+        env[p] = 2.0 * std::hypot(I, Q) / per;
+        ph[p] = std::atan2(Q, I);
+    }
+    double emax = 0, emin = 1e9;
+    for (double e : env) { emax = std::max(emax, e); emin = std::min(emin, e); }
+    double pmin = 1e9, pmax = -1e9, ref = 0; bool first = true;
+    for (int p = 0; p < periods; ++p) {
+        if (env[p] < 0.3 * emax) continue;
+        if (first) { ref = ph[p]; first = false; }
+        double d = ph[p] - ref;
+        while (d > std::numbers::pi) d -= 2 * std::numbers::pi;
+        while (d < -std::numbers::pi) d += 2 * std::numbers::pi;
+        pmin = std::min(pmin, d); pmax = std::max(pmax, d);
+    }
+    return {(emax - emin) / emax, (pmax - pmin) * 180.0 / std::numbers::pi, emax, conv};
+}
+
+void testVibTrem() {
+    std::cout << "\n--- Vib/Trem channel: tremolo modulates level, vibrato modulates phase ---\n";
+    constexpr double rate = 96000.0;
+    const Mod t = modulation(true, rate), vb = modulation(false, rate);
+    report("Tremolo (SW3 closed): level modulation of a 1 kHz tone > 30 %", t.ampDepth > 0.30,
+           fmt(100 * t.ampDepth, 1) + " % level, " + fmt(t.phaseDevDeg, 1) + " deg phase swing, peak " + fmt(t.level, 2) + " V");
+    report("Vibrato (SW3 open): phase swing > 20 deg and larger than with tremolo", vb.phaseDevDeg > 20.0 && vb.phaseDevDeg > t.phaseDevDeg,
+           fmt(vb.phaseDevDeg, 1) + " deg phase swing, " + fmt(100 * vb.ampDepth, 1) + " % level, peak " + fmt(vb.level, 2) + " V");
+    report("Vib/Trem audio network converges on every sample", t.converged && vb.converged, "");
+}
+
+void testNormalChannel() {
+    std::cout << "\n--- Normal channel and input selection ---\n";
+    constexpr double rate = 96000.0;
+    const double w = 2.0 * std::numbers::pi * 1000.0 / rate;
+    auto level = [&](ClassA30Preamp::Input in, float normal, float brilliant, float vib) {
+        Chain c(rate);
+        c.pre->setInput(in); c.pre->setNormalVolume(normal); c.pre->setGain(brilliant); c.pre->setVibTremVolume(vib);
+        double e = 0;
+        for (int i = 0; i < int(rate); ++i) {
+            const double y = c.step(float(0.05 * std::sin(w * i)));
+            if (i > int(rate / 2)) e = std::max(e, std::abs(y));
+        }
+        return e;
+    };
+    const double normal = level(ClassA30Preamp::Input::Normal, 0.7f, 0.7f, 0.0f);
+    const double normalOff = level(ClassA30Preamp::Input::Normal, 0.0f, 0.7f, 0.0f);
+    const double brilliant = level(ClassA30Preamp::Input::Brilliant, 0.0f, 0.7f, 0.0f);
+    const double brilliantNormalUp = level(ClassA30Preamp::Input::Brilliant, 0.7f, 0.7f, 0.0f);
+    report("Normal input with Normal volume up reaches the speaker", normal > 0.5, fmt(normal, 2) + " V peak");
+    report("Normal input with Normal volume at 0 is silent (< -40 dB re volume up)", normalOff < 0.01 * normal,
+           fmt(normalOff * 1e3, 2) + " mV peak");
+    // VR1 at 0 grounds R7: raising it loads the mixer with the wiper resistance, which the
+    // Brilliant signal sees through R9 (the original mixer); it must not add signal.
+    report("Brilliant input: Normal volume changes only the mixer load (< 3 dB)",
+           std::abs(20 * std::log10(brilliantNormalUp / brilliant)) < 3.0,
+           fmt(brilliant, 2) + " V -> " + fmt(brilliantNormalUp, 2) + " V");
+}
+
 void testRatedOutput() {
     std::cout << "\n--- Output power and cathode bias under drive ---\n";
     constexpr double rate = 192000.0;
@@ -496,6 +689,11 @@ int main() {
     testPhaseInverterResponse();
     testRatedOutput();
     testHardEdges();
+    test12AU7Law();
+    testChannelQuiescent();
+    testOscillator();
+    testVibTrem();
+    testNormalChannel();
     std::cout << "\nAC30 OUTPUT SUMMARY: " << gPasses << " PASSED, " << gFailures << " FAILED.\n";
     return gFailures == 0 ? 0 : 1;
 }
