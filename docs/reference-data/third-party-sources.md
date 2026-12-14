@@ -45,6 +45,7 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `tweed-5e3/1750E.pdf` | https://www.hammfg.com/files/parts/pdf/1750E.pdf | 791752 | `d692e5f0e98224fa3c82c93e35f72c131996ef26d0ac980ad356a2a194e03512` |
 | `ef86-philips/EF86.pdf` | https://frank.pocnet.net/sheets/030/e/EF86.pdf | 325248 | `592ad4ce9298e12412813114dc69aae1aff768c1a907ca38b310ed3afd07c705` |
 | `ez81-philips/EZ81.pdf` | https://frank.pocnet.net/sheets/030/e/EZ81.pdf | 652247 | `5bbb887c98ea58ecc2e8f5c77256d10d606456438bd01209b6b59454d4112711` |
+| `orange-dist/dual-opamp-drawing.png` | https://thermionic-studios.com/wiki/images/5/50/Boss_DS-1Schematic2.png (netlist of the Orange Dist 1) | 536689 | `3ca9f56ba901d6b924a24070bf9f90c12cf8045ff64342f0a7eec513b7b73c2f` |
 
 The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
 `tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the

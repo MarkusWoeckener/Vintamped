@@ -108,7 +108,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "pedal_type", 1 },
         "Pedal Type",
-        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD" },
+        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1" },
         0
     ));
 
@@ -458,7 +458,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     }
 
     const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
-    const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, static_cast<int>(dsp::circuits::PedalType::GoldTransparentOD)));
+    const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, static_cast<int>(dsp::circuits::PedalType::OrangeDist)));
     const auto powerampType = plugin_amp::powerampFor(rigPreset, britLeadModel);
     const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, static_cast<int>(dsp::circuits::CabType::Tweed1x12)));
 
