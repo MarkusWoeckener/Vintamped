@@ -814,7 +814,7 @@ public:
             case RigPreset::ClassA15EF86:     return 11.4f;
             case RigPreset::BritEL34_69:      return 1.3f;
             case RigPreset::Tweed57_1x12:     return 15.2f;
-            case RigPreset::Blackface65_1x10: return 17.6f; // TODO-MEASURE (placeholder cab)
+            case RigPreset::Blackface65_1x10: return 16.9f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;

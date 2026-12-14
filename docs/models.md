@@ -362,7 +362,7 @@ sound pressure (`tests/test_output_calibration.cpp`).
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
-Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +17.6 (`RigManager::levelMatchDb`).
+Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated

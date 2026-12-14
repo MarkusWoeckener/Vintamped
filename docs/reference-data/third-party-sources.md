@@ -41,6 +41,8 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `tweed-1x8/5f1-schematic.png` | https://robrobinette.com/images/Guitar/HowAmpsWork/5F1_Schematic_Fender.png (factory drawing "Model 5F1") | 203078 | `4834837e1d051e6cfefcc9cbe728168c6f8c2292a994987db1abb7fd9653ce6b` |
 | `tweed-1x8/1750C.pdf` | https://www.hammfg.com/files/parts/pdf/1750C.pdf | 832793 | `0b746ca926ba47aa5b82a00faa2bf93660784341757e5d95ce85e77009fa990c` |
 | `class-a15/oa31.jpg` (JMI OA/031, 29-4-60) | https://www.voxac30.org.uk/images/schematics/closeups/oa31.jpg | 11287130 | `9669bbe172ca2c9d3ce9fc907cee2bc453bee817b3d13050c94eab623db1763c` |
+| `blackface-1x10-cabinet/c10r.html` | https://www.jensentone.com/vintage-ceramic/c10r | 68267 | `94157ec2cd1b8c30f8ae45314b150bf2a63c218417039151f77f9d9d7d73e347` |
+| `blackface-1x10-cabinet/c10r-chart.html` | https://www.jensentone.com/frequency-response-chart/14/0 | 40293 | `bb866fa2c16b4d34e4c943dbb870aa694f44854f2bf2c196b546f1e3e6234db0` |
 | `tweed-5e3/5e3-schematic-annotated.gif` | https://robrobinette.com/images/Guitar/5E3P_Build/5E3_Schematic_Annotated.gif (factory 5E3 drawing, annotated) | 184985 | `67e56603b7ce3293721fa60c99aadf717b0505e7be4b0f749f86e57d9a1e7f79` |
 | `blackface-1x10/aa1164-schematic-annotated.png` | https://robrobinette.com/images/Guitar/AA1164/AA1164_Princeton_Reverb_Annotated_Schematic.png (factory AA1164 drawing, annotated; not stored in the repository) | 922070 | `989951beb50022ba7e75be2227937752e5d81e1d71b819c645b2966794c53099` |
 | `tweed-5e3/1750E.pdf` | https://www.hammfg.com/files/parts/pdf/1750E.pdf | 791752 | `d692e5f0e98224fa3c82c93e35f72c131996ef26d0ac980ad356a2a194e03512` |

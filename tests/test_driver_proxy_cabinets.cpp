@@ -31,6 +31,7 @@ const Case kCases[] = {
     {CabType::Tweed1x8, "Tweed1x8 / Jensen P8R", "tweed-1x8-cabinet/jensen-p8r-4ohm-response.csv"},
     {CabType::BlueAlnico1x12, "BlueAlnico1x12 / Celestion Blue", "celestion-blue-response.csv"},
     {CabType::Tweed1x12, "Tweed1x12 / Jensen P12R", "tweed-1x12-cabinet/jensen-p12r-8ohm-response.csv"},
+    {CabType::Blackface1x10, "Blackface1x10 / Jensen C10R", "blackface-1x10-cabinet/jensen-c10r-8ohm-response.csv"},
 };
 
 std::vector<std::pair<double, double>> readCsv(const std::string& path) {
