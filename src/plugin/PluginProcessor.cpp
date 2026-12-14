@@ -53,6 +53,7 @@ VintampedAudioProcessor::VintampedAudioProcessor()
     oversamplingParam_ = apvts_.getRawParameterValue("oversampling_enabled");
     reverbMixParam_ = apvts_.getRawParameterValue("reverb_mix");
     brillianceParam_ = apvts_.getRawParameterValue("brilliance");
+    britEL34ModelParam_ = apvts_.getRawParameterValue("brit_el34_model");
 
     // A fresh instance starts with the factory settings of its amp and pedal.
     modelMemory_.loadFactorySettingsForActiveModels();
@@ -100,7 +101,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "rig_preset", 1 },
         "Rig Preset",
-        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60" },
+        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69" },
         0
     ));
 
@@ -118,6 +119,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
         "Brit Lead Model",
         juce::StringArray{ "2204 50W", "2203 100W" },
         plugin_amp::kBritLead2204
+    ));
+
+    // 4. Brit EL34 model switch on its panel: 1959 (100 W) or 1987 (50 W)
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "brit_el34_model", 1 },
+        "Brit EL34 Model",
+        juce::StringArray{ "1959 100W", "1987 50W" },
+        plugin_amp::kBritEL341959
     ));
 
     // 5. Cab Type
@@ -492,6 +501,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
                                 static_cast<int>(std::round(amp(classA30VibTremSpeedParam_, plugin_memory::kIdx<ampParamIndex("classa30_vibtrem_speed")>))),
                                 amp(classA30VibTremModeParam_, plugin_memory::kIdx<ampParamIndex("classa30_vibtrem_mode")>)>.5f);
         rig.setBrilliance(amp(brillianceParam_, plugin_memory::kIdx<ampParamIndex("brilliance")>)>.5f);
+        rig.setBritEL34Fifty(std::lround(amp(britEL34ModelParam_, plugin_memory::kIdx<ampParamIndex("brit_el34_model")>)) == plugin_amp::kBritEL341987);
     }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
@@ -542,7 +552,7 @@ void VintampedAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPreset 
     // Amp controls only: the pedal is never touched by an amp (issue #67), and the
     // JCM800 model switch is the amp itself, not a sweet-spot default.
     for (const char* id : plugin_memory::kAmpParams) {
-        if (std::string_view(id) == "jcm800_model") continue;
+        if (std::string_view(id) == "jcm800_model" || std::string_view(id) == "brit_el34_model") continue;
         if (auto* param = apvts_.getParameter(id)) {
             param->setValueNotifyingHost(param->convertTo0to1(plugin_memory::ampFactoryValue(preset, id)));
         }
