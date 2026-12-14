@@ -26,7 +26,8 @@ namespace dsp::circuits::pedals {
  *     R7 1.5k into C8 3.3n (475 Hz .. 32 kHz), loaded by C9 22n into the buffer gate (R8 1M).
  *     One implicit node solve per sample (trapezoidal companions, diode pair by Newton).
  *  4. Output: Q1 2N5458 source follower (R9 10k, square-law JFET, nominal Idss 6 mA,
- *     Vgs(off) -3.5 V), C10 1u into VOLUME 100k A; the wiper drives the amp input network.
+ *     Vgs(off) -3.5 V) as an ideal source, C10 1u into VOLUME 100k A; C10, the pot and the
+ *     amp's input network (grid leak, stopper, C_in) are solved as one linear node.
  */
 class BlackOpDist {
 public:
@@ -70,7 +71,7 @@ public:
         hpS_ = lpS_ = 0.0;
         j4_ = sA_ = sB_ = 0.0;
         s7_ = j8_ = s9_ = 0.0;
-        s10_ = gridS_ = 0.0;
+        s10_ = jCin_ = 0.0;
         opAmp_.reset();
     }
 
@@ -148,13 +149,15 @@ public:
 
         // 4. Q1 follower, C10 into VOLUME, wiper into the amp input network.
         const double vS = jfetSource(vGate) - jfetDc_;
-        const double vTop = c10B0_ * vS + s10_;
-        s10_ = -c10B0_ * vS - c10A1_ * vTop;
-        const double vJack = vTop * wiperDiv_;
+        // C10 + upper track into the wiper W (lower track, grid leak, stopper + C_in): one
+        // linear node with trapezoidal companions for C10 and C_in.
+        const double eCin = jCin_ * rCin_;
+        const double vJack = (gSer_ * (vS - s10_) + gStop_ * eCin) * rW_;
+        s10_ += 2.0 * rc10_ * (vS - s10_ - vJack) * gSer_;
         double vGrid = vJack;
         if (useGridPole_) {
-            vGrid = gridB0_ * vJack + gridS_;
-            gridS_ = gridB0_ * vJack - gridA1_ * vGrid;
+            vGrid = eCin + rCin_ * (vJack - eCin) * gStop_;   // voltage across C_in
+            jCin_ = 2.0 * vGrid / rCin_ - jCin_;
         }
         if (volume_ <= 1.0e-6f) [[unlikely]] return 0.0f;
         return static_cast<float>(vGrid);
@@ -201,19 +204,12 @@ private:
         const double w = taper::audio(static_cast<double>(volume_));
         rLower_ = std::max(w * kRvol, 1.0e-3);
         rUpper_ = std::max((1.0 - w) * kRvol, 1.0e-3);
-        const double rLowLoaded = rLower_ * rLeak_ / (rLower_ + rLeak_);
-        wiperDiv_ = rLowLoaded / (rUpper_ + rLowLoaded);
-        const double K = 2.0 * sampleRate_;
-        const double k10 = K * (rUpper_ + rLowLoaded) * kC10;
-        c10B0_ = k10 / (k10 + 1.0);
-        c10A1_ = (1.0 - k10) / (k10 + 1.0);
+        rc10_ = 1.0 / (2.0 * sampleRate_ * kC10);
+        gSer_ = 1.0 / (rc10_ + rUpper_);
         useGridPole_ = cIn_ >= 1.0e-13;
-        if (useGridPole_) {
-            const double rJack = 1.0 / (1.0 / rUpper_ + 1.0 / rLower_ + 1.0 / rLeak_);
-            const double kg = K * (rJack + rStopper_) * cIn_;
-            gridB0_ = 1.0 / (1.0 + kg);
-            gridA1_ = (1.0 - kg) / (1.0 + kg);
-        }
+        rCin_ = useGridPole_ ? 1.0 / (2.0 * sampleRate_ * cIn_) : 0.0;
+        gStop_ = useGridPole_ ? 1.0 / (rStopper_ + rCin_) : 0.0;
+        rW_ = 1.0 / (gSer_ + 1.0 / rLower_ + 1.0 / rLeak_ + gStop_);
     }
 
     double sampleRate_ = 48000.0;
@@ -229,9 +225,9 @@ private:
     double rc7_ = 0.0, g67_ = 0.0, gc8_ = 0.0, rc9_ = 0.0, g9_ = 0.0, rT_ = 1.0;
     double rFilter_ = 1.0e4, gF_ = 0.0, rD_ = 1000.0, s7_ = 0.0, j8_ = 0.0, s9_ = 0.0;
     double jfetDc_ = 0.0;
-    double rUpper_ = 9.0e4, rLower_ = 1.0e4, wiperDiv_ = 0.1, c10B0_ = 1.0, c10A1_ = 0.0, s10_ = 0.0;
+    double rUpper_ = 9.0e4, rLower_ = 1.0e4, rc10_ = 1.0, gSer_ = 1.0e-5, rW_ = 1.0e4, s10_ = 0.0;
     bool useGridPole_ = false;
-    double gridB0_ = 1.0, gridA1_ = 0.0, gridS_ = 0.0;
+    double rCin_ = 0.0, gStop_ = 0.0, jCin_ = 0.0;   // C_in trapezoidal companion (Norton J, R = T/2C)
 };
 
 } // namespace dsp::circuits::pedals
