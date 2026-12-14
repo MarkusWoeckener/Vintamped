@@ -35,8 +35,8 @@ inline constexpr std::array<const char*, 28> kAmpParams{
 
 /// Controls that belong to a pedal. The footswitch (pedal_bypass) is not a pedal
 /// setting: it stays as it is when the pedal changes.
-inline constexpr std::array<const char*, 5> kPedalParams{
-    "pedal_drive", "pedal_tone", "pedal_level", "pedal_ts9_mod", "pedal_bb_version"};
+inline constexpr std::array<const char*, 6> kPedalParams{
+    "pedal_drive", "pedal_tone", "pedal_level", "pedal_ts9_mod", "pedal_bb_version", "pedal_fuzz_version"};
 
 inline constexpr int kNumPedals = 7; // PedalType::BritBluesOD .. PedalType::BlackOpDist
 
@@ -82,7 +82,7 @@ template <int I> requires (I >= 0) inline constexpr int kIdx = I;
 [[nodiscard]] inline float pedalFactoryValue(dsp::circuits::PedalType pedal, std::string_view id) noexcept {
     if (id == "pedal_level" && pedal == dsp::circuits::PedalType::TrebleBooster) return 1.0f;
     if (id == "pedal_drive" || id == "pedal_tone" || id == "pedal_level") return 0.5f;
-    return 0.0f; // pedal_ts9_mod off, pedal_bb_version = production
+    return 0.0f; // pedal_ts9_mod off, pedal_bb_version = production, pedal_fuzz_version = germanium
 }
 
 class ModelMemory {

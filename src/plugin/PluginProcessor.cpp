@@ -21,6 +21,7 @@ VintampedAudioProcessor::VintampedAudioProcessor()
     pedalLevelParam_ = apvts_.getRawParameterValue("pedal_level");
     pedalGreenOD9ModParam_ = apvts_.getRawParameterValue("pedal_ts9_mod");
     bbVersionParam_ = apvts_.getRawParameterValue("pedal_bb_version");
+    fuzzVersionParam_ = apvts_.getRawParameterValue("pedal_fuzz_version");
     tremoloSpeedParam_=apvts_.getRawParameterValue("tremolo_speed");
     tremoloIntensityParam_=apvts_.getRawParameterValue("tremolo_intensity");
     tremoloEnabledParam_=apvts_.getRawParameterValue("tremolo_enabled");
@@ -107,7 +108,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "pedal_type", 1 },
         "Pedal Type",
-        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz Ge", "Treble Booster", "Plus Dist", "Black Op Dist" },
+        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist" },
         0
     ));
 
@@ -171,6 +172,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
         juce::ParameterID{ "pedal_bb_version", 1 },
         "Brit Blues OD Version",
         juce::StringArray{ "Production", "First Run" },
+        0
+    ));
+
+    // 10c. Round Fuzz factory version on the pedal (issue #115):
+    // 0 = germanium (PNP, 470R), 1 = silicon (BC108C NPN, 330R).
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "pedal_fuzz_version", 1 },
+        "Round Fuzz Version",
+        juce::StringArray{ "Germanium", "Silicon" },
         0
     ));
 
@@ -355,7 +365,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       dsp::circuits::PedalType pedalType,
                       bool pedalBypass,
                       float pedalDrive, float pedalTone, float pedalLevel,
-                      bool pedalGreenOD9Mod, bool bbFirstVersion,
+                      bool pedalGreenOD9Mod, bool bbFirstVersion, bool fuzzSilicon,
                       float gain, float bass, float middle, float treble,
                       float presence, float sagAmount, float master,
                       bool cabBypass, dsp::circuits::CabType cabType,
@@ -368,6 +378,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setTargetPedalLevel(pedalLevel);
     rig.setGreenOD9CleanMod(pedalGreenOD9Mod);
     rig.setBritBluesODFirstVersion(bbFirstVersion);
+    rig.setRoundFuzzSilicon(fuzzSilicon);
     rig.setTargetGain(gain);
     rig.setTargetBass(bass);
     rig.setTargetMiddle(middle);
@@ -425,6 +436,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const float pedalLevel = pedal(pedalLevelParam_, plugin_memory::kIdx<pedalParamIndex("pedal_level")>);
     const bool pedalGreenOD9Mod = pedal(pedalGreenOD9ModParam_, plugin_memory::kIdx<pedalParamIndex("pedal_ts9_mod")>) > 0.5f;
     const bool bbFirstVersion = pedal(bbVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_bb_version")>) > 0.5f;
+    const bool fuzzSilicon = pedal(fuzzVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_fuzz_version")>) > 0.5f;
     const float gain = amp(gainParam_, plugin_memory::kIdx<ampParamIndex("gain")>);
     const float bass = amp(bassParam_, plugin_memory::kIdx<ampParamIndex("bass")>);
     const float middle = amp(middleParam_, plugin_memory::kIdx<ampParamIndex("middle")>);
@@ -483,7 +495,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
-                     pedalDrive, pedalTone, pedalLevel, pedalGreenOD9Mod, bbFirstVersion,
+                     pedalDrive, pedalTone, pedalLevel, pedalGreenOD9Mod, bbFirstVersion, fuzzSilicon,
                      gain, bass, middle, treble, presence, sagAmount,
                      master, cabBypass, cabType,
                      reverbMix);
@@ -557,7 +569,8 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
         // restore the playable defaults too, not retain that instance's values.
         for (const auto& entry : {std::pair{"bassman_power",1.f},
                                  std::pair{"bassman_standby_play",1.f},
-                                 std::pair{"bassman_ground",0.f}}) {
+                                 std::pair{"bassman_ground",0.f},
+                                 std::pair{"pedal_fuzz_version",0.f}}) { // before #115: germanium only
             if (!state.getChildWithProperty("id",entry.first).isValid()) {
                 juce::ValueTree parameter("PARAM");
                 parameter.setProperty("id",entry.first,nullptr);

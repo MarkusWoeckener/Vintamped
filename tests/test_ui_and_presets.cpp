@@ -556,6 +556,42 @@ void testContextualLabelsAndStyling() {
                  editor->getLevelKnobLabel() == "LEVEL",
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
+    // Round Fuzz: the GE / SI switch reaches the DSP (silicon renders differently, germanium default).
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::RoundFuzzGe));
+    {
+        auto renderFuzz = [](float version) {
+            VintampedAudioProcessor p;
+            auto set = [&](const char* id, float v) { auto* x = p.getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+            set("pedal_type", float(dsp::circuits::PedalType::RoundFuzzGe));
+            set("pedal_fuzz_version", version);
+            return renderPeak(p);
+        };
+        VintampedAudioProcessor fresh;
+        const float ge = renderFuzz(0.0f), si = renderFuzz(1.0f);
+        reportResult("Round Fuzz version switch: germanium default, silicon reaches the DSP",
+                     fresh.getAPVTS().getRawParameterValue("pedal_fuzz_version")->load() == 0.0f &&
+                     std::abs(si - ge) > 1.0e-4f,
+                     "peak Ge " + std::to_string(ge) + ", Si " + std::to_string(si));
+
+        // A state saved before the switch existed has no pedal_fuzz_version: loading it into
+        // an instance set to silicon must give the germanium circuit it was saved with.
+        juce::MemoryBlock oldState;
+        {
+            VintampedAudioProcessor saver;
+            juce::MemoryBlock block;
+            saver.getStateInformation(block);
+            auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
+            auto tree = juce::ValueTree::fromXml(*xml);
+            tree.removeChild(tree.getChildWithProperty("id", "pedal_fuzz_version"), nullptr);
+            juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), oldState);
+        }
+        VintampedAudioProcessor siInstance;
+        siInstance.getAPVTS().getParameter("pedal_fuzz_version")->setValueNotifyingHost(1.0f);
+        siInstance.setStateInformation(oldState.getData(), static_cast<int>(oldState.getSize()));
+        reportResult("Round Fuzz: a state from before the version switch loads as germanium",
+                     siInstance.getAPVTS().getRawParameterValue("pedal_fuzz_version")->load() == 0.0f);
+    }
+
     // Plus Dist: DISTORTION / - / OUTPUT, two original knobs only
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::PlusDist));
     reportResult("Plus Dist Contextual Labels and two knobs",

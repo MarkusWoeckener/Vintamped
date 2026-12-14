@@ -101,7 +101,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Tweed '58 1x8** | 5F1, one channel, VOLUME, inputs 1/2 | 1x 6V6GT single-ended, DC pre-magnetised output transformer, 5Y3 supply | Tweed 1x8 |
 | **Class-A 15 '60** | factory drawing OA/031 (EF86 Normal channel, Volume, Brilliance, Cut) | 2x EL84 cathode bias, EZ81 supply | Brit Alnico 1x12 |
 
-Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz Ge, Treble Booster, Plus Dist, Black Op Dist. The original circuits that were studied are listed
+Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
 
 ---
@@ -226,7 +226,7 @@ names appear here only to describe which circuit was studied (see the
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) |
 | Green OD 9 | Ibanez Tube Screamer TS9 |
 | Yellow Asym OD | Boss SD-1 Super OverDrive |
-| Round Fuzz Ge | Arbiter/Dallas Fuzz Face (germanium) |
+| Round Fuzz | Arbiter/Dallas Fuzz Face (germanium; silicon BC108 version) |
 | Treble Booster | Dallas Rangemaster Treble Booster (OC44) |
 | Plus Dist | MXR Distortion+ |
 | Black Op Dist | ProCo RAT |
