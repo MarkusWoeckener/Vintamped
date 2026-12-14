@@ -201,7 +201,7 @@ double followerGain() {
     return gm * 1.0e4 / (1.0 + gm * 1.0e4);
 }
 
-cd ratResponse(double f, double dist, double filt, double vol, double rLeak) {
+cd blackOpResponse(double f, double dist, double filt, double vol, double rLeak, double rStop = 0.0, double cIn = 0.0) {
     namespace tp = dsp::circuits::pedals::taper;
     const cd s(0.0, 2.0 * kPi * f);
     const cd hIn = (s * 1.0e6 * 22.0e-9 / (1.0 + s * 1.0e6 * 22.0e-9)) / (1.0 + s * 1000.0 * 1.0e-9);
@@ -222,9 +222,10 @@ cd ratResponse(double f, double dist, double filt, double vol, double rLeak) {
     const cd hGate = 1.0e6 / (1.0e6 + 1.0 / (s * 22.0e-9));
     const double w = tp::audio(vol);
     const double rl = std::max(w * 1.0e5, 1.0e-3), ru = std::max((1.0 - w) * 1.0e5, 1.0e-3);
-    const double rlL = rl * rLeak / (rl + rLeak);
-    const cd hC10 = s * (ru + rlL) * 1.0e-6 / (1.0 + s * (ru + rlL) * 1.0e-6);
-    return hIn * acl * hD * hT * hGate * followerGain() * hC10 * (rlL / (ru + rlL));
+    const cd zCin = cIn > 0.0 ? 1.0 / (s * cIn) : cd(1.0e30, 0.0);
+    const cd zW = 1.0 / (1.0 / rl + 1.0 / rLeak + 1.0 / (rStop + zCin));
+    const cd hOut = zW / (zW + ru + 1.0 / (s * 1.0e-6)) * (zCin / (rStop + zCin));
+    return hIn * acl * hD * hT * hGate * followerGain() * hOut;
 }
 
 void testBlackOpSmallSignal() {
@@ -242,7 +243,7 @@ void testBlackOpSmallSignal() {
                 p.setVolume(1.0f);
                 p.prepare(fs);
                 const double g = measureGain([&](float x) { return p.processSample(x); }, fs, fr, 1.0e-6, 96000);
-                const double ref = std::abs(ratResponse(fr, dist, filt, 1.0, 1.0e6));
+                const double ref = std::abs(blackOpResponse(fr, dist, filt, 1.0, 1.0e6));
                 const double err = std::abs(20.0 * std::log10(g / ref));
                 if (err > worst) {
                     worst = err;
@@ -251,7 +252,23 @@ void testBlackOpSmallSignal() {
             }
         }
     }
-    m << "worst over 27 points " << worst << " dB (< 0.10)";
+    struct Load { double rLeak, rStop, cIn; };
+    for (const Load ld : {Load{1.0e6, 0.0, 200.0e-12}, Load{1.0e6, 34000.0, 60.0e-12}}) {
+        for (double vol : {1.0, 0.5}) {
+            for (double fr : {1000.0, 10000.0}) {
+                dsp::circuits::pedals::BlackOpDist p;
+                p.setLoadParameters(float(ld.rLeak), float(ld.rStop), float(ld.cIn));
+                p.setDistortion(0.0f);
+                p.setFilter(0.0f);
+                p.setVolume(static_cast<float>(vol));
+                p.prepare(fs);
+                const double g = measureGain([&](float x) { return p.processSample(x); }, fs, fr, 1.0e-4, 96000);
+                const double ref = std::abs(blackOpResponse(fr, 0.0, 0.0, vol, ld.rLeak, ld.rStop, ld.cIn));
+                worst = std::max(worst, std::abs(20.0 * std::log10(g / ref)));
+            }
+        }
+    }
+    m << "worst over 27 points + 8 amp-input points " << worst << " dB (< 0.10)";
     report("Black Op Dist: small-signal response matches the netlist", worst < 0.10, m.str());
 }
 
