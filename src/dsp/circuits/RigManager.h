@@ -25,6 +25,7 @@
 #include "dsp/circuits/poweramps/PowerampEL34.h"
 #include "dsp/circuits/poweramps/PowerampEL34_2204.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
+#include "dsp/circuits/poweramps/PowerampClassA15.h"
 
 #include "dsp/speaker/KlippelModel.h"
 #include "dsp/speaker/ConeBreakup.h"
@@ -196,6 +197,7 @@ public:
         powerampEL34_.prepare(ampRate);
         powerampEL34_2204_.prepare(ampRate);
         powerampEL84_.prepare(ampRate);
+        classA15_.prepare(ampRate);
         preampClassA30_.setLinkedPoweramp(&powerampEL84_);
         applyClassA30Linking();
 
@@ -270,6 +272,7 @@ public:
         powerampEL34_.reset();
         powerampEL34_2204_.reset();
         powerampEL84_.reset();
+        classA15_.reset();
 
         subBlockPhase_ = 0;
 
@@ -398,6 +401,7 @@ public:
             case PowerampType::EL84_30W: return powerampEL84_.getLoadImpedance();
             // The 1x8 solve returns the speaker terminal voltage (voice coil and back-EMF inside).
             case PowerampType::SingleEnded6V6: return isCompleteTweed1x8()?0.f:poweramp6V6_.getLoadImpedance();
+            case PowerampType::EL84_15W_ClassA15: return classA15_.getLoadImpedance();
         }
         return 0.40f;
     }
@@ -481,6 +485,15 @@ public:
                 coneBreakup_.setAmount(0.f);
                 break;
             }
+            case CabType::BlueAlnico1x12: {
+                // One 15-ohm Alnico driver: the single-driver values behind the
+                // OpenBackAlnico2x12 pair (Re 11.8, Le 0.8 mH, Bl 10, mass/damping/
+                // stiffness not doubled). It sits on the 15 R output tap.
+                speaker_.setParameters({11.8f,.0008f,10.0f,.022f,1.3f,4885.4542f,
+                    14500.f,21000.f,3.2e10f,105.f,2.f,.85f,.00393f});
+                coneBreakup_.setAmount(0.f);
+                break;
+            }
             case CabType::BlueAlnico2x12: {
                 speaker_.setParameters({ 6.2f, 0.00040f, 10.0f, 0.022f, 1.3f, 5800.0f, 14500.0f, 21000.0f, 3.2e10f, 105.0f, 2.0f, 1.7f, 0.00393f });
                 // Manufacturer driver curve already holds the cone resonances/breakup
@@ -494,6 +507,8 @@ public:
                                      static_cast<double>(speaker_.getParameters().Le0));
         tweed1x8Amplifier_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
                                           static_cast<double>(speaker_.getParameters().Le0));
+        classA15_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
+                                 static_cast<double>(speaker_.getParameters().Le0));
         generateAndLoadCabinetIR(cab);
     }
 
@@ -539,6 +554,7 @@ public:
             case CabType::Brit60W4x12:         return {100.85271680406393, 4}; // Celestion V30
             case CabType::OpenBackAlnico2x12: return {99.094033130592209, 2}; // Celestion Blue
             case CabType::Tweed1x8:              return {convolver::driver_data::tweed1x8P8RReferenceDb, 1}; // Jensen P8R
+            case CabType::BlueAlnico1x12:     return {99.094033130592209, 1}; // Celestion Blue (AC15)
         }
         return {kAcousticReferenceDb, 1};
     }
@@ -550,9 +566,11 @@ public:
     /// Nominal speaker load of the active output stage (ohm): the 6L6/5881 stage
     /// (complete Bassman and modular Poweramp6L6 alike) drives a 2-ohm secondary,
     /// every other stage its 8-ohm tap.
+    /// The Class-A 15 drives its single 15-ohm driver from the 15 R tap.
     [[nodiscard]] float ampLoadOhms() const noexcept {
         if (powerampType_ == PowerampType::_6L6_45W) return 2.0f;
         if (powerampType_ == PowerampType::SingleEnded6V6) return 4.0f; // 5F1: one 4-ohm P8R
+        if (powerampType_ == PowerampType::EL84_15W_ClassA15) return 15.0f;
         return 8.0f;
     }
     /// Gain from speaker terminal voltage to line output, without the fixed 0.05 * 0.15 line scale.
@@ -721,6 +739,7 @@ public:
             case RigPreset::ClassA30Chime:    return 3.7f;
             case RigPreset::BritLeadHighGain: return 0.0f;
             case RigPreset::Tweed58_1x8:      return 26.8f;
+            case RigPreset::ClassA15EF86:     return 11.4f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;
@@ -782,6 +801,9 @@ public:
                 // INPUT 1: 1M, both 68k in parallel (34k); INPUT 2: 68k/68k divider (136k).
                 // Cin: V1a Miller capacitance, Cgk + Cgp (1 + |A|) with |A| ~ 33 (1.5k unbypassed).
                 return { inputChannel_>=3 ? 136000.0f : 1000000.0f, 34000.0f, 60.0e-12f };
+            case PreampType::ClassA15EF86:
+                // R7 1M across input 1; the 68k || 68k grid feed is in ClassA15Network.
+                return { 1000000.0f, 0.0f, 200.0e-12f };
         }
         return { 1000000.0f, 34000.0f, 200.0e-12f };
     }
@@ -889,6 +911,9 @@ public:
                 break;
             case PreampType::Tweed5F1:
                 break; // always the complete 1x8 path (isCompleteTweed1x8)
+            case PreampType::ClassA15EF86:
+                vPreamp = vGrid; // the input jack: the whole channel is solved in PowerampClassA15
+                break;
         }
 
         // DC Blocker after Preamp Stage
@@ -897,7 +922,8 @@ public:
         dcBlockerPreY_ = vPreDc;
         // The Bassman now has its original20n PI input capacitor. Do not
         // insert an additional unpinned25Hz high-pass between its stages.
-        if (!(preampType_==PreampType::Tweed5F6A && powerampType_==PowerampType::_6L6_45W))
+        if (!(preampType_==PreampType::Tweed5F6A && powerampType_==PowerampType::_6L6_45W)
+            && preampType_ != PreampType::ClassA15EF86)
             vPreamp = vPreDc;
 
         // Note: Preamp BlackfaceAB763 provides the complete modular dry path.
@@ -926,6 +952,9 @@ public:
             case PowerampType::SingleEnded6V6:
                 // Modular fallback only; the 1x8 output stage needs its own preamp network.
                 vPoweramp = poweramp6V6_.processSample(vPreamp, backEMF);
+                break;
+            case PowerampType::EL84_15W_ClassA15:
+                vPoweramp = classA15_.processSample(vPreamp, backEMF);
                 break;
         }
 
@@ -1324,6 +1353,10 @@ public:
     [[nodiscard]] inline const poweramps::PowerampEL34_2204& getEL34Poweramp2204() const noexcept { return powerampEL34_2204_; }
 
     [[nodiscard]] inline poweramps::PowerampEL84& getEL84Poweramp() noexcept { return powerampEL84_; }
+    [[nodiscard]] inline poweramps::PowerampClassA15& getClassA15() noexcept { return classA15_; }
+    [[nodiscard]] inline const poweramps::PowerampClassA15& getClassA15() const noexcept { return classA15_; }
+    /// Brilliance switch SW5 of the Class-A 15 (original control; other amps ignore it).
+    inline void setBrilliance(bool on) noexcept { if (classA15_.getBrilliance() != on) classA15_.setBrilliance(on); }
     [[nodiscard]] inline const poweramps::PowerampEL84& getEL84Poweramp() const noexcept { return powerampEL84_; }
 
     // Speaker, Breakup, Cabinet Convolver
@@ -1409,19 +1442,20 @@ private:
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL34_2204 powerampEL34_2204_;
     poweramps::PowerampEL84 powerampEL84_;
+    poweramps::PowerampClassA15 classA15_;
 
     // Speaker, Breakup, Dual Convolvers (Stereo L & R)
     std::array<float,convolver::OpenBackAlnicoCabinet::capacity> openBackAlnicoCabIR_{};
     size_t openBackAlnicoCabLength_=0;
     std::array<float,convolver::Tweed4x10Cabinet::capacity> tweed4x10CabIR_{};
     size_t tweed4x10CabLength_=0;
-    static constexpr std::array<CabType,5> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8};
-    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,5> driverProxyCabIR_{};
-    std::array<size_t,5> driverProxyCabLength_{};
+    static constexpr std::array<CabType,6> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8,CabType::BlueAlnico1x12};
+    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,6> driverProxyCabIR_{};
+    std::array<size_t,6> driverProxyCabLength_{};
     bool builtinCab_=false;
     // cabAcousticGain per CabType, evaluated once (std::pow is not constexpr).
-    inline static const std::array<float, 7> cabGain_ = [] {
-        std::array<float, 7> g{};
+    inline static const std::array<float, 8> cabGain_ = [] {
+        std::array<float, 8> g{};
         for (std::size_t i = 0; i < g.size(); ++i) g[i] = cabAcousticGain(static_cast<CabType>(i));
         return g;
     }();
@@ -1612,6 +1646,7 @@ private:
             case PreampType::BritLead:          preampBritLead_.setPreampGain(val); break;
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setGain(val); break;
             case PreampType::Tweed5F1:          tweed1x8Amplifier_.setVolume(val); break; // the only control
+            case PreampType::ClassA15EF86:        classA15_.setVolume(val); break; // VR1
         }
     }
 
@@ -1623,6 +1658,7 @@ private:
             case PreampType::BritLead:          preampBritLead_.setBass(val); break;
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setBass(val); break;
             case PreampType::Tweed5F1:          break; // no tone controls in the original
+            case PreampType::ClassA15EF86:        break; // no Bass control on the Normal channel
         }
     }
 
@@ -1635,6 +1671,8 @@ private:
             // The AC30 has no Middle; this slot is its Cut control (VR3, clockwise = more cut).
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setCut(val); break;
             case PreampType::Tweed5F1:          break;
+            // Same for the Class-A 15: its Cut (VR3) is on the Middle slot.
+            case PreampType::ClassA15EF86:        classA15_.setCut(val); break;
         }
     }
 
@@ -1646,6 +1684,7 @@ private:
             case PreampType::BritLead:          preampBritLead_.setTreble(val); break;
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setTreble(val); break;
             case PreampType::Tweed5F1:          break;
+            case PreampType::ClassA15EF86:        break; // no Treble control on the Normal channel
         }
     }
 
@@ -1661,6 +1700,7 @@ private:
                 // With the AC30 preamp the Cut sits on the Middle slot (applyMiddle).
                 if (preampType_ != PreampType::ClassA30ToneUnit) powerampEL84_.setCut(1.0f - val);
                 break;
+            case PowerampType::EL84_15W_ClassA15: break; // no presence control
         }
     }
 
@@ -1673,7 +1713,8 @@ private:
     inline void applyMaster(float val) noexcept {
         if (preampType_ == PreampType::Tweed5F6A || preampType_ == PreampType::BritKT66 ||
             preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::ClassA30ToneUnit ||
-            preampType_ == PreampType::Tweed5F1)
+            preampType_ == PreampType::Tweed5F1 ||
+            preampType_ == PreampType::ClassA15EF86)
             val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::BritLead) {
             preampBritLead_.setMasterVolume(val);
@@ -1694,6 +1735,7 @@ private:
                 case PowerampType::EL34_50W:   powerampEL34_2204_.setMaster(val); break;
                 case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
                 case PowerampType::SingleEnded6V6: poweramp6V6_.setMaster(val); break;
+                case PowerampType::EL84_15W_ClassA15: break; // no master in the original
             }
         }
     }

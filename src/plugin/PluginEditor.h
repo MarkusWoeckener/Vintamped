@@ -214,6 +214,8 @@ private:
     KnobControl normalTrebleKnob_, normalBassKnob_;   // AB763 Normal channel
     juce::ToggleButton reverbPedalButton_;              // AB763 reverb pedal (open = on)
     std::unique_ptr<ButtonAttachment> reverbPedalAttachment_;
+    juce::ToggleButton brillianceButton_;               // Class-A 15 brilliance switch SW5
+    std::unique_ptr<ButtonAttachment> brillianceAttachment_;
     KnobControl tremoloSpeedKnob_, tremoloIntensityKnob_;
     juce::ToggleButton tremoloButton_;
     std::unique_ptr<ButtonAttachment> tremoloAttachment_;
