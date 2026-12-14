@@ -42,6 +42,7 @@ for mic in setup["mics"]:
     taper = np.where(f > 9000, 0.5 * (1 + np.cos(np.pi * np.clip((f - 9000) / 1000, 0, 1))), 1.0)
     ir = np.fft.irfft(P * taper, nfft)
     ir = ir[: int(0.04 * fs)]
+    nf = int(0.005 * fs); ir[-nf:] *= 0.5 * (1 + np.cos(np.pi * np.arange(nf) / nf))   # 5 ms fade-out, no truncation click
     peak = float(np.max(np.abs(ir))); y = ir / peak * 0.891
     pcm = (np.clip(y, -1, 1) * (2**23 - 1)).astype(np.int32)
     b = bytearray()

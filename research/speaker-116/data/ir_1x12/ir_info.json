@@ -1,0 +1,28 @@
+{
+ "E_cone": 5500000000.0,
+ "eta_cone": 0.03,
+ "fs": 48000,
+ "length_s": 0.04,
+ "mics": {
+  "close_2.5cm_r4cm": {
+   "peak_Pa_per_V": 0.8466887286942915,
+   "spl_at_1kHz_2p83V": 118.5
+  },
+  "close_2.5cm_axis": {
+   "peak_Pa_per_V": 0.9701020257366204,
+   "spl_at_1kHz_2p83V": 119.3
+  },
+  "front_1m": {
+   "peak_Pa_per_V": 0.14338282327095908,
+   "spl_at_1kHz_2p83V": 96.0
+  },
+  "front_1m_30deg": {
+   "peak_Pa_per_V": 0.04521515125290036,
+   "spl_at_1kHz_2p83V": 97.9
+  },
+  "back_0.3m": {
+   "peak_Pa_per_V": 0.09207748395665707,
+   "spl_at_1kHz_2p83V": 90.0
+  }
+ }
+}
