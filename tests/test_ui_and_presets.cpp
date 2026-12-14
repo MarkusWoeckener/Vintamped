@@ -147,6 +147,29 @@ float renderPeak(VintampedAudioProcessor& processor, int blocks = 40) {
     return peak;
 }
 
+std::vector<float> renderBritEL34(int model) {
+    auto processor = std::make_unique<VintampedAudioProcessor>();
+    auto set = [&](const char* id, float v) { auto* x = processor->getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+    set("rig_preset", float(dsp::circuits::RigPreset::BritEL34_69));
+    set("brit_el34_model", float(model));
+    set("gain", 0.8f);
+    processor->setPlayConfigDetails(1, 2, 48000.0, 256);
+    processor->prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> buffer(2, 256);
+    juce::MidiBuffer midi;
+    std::vector<float> out;
+    for (int b = 0; b < 40; ++b) {
+        for (int i = 0; i < 256; ++i) {
+            buffer.setSample(0, i, 0.5f * float(std::sin(2.0 * 3.14159265358979 * 110.0 * (b * 256 + i) / 48000.0)));
+            buffer.setSample(1, i, 0.0f);
+        }
+        processor->processBlock(buffer, midi);
+        if (b >= 20) out.insert(out.end(), buffer.getReadPointer(0), buffer.getReadPointer(0) + 256);
+    }
+    processor->releaseResources();
+    return out;
+}
+
 std::vector<float> renderBritLead(int model, int input = 0) {
     auto processor = std::make_unique<VintampedAudioProcessor>();
     auto set = [&](const char* id, float v) { auto* x = processor->getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
@@ -177,8 +200,8 @@ void testAmpSelectionWithoutCustom() {
     auto processor = std::make_unique<VintampedAudioProcessor>();
     auto& apvts = processor->getAPVTS();
     auto* rig = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("rig_preset"));
-    reportResult("Rig selector lists the original amps, no Custom",
-                 rig != nullptr && rig->choices.size() == plugin_amp::kNumAmps && plugin_amp::kNumAmps == 8 &&
+    reportResult("Rig selector lists the 9 original amps, no Custom",
+                 rig != nullptr && rig->choices.size() == plugin_amp::kNumAmps && plugin_amp::kNumAmps == 9 &&
                  !rig->choices.contains("Custom"));
     reportResult("No separate preamp / power amp selectors",
                  apvts.getParameter("preamp_type") == nullptr && apvts.getParameter("poweramp_type") == nullptr);
@@ -210,6 +233,30 @@ void testAmpSelectionWithoutCustom() {
     const double relDb = 10.0 * std::log10(std::max(diff, 1e-30) / std::max(ref, 1e-30));
     reportResult("JCM800 2204 and 2203 sound different", ref > 0.0 && relDb > -40.0 && repeat == 0.0,
                  "difference " + std::to_string(relDb) + " dB re 2204");
+
+    // Brit EL34: own model switch 1959 / 1987, default 1959, reaches the audio path.
+    auto* britEL34Model = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("brit_el34_model"));
+    reportResult("BritEL34 model switch defaults to the 1959",
+                 britEL34Model != nullptr && britEL34Model->choices.size() == 2 && britEL34Model->getIndex() == plugin_amp::kBritEL341959);
+    reportResult("BritEL34 has one output stage type for both models",
+                 plugin_amp::powerampFor(dsp::circuits::RigPreset::BritEL34_69, plugin_amp::kBritLead2204) == dsp::circuits::PowerampType::EL34_Brit69 &&
+                 plugin_amp::preampFor(dsp::circuits::RigPreset::BritEL34_69) == dsp::circuits::PreampType::BritEL34);
+    {
+        const auto p59 = renderBritEL34(plugin_amp::kBritEL341959);
+        const auto p87 = renderBritEL34(plugin_amp::kBritEL341987);
+        const auto p59b = renderBritEL34(plugin_amp::kBritEL341959);
+        double d = 0.0, r = 0.0, rep = 0.0;
+        for (size_t i = 0; i < p59.size(); ++i) {
+            d += double(p59[i] - p87[i]) * double(p59[i] - p87[i]);
+            r += double(p59[i]) * double(p59[i]);
+            rep = std::max(rep, double(std::abs(p59[i] - p59b[i])));
+        }
+        const double db = 10.0 * std::log10(std::max(d, 1e-30) / std::max(r, 1e-30));
+        bool finite = true;
+        for (float x : p59) finite = finite && std::isfinite(x);
+        reportResult("BritEL34 1959 and 1987 sound different", r > 0.0 && finite && db > -40.0 && rep == 0.0,
+                     "difference " + std::to_string(db) + " dB re 1959");
+    }
 
     // A factory selection keeps the model switch (it is part of the amp, not a knob default).
     auto set = [&](const char* id, float v) { auto* x = apvts.getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
@@ -796,7 +843,8 @@ void testAmpChangeKeepsPedal() {
                val("pedal_ts9_mod") == 1.0f && val("pedal_bb_version") == 1.0f;
     };
     using RP = dsp::circuits::RigPreset;
-    for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62, RP::ClassA15EF86, RP::Tweed57_1x12}) {
+    for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62, RP::ClassA15EF86,
+                     RP::BritEL34_69, RP::Tweed57_1x12}) {
         set("gain", 0.11f);
         set("rig_preset", static_cast<float>(amp));
         step(); step();

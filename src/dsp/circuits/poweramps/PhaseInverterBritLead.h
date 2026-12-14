@@ -108,8 +108,8 @@ public:
         float vp1 = Vb - 120.0f;
         float vp2 = Vb - 130.0f;
 
-        constexpr float Rf_dc = (4700.0f * 100000.0f) / (4700.0f + 100000.0f); // 4489.016 Ohm
-        constexpr float Rtail_total_dc = 470.0f + 10000.0f + Rf_dc;            // 14959.016 Ohm
+        const float Rf_dc = rfDc_;                                // 2203: 4.7k || 100k = 4489.016 Ohm
+        const float Rtail_total_dc = 470.0f + 10000.0f + Rf_dc;   // 2203: 14959.016 Ohm
         constexpr float Rk = 470.0f;
         constexpr float Ra1 = 82000.0f;
         constexpr float Ra2 = 100000.0f;
@@ -128,7 +128,7 @@ public:
             const float F2 = vp1 - (Vb - Ra1 * ia1);
             const float F3 = vp2 - (Vb - Ra2 * ia2);
 
-            constexpr float d_vgk_dvk = -Rk / Rtail_total_dc;
+            const float d_vgk_dvk = -Rk / Rtail_total_dc;
             const float dia1_dvk = gm1 * d_vgk_dvk - gp1;
             const float dia2_dvk = gm2 * d_vgk_dvk - gp2;
 
@@ -214,6 +214,12 @@ public:
             gstop = 0.0f;
             return;
         }
+        if (invRstop <= 0.0f) { // no grid stopper drawn: the grid is the coupling node itself
+            vg = u;
+            ig = (u * u) * invRdiode;
+            gstop = 2.0f * u * invRdiode;
+            return;
+        }
         constexpr float a = Rstop_ / Rdiode_; // 2800 / 500 = 5600 / 1000 = 5.6
         const float disc = 1.0f + 4.0f * a * u;
         const float sqrtDisc = std::sqrt(disc);
@@ -237,6 +243,23 @@ public:
         reset();
     }
     [[nodiscard]] inline float getBiasVoltage() const noexcept { return vbias_; }
+
+    /**
+     * @brief Brit EL34 variants (Unicord 70-6-11 / 70-19-11): same long-tailed pair, but
+     *        the 47 pF sits across the two plates (before the .022 coupling capacitors),
+     *        node F returns to ground through the 5k presence pot || 47k feedback resistor,
+     *        and the 50 W drawing has no grid stoppers. Call before prepare().
+     * @param stopperOhm grid stopper per output tube (0 = none drawn)
+     */
+    void configureBritEL34(int tubesPerSide, float biasVoltage, float nodeFDcOhm, float stopperOhm) noexcept {
+        const float n = static_cast<float>(std::clamp(tubesPerSide, 1, 2));
+        invRstop_ = stopperOhm > 0.0f ? 1.0f / (stopperOhm / n) : 0.0f;
+        invRdiode_ = 1.0f / (1000.0f / n);
+        vbias_ = biasVoltage;
+        rfDc_ = nodeFDcOhm;
+        mutateC18ConnectionForTest_ = true; // 47 pF across the plates, as drawn
+        reset();
+    }
 
     /**
      * @brief Process single audio sample through JCM800 2203 LTP Phase Inverter.
@@ -557,6 +580,7 @@ private:
     static constexpr float Rdiode_ = 500.0f;  // 500 Ohm total grid diode parameter (1000 || 1000)
     static constexpr float Vbias_ = -38.0f;   // 2203 fixed bias voltage (-38V)
     float vbias_ = Vbias_;                    // Active bias (2203 default, 2204 via configureOutputTubes)
+    float rfDc_ = (4700.0f * 100000.0f) / (4700.0f + 100000.0f); // node F DC return (2203: R23 || R22)
     float invRstop_ = 1.0f / Rstop_;
     float invRdiode_ = 1.0f / Rdiode_;
 

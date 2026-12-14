@@ -10,12 +10,17 @@
 // combinations.
 namespace plugin_amp {
 
-inline constexpr int kNumAmps = 8; // RigPreset::Blackface65 .. RigPreset::Tweed57_1x12
+inline constexpr int kNumAmps = 9; // RigPreset::Blackface65 .. RigPreset::Tweed57_1x12
 
 /// JCM800 model switch ("jcm800_model"): index 0 = 2204 (50 W, 2x EL34), the
 /// project's JCM800 reference; index 1 = 2203 (100 W, 4x EL34).
 inline constexpr int kBritLead2204 = 0;
 inline constexpr int kBritLead2203 = 1;
+
+/// Brit EL34 model switch ("brit_el34_model"): index 0 = 1959 Super Lead (100 W, 4x EL34),
+/// index 1 = 1987 Lead (50 W, 2x EL34).
+inline constexpr int kBritEL341959 = 0;
+inline constexpr int kBritEL341987 = 1;
 
 [[nodiscard]] inline constexpr dsp::circuits::RigPreset ampFromIndex(int index) noexcept {
     return static_cast<dsp::circuits::RigPreset>(std::clamp(index, 0, kNumAmps - 1));
