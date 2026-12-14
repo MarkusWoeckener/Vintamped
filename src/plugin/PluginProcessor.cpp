@@ -105,7 +105,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "rig_preset", 1 },
         "Rig Preset",
-        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10", "Blackface '65 2x12" },
+        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10", "Blackface '65 2x12", "Solid State '85 1x10" },
         0
     ));
 

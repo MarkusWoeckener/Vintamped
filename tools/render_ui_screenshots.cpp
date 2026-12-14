@@ -77,6 +77,7 @@ int main(int argc, char** argv) {
         {"amp-tweed_1x12_pedal-none", RigPreset::Tweed57_1x12, PedalType::None},
         {"amp-blackface_1x10_pedal-none", RigPreset::Blackface65_1x10, PedalType::None},
         {"amp-blackface_2x12_pedal-none", RigPreset::Blackface65_2x12, PedalType::None},
+        {"amp-solid_state_1x10_pedal-none", RigPreset::SolidState85_1x10, PedalType::None},
     };
 
     int clipped = 0;
