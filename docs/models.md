@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains eight amps, nine pedals, nine cabinets and the spring reverb of the
+Vintamped contains eight amps, ten pedals, nine cabinets and the spring reverb of the
 Blackface '65. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -28,6 +28,7 @@ to identify the source circuit.
 | Black Op Dist | ProCo RAT (LM308) | - |
 | Gold Transparent OD | Klon Centaur | - |
 | Orange Dist 1 | Boss DS-1 (NJM2904 revision) | - |
+| Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966, OC81D) | - |
 
 ## Amp selection in the plugin
 
@@ -313,10 +314,38 @@ https://thermionic-studios.com/wiki/images/5/50/Boss_DS-1Schematic2.png, see
 The 2SK30A switches Q6 and Q7 are on while the pedal is on and are modelled as their channel
 resistance at zero gate voltage, 1 / |Yfs| = 833 ohm (data-sheet minimum |Yfs| 1.2 mS).
 
+## Brit Fuzz MkII (after the Tone Bender MkII schematic)
+
+There is no factory drawing; the netlist follows the Fuzz Central drawing "ToneBender
+Professional MKII" (https://fuzzcentral.ssguitar.com/mkII.php; drawing
+https://fuzzcentral.ssguitar.com/mkII/mkIIschematic.gif, see
+`docs/reference-data/third-party-sources.md`) with the standard 1966 Sola Sound values. Three
+OC81D germanium PNP transistors, positive ground, 9 V battery with 50 uF across it.
+
+- Input: 0.01 uF from the jack to ground, 5 uF into the base of Q1, 100k from the base to ground.
+  Q1 has no other bias path: its collector current comes from its own leakage.
+- Q1: grounded emitter, 10k collector load, 0.1 uF into the base of Q2.
+- Q2 and Q3 as a direct-coupled pair: Q2 grounded emitter with 100k collector load straight
+  into the base of Q3, 100k from the emitter of Q3 back to the base of Q2.
+- ATTACK 1k linear from the emitter of Q3 to ground, its wiper to ground through 5 uF.
+- Q3 collector load 8.2k + 470 ohm to the battery; the output is taken between them through
+  0.01 uF into LEVEL (100k audio), wiper to the output jack.
+
+All six transistor nodes are solved together by Newton's method every sample (Ebers-Moll with
+collector-base leakage, trapezoidal capacitors). Transistors: hFE 70 / 70 / 100 as drawn,
+saturation current and reverse alpha as in the Round Fuzz, leakage 2 uA in each. With these
+values the operating point is Q1 collector -8.5 V, Q2 collector -0.23 V, Q3 emitter -0.08 V
+and Q3 collector -8.3 V, inside the typical MkII voltages of the vero-p2p value table
+(https://vero-p2p.blogspot.com/2022/10/tone-bender-mkii-component-values-table.html). Small-signal
+gain at 1 kHz with LEVEL full is 33 dB with ATTACK at zero and 55 dB at full; above a few
+millivolts of input the pair clips. As for the Round Fuzz, the guitar is an 8.2k source and a
+15 kHz low-pass after the output tap stands for the transistors' transit frequency and
+collector-base capacitance.
+
 ## Pedal-to-amp coupling
 
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
-Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist and Gold Transparent OD from their volume, OUTPUT or BOOST
+Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD and Brit Fuzz MkII from their volume, OUTPUT, LEVEL or BOOST
 pot position, Orange Dist 1 from its output follower and R22 (1.1 k). Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
 Thevenin source enters the original jack and grid network of V1 directly. For the others

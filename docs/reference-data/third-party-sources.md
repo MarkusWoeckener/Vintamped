@@ -48,6 +48,7 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `brit-el34/1959u.gif` (Unicord 70-6-11, July 70) | https://www.drtube.com/schematics/marshall/1959u.gif | 83690 | `a38f7e6fe68e87ff7f1f5c043cd9aa301a6afb106dc6de3e835992f95b57964b` |
 | `brit-el34/1987u.gif` (Unicord 70-19-11, July 70) | https://www.drtube.com/schematics/marshall/1987u.gif | 76363 | `b31b70c9e9e572d312bb696102ee83c139c6cca76d6b7ebfe85ffa13d5a7444a` |
 | `orange-dist/dual-opamp-drawing.png` | https://thermionic-studios.com/wiki/images/5/50/Boss_DS-1Schematic2.png (netlist of the Orange Dist 1) | 536689 | `3ca9f56ba901d6b924a24070bf9f90c12cf8045ff64342f0a7eec513b7b73c2f` |
+| `brit-fuzz-mk2/mkIIschematic.gif` | https://fuzzcentral.ssguitar.com/mkII/mkIIschematic.gif (netlist of the Brit Fuzz MkII) | 6569 | `bebe0ab7753a9040dadb0da208285b6147e58e1e260d48cd8ec79c438b46839f` |
 
 The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
 `tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the

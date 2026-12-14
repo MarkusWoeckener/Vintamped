@@ -38,7 +38,7 @@ inline constexpr std::array<const char*, 29> kAmpParams{
 inline constexpr std::array<const char*, 6> kPedalParams{
     "pedal_drive", "pedal_tone", "pedal_level", "pedal_ts9_mod", "pedal_bb_version", "pedal_fuzz_version"};
 
-inline constexpr int kNumPedals = 9; // PedalType::BritBluesOD .. PedalType::OrangeDist
+inline constexpr int kNumPedals = 10; // PedalType::BritBluesOD .. PedalType::BritFuzzMk2
 
 template <size_t N>
 [[nodiscard]] constexpr int indexIn(const std::array<const char*, N>& ids, std::string_view id) noexcept {

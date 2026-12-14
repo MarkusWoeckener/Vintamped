@@ -103,7 +103,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Brit EL34 '69** | 1959 (default) or 1987 after drawings 70-6-11 / 70-19-11, both channels, no master | 4x EL34 100 W / 2x EL34 50 W, solid-state supply from the drawings | Brit 25W 4x12 |
 | **Tweed '57 1x12** | 5E3, Normal and Bright channels, four inputs, interacting volumes, TONE | 2x 6V6GT cathode bias, no NFB, 5Y3 supply | Tweed 1x12 |
 
-Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Orange Dist 1. The original circuits that were studied are listed
+Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Orange Dist 1, Brit Fuzz MkII. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
 
 ---
@@ -238,6 +238,7 @@ names appear here only to describe which circuit was studied (see the
 | Black Op Dist | ProCo RAT |
 | Gold Transparent OD | Klon Centaur |
 | Orange Dist 1 | Boss DS-1 |
+| Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966) |
 | Cabinet Blackface 1x12 | 1x12 with Jensen C12N |
 | Cabinet Tweed 4x10 | 4x10 with Jensen P10Q |
 | Cabinet Brit 25W 4x12 | 4x12 with Celestion G12M "Greenback" |

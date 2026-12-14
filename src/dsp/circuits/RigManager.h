@@ -12,6 +12,7 @@
 #include "dsp/circuits/pedals/BlackOpDist.h"
 #include "dsp/circuits/pedals/GoldTransparentOD.h"
 #include "dsp/circuits/pedals/OrangeDist.h"
+#include "dsp/circuits/pedals/BritFuzzMk2.h"
 
 #include "dsp/circuits/preamps/BritKT66Preamp.h"
 #include "dsp/circuits/preamps/TweedPreamp.h"
@@ -193,6 +194,7 @@ public:
         pedalBlackOpDist_.prepare(ampRate);
         pedalGoldOD_.prepare(ampRate);
         pedalOrangeDist_.prepare(ampRate);
+        pedalBritFuzzMk2_.prepare(ampRate);
 
         // 2. Preamps
         preampBritKT66_.prepare(ampRate);
@@ -275,6 +277,7 @@ public:
         pedalBlackOpDist_.reset();
         pedalGoldOD_.reset();
         pedalOrangeDist_.reset();
+        pedalBritFuzzMk2_.reset();
 
         preampBritKT66_.reset();
         preampTweed_.reset();
@@ -887,6 +890,8 @@ public:
                 return pedalGoldOD_.getOutputImpedance();
             case PedalType::OrangeDist:
                 return pedalOrangeDist_.getOutputImpedance();
+            case PedalType::BritFuzzMk2:
+                return pedalBritFuzzMk2_.getOutputImpedance();
         }
         return 6500.0f;
     }
@@ -932,6 +937,9 @@ public:
                     break;
                 case PedalType::OrangeDist:
                     vPedal = pedalOrangeDist_.processSample(vIn);
+                    break;
+                case PedalType::BritFuzzMk2:
+                    vPedal = pedalBritFuzzMk2_.processSample(vIn);
                     break;
             }
         }
@@ -1414,6 +1422,7 @@ public:
     [[nodiscard]] inline pedals::BlackOpDist& getBlackOpDistPedal() noexcept { return pedalBlackOpDist_; }
     [[nodiscard]] inline pedals::GoldTransparentOD& getGoldODPedal() noexcept { return pedalGoldOD_; }
     [[nodiscard]] inline pedals::OrangeDist& getOrangeDistPedal() noexcept { return pedalOrangeDist_; }
+    [[nodiscard]] inline pedals::BritFuzzMk2& getBritFuzzMk2Pedal() noexcept { return pedalBritFuzzMk2_; }
 
     // Preamps
     [[nodiscard]] inline preamps::BritKT66Preamp& getBritKT66Preamp() noexcept { return preampBritKT66_; }
@@ -1535,6 +1544,7 @@ private:
     pedals::BlackOpDist pedalBlackOpDist_;
     pedals::GoldTransparentOD pedalGoldOD_;
     pedals::OrangeDist pedalOrangeDist_;
+    pedals::BritFuzzMk2 pedalBritFuzzMk2_;
 
     // Preamps
     preamps::BritKT66Preamp preampBritKT66_;
@@ -1613,7 +1623,8 @@ private:
     [[nodiscard]] static constexpr bool pedalLoadsItsOutput(PedalType p) noexcept {
         return p == PedalType::RoundFuzzGe || p == PedalType::YellowAsymOD || p == PedalType::GreenOD9 ||
                p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist ||
-               p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist;
+               p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
+               p == PedalType::BritFuzzMk2;
     }
 
     inline void updateInputCoupling() noexcept {
@@ -1640,6 +1651,7 @@ private:
         pedalBlackOpDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalGoldOD_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalOrangeDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalBritFuzzMk2_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
 
         if (internallyLoadedPedal) {
             // FuzzFace, SD-1, TS9, and Rangemaster internal output networks directly model the entire passive network
@@ -1731,6 +1743,7 @@ private:
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setDistortion(val); break;
             case PedalType::GoldTransparentOD: pedalGoldOD_.setGain(val); break;
             case PedalType::OrangeDist:    pedalOrangeDist_.setDist(val); break;
+            case PedalType::BritFuzzMk2:   pedalBritFuzzMk2_.setAttack(val); break;
         }
         updateInputCoupling();
     }
@@ -1760,6 +1773,7 @@ private:
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setVolume(val); break;
             case PedalType::GoldTransparentOD: pedalGoldOD_.setOutput(val); break;
             case PedalType::OrangeDist:    pedalOrangeDist_.setLevel(val); break;
+            case PedalType::BritFuzzMk2:   pedalBritFuzzMk2_.setLevel(val); break;
         }
         updateInputCoupling();
     }
