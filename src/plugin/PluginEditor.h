@@ -214,11 +214,17 @@ private:
     KnobControl normalTrebleKnob_, normalBassKnob_;   // AB763 Normal channel
     juce::ToggleButton reverbPedalButton_;              // AB763 reverb pedal (open = on)
     std::unique_ptr<ButtonAttachment> reverbPedalAttachment_;
+    juce::ToggleButton brillianceButton_;               // Class-A 15 brilliance switch SW5
+    std::unique_ptr<ButtonAttachment> brillianceAttachment_;
     KnobControl tremoloSpeedKnob_, tremoloIntensityKnob_;
     juce::ToggleButton tremoloButton_;
     std::unique_ptr<ButtonAttachment> tremoloAttachment_;
     ComboBoxControl inputChannelBox_;
     ComboBoxControl britLeadModelBox_;   // JCM800 panel: original model 2204 / 2203 (issue #39)
+    ComboBoxControl britLeadInputBox_;   // Brit Lead input jacks High / Low (issue #94)
+    // Class-A 30 Normal and Vib/Trem channels (issue #93)
+    KnobControl classA30NormalVolumeKnob_, classA30VibTremVolumeKnob_;
+    ComboBoxControl classA30InputBox_, classA30SpeedBox_, classA30ModeBox_;
     juce::TextButton tweedPowerButton_, tweedStandbyButton_;
     std::unique_ptr<ButtonAttachment> tweedPowerAttachment_, tweedStandbyAttachment_;
     ComboBoxControl tweedGroundBox_;

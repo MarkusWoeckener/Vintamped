@@ -21,7 +21,8 @@ struct DriverProxyCabinet {
     // Which driver curve each legacy cabinet slot now uses.
     static bool covers(dsp::circuits::CabType cab) noexcept {
         using C = dsp::circuits::CabType;
-        return cab == C::Blackface1x12 || cab == C::Brit25W4x12 || cab == C::BlueAlnico2x12 || cab == C::Brit60W4x12 || cab == C::Tweed1x8;
+        return cab == C::Blackface1x12 || cab == C::Brit25W4x12 || cab == C::BlueAlnico2x12 || cab == C::Brit60W4x12 || cab == C::Tweed1x8
+            || cab == C::BlueAlnico1x12;
     }
 
     // Published curve relative to its 1 kHz value. Outside 20 Hz - 20 kHz the magnitude
@@ -31,7 +32,9 @@ struct DriverProxyCabinet {
         switch (cab) {
             case C::Blackface1x12: return lookup(driver_data::blackfaceC12NResponse, driver_data::blackfaceC12NReferenceDb, f);
             case C::Brit25W4x12: return lookup(driver_data::brit25WG12MResponse, driver_data::brit25WG12MReferenceDb, f);
-            case C::BlueAlnico2x12: return lookup(driver_data::blueAlnicoResponse, driver_data::blueAlnicoReferenceDb, f);
+            case C::BlueAlnico2x12:
+            case C::BlueAlnico1x12: // same driver, one of it
+                return lookup(driver_data::blueAlnicoResponse, driver_data::blueAlnicoReferenceDb, f);
             case C::Brit60W4x12: return lookup(driver_data::brit60WResponse, driver_data::brit60WReferenceDb, f);
             case C::Tweed1x8: return lookup(driver_data::tweed1x8P8RResponse, driver_data::tweed1x8P8RReferenceDb, f);
             default: return 0.;

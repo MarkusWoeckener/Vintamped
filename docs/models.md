@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains six amps, seven pedals, seven cabinets and the spring reverb of the
+Vintamped contains seven amps, seven pedals, eight cabinets and the spring reverb of the
 Blackface '65. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -16,6 +16,7 @@ to identify the source circuit.
 | Class-A 30 Treble '63 | Vox AC30 with Top Boost (JMI OS/065, OS/010) | Brit Alnico 2x12 (Celestion Blue) |
 | Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 / 2203 | Brit 60W 4x12 (Celestion Vintage 30) |
 | Tweed '58 1x8 | Fender Champ 5F1 | Tweed 1x8 (Jensen P8R) |
+| Class-A 15 '60 | Vox AC15 with EF86 (JMI OA/031) | Brit Alnico 1x12 (Celestion Blue) |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
 | Green OD 9 | Ibanez Tube Screamer TS9 | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
@@ -90,13 +91,27 @@ high-pass. Tremolo values and cabinet: `reference-data/bluesbreaker-source-audit
 
 JMI OS/065 issue 4 (11-9-64) plus Top Boost OS/010 issue 3 (15-2-65); values and model
 boundaries in [class-a30-reference.md](class-a30-reference.md). Brilliant channel with the Top
-Boost unit; treble/bass network, mixer, ECC83 phase inverter, Cut and EL84 grid coupling as one
+Boost unit, Normal channel (V1b) and Vib/Trem channel (V7 preamp and splitter, V8 phase
+modulator, V9 phase-shift oscillator); treble/bass network, mixer, ECC83 phase inverter, Cut and EL84 grid coupling as one
 nodal network; 4x EL84 fitted to Mullard and Philips table values (`reference-data/el84-mullard/`),
-cathode bias 50 R || 250 uF, GZ34 supply with choke and filter chain including the DC load of
-the Vib/Trem section; sag only from these components. Quiescent voltages within 10 % of the
-printed values. Controls: Volume (Brilliant), Treble, Bass, Cut. No master, as in the
+cathode bias 50 R || 250 uF, GZ34 supply with choke and filter chain, the Vib/Trem section on
+its own R42/C19 node; sag only from these components. Quiescent voltages within 10 % of the
+printed values (V9 cathodes reported only). Controls: Brilliant, Normal and Vib/Trem volume,
+Treble, Bass, Cut, Vib/Trem speed (3 positions), Vib/Trem switch, footswitch, input jack
+selection including Y-cable linking. No master, as in the
 original. Output stage and phase inverter are cross-checked against ngspice with the same
 laws (`reference-data/ac30-spice/`).
+
+## Class-A 15 '60 (after the AC15 EF86 drawing)
+
+JMI OA/031 "AC.15 amplifier circuit No.3" (29-4-60); values and model boundaries in
+[class-a15-reference.md](class-a15-reference.md). Normal channel: EF86 pentode stage
+(fitted to the Philips sheet, `reference-data/ef86-philips/`), Volume and Brilliance, ECC83
+long-tailed pair, Cut and the EL84 grid coupling as one nodal network; 2x EL84 with common
+cathode bias 130 R || 50 uF and no negative feedback, speaker on the 15 R tap; EZ81 supply
+(`reference-data/ez81-philips/`) with choke and the DC load of the Vib/Trem channel. Quiescent
+voltages within 10 % of the printed values (cathodes within 15 %). Controls: Volume, Cut
+(Middle slot) and the BRILLIANCE switch. No master, as in the original.
 
 ## Brit Lead '81 (after the JCM800 2204 / 2203 schematics)
 
@@ -107,7 +122,14 @@ nodes): 477 V idle, 116 W at full drive against 115 W specified. Preamp, phase i
 NFB/presence are the same for both, as in the original drawings. Both output transformers
 saturate with flux (Hammond 1750U / 1750N data). Cabinet: Celestion Vintage 30 proxy.
 
-Sources and values: [brit-lead-2204-output-stage.md](brit-lead-2204-output-stage.md),
+Preamp after the 1981 master volume drawing, every position checked against it. INPUT on the
+panel: High (default) through the first stage, or Low, which goes straight onto the 470k/470p
+network before the Preamp Volume, as the original Low jack does (about 34 dB less gain). The
+preamp stages run on the supply voltages of the drawing's voltage table (2204: 256/264 V,
+2203: 280/290 V); the model meets its DC operating points within 4 %.
+
+Sources and values: [brit-lead-preamp.md](brit-lead-preamp.md),
+[brit-lead-2204-output-stage.md](brit-lead-2204-output-stage.md),
 [brit-lead-2203-power-supply.md](brit-lead-2203-power-supply.md).
 
 ## Tweed '58 1x8 (after the 5F1 schematic)
@@ -197,7 +219,7 @@ as a latency-free one-pole low-pass before the first tube stage.
 ## Cabinets
 
 All factory cabinets are proxies from manufacturer frequency curves, not measured or licensed
-IRs: Jensen P10Q (Tweed 4x10), Jensen P8R (Tweed 1x8), Celestion Blue (Brit Alnico 2x12, open-back 2x12 Alnico),
+IRs: Jensen P10Q (Tweed 4x10), Jensen P8R (Tweed 1x8), Celestion Blue (Brit Alnico 2x12, Brit Alnico 1x12, open-back 2x12 Alnico),
 Jensen C12N (Blackface 1x12), Celestion G12M Greenback (Brit 25W 4x12) and Vintage 30 (Brit 60W
 4x12). 8 ohm frequency curve, minimum phase, mono, generated at the host rate in `prepare`. No
 microphone, enclosure or room; only the 2x12 Alnico open back adds a dipole high-pass for the
@@ -208,13 +230,13 @@ repository for licence reasons; URL and SHA-256 are in `source.json`
 Output level: the line output follows the radiated power, not the speaker voltage:
 level ~ U / sqrt(Z_load) * 10^((S_1kHz + 10 lg N) / 20) with the 1 kHz sensitivity of the
 manufacturer curve, N drivers of the original cabinet and the rated load of the output stage
-(Tweed 4x10: 4x 8 ohm in parallel = 2 ohm, Tweed 1x8: 4 ohm, otherwise 8 ohm). Relative levels only, no absolute
+(Tweed 4x10: 4x 8 ohm in parallel = 2 ohm, Tweed 1x8: 4 ohm, Class-A 15: 15 ohm tap, otherwise 8 ohm). Relative levels only, no absolute
 sound pressure (`tests/test_output_calibration.cpp`).
 
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
-Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8 (`RigManager::levelMatchDb`).
+Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated

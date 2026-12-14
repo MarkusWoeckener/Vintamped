@@ -47,7 +47,7 @@ void testRestoredControlsSurviveAudio() {
     auto step=[&](auto& p){ buffer.clear(); midi.clear(); p.processBlock(buffer,midi); };
     auto set=[](auto& p,const char* id,float v){auto* x=p.getAPVTS().getParameter(id);x->setValueNotifyingHost(x->convertTo0to1(v));};
     auto matches=[&](auto& p){for(int i=0;i<6;++i)if(std::abs(p.getAPVTS().getRawParameterValue(ids[i])->load()-values[i])>1e-5f)return false;return true;};
-    for(int rig=0;rig<6;++rig){
+    for(int rig=0;rig<plugin_amp::kNumAmps;++rig){
         auto source=std::make_unique<VintampedAudioProcessor>();prepare(*source);
         set(*source,"rig_preset",float(rig));step(*source);step(*source);
         for(int i=0;i<6;++i) { set(*source,ids[i],values[i]); }
@@ -147,11 +147,12 @@ float renderPeak(VintampedAudioProcessor& processor, int blocks = 40) {
     return peak;
 }
 
-std::vector<float> renderBritLead(int model) {
+std::vector<float> renderBritLead(int model, int input = 0) {
     auto processor = std::make_unique<VintampedAudioProcessor>();
     auto set = [&](const char* id, float v) { auto* x = processor->getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
     set("rig_preset", float(dsp::circuits::RigPreset::BritLeadHighGain));
     set("jcm800_model", float(model));
+    set("brit_lead_input", float(input));
     set("master", 0.9f);
     processor->setPlayConfigDetails(1, 2, 48000.0, 256);
     processor->prepareToPlay(48000.0, 256);
@@ -177,7 +178,8 @@ void testAmpSelectionWithoutCustom() {
     auto& apvts = processor->getAPVTS();
     auto* rig = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("rig_preset"));
     reportResult("Rig selector lists the 6 original amps, no Custom",
-                 rig != nullptr && rig->choices.size() == 6 && !rig->choices.contains("Custom"));
+                 rig != nullptr && rig->choices.size() == plugin_amp::kNumAmps && plugin_amp::kNumAmps == 7 &&
+                 !rig->choices.contains("Custom"));
     reportResult("No separate preamp / power amp selectors",
                  apvts.getParameter("preamp_type") == nullptr && apvts.getParameter("poweramp_type") == nullptr);
     auto* outputDb = dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter("output_db"));
@@ -216,6 +218,47 @@ void testAmpSelectionWithoutCustom() {
     reportResult("Factory defaults keep the JCM800 model", apvts.getRawParameterValue("jcm800_model")->load() == 1.0f);
     set("rig_preset", float(dsp::circuits::RigPreset::ClassA30Chime));
     reportResult("Other amps process audio with the switch set", renderPeak(*processor) > 1.0e-5f);
+}
+
+// Issue #94: the Brit Lead's original High / Low input jacks on its own panel.
+void testBritLeadInputJack() {
+    std::cout << "\n--- Brit Lead input jacks High / Low (issue #94) ---\n";
+    using dsp::circuits::RigPreset;
+    auto p = std::make_unique<VintampedAudioProcessor>();
+    auto& apvts = p->getAPVTS();
+    auto* jack = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("brit_lead_input"));
+    reportResult("Brit Lead input parameter: High / Low, High by default",
+                 jack != nullptr && jack->choices == juce::StringArray{"High", "Low"} && jack->getIndex() == 0);
+
+    // Low bypasses the first stage: same amp, clearly less drive and level.
+    double high = 0.0, low = 0.0;
+    for (float v : renderBritLead(plugin_amp::kBritLead2204, 0)) high = std::max(high, double(std::abs(v)));
+    for (float v : renderBritLead(plugin_amp::kBritLead2204, 1)) low = std::max(low, double(std::abs(v)));
+    reportResult("Low jack reaches the audio path and is quieter than High", high > 0.0 && low > 0.0 && low < 0.9 * high,
+                 "peak High " + std::to_string(high) + ", Low " + std::to_string(low));
+
+    // The jack belongs to the amp: other amps start at High, the Brit Lead keeps Low.
+    auto set = [&](const char* id, float v) { auto* x = apvts.getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+    auto value = [&](const char* id) { return apvts.getRawParameterValue(id)->load(); };
+    set("rig_preset", float(int(RigPreset::BritLeadHighGain)));
+    set("brit_lead_input", 1.0f);
+    set("rig_preset", float(int(RigPreset::Tweed59)));
+    const bool otherAmpHigh = value("brit_lead_input") == 0.0f;
+    set("rig_preset", float(int(RigPreset::BritLeadHighGain)));
+    reportResult("Brit Lead remembers its Low jack, other amps start at High", otherAmpHigh && value("brit_lead_input") == 1.0f);
+
+    // The INPUT box is on the Brit Lead panel only.
+    auto shown = [&](VintampedAudioProcessorEditor& e) {
+        for (auto* c : e.getChildren())
+            if (auto* b = dynamic_cast<juce::ComboBox*>(c)) if (b->getName() == "Brit Lead Input") return b->isVisible() && b->getText() == "Low";
+        return false;
+    };
+    auto e = std::make_unique<VintampedAudioProcessorEditor>(*p);
+    e->updateContextualUI();
+    const bool onBritLead = shown(*e);
+    set("rig_preset", float(int(RigPreset::Blackface65)));
+    e->updateContextualUI();
+    reportResult("INPUT High/Low shown on the Brit Lead panel only", onBritLead && !shown(*e));
 }
 
 // Issue #75: the visible model names are neutral (no trademarks). Hosts store choice
@@ -331,6 +374,23 @@ void testLegacyStateMigration() {
                      "rig=" + std::to_string(apvts.getRawParameterValue("rig_preset")->load()) +
                      " model=" + std::to_string(apvts.getRawParameterValue("jcm800_model")->load()) +
                      " gain kept=" + std::to_string(keptKnob) + " cleaned=" + std::to_string(cleaned));
+    }
+
+    // A new-format state (no preamp_type / poweramp_type) with rig index 5 is the
+    // Class-A 15, not a legacy Custom rig.
+    {
+        juce::XmlElement xml("Parameters");
+        auto add = [&xml](const char* id, float v) { auto* e = xml.createNewChildElement("PARAM"); e->setAttribute("id", id); e->setAttribute("value", v); };
+        add("rig_preset", float(dsp::circuits::RigPreset::ClassA15EF86));
+        add("brilliance", 1.0f);
+        juce::MemoryBlock block;
+        juce::AudioProcessor::copyXmlToBinary(xml, block);
+        auto processor = std::make_unique<VintampedAudioProcessor>();
+        processor->setStateInformation(block.getData(), int(block.getSize()));
+        reportResult("New-format rig index 5 stays the Class-A 15",
+                     processor->getAPVTS().getRawParameterValue("rig_preset")->load() ==
+                         float(dsp::circuits::RigPreset::ClassA15EF86) &&
+                     processor->getAPVTS().getRawParameterValue("brilliance")->load() == 1.0f);
     }
 
     // A new-format state keeps its own model switch.
@@ -515,10 +575,10 @@ void testContextualLabelsAndStyling() {
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
     // 2. Test Preamp Contextual Labels
-    // AC30 Top Boost: VOLUME / BASS / CUT / TREBLE (original panel, no master)
+    // AC30 Top Boost: BRILLIANT VOL / BASS / CUT / TREBLE (original panel, no master)
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::ClassA30Chime));
     reportResult("AC30 Cut & Top Boost Contextual Labels",
-                 editor->getGainKnobLabel() == "VOLUME" &&   // OS/010: Brilliant/Top Boost channel "Volume" (VR2)
+                 editor->getGainKnobLabel() == "BRILLIANT VOL" &&   // OS/065: Brilliant channel volume (VR2)
                  editor->getMiddleKnobLabel() == "CUT",
                  "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
 
@@ -682,7 +742,7 @@ void testAmpChangeKeepsPedal() {
                val("pedal_ts9_mod") == 1.0f && val("pedal_bb_version") == 1.0f;
     };
     using RP = dsp::circuits::RigPreset;
-    for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62}) {
+    for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62, RP::ClassA15EF86}) {
         set("gain", 0.11f);
         set("rig_preset", static_cast<float>(amp));
         step(); step();
@@ -1037,6 +1097,7 @@ int main() {
 
         std::cout << "Running testAmpSelectionWithoutCustom()..." << std::endl;
         testAmpSelectionWithoutCustom();
+        testBritLeadInputJack();
         testLegacyStateMigration();
         testNeutralNamesKeepSavedState();
         testLegalNoticeVisible();

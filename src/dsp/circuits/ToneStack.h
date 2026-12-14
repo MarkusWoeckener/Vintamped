@@ -110,7 +110,8 @@ private:
                 break;
 
             case ToneStackType::BritLead:
-                // Marshall JCM800 2203 (Drawing 1, 24-4-81 SG): VR4 220k Treble, VR3 22k Mid, R12 33k Slope, C9 470pF, C10 22nF, C11 22nF, VR5 1M Bass
+                // After the Marshall JCM800 2203/2204 (drawing 1 24-4-81 SG; designators of the 2203/2204 STD Preamp iss. 4 19-5-88):
+                // R15 33k slope, C10 470p, VR3 220k lin Treble, C11 22n, VR5 1M log Bass, C12 22n, VR4 22k lin Middle
                 rSlope_ = 33000.0f;
                 cTreble_ = 470.0e-12f;
                 cBass_ = 22.0e-9f;
