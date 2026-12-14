@@ -5,9 +5,11 @@
 #include "dsp/circuits/pedals/PlusDist.h"
 #include "dsp/circuits/pedals/BlackOpDist.h"
 #include "dsp/circuits/pedals/GoldTransparentOD.h"
+#include "dsp/circuits/pedals/OrangeDist.h"
 #include "dsp/circuits/pedals/PotTaper.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <iomanip>
@@ -500,6 +502,248 @@ void testGoldClipping() {
     report("Gold Transparent OD: germanium clipping, bounded output, silence", ok, m.str());
 }
 
+
+// ---------------------------------------------------------------------------
+// Orange Dist 1: the whole netlist as one complex nodal system. Q1, Q2, Q3 as hybrid-pi
+// at their own DC operating points (solved here from the netlist), op-amps as single-pole
+// VCVS, diodes as their zero-bias conductance, the JFET switches as their on-resistance.
+// ---------------------------------------------------------------------------
+using OD = dsp::circuits::pedals::OrangeDist;
+
+struct BjtOp { double ic, gm, rpi; };
+
+/// Emitter follower biased from 4.5 V through rBase, emitter resistor rE (Ebers-Moll, forward).
+BjtOp followerOp(double rBase, double rE) {
+    // Bisection on the emitter current: Vref - rBase*Ib - Vbe(Ic) - Ie*rE = 0.
+    double lo = 1.0e-7, hi = 1.0e-2;
+    for (int i = 0; i < 200; ++i) {
+        const double ie = 0.5 * (lo + hi);
+        const double ic = ie * OD::kBetaF / (OD::kBetaF + 1.0);
+        const double f = 4.5 - rBase * ie / (OD::kBetaF + 1.0) - OD::kVt * std::log(ic / OD::kIsQ + 1.0) - ie * rE;
+        (f > 0.0 ? lo : hi) = ie;
+    }
+    const double ic = 0.5 * (lo + hi) * OD::kBetaF / (OD::kBetaF + 1.0);
+    const double gm = ic / OD::kVt;
+    return {ic, gm, OD::kBetaF / gm};
+}
+
+/// Q2 DC point: collector-base feedback (R7 470k), R6 100k to ground, R8 10k, R9 22R.
+/// Returns {vB, vC, vE, Ic}. Bisection on Ic with the forward-active equations.
+std::array<double, 4> q2Dc() {
+    auto residual = [](double ic, double& vb, double& vc, double& ve) {
+        const double ib = ic / OD::kBetaF;
+        ve = (ic + ib) * 22.0;
+        vb = ve + OD::kVt * std::log(ic / OD::kIsQ + 1.0);
+        const double i7 = vb / 100000.0 + ib;      // R7 feeds R6 and the base
+        vc = vb + i7 * 470000.0;
+        return (9.0 - vc) / 10000.0 - i7 - ic;     // KCL at the collector
+    };
+    double lo = 1.0e-6, hi = 0.9e-3, vb = 0, vc = 0, ve = 0;
+    for (int i = 0; i < 200; ++i) {
+        const double ic = 0.5 * (lo + hi);
+        (residual(ic, vb, vc, ve) > 0.0 ? lo : hi) = ic;
+    }
+    const double ic = 0.5 * (lo + hi);
+    residual(ic, vb, vc, ve);
+    return {vb, vc, ve, ic};
+}
+
+cd orangeResponse(double f, double dist, double tone, double level, double rLeak, double rStop, double cIn) {
+    const cd s(0.0, 2.0 * kPi * f);
+    auto C = [&](double c) { return s * c; };
+    auto R = [](double r) { return cd(1.0 / r, 0.0); };
+    const double wt = 2.0 * kPi * 0.6e6, aol = 1.0e5, wp = wt / aol;
+    const cd A = aol * wp / (s + wp);
+    const BjtOp q1 = followerOp(470000.0, 10000.0);
+    const BjtOp q3 = followerOp(1.0e6, 10000.0);
+    const auto dc = q2Dc();
+    const double gm2 = dc[3] / OD::kVt, rpi2 = OD::kBetaF / gm2;
+    enum { IN, X, B1, E1, N2, N3, B, CC, E, P, Q, Y1, Y2, W, N8, M, D, A_, K, BB, W3, W2, S, G, E3, J, GR, NUM };
+    AcNet net(NUM);
+    net.add(IN, -1, 1000.0); net.rhs[IN] = 1000.0;
+    net.add(IN, X, R(1000.0)); net.add(X, B1, C(47.0e-9)); net.add(B1, -1, R(470000.0));
+    // Q1: r_pi B1-E1, gm*vbe from the collector (AC ground) into E1, R3.
+    net.add(B1, E1, R(q1.rpi)); net.add(E1, -1, R(10000.0));
+    net.at(E1, B1) -= q1.gm; net.at(E1, E1) += q1.gm;
+    net.add(E1, N2, C(0.47e-6)); net.add(N2, -1, R(100000.0));
+    net.add(N2, N3, R(OD::kRon)); net.add(N3, -1, R(1.0e6));
+    net.add(N3, B, C(47.0e-9));
+    // Q2 hybrid-pi with R9 in the emitter.
+    net.add(B, -1, R(100000.0)); net.add(B, CC, R(470000.0)); net.add(B, CC, C(250.0e-12));
+    net.add(B, E, R(rpi2)); net.add(E, -1, R(22.0)); net.add(CC, -1, R(10000.0));
+    net.at(CC, B) += gm2; net.at(CC, E) -= gm2; net.at(E, B) -= gm2; net.at(E, E) += gm2;
+    net.add(CC, P, C(68.0e-9)); net.add(P, -1, R(100000.0)); net.add(P, Q, R(47000.0));
+    net.opamp(Y1, Q, Y1, A);
+    const double ra = std::max(dist * 1.0e5, 1.0), rb = (1.0 - dist) * 1.0e5;
+    net.opamp(Y2, Y1, W, A);
+    net.add(Y2, W, R(ra)); net.add(Y2, W, C(100.0e-12));
+    net.add(W, N8, R(rb + 4700.0)); net.add(N8, -1, C(0.47e-6));
+    net.add(Y2, M, R(2200.0)); net.add(M, D, C(0.47e-6));
+    net.add(D, -1, C(10.0e-9)); net.add(D, -1, cd(2.0 * 2.52e-9 / (1.752 * 0.02585), 0.0));
+    net.add(D, A_, R(6800.0)); net.add(A_, -1, C(100.0e-9));
+    net.add(D, K, C(22.0e-9)); net.add(K, BB, R(2200.0)); net.add(BB, -1, R(6800.0));
+    net.add(A_, W3, R(std::max(tone * 2.0e4, 1.0))); net.add(W3, BB, R(std::max((1.0 - tone) * 2.0e4, 1.0)));
+    net.add(W3, W2, R(std::max((1.0 - level) * 1.0e5, 1.0))); net.add(W2, -1, R(std::max(level * 1.0e5, 1.0)));
+    net.add(W2, S, R(10000.0 + OD::kRon)); net.add(S, -1, R(1.0e6));
+    net.add(S, G, C(47.0e-9)); net.add(G, -1, R(1.0e6));
+    // Q3 follower, R22, C14, R23 and the amp input.
+    net.add(G, E3, R(q3.rpi)); net.add(E3, -1, R(10000.0));
+    net.at(E3, G) -= q3.gm; net.at(E3, E3) += q3.gm;
+    net.add(E3, J, 1.0 / (1000.0 + 1.0 / C(1.0e-6)));
+    net.add(J, -1, R(100000.0)); net.add(J, -1, R(rLeak));
+    if (cIn > 0.0) { net.add(J, GR, R(std::max(rStop, 1.0e-3))); net.add(GR, -1, C(cIn)); }
+    else net.add(GR, -1, R(1.0));
+    const auto v = net.solve();
+    return cIn > 0.0 ? v[GR] : v[J];
+}
+
+void testOrangeDcPoint() {
+    const auto dc = q2Dc();
+    OD p;
+    const auto m = p.getQ2DcPoint();
+    const double err = std::max({std::abs(m[0] - dc[0]), std::abs(m[1] - dc[1]), std::abs(m[2] - dc[2])});
+    const BjtOp q1 = followerOp(470000.0, 10000.0);
+    const double reErr = std::abs(p.getQ1Re() - 1.0 / q1.gm) / (1.0 / q1.gm);
+    std::ostringstream s;
+    s << std::fixed << std::setprecision(4) << "Q2 base " << m[0] << " V, collector " << m[1] << " V, emitter "
+      << m[2] << " V (netlist " << dc[0] << " / " << dc[1] << " / " << dc[2] << ", max diff " << err
+      << " V < 1 mV); Q1 re " << p.getQ1Re() << " ohm (" << 100.0 * reErr << " % off, < 0.5 %)";
+    report("Orange Dist 1: transistor operating points match the netlist", err < 1.0e-3 && reErr < 5.0e-3, s.str());
+}
+
+void testOrangeSmallSignal() {
+    const double fs = 192000.0;
+    double worst = 0.0;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(3);
+    struct Set { double dist, tone, level, rLeak, rStop, cIn; };
+    const Set sets[] = {{0.0, 0.5, 1.0, 1.0e6, 0.0, 0.0}, {0.5, 0.5, 1.0, 1.0e6, 0.0, 0.0},
+                        {1.0, 0.5, 1.0, 1.0e6, 0.0, 0.0}, {0.5, 0.0, 0.7, 1.0e6, 0.0, 0.0},
+                        {0.5, 1.0, 0.3, 1.0e6, 0.0, 0.0}, {0.3, 0.6, 1.0, 1.0e6, 0.0, 200.0e-12},
+                        {0.7, 0.4, 0.5, 1.0e6, 34000.0, 60.0e-12}};
+    double worstHf = 0.0;
+    for (const Set& st : sets) {
+        for (double fr : {60.0, 200.0, 1000.0, 3000.0, 10000.0}) {
+            OD p;
+            p.setLoadParameters(float(st.rLeak), float(st.rStop), float(st.cIn));
+            p.setDist(float(st.dist));
+            p.setTone(float(st.tone));
+            p.setLevel(float(st.level));
+            p.prepare(fs);
+            const double amp = 1.0e-6; // Q2 and the diodes stay linear at full DIST
+            const double g = measureGain([&](float x) { return p.processSample(x); }, fs, fr, amp, 96000);
+            const double fw = fs / kPi * std::tan(kPi * fr / fs);
+            const double ref = std::abs(orangeResponse(fw, st.dist, st.tone, st.level, st.rLeak, st.rStop, st.cIn));
+            const double err = std::abs(20.0 * std::log10(g / ref));
+            // 10 kHz sits below the closed-loop pole of IC1B (27 kHz at DIST max), where the
+            // shared op-amp model maps the pole exactly (exp(-aT)) instead of bilinearly like the
+            // reference; checked separately (0.007 dB at 768 kHz, so it is discretisation only).
+            if (fr > 5000.0) { worstHf = std::max(worstHf, err); continue; }
+            worst = std::max(worst, err);
+            if (st.cIn == 0.0 && st.tone == 0.5 && (fr == 200.0 || fr == 3000.0))
+                m << "d=" << st.dist << " " << fr << " Hz: " << 20.0 * std::log10(g) << " dB (ref "
+                  << 20.0 * std::log10(ref) << "); ";
+        }
+    }
+    m << "worst over 7 settings x 60 Hz .. 3 kHz " << worst << " dB (< 0.10); 10 kHz " << worstHf << " dB (< 0.15)";
+    report("Orange Dist 1: small-signal response matches the netlist", worst < 0.10 && worstHf < 0.15, m.str());
+}
+
+void testOrangeFigures() {
+    OD p;
+    p.setDist(1.0f);
+    const double gMax = p.getOpAmpGain();
+    p.setDist(0.0f);
+    const double gMin = p.getOpAmpGain();
+    // ElectroSmash: op-amp stage 1 .. 1 + 100k / 4k7 = 22.3; tone legs 234 Hz and 1063 Hz.
+    const double fLp = 1.0 / (2.0 * kPi * 6800.0 * 100.0e-9), fHp = 1.0 / (2.0 * kPi * 6800.0 * 22.0e-9);
+    // Tone at noon: the response dips between the two legs (ElectroSmash: mid scoop near 500 Hz).
+    // Tone network alone, driven at the clip node, TONE wiper loaded by LEVEL (full up).
+    double fMin = 0.0, gDip = 1.0e9;
+    for (double f = 100.0; f < 3000.0; f *= 1.02) {
+        const cd s(0.0, 2.0 * kPi * f);
+        enum { D, A_, K, BB, W3, NUM };
+        AcNet net(NUM);
+        net.add(D, -1, 1000.0); net.rhs[D] = 1000.0;
+        net.add(D, A_, 1.0 / 6800.0); net.add(A_, -1, s * 100.0e-9);
+        net.add(D, K, s * 22.0e-9); net.add(K, BB, 1.0 / 2200.0); net.add(BB, -1, 1.0 / 6800.0);
+        net.add(A_, W3, 1.0 / 10000.0); net.add(W3, BB, 1.0 / 10000.0); net.add(W3, -1, 1.0 / 100000.0);
+        const double g = std::abs(net.solve()[W3]);
+        if (g < gDip) { gDip = g; fMin = f; }
+    }
+    const bool ok = std::abs(gMax - (1.0 + 1.0e5 / 4700.0)) < 1.0e-3 && std::abs(gMin - 1.0) < 1.0e-3 &&
+                    std::abs(fLp - 234.0) < 1.0 && std::abs(fHp - 1063.0) < 2.0 && fMin > 300.0 && fMin < 900.0;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(2) << "op-amp gain " << gMin << " .. " << gMax << " (1 .. 22.28); tone legs "
+      << fLp << " / " << fHp << " Hz; scoop minimum at " << fMin << " Hz (300 .. 900)";
+    report("Orange Dist 1: gain range and tone figures from the analysis", ok, m.str());
+}
+
+void testOrangeConvergence() {
+    // Codex review on #127: every Q2 solve must converge, also for hot inputs at full DIST.
+    const double fs = 192000.0;
+    long long failed = 0, retried = 0, samples = 0;
+    std::ostringstream m;
+    for (double amp : {0.1, 0.5, 1.0, 2.0}) {
+        for (double fr : {100.0, 1000.0, 5000.0}) {
+            OD p;
+            p.setDist(1.0f);
+            p.setLevel(1.0f);
+            p.prepare(fs);
+            for (int i = 0; i < 48000; ++i) (void)p.processSample(static_cast<float>(amp * std::sin(2.0 * kPi * fr * i / fs)));
+            failed += p.getFailedSolves();
+            retried += p.getRetriedSolves();
+            samples += 48000;
+        }
+    }
+    m << "non-converged Q2 solves " << failed << " of " << samples << " (0); retried from the DC point " << retried;
+    report("Orange Dist 1: the transistor network converges at every sample", failed == 0, m.str());
+}
+
+void testOrangeClipping() {
+    const double fs = 192000.0;
+    OD p;
+    p.setDist(1.0f);
+    p.setTone(0.5f);
+    p.setLevel(1.0f);
+    p.prepare(fs);
+    double pk = 0.0, nk = 0.0;
+    bool finite = true;
+    for (int i = 0; i < 96000; ++i) {
+        const float y = p.processSample(static_cast<float>(0.5 * std::sin(2.0 * kPi * 220.0 * i / fs)));
+        finite = finite && std::isfinite(y);
+        if (i > 48000) { pk = std::max(pk, double(y)); nk = std::min(nk, double(y)); }
+    }
+    // Clip node limited by the 1N4148 pair (0.5 .. 0.8 V), the tone network loses at least
+    // 6 dB at noon: the output must stay well inside +-0.8 V and still be audible.
+    const bool bounded = finite && pk < 0.8 && nk > -0.8 && pk > 0.05 && nk < -0.05;
+    OD q;
+    q.setDist(1.0f);
+    q.setLevel(1.0f);
+    q.prepare(fs);
+    const double gSmall = measureGain([&](float x) { return q.processSample(x); }, fs, 1000.0, 1.0e-5, 96000);
+    q.reset();
+    const double gLarge = measureGain([&](float x) { return q.processSample(x); }, fs, 1000.0, 0.5, 96000);
+    const double compDb = 20.0 * std::log10(gSmall / gLarge);
+    for (int i = 0; i < 4800; ++i) (void)q.processSample(static_cast<float>(0.5 * std::sin(2.0 * kPi * 440.0 * i / fs)));
+    double tail = 0.0;
+    for (int i = 0; i < 192000; ++i) {
+        const float y = q.processSample(0.0f);
+        if (i > 144000) tail = std::max(tail, std::abs(double(y)));
+    }
+    OD z;
+    z.setLevel(0.0f);
+    z.prepare(fs);
+    double zmax = 0.0;
+    for (int i = 0; i < 9600; ++i) zmax = std::max(zmax, std::abs(double(z.processSample(static_cast<float>(0.5 * std::sin(2.0 * kPi * 440.0 * i / fs))))));
+    const bool ok = bounded && compDb > 40.0 && tail < 1.0e-4 && zmax == 0.0;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(3) << "0.5 V 220 Hz peaks +" << pk << " / " << nk << " V (inside +-0.8);"
+      << " compression 10 uV -> 0.5 V at 1 kHz " << compDb << " dB (> 40); tail 0.75-1 s after the burst "
+      << tail << " V; LEVEL 0 max " << zmax;
+    report("Orange Dist 1: hard clipping, bounded output, silence", ok, m.str());
+}
+
 } // namespace
 
 int main() {
@@ -514,6 +758,11 @@ int main() {
     testGoldGainStage();
     testGoldSmallSignal();
     testGoldClipping();
+    testOrangeDcPoint();
+    testOrangeFigures();
+    testOrangeSmallSignal();
+    testOrangeClipping();
+    testOrangeConvergence();
     std::cout << "\nOP-AMP PEDALS: " << g_passed << " passed, " << g_failed << " failed\n";
     return g_failed == 0 ? 0 : 1;
 }
