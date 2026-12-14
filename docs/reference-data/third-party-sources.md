@@ -36,6 +36,10 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `tungsol5881/capacitance/page1.png` | render of page 1 of `tung-sol-6l6-6l6g.pdf` | 162030 | `40872f5b7ad4cc14dace4cf4853b16317733017b64e2540c670ed002fe0b47a3` |
 | `tungsol5881/capacitance/tung-sol-capacitance-definitions-page19.pdf` | page 19 of https://w140.com/tekwiki/images/8/85/Technical_Data_of_Tung-Sol_Electron_Tubes_%281948%29.pdf | 30418 | `e0154fc2ffa8290768a35dbfaecb70be7b44fbeb61651667e03dfccdbc14344e` |
 | `tungsol5881/capacitance/manual-symbols-19.png` | render of that page 19 | 122512 | `83155af1f84e4a58160d688a816873b36d3f7c698f1119969a9f021c57afa2b8` |
+| `tweed-1x8-cabinet/p8r.html` | https://www.jensentone.com/vintage-alnico/p8r | 79143 | `d61fc9ddef4dbfcdb76a97dbafbaeba4dc9c2b18f9539211c7aff0ede48cdfcf` |
+| `tweed-1x8-cabinet/p8r-chart.html` | https://www.jensentone.com/frequency-response-chart/44/0 | 52152 | `8083125835136342ae6a4c9d1a3cb3c7751120dcb16bc0aae97f782ff7c6c75d` |
+| `tweed-1x8/5f1-schematic.png` | https://robrobinette.com/images/Guitar/HowAmpsWork/5F1_Schematic_Fender.png (factory drawing "Model 5F1") | 203078 | `4834837e1d051e6cfefcc9cbe728168c6f8c2292a994987db1abb7fd9653ce6b` |
+| `tweed-1x8/1750C.pdf` | https://www.hammfg.com/files/parts/pdf/1750C.pdf | 832793 | `0b746ca926ba47aa5b82a00faa2bf93660784341757e5d95ce85e77009fa990c` |
 
 The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
 `tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the
