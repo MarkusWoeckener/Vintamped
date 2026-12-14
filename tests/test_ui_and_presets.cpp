@@ -294,7 +294,7 @@ void testNeutralNamesKeepSavedState() {
     const juce::StringArray marks{"Fender", "Marshall", "Vox", "VOX", "Bassman", "Deluxe", "JCM", "JTM", "AC30", // trademark-check: allow
                                   "Bluesbreaker", "TS9", "Screamer", "SD1", "SD-1", "Fuzz Face", "FuzzFace", // trademark-check: allow
                                   "Rangemaster", "Greenback", "Vintage30", "Celestion", "Jensen", "Accutronics", "AKG", // trademark-check: allow
-                                  "MXR", "Distortion+", "ProCo", "RAT", "Klon", "Centaur"}; // trademark-check: allow
+                                  "MXR", "Distortion+", "ProCo", "RAT", "Klon", "Centaur", "Boss", "DS-1", "DS1"}; // trademark-check: allow
     juce::String visible;
     for (auto* p : processor->getParameters()) {
         visible << p->getName(256) << "\n";
@@ -599,6 +599,15 @@ void testContextualLabelsAndStyling() {
                  editor->getToneKnobLabel() == "-" &&
                  editor->getLevelKnobLabel() == "OUTPUT" &&
                  !editor->getPedalToneSlider().isVisible(),
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // Orange Dist 1: DIST / TONE / LEVEL
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::OrangeDist));
+    reportResult("Orange Dist 1 Contextual Labels",
+                 editor->getDriveKnobLabel() == "DIST" &&
+                 editor->getToneKnobLabel() == "TONE" &&
+                 editor->getLevelKnobLabel() == "LEVEL" &&
+                 editor->getPedalToneSlider().isVisible(),
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
     // Gold Transparent OD: GAIN / TREBLE / OUTPUT
