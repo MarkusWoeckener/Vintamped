@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains eight amps, ten pedals, nine cabinets and the spring reverb of the
+Vintamped contains eight amps, eleven pedals, nine cabinets and the spring reverb of the
 Blackface '65. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -31,6 +31,7 @@ to identify the source circuit.
 | Gold Transparent OD | Klon Centaur | - |
 | Orange Dist 1 | Boss DS-1 (NJM2904 revision) | - |
 | Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966, OC81D) | - |
+| Sustain Fuzz | Electro-Harmonix Big Muff Pi ('77 "V3", '73 "Ram's Head") | - |
 
 ## Amp selection in the plugin
 
@@ -376,11 +377,48 @@ millivolts of input the pair clips. As for the Round Fuzz, the guitar is an 8.2k
 15 kHz low-pass after the output tap stands for the transistors' transit frequency and
 collector-base capacitance.
 
+## Sustain Fuzz (after the Big Muff Pi schematics)
+
+Four-transistor fuzz in two factory versions with the same circuit (VERSION switch on the pedal):
+
+- '77 (default): the 1976-77 "V3" as drawn by ElectroSmash
+  (https://electrosmash.com/posts/big-muff-pi-analysis/, "Big Muff Pi Version3 Schematic").
+- '73: the 1973 "Ram's Head" unit 73#18 as traced by Kit Rae
+  (https://www.bigmuffpage.com, "Version 2 Big Muff - Ram's Head 73#18").
+
+Both drawings use the same designators; values are given as '77 / '73. Supply 9 V.
+
+- Input booster Q4: R2 39k / 33k and C1 1u / 100n into the base, R14 47k / 100k base to
+  ground, R9 470k || C10 470p from collector to base, R13 10k / 12k to 9 V, R22 100 ohm emitter.
+  Operating point: collector 7.15 V / 4.62 V.
+- SUSTAIN 100k linear: C4 1u / 100n from the Q4 collector to the top of the track, the other end
+  to ground through R23 1k / 820 ohm; the wiper feeds C5 100n / 150n and R19 10k / 7.5k.
+- Two clipping stages Q3 and Q2: R20 / R16 100k base to ground, R17 / R15 470k || C12 / C11 470p
+  from collector to base, C6 / C7 1u / 100n in series with an anti-parallel 1N914 pair
+  (D3/D4, D1/D2) from collector to base, R18 / R11 10k / 12k to 9 V, R21 / R10 150 / 100 ohm
+  emitter. C13 100n and R12 10k / 7.5k couple the two stages.
+- TONE 100k linear between the high-pass C9 4n + R5 22k / 33k (clockwise, treble) and the
+  low-pass R8 39k / 33k + C8 10n (counter-clockwise, bass); the wiper feeds C3 100n.
+- Output booster Q1: R7 430k / 390k from 9 V and R3 100k to ground on the base, R6 15k / 12k
+  collector, R4 3.3k emitter; C2 100n to VOLUME 100k linear.
+
+The transistors are Ebers-Moll (Is 1e-14 A, reverse beta 5). The drawings give no gain:
+forward beta 300 for the BC239 of the '77 (middle of its B group), 200 for the FS36999
+(2N5133 family) of the '73. The diodes use the 1N4148 data of the other pedals.
+
+The whole pedal and the amp's input network are one circuit of resistors and capacitors
+(trapezoidal) with ten nonlinear ports: base-emitter and base-collector of the four transistors
+and the two diode pairs. The linear part is reduced to those ports when a pot moves, and every
+sample solves the ten port voltages by Newton's method with SPICE junction limiting. A junction
+whose exponential is negligible (reverse-biased) drops out of the elimination, and once the steps
+are below 0.1 mV the factored Jacobian of the previous iteration is reused.
+
 ## Pedal-to-amp coupling
 
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
 Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD and Brit Fuzz MkII from their volume, OUTPUT, LEVEL or BOOST
-pot position, Orange Dist 1 from its output follower and R22 (1.1 k). Pedals that load their own output solve against the amp's input network (grid
+pot position, Orange Dist 1 from its output follower and R22 (1.1 k), Sustain Fuzz from R6 and its VOLUME
+pot position. Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
 Thevenin source enters the original jack and grid network of V1 directly. For the others
 RigManager applies

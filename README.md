@@ -105,7 +105,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Blackface '65 1x10** | AA1164, one channel, two inputs, spring reverb, bias-vary tremolo, REVERB and VIBRATO pedals | 2x 6V6GT fixed bias, 5U4GB supply | Blackface 1x10 |
 | **Blackface '65 2x12** | AB763 2x12, two channels with BRIGHT and MIDDLE, spring reverb, opto vibrato, REVERB and VIBRATO pedals | 4x 6L6GC fixed bias, silicon rectifier and choke | Blackface 2x12 |
 
-Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Orange Dist 1, Brit Fuzz MkII. The original circuits that were studied are listed
+Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Orange Dist 1, Brit Fuzz MkII, Sustain Fuzz ('77 or '73). The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
 
 ---
@@ -245,6 +245,7 @@ names appear here only to describe which circuit was studied (see the
 | Gold Transparent OD | Klon Centaur |
 | Orange Dist 1 | Boss DS-1 |
 | Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966) |
+| Sustain Fuzz | Electro-Harmonix Big Muff Pi |
 | Cabinet Blackface 1x12 | 1x12 with Jensen C12N |
 | Cabinet Tweed 4x10 | 4x10 with Jensen P10Q |
 | Cabinet Brit 25W 4x12 | 4x12 with Celestion G12M "Greenback" |
