@@ -1690,8 +1690,7 @@ private:
         return p == PedalType::RoundFuzzGe || p == PedalType::YellowAsymOD || p == PedalType::GreenOD9 ||
                p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist ||
                p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
-               p == PedalType::BritFuzzMk2;
-               p == PedalType::SustainFuzz;
+               p == PedalType::BritFuzzMk2 || p == PedalType::SustainFuzz;
     }
 
     inline void updateInputCoupling() noexcept {
