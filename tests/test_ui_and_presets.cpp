@@ -177,8 +177,8 @@ void testAmpSelectionWithoutCustom() {
     auto processor = std::make_unique<VintampedAudioProcessor>();
     auto& apvts = processor->getAPVTS();
     auto* rig = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("rig_preset"));
-    reportResult("Rig selector lists the 6 original amps, no Custom",
-                 rig != nullptr && rig->choices.size() == plugin_amp::kNumAmps && plugin_amp::kNumAmps == 7 &&
+    reportResult("Rig selector lists the original amps, no Custom",
+                 rig != nullptr && rig->choices.size() == plugin_amp::kNumAmps && plugin_amp::kNumAmps == 8 &&
                  !rig->choices.contains("Custom"));
     reportResult("No separate preamp / power amp selectors",
                  apvts.getParameter("preamp_type") == nullptr && apvts.getParameter("poweramp_type") == nullptr);
@@ -787,7 +787,7 @@ void testAmpChangeKeepsPedal() {
                val("pedal_ts9_mod") == 1.0f && val("pedal_bb_version") == 1.0f;
     };
     using RP = dsp::circuits::RigPreset;
-    for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62, RP::ClassA15EF86}) {
+    for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62, RP::ClassA15EF86, RP::Tweed57_1x12}) {
         set("gain", 0.11f);
         set("rig_preset", static_cast<float>(amp));
         step(); step();

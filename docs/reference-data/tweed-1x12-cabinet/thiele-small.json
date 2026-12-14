@@ -1,0 +1,16 @@
+{
+  "source": "https://www.jensentone.com/vintage-alnico/p12r (retrieved 2026-12-14)",
+  "impedance_ohm": 8,
+  "Re_ohm": 6.05,
+  "Fs_hz": 80,
+  "Qms": 13.07,
+  "Qes": 2.67,
+  "Qts": 2.1,
+  "Mms_g": 25.2,
+  "Cms_um_per_N": 157,
+  "Bl_Tm": 5.53,
+  "Vas_l": 54,
+  "Le_mH_at_1kHz": 0.5,
+  "sensitivity_dB_1W_1m": 93.7,
+  "rated_power_W": 25
+}

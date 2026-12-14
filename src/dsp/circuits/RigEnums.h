@@ -14,6 +14,7 @@ enum class RigPreset {
     BritLeadHighGain,
     Tweed58_1x8,      // after the 5F1 schematic (#108)
     ClassA15EF86,    // appended: preserve the saved indices of the amps above
+    Tweed57_1x12,     // after the 5E3 drawing (#105)
     Custom
 };
 
@@ -43,7 +44,8 @@ enum class PreampType {
     BritLead2203,
     BritLead = BritLead2203,
     Tweed5F1,          // V1a/V1b of the 1x8 combo; always solved with its own output stage
-    ClassA15EF86     // complete Class-A 15 Normal channel lives in PowerampClassA15
+    ClassA15EF86,     // complete Class-A 15 Normal channel lives in PowerampClassA15
+    Tweed5E3          // complete 5E3 path (preamp, tone, PI) lives in Tweed5E3Amplifier
 };
 
 /**
@@ -60,7 +62,8 @@ enum class PowerampType {
     EL34_100W,       // Marshall JCM800 2203 (4x EL34, 1.75k OT)
     EL34_50W,        // Marshall JCM800 2204 (2x EL34, 3.2k OT), JCM800 reference (#24)
     SingleEnded6V6,   // 5F1: one 6V6GT, cathode bias, single-ended OT (#108)
-    EL84_15W_ClassA15 // Vox AC15 (2x EL84, EF86 Normal channel, OA/031)
+    EL84_15W_ClassA15, // Vox AC15 (2x EL84, EF86 Normal channel, OA/031)
+    PushPull6V6_5E3    // 5E3: 2x 6V6GT, common cathode bias, no feedback (#105)
 };
 
 /**
@@ -74,7 +77,8 @@ enum class CabType {
     Brit60W4x12,
     OpenBackAlnico2x12, // appended: preserve existing saved cabinet IDs
     Tweed1x8,            // appended (#108): Jensen P8R proxy
-    BlueAlnico1x12      // appended: one Celestion Blue (Class-A 15 combo)
+    BlueAlnico1x12,     // appended: one Celestion Blue (Class-A 15 combo)
+    Tweed1x12           // appended (#105): Jensen P12R proxy
 };
 
 /**
@@ -161,6 +165,15 @@ struct PresetConfig {
                 .preamp = PreampType::ClassA15EF86,
                 .poweramp = PowerampType::EL84_15W_ClassA15,
                 .cab = CabType::BlueAlnico1x12,
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
+            };
+        case RigPreset::Tweed57_1x12:
+            return {
+                .pedal = PedalType::None,
+                .preamp = PreampType::Tweed5E3,
+                .poweramp = PowerampType::PushPull6V6_5E3,
+                .cab = CabType::Tweed1x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };

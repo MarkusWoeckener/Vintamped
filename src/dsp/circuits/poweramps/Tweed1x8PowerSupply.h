@@ -33,15 +33,18 @@ namespace dsp::circuits::poweramps {
 // caller (previous sample, see Tweed1x8Amplifier).
 class Tweed1x8PowerSupply {
 public:
+    // Defaults: the 5F1 values above. The 5E3 Deluxe has the same topology with its own
+    // values (Tweed5E3Amplifier::supplyParameters()).
     struct Parameters {
         double mainsRms = 117.0, mainsHz = 60.0, highVoltageRms = 325.0;
         double windingResistance = 245.0;  // per half winding, fitted to B+1 = 360 V (see header)
+        double referenceMainsRms = 117.0;  // mains voltage at which highVoltageRms applies
+        double reservoir = 16.0e-6, screenCap = 8.0e-6, preampCap = 8.0e-6;
+        double r12 = 10.0e3, r23 = 22.0e3;
     };
     struct Loads { double plate = 0, screen = 0, preamp = 0; };
     struct Rails { double plate = 0, screen = 0, preamp = 0; };
 
-    static constexpr double kReservoir = 16.0e-6, kScreenCap = 8.0e-6, kPreampCap = 8.0e-6;
-    static constexpr double kR12 = 10.0e3, kR23 = 22.0e3;
     // 5Y3GT: 50 V at 125 mA  ->  k = 0.125 / 50^1.5
     static constexpr double k5Y3 = 0.125 / 353.55339059327378;
 
@@ -81,7 +84,7 @@ public:
     }
 
     Rails processSample(const Loads& load) noexcept {
-        const double gA = 2.0 * rate_ * kReservoir, gB = 2.0 * rate_ * kScreenCap, gC = 2.0 * rate_ * kPreampCap;
+        const double gA = 2.0 * rate_ * params_.reservoir, gB = 2.0 * rate_ * params_.screenCap, gC = 2.0 * rate_ * params_.preampCap;
         const double hA = gA * v_[0] + i_[0], hB = gB * v_[1] + i_[1], hC = gC * v_[2] + i_[2];
         // Ladder for given A:  B: (gB + g1 + g2) B - g2 C = hB - Is + g1 A
         //                      C: -g2 B + (gC + g2) C = hC - Ip
@@ -89,8 +92,8 @@ public:
         const double bBase = (rb * m11_ - m01_ * rc) / det_, cBase = (m00_ * rc - m01_ * rb) / det_;
         const double bSlope = slopeB_, cSlope = slopeC_;
         // Node A: gA A - hA + g1 (A - B(A)) + Iplate - Irect(A) = 0
-        const double g1 = 1.0 / kR12;
-        const double pk = params_.highVoltageRms * std::sqrt(2.0) * params_.mainsRms / 117.0;
+        const double g1 = 1.0 / params_.r12;
+        const double pk = params_.highVoltageRms * std::sqrt(2.0) * params_.mainsRms / params_.referenceMainsRms;
         const double ac = pk * sinNext_;
         double a = trial_[0], lo = -1.0e4, hi = 1.0e4;
         rectifier_ = 0.0;
@@ -134,8 +137,8 @@ private:
     void syncMains() noexcept { sinNext_ = std::sin(phase_ + dPhase_); cosNext_ = std::cos(phase_ + dPhase_); }
     void build() noexcept {
         dPhase_ = 2.0 * std::numbers::pi * params_.mainsHz / rate_;
-        const double gB = 2.0 * rate_ * kScreenCap, gC = 2.0 * rate_ * kPreampCap;
-        const double g1 = 1.0 / kR12, g2 = 1.0 / kR23;
+        const double gB = 2.0 * rate_ * params_.screenCap, gC = 2.0 * rate_ * params_.preampCap;
+        const double g1 = 1.0 / params_.r12, g2 = 1.0 / params_.r23;
         m00_ = gB + g1 + g2; m01_ = -g2; m11_ = gC + g2;
         det_ = m00_ * m11_ - m01_ * m01_;
         slopeB_ = g1 * m11_ / det_;

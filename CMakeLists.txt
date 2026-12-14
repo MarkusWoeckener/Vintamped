@@ -367,6 +367,18 @@ if(NOT MSVC)
     target_compile_options(class_a15_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+add_executable(tweed_5e3_tests
+    tests/test_tweed_5e3.cpp
+)
+target_include_directories(tweed_5e3_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(tweed_5e3_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(tweed_5e3_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

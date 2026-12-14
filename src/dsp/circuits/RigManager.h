@@ -23,6 +23,7 @@
 #include "dsp/circuits/TweedAmplifier.h"
 #include "dsp/circuits/AB763Amplifier.h"
 #include "dsp/circuits/Tweed1x8Amplifier.h"
+#include "dsp/circuits/Tweed5E3Amplifier.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
 #include "dsp/circuits/poweramps/PowerampEL34_2204.h"
@@ -153,6 +154,10 @@ public:
     bool isCompleteTweed1x8()const noexcept {return preampType_==PreampType::Tweed5F1;}
     const Tweed1x8Amplifier& getTweed1x8Amplifier()const noexcept{return tweed1x8Amplifier_;}
     Tweed1x8Amplifier& getTweed1x8AmplifierMutable()noexcept{return tweed1x8Amplifier_;}
+    // The 1x12 combo (5E3): preamp, tone, PI, output stage and supply are one fixed circuit.
+    bool isCompleteTweed5E3()const noexcept {return preampType_==PreampType::Tweed5E3;}
+    const Tweed5E3Amplifier& getTweed5E3Amplifier()const noexcept{return tweed5E3Amplifier_;}
+    Tweed5E3Amplifier& getTweed5E3AmplifierMutable()noexcept{return tweed5E3Amplifier_;}
 
     [[nodiscard]] inline float getCouplingB0() const noexcept { return couplingB0_; }
     [[nodiscard]] inline float reviewCouplingB0() const noexcept { return getCouplingB0(); }
@@ -197,6 +202,7 @@ public:
         tweedAmplifier_.prepare(ampRate);
         ab763Amplifier_.prepare(ampRate);
         tweed1x8Amplifier_.prepare(ampRate);
+        tweed5E3Amplifier_.prepare(ampRate);
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
         powerampEL34_2204_.prepare(ampRate);
@@ -274,6 +280,7 @@ public:
         // Settles the AB763 supply and re-solves the preamp/PI quiescent points at its rails.
         ab763Amplifier_.reset(preampBlackface_);
         tweed1x8Amplifier_.reset();
+        tweed5E3Amplifier_.reset();
         poweramp6V6_.reset();
         powerampEL34_.reset();
         powerampEL34_2204_.reset();
@@ -412,6 +419,8 @@ public:
             // The 1x8 solve returns the speaker terminal voltage (voice coil and back-EMF inside).
             case PowerampType::SingleEnded6V6: return isCompleteTweed1x8()?0.f:poweramp6V6_.getLoadImpedance();
             case PowerampType::EL84_15W_ClassA15: return classA15_.getLoadImpedance();
+            // The 5E3 solve returns the speaker terminal voltage (voice coil and back-EMF inside).
+            case PowerampType::PushPull6V6_5E3: return 0.f;
         }
         return 0.40f;
     }
@@ -495,6 +504,15 @@ public:
                 coneBreakup_.setAmount(0.f);
                 break;
             }
+            case CabType::Tweed1x12: {
+                // Jensen P12R 8 ohm T/S (docs/reference-data/tweed-1x12-cabinet): Re 6.05,
+                // Le 0.5 mH, Bl 5.53, Mms 25.2 g, Rms = 2 pi Fs Mms / Qms (80 Hz, 13.07),
+                // Kms = 1 / Cms (157 um/N).
+                speaker_.setParameters({6.05f,.0005f,5.53f,.0252f,.96915f,6369.4268f,
+                    0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+                coneBreakup_.setAmount(0.f);
+                break;
+            }
             case CabType::BlueAlnico1x12: {
                 // One 15-ohm Alnico driver: the single-driver values behind the
                 // OpenBackAlnico2x12 pair (Re 11.8, Le 0.8 mH, Bl 10, mass/damping/
@@ -519,6 +537,8 @@ public:
                                           static_cast<double>(speaker_.getParameters().Le0));
         classA15_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
                                  static_cast<double>(speaker_.getParameters().Le0));
+        tweed5E3Amplifier_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
+                                          static_cast<double>(speaker_.getParameters().Le0));
         generateAndLoadCabinetIR(cab);
     }
 
@@ -565,6 +585,7 @@ public:
             case CabType::OpenBackAlnico2x12: return {99.094033130592209, 2}; // Celestion Blue
             case CabType::Tweed1x8:              return {convolver::driver_data::tweed1x8P8RReferenceDb, 1}; // Jensen P8R
             case CabType::BlueAlnico1x12:     return {99.094033130592209, 1}; // Celestion Blue (AC15)
+            case CabType::Tweed1x12:          return {convolver::driver_data::tweed1x12P12RReferenceDb, 1}; // Jensen P12R
         }
         return {kAcousticReferenceDb, 1};
     }
@@ -651,6 +672,7 @@ public:
         if(channel==inputChannel_) return;
         inputChannel_=channel;
         preampTweed_.setInputChannel(channel); preampBritKT66_.setInputChannel(channel); preampBlackface_.setInputChannel(channel);
+        tweed5E3Amplifier_.setInputJack(channel);
         updateInputCoupling();
     }
     // Brit Lead preamp supply nodes follow the MODEL switch (2204 / 2203 voltage table).
@@ -750,6 +772,7 @@ public:
             case RigPreset::BritLeadHighGain: return 0.0f;
             case RigPreset::Tweed58_1x8:      return 26.8f;
             case RigPreset::ClassA15EF86:     return 11.4f;
+            case RigPreset::Tweed57_1x12:     return 15.2f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;
@@ -814,6 +837,10 @@ public:
             case PreampType::ClassA15EF86:
                 // R7 1M across input 1; the 68k || 68k grid feed is in ClassA15Network.
                 return { 1000000.0f, 0.0f, 200.0e-12f };
+            case PreampType::Tweed5E3:
+                // As the Bassman: high 1M, Y cable 500k, low 68k + 68k (136k). The 68k grid
+                // feed and the V1 grid capacitances are in Tweed5E3Network.
+                return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 0.0f, 200.0e-12f };
         }
         return { 1000000.0f, 34000.0f, 200.0e-12f };
     }
@@ -901,6 +928,9 @@ public:
         }else if(isCompleteTweed1x8()){
             // INPUT 2 is the 68k/68k divider (V/2, Thevenin 34k as the stopper), as the AB763.
             vPoweramp=tweed1x8Amplifier_.processSample(inputChannel_>=3 ? 0.5f*vGrid : vGrid,backEMF);
+        }else if(isCompleteTweed5E3()){
+            // The jack voltage; jack routing and the 68k dividers are in Tweed5E3Network.
+            vPoweramp=tweed5E3Amplifier_.processSample(vGrid,backEMF);
         }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;
@@ -934,6 +964,8 @@ public:
             case PreampType::ClassA15EF86:
                 vPreamp = vGrid; // the input jack: the whole channel is solved in PowerampClassA15
                 break;
+            case PreampType::Tweed5E3:
+                break; // always the complete 1x12 path (isCompleteTweed5E3)
         }
 
         // DC Blocker after Preamp Stage
@@ -975,6 +1007,11 @@ public:
                 break;
             case PowerampType::EL84_15W_ClassA15:
                 vPoweramp = classA15_.processSample(vPreamp, backEMF);
+                break;
+            case PowerampType::PushPull6V6_5E3:
+                // Only reachable with another preamp (not a factory rig): its own network
+                // is the whole 5E3, so the jack voltage goes in.
+                vPoweramp = tweed5E3Amplifier_.processSample(vGrid, backEMF);
                 break;
         }
 
@@ -1462,6 +1499,7 @@ private:
     TweedAmplifier tweedAmplifier_;
     AB763Amplifier ab763Amplifier_;
     Tweed1x8Amplifier tweed1x8Amplifier_;
+    Tweed5E3Amplifier tweed5E3Amplifier_;
     poweramps::Poweramp6V6 poweramp6V6_;
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL34_2204 powerampEL34_2204_;
@@ -1473,13 +1511,13 @@ private:
     size_t openBackAlnicoCabLength_=0;
     std::array<float,convolver::Tweed4x10Cabinet::capacity> tweed4x10CabIR_{};
     size_t tweed4x10CabLength_=0;
-    static constexpr std::array<CabType,6> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8,CabType::BlueAlnico1x12};
-    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,6> driverProxyCabIR_{};
-    std::array<size_t,6> driverProxyCabLength_{};
+    static constexpr std::array<CabType,7> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8,CabType::BlueAlnico1x12,CabType::Tweed1x12};
+    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,7> driverProxyCabIR_{};
+    std::array<size_t,7> driverProxyCabLength_{};
     bool builtinCab_=false;
     // cabAcousticGain per CabType, evaluated once (std::pow is not constexpr).
-    inline static const std::array<float, 8> cabGain_ = [] {
-        std::array<float, 8> g{};
+    inline static const std::array<float, 9> cabGain_ = [] {
+        std::array<float, 9> g{};
         for (std::size_t i = 0; i < g.size(); ++i) g[i] = cabAcousticGain(static_cast<CabType>(i));
         return g;
     }();
@@ -1669,7 +1707,7 @@ private:
         updateInputCoupling();
     }
 
-    inline void applyNormalVolume(float val) noexcept { preampTweed_.setNormalVolume(val); preampBritKT66_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); }
+    inline void applyNormalVolume(float val) noexcept { preampTweed_.setNormalVolume(val); preampBritKT66_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); tweed5E3Amplifier_.setNormalVolume(val); }
 
     inline void applyGain(float val) noexcept {
         switch (preampType_) {
@@ -1680,6 +1718,7 @@ private:
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setGain(val); break;
             case PreampType::Tweed5F1:          tweed1x8Amplifier_.setVolume(val); break; // the only control
             case PreampType::ClassA15EF86:        classA15_.setVolume(val); break; // VR1
+            case PreampType::Tweed5E3:            tweed5E3Amplifier_.setBrightVolume(val); break; // Bright volume
         }
     }
 
@@ -1692,6 +1731,7 @@ private:
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setBass(val); break;
             case PreampType::Tweed5F1:          break; // no tone controls in the original
             case PreampType::ClassA15EF86:        break; // no Bass control on the Normal channel
+            case PreampType::Tweed5E3:            break; // one Tone control only
         }
     }
 
@@ -1706,6 +1746,7 @@ private:
             case PreampType::Tweed5F1:          break;
             // Same for the Class-A 15: its Cut (VR3) is on the Middle slot.
             case PreampType::ClassA15EF86:        classA15_.setCut(val); break;
+            case PreampType::Tweed5E3:            break;
         }
     }
 
@@ -1718,6 +1759,7 @@ private:
             case PreampType::ClassA30ToneUnit:    preampClassA30_.setTreble(val); break;
             case PreampType::Tweed5F1:          break;
             case PreampType::ClassA15EF86:        break; // no Treble control on the Normal channel
+            case PreampType::Tweed5E3:            tweed5E3Amplifier_.setTone(val); break; // TONE
         }
     }
 
@@ -1734,6 +1776,7 @@ private:
                 if (preampType_ != PreampType::ClassA30ToneUnit) powerampEL84_.setCut(1.0f - val);
                 break;
             case PowerampType::EL84_15W_ClassA15: break; // no presence control
+            case PowerampType::PushPull6V6_5E3: break;
         }
     }
 
@@ -1747,7 +1790,7 @@ private:
         if (preampType_ == PreampType::Tweed5F6A || preampType_ == PreampType::BritKT66 ||
             preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::ClassA30ToneUnit ||
             preampType_ == PreampType::Tweed5F1 ||
-            preampType_ == PreampType::ClassA15EF86)
+            preampType_ == PreampType::ClassA15EF86 || preampType_ == PreampType::Tweed5E3)
             val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::BritLead) {
             preampBritLead_.setMasterVolume(val);
@@ -1769,6 +1812,7 @@ private:
                 case PowerampType::EL84_30W:  powerampEL84_.setMaster(val); break;
                 case PowerampType::SingleEnded6V6: poweramp6V6_.setMaster(val); break;
                 case PowerampType::EL84_15W_ClassA15: break; // no master in the original
+                case PowerampType::PushPull6V6_5E3: break;
             }
         }
     }
