@@ -32,7 +32,8 @@ enum class PedalType {
     PlusDist,         // after the MXR Distortion+ (#112); appended: saved pedal IDs stay
     BlackOpDist,      // after the ProCo RAT (#109)
     GoldTransparentOD, // after the Klon Centaur (#113)
-    OrangeDist         // Orange Dist 1, after the Boss DS-1 (#111)
+    OrangeDist,        // Orange Dist 1, after the Boss DS-1 (#111)
+    BritFuzzMk2        // after the Sola Sound Tone Bender MkII 1966 (#114)
 };
 
 /**
