@@ -44,8 +44,16 @@ def build(p):
     rn, rc, depth = p["r_neck"], p["r_cone"], p["depth"]
     pts = []; mats = []
     ncone = p.get("ncone", 40)
+    hr = p.get("rib_h", 0.0); nrib = p.get("rib_n", 13); r0r = p.get("rib_r0", 0.028); r1r = p.get("rib_r1", rc - 0.004)
+    if hr > 0: ncone = max(ncone, 10 * nrib + 20)
+    L = np.hypot(rc - rn, depth); ca, sa = (rc - rn) / L, depth / L     # generator direction (r, z)
     for i in range(ncone + 1):
-        x = i / ncone; pts.append((rn + (rc - rn) * x, -depth * (1 - x)))
+        x = i / ncone; r = rn + (rc - rn) * x; z = -depth * (1 - x)
+        if hr > 0 and r0r < r < r1r:                                        # concentric ribs: normal offset
+            ph = (r - r0r) / (r1r - r0r) * nrib
+            off = 0.5 * hr * (1 - np.cos(2 * np.pi * ph))
+            r, z = r - sa * off, z + ca * off
+        pts.append((r, z))
     for i in range(ncone): mats.append("cone")
     Rs = p["R_surr"]; nsur = p.get("nsur", 16)
     for i in range(1, nsur + 1):
