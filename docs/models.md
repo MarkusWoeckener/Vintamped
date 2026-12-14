@@ -19,6 +19,7 @@ to identify the source circuit.
 | Class-A 15 '60 | Vox AC15 with EF86 (JMI OA/031) | Brit Alnico 1x12 (Celestion Blue) |
 | Brit EL34 '69 (1959 / 1987) | Marshall 1959 / 1987 (Unicord 70-6-11 / 70-19-11) | Brit 25W 4x12 (Celestion G12M Greenback) |
 | Tweed '57 1x12 | Fender Deluxe 5E3 | Tweed 1x12 (Jensen P12R) |
+| Blackface '65 1x10 | Fender Princeton Reverb AA1164 | Blackface 1x10 (Jensen C10R) |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
 | Green OD 9 | Ibanez Tube Screamer TS9 | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
@@ -177,6 +178,21 @@ Output transformer Hammond 1750E data (8500 CT : 8 ohm, 24 H, flux core with the
 at 110 V mains: B+1 364 V, 6V6 cathode 19.8 V. Preamp to the 6V6 grids is one nodal Newton
 solve per sample. Controls: NORMAL VOL, BRIGHT VOL, TONE, INPUT. Cabinet: Jensen P12R proxy,
 8 ohm. Sources and values: [tweed-5e3-reference.md](tweed-5e3-reference.md).
+
+## Blackface '65 1x10 (after the AA1164 schematic)
+
+One channel with two input jacks: V1A 12AX7, blackface tone stack (TREBLE 250k, BASS 250k,
+fixed 6.8k mid) and VOLUME, V1B, then the dry path (3.3M || 10 pF) and the spring reverb
+(paralleled 12AT7 driver, reverb transformer, 4AB3C1B tank, V3A recovery, REVERB 100k) mixed
+at the V3B grid, cathodyne phase inverter and 2x 6V6GT in fixed bias. The tremolo is a 12AX7
+phase-shift oscillator that varies the 6V6 bias through the INTENSITY pot (2.8 to 7.8 Hz,
+about 7 dB level swing). Negative feedback: 2.7k from the speaker terminal into the V3B
+cathode, solved together with the preamp, the output stage and the speaker current (no unit
+delay). Output transformer Hammond 1750E data (the 125A10B replacement); 21 W at 5 % THD.
+Supply: 5U4GB, 20 uF, 1k, 20 uF, 18k, 20 uF, 18k, 20 uF; transformer EMF and winding
+resistance fitted to the printed bias (-34 V) and A node (420 V). Controls: VOLUME, TREBLE,
+BASS, REVERB, SPEED, INTENSITY, INPUT, REVERB and VIBRATO pedals. Cabinet: Jensen C10R proxy,
+8 ohm. Sources and values: [blackface-1x10-reference.md](blackface-1x10-reference.md).
 
 ## Brit Blues OD (after the BB-1 schematic)
 
@@ -375,7 +391,7 @@ sound pressure (`tests/test_output_calibration.cpp`).
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
-Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2 (`RigManager::levelMatchDb`).
+Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated

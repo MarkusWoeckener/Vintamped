@@ -1,0 +1,17 @@
+{
+  "source": "https://www.jensentone.com/vintage-ceramic/c10r (retrieved 2026-12-14)",
+  "impedance_ohm": 8,
+  "Re_ohm": 6.7,
+  "Fs_hz": 96.6,
+  "Qms": 9,
+  "Qes": 1.76,
+  "Qts": 1.47,
+  "Mms_g": 17.6,
+  "Cms_um_per_N": 154,
+  "Bl_Tm": 6.42,
+  "Vas_l": 23.8,
+  "Le_mH_at_1kHz": 0.53,
+  "Sd_cm2": 330.1,
+  "sensitivity_dB_1W_1m": 93.6,
+  "rated_power_W": 25
+}
