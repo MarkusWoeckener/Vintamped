@@ -107,6 +107,8 @@
       },
       {
         "name": "brit_fuzz_mk2_tests"
+      },
+      {
         "name": "sustain_fuzz_tests"
       },
       {
