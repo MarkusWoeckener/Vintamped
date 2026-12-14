@@ -80,7 +80,7 @@ void testOpAmpSlew() {
 // ---------------------------------------------------------------------------
 // Plus Dist (after the MXR Distortion+): small-signal response vs closed form.
 // ---------------------------------------------------------------------------
-cd plusDistResponse(double f, double dist, double level, double rLeak) {
+cd plusDistResponse(double f, double dist, double level, double rLeak, double rStop = 0.0, double cIn = 0.0) {
     const cd s(0.0, 2.0 * kPi * f);
     // Input C2 10n / R2 1M.
     const cd hIn = s * 1.0e6 * 10.0e-9 / (1.0 + s * 1.0e6 * 10.0e-9);
@@ -95,11 +95,13 @@ cd plusDistResponse(double f, double dist, double level, double rLeak) {
     const double gd = 2.0 * 2.0e-7 / (1.5 * 0.02585);
     const double w = dsp::circuits::pedals::taper::audio(level);
     const double rl = std::max(w * 1.0e4, 1.0e-3), ru = std::max((1.0 - w) * 1.0e4, 1.0e-3);
-    const double rlL = rl * rLeak / (rl + rLeak);
+    // Wiper network: lower track || grid leak || (stopper + C_in).
+    const cd zCin = cIn > 0.0 ? 1.0 / (s * cIn) : cd(1.0e30, 0.0);
+    const cd zW = 1.0 / (1.0 / rl + 1.0 / rLeak + 1.0 / (rStop + zCin));
     const cd yIn = 1.0 / (10000.0 + 1.0 / (s * 1.0e-6));
-    const cd yD = s * 1.0e-9 + gd + 1.0 / (ru + rlL);
+    const cd yD = s * 1.0e-9 + gd + 1.0 / (ru + zW);
     const cd hClip = yIn / (yIn + yD);
-    return hIn * acl * hClip * (rlL / (ru + rlL));
+    return hIn * acl * hClip * (zW / (ru + zW)) * (zCin / (rStop + zCin));
 }
 
 void testPlusDistSmallSignal() {
@@ -123,7 +125,23 @@ void testPlusDistSmallSignal() {
               << 20.0 * std::log10(ref) << "); ";
         }
     }
-    m << "worst " << worst << " dB (< 0.10)";
+    // Amp input networks: Class-A 30 (0 ohm, 200 pF) and a 34k / 60 pF grid, OUTPUT full and mid.
+    struct Load { double rLeak, rStop, cIn; };
+    for (const Load ld : {Load{1.0e6, 0.0, 200.0e-12}, Load{1.0e6, 34000.0, 60.0e-12}}) {
+        for (double level : {1.0, 0.5}) {
+            for (double fr : {1000.0, 10000.0}) {
+                dsp::circuits::pedals::PlusDist p;
+                p.setLoadParameters(float(ld.rLeak), float(ld.rStop), float(ld.cIn));
+                p.setDistortion(0.0f);
+                p.setOutput(static_cast<float>(level));
+                p.prepare(fs);
+                const double g = measureGain([&](float x) { return p.processSample(x); }, fs, fr, 1.0e-4, 96000);
+                const double ref = std::abs(plusDistResponse(fr, 0.0, level, ld.rLeak, ld.rStop, ld.cIn));
+                worst = std::max(worst, std::abs(20.0 * std::log10(g / ref)));
+            }
+        }
+    }
+    m << "worst incl. amp input networks " << worst << " dB (< 0.10)";
     report("Plus Dist: small-signal response matches the netlist", worst < 0.10, m.str());
 }
 

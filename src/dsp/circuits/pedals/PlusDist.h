@@ -25,7 +25,8 @@ namespace dsp::circuits::pedals {
  *     diodes, OUTPUT pot 10k from this node to ground. One implicit node solve per sample
  *     (trapezoidal companions for C4/C5, diode pair by Newton).
  *  4. Output: the OUTPUT wiper drives the amp input directly (grid leak, grid stopper and
- *     input capacitance of the connected amp); the pedal loads its own output.
+ *     input capacitance of the connected amp). That network is solved together with the clip
+ *     node (C_in companion), so the amp's input capacitance also loads R5 and the diodes.
  *
  * Pot tapers: DISTORTION 1M linear, wired so that resistance falls clockwise; OUTPUT 10k
  * audio. 1N270: Is = 0.2 uA, n = 1.5 (0.33 V at 1 mA, inside ElectroSmash's 0.3-0.45 V).
@@ -53,7 +54,7 @@ public:
         sC3_ = 0.0;
         sC4_ = 0.0;
         hC5_ = 0.0;
-        gridS_ = 0.0;
+        jCin_ = 0.0;
         opAmp_.reset();
     }
 
@@ -103,19 +104,23 @@ public:
         const double iz = (vMinus - sC3_) * gz_;
         sC3_ += 2.0 * rc3_ * iz;
 
-        // 3. Clip node: C4 + R5 branch, C5, OUTPUT pot (+ amp load), 1N270 pair.
-        const double iSrc = (vOut - sC4_) * g45_ + hC5_ * gc5_;
+        // 3. Clip node: C4 + R5 branch, C5, OUTPUT pot with the amp's input network, 1N270 pair.
+        // The jack network (wiper W: lower track, grid leak, stopper into C_in) is linear; its
+        // Thevenin source vW0 / resistance rW at W loads the clip node through the upper track.
+        const double eCin = jCin_ * rCin_;                      // C_in companion voltage source
+        const double vW0 = eCin * gStop_ * rW_;
+        const double iSrc = (vOut - sC4_) * g45_ + hC5_ * gc5_ + vW0 * gDW_;
         const double vD = static_cast<double>(clipper_.solveVoltage(static_cast<float>(iSrc * rth_)));
         const double i45 = (vOut - vD - sC4_) * g45_;
         sC4_ += 2.0 * rc4_ * i45;
         hC5_ = 2.0 * vD - hC5_;
 
         // 4. OUTPUT wiper into the amp's grid network.
-        const double vJack = vD * wiperDiv_;
+        const double vJack = vW0 + rW_ * (vD - vW0) * gDW_;
         double vGrid = vJack;
         if (useGridPole_) {
-            vGrid = gridB0_ * vJack + gridS_;
-            gridS_ = gridB0_ * vJack - gridA1_ * vGrid;
+            vGrid = eCin + rCin_ * (vJack - eCin) * gStop_;   // voltage across C_in
+            jCin_ = 2.0 * vGrid / rCin_ - jCin_;
         }
         if (output_ <= 1.0e-6f) [[unlikely]] return 0.0f;
         return static_cast<float>(vGrid);
@@ -145,24 +150,17 @@ private:
         const double w = taper::audio(static_cast<double>(output_));
         rLower_ = std::max(w * kRout, 1.0e-3);
         rUpper_ = std::max((1.0 - w) * kRout, 1.0e-3);
-        const double rLowLoaded = rLower_ * rLeak_ / (rLower_ + rLeak_);
-        const double gPot = 1.0 / (rUpper_ + rLowLoaded);
-        wiperDiv_ = rLowLoaded / (rUpper_ + rLowLoaded);
+        useGridPole_ = cIn_ >= 1.0e-13;
+        rCin_ = useGridPole_ ? 1.0 / (2.0 * sampleRate_ * cIn_) : 0.0;
+        gStop_ = useGridPole_ ? 1.0 / (rStopper_ + rCin_) : 0.0;
+        rW_ = 1.0 / (1.0 / rLower_ + 1.0 / rLeak_ + gStop_);
+        gDW_ = 1.0 / (rUpper_ + rW_);
 
         rc4_ = 1.0 / (2.0 * sampleRate_ * kC4);
         g45_ = 1.0 / (kR5 + rc4_);
         gc5_ = 2.0 * sampleRate_ * kC5;
-        rth_ = 1.0 / (g45_ + gc5_ + gPot);
+        rth_ = 1.0 / (g45_ + gc5_ + gDW_);
         clipper_.setPortResistance(static_cast<float>(rth_));
-
-        // Grid stopper into the amp's input capacitance, fed by the jack's Thevenin source.
-        useGridPole_ = cIn_ >= 1.0e-13;
-        if (useGridPole_) {
-            const double rJack = 1.0 / (1.0 / rUpper_ + 1.0 / rLower_ + 1.0 / rLeak_);
-            const double K = 2.0 * sampleRate_ * (rJack + rStopper_) * cIn_;
-            gridB0_ = 1.0 / (1.0 + K);
-            gridA1_ = (1.0 - K) / (1.0 + K);
-        }
     }
 
     double sampleRate_ = 48000.0;
@@ -176,9 +174,9 @@ private:
     double inB0_ = 1.0, inA1_ = 0.0, inS_ = 0.0;
     double rv_ = 5.0e5, rc3_ = 1.0, gz_ = 1.0e-6, gf_ = 1.0e-6, alpha_ = 0.5, sC3_ = 0.0;
     double rc4_ = 1.0, g45_ = 1.0e-4, gc5_ = 1.0e-4, rth_ = 5000.0, sC4_ = 0.0, hC5_ = 0.0;
-    double rUpper_ = 9000.0, rLower_ = 1000.0, wiperDiv_ = 0.1;
+    double rUpper_ = 9000.0, rLower_ = 1000.0, rW_ = 1000.0, gDW_ = 1.0e-4;
     bool useGridPole_ = false;
-    double gridB0_ = 1.0, gridA1_ = 0.0, gridS_ = 0.0;
+    double rCin_ = 0.0, gStop_ = 0.0, jCin_ = 0.0;   // C_in trapezoidal companion (Norton J, R = T/2C)
 };
 
 } // namespace dsp::circuits::pedals
