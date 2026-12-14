@@ -79,7 +79,8 @@ public:
         const double ie = (-sP_ - x_[kE3]) * invReTot_;
         const double vp = b0P_ * ie + sP_; // keep the voltage on the 5 uF across the change
         updateParameters();
-        sP_ = vp - b0P_ * ie;
+        // ATTACK at zero puts the wiper on ground and shorts the 5 uF: its history stays cleared.
+        sP_ = hasAttackCap_ ? vp - b0P_ * ie : 0.0;
     }
     /// LEVEL [0..1] (100k audio).
     inline void setLevel(float level) noexcept {

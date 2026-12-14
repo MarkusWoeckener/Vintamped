@@ -241,6 +241,37 @@ void testConvergence() {
     report("Brit Fuzz MkII: Newton converges for 0.01-2 V at every ATTACK", failures == 0 && finite && peak < 0.5, m.str());
 }
 
+// Turning ATTACK while playing (no reset) ends in the same state as a fresh pedal at that setting.
+void testAttackChangeWithoutReset() {
+    double worstV = 0.0, worstDb = 0.0;
+    std::ostringstream m;
+    m << std::scientific << std::setprecision(2);
+    for (double from : {0.5, 1.0, 0.0}) {
+        for (double to : {0.0, 0.3, 1.0}) {
+            if (from == to) continue;
+            BritFuzzMk2 p;
+            p.prepare(kFs);
+            p.setLevel(1.0f);
+            p.setAttack(static_cast<float>(from));
+            p.reset();
+            for (int i = 0; i < 19200; ++i) (void)p.processSample(static_cast<float>(0.2 * std::sin(2.0 * kPi * 220.0 * i / kFs)));
+            p.setAttack(static_cast<float>(to));
+            for (int i = 0; i < 576000; ++i) (void)p.processSample(0.0f); // 3 s of silence (input 5 uF settles)
+            const auto x = p.getNodeVoltages(), dc = p.getDCOperatingPoint();
+            for (int k = 0; k < 6; ++k) worstV = std::max(worstV, std::abs(x[k] - dc[k]));
+            BritFuzzMk2 fresh;
+            fresh.prepare(kFs);
+            fresh.setLevel(1.0f);
+            fresh.setAttack(static_cast<float>(to));
+            fresh.reset();
+            const double g = measureGain(p, 1000.0, 2.0e-7, 48000), gRef = measureGain(fresh, 1000.0, 2.0e-7, 48000);
+            worstDb = std::max(worstDb, std::abs(20.0 * std::log10(g / gRef)));
+        }
+    }
+    m << "worst node offset from the DC point " << worstV << " V, worst 1 kHz gain difference " << worstDb << " dB";
+    report("Brit Fuzz MkII: ATTACK changes without reset settle to the fresh state", worstV < 1e-3 && worstDb < 0.05, m.str());
+}
+
 } // namespace
 
 int main() {
@@ -248,6 +279,7 @@ int main() {
     testSmallSignal();
     testControls();
     testConvergence();
+    testAttackChangeWithoutReset();
     std::cout << "\n" << g_passed << " passed, " << g_failed << " failed\n";
     return g_failed == 0 ? 0 : 1;
 }
