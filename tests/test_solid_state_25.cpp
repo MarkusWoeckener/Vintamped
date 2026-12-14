@@ -13,9 +13,10 @@
 //     resistance, at most 2 V, and symmetric within 0.3 V; they sag under full drive.
 //  5. Output power into an 8-ohm resistor, 440 Hz, clean preamp: fundamental power at 5 % THD
 //     between 22 and 28 W (rated 25 W; the source resistance of the supply is fitted to it).
-//  6. Reverb: with REVERB up a tone burst leaves a tail after the input stops; REVERB at zero
-//     or a closed pedal leaves at least 60 dB less (what remains is the decay of the dry
-//     path's own resonators, e.g. the 31 Hz bass gyrator).
+//  6. Reverb: with REVERB up a tone burst leaves a tail at the speaker after the input stops;
+//     with REVERB at zero or the pedal closed the wet return into R69 stays below 1 mV (the
+//     return is measured directly, so the decay of the dry path's own resonators, e.g. the
+//     31 Hz bass gyrator, does not count).
 //  7. MASTER raises the level monotonically; PRESENCE raises 5 kHz relative to 500 Hz.
 //  8. Rate independence: small-signal gain at 96 and 192 kHz within 0.2 dB.
 //  9. GAIN law: GAIN is a reverse-audio 10k rheostat in series with R7 100 in the IC1a
@@ -238,21 +239,28 @@ int main() {
 
     // 6. Reverb tail.
     {
+        // Speaker tail peak and peak of the wet return (the R69 end of C38, which carries
+        // only the reverb path) after the burst.
+        struct Tail { double speaker, ret; };
         auto tail = [&](double reverb, bool pedal) {
             Settings s; s.reverb = reverb; s.pedal = pedal; s.volume = 0.3; s.gain = 0.0; s.master = 0.6; // clean
             auto a = makeAmp(fs, s);
             for (int i = 0; i < static_cast<int>(fs * 0.3); ++i)
                 (void)a->processSample(static_cast<float>(0.1 * std::sin(2 * std::numbers::pi * 440.0 * i / fs)), 0.0f);
-            double e = 0.0;
+            Tail t{0.0, 0.0};
             for (int i = 0; i < static_cast<int>(fs * 0.4); ++i) {
                 const double y = a->processSample(0.0f, 0.0f);
-                if (i > static_cast<int>(fs * 0.05)) e = std::max(e, std::abs(y));
+                if (i > static_cast<int>(fs * 0.05)) {
+                    t.speaker = std::max(t.speaker, std::abs(y));
+                    t.ret = std::max(t.ret, std::abs(a->getReturnVoltage()));
+                }
             }
-            return e;
+            return t;
         };
-        const double on = tail(1.0, true), off = tail(0.0, true), pedal = tail(1.0, false);
-        report("reverb tail", on > 0.05 && off < 1e-3 * on && pedal < 1e-3 * on,
-               fmt("tail peak %.3f V on, %.2g V at REVERB 0, %.2g V with the pedal closed", on, off, pedal));
+        const Tail on = tail(1.0, true), off = tail(0.0, true), pedal = tail(1.0, false);
+        report("reverb tail", on.speaker > 0.05 && off.ret < 1e-3 && pedal.ret < 1e-3,
+               fmt("speaker tail peak %.3f V on; wet return %.3f V on, %.2g V at REVERB 0, %.2g V with the pedal closed",
+                   on.speaker, on.ret, off.ret, pedal.ret));
     }
 
     // 7. MASTER and PRESENCE.
