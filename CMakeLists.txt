@@ -745,6 +745,7 @@ add_executable(op_amp_pedals_tests tests/test_op_amp_pedals.cpp)
 add_executable(round_fuzz_versions_tests tests/test_round_fuzz_versions.cpp)
 
 add_executable(brit_fuzz_mk2_tests tests/test_brit_fuzz_mk2.cpp)
+add_executable(sustain_fuzz_tests tests/test_sustain_fuzz.cpp)
 
 add_executable(brit_kt66_tremolo_tests tests/test_brit_kt66_tremolo.cpp)
 
