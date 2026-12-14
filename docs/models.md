@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains seven amps, seven pedals, eight cabinets and the spring reverb of the
+Vintamped contains seven amps, eight pedals, eight cabinets and the spring reverb of the
 Blackface '65. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -24,6 +24,7 @@ to identify the source circuit.
 | Treble Booster | Dallas Rangemaster (OC44) | - |
 | Plus Dist | MXR Distortion+ | - |
 | Black Op Dist | ProCo RAT (LM308) | - |
+| Gold Transparent OD | Klon Centaur | - |
 
 ## Amp selection in the plugin
 
@@ -212,10 +213,44 @@ into C8 3.3n (475 Hz to 32 kHz) is loaded by C9 22n into the Q1 gate (R8 1M). Q1
 square-law source follower into R9 10k (nominal Idss 6 mA, Vgs(off) -3.5 V, gain 0.92), C10 1u
 into VOLUME 100k A; the wiper drives the amp input directly.
 
+## Gold Transparent OD (after the Centaur schematic)
+
+Parts and designators from the Aion Electronics Refractor documentation, a part-for-part
+replica (https://aionfx.com/app/files/docs/refractor_legacy_documentation.pdf); connections
+cross-checked with the ElectroSmash analysis (https://electrosmash.com/klon-centaur-analysis),
+J. Chowdhury's circuit model (https://github.com/jatinchowdhury18/KlonCentaur, BSD-3) and a
+clone netlist (https://github.com/grant-cox/KLON). Voltages are relative to the 4.5 V bias.
+
+- Input buffer: R1 10k, C1 100n, R2 1M, TL072 follower.
+- Gain stage: C3 100n to node A, R6 10k || C5 68n into the non-inverting input, which the GAIN1
+  track (input end to wiper, g x 100k) ties to the bias. Feedback R12 422k || C8 390p; to ground
+  R11 15k || C7 82n, R10 2k and the rest of the GAIN1 track. Mid-band gain 1 + 422k / (17k +
+  track) = 4.6 to 25.8.
+- Feed-forward 1: R7 1.5k from node A to C16 1u and R19 15k into the summing node.
+- Feed-forward 2 (GAIN2 gang, opposite sense): R5 5.1k || C4 68n to node X; R8 1.5k and C6 390n
+  + R9 1k to ground; GAIN2 track from X to the wiper (g x 100k) and on to ground. From the wiper
+  R17 27k and R18 12k + C12 27n into the summing node, R15 22k + C11 2.2n to the clipper output.
+- Clipper: C9 1u and R13 1k into the germanium pair to ground, C10 1u and R16 47k into the
+  summing node.
+- Summing amplifier: inverting, R20 392k || C13 820p.
+- TREBLE: inverting unity-gain shelf, R22 / R24 100k, C14 3.9n to the wiper of the 10k pot, R21
+  1.8k to the input side and R23 4.7k to the output side.
+- Output: C15 4.7u and R25 560 into OUTPUT 10k to ground; the wiper (R28 100k pull-down) drives
+  the amp input directly.
+
+All three op-amps are the shared TL072 model (`OpAmpStage.h`): GBW 3 MHz, slew rate 13 V/us,
+open-loop gain 2e5. The gain stage runs on 9 V (swing +-3 V); the summing and treble stages on
+the charge pump's +18 V / -9 V, an ideal supply in the model (swing +-12 V). The input networks
+are solved with the summing node at virtual ground and see the summing amplifier's finite gain
+through their driving-point conductance at that node. The original diodes are unidentified
+germanium parts (ElectroSmash names 1N34A, Aion measures about 0.35 V): Is 0.12 uA, n 1.5,
+0.35 V at 1 mA. The 68k anti-pop resistors on the bypass switch carry no signal while the pedal
+is on and are not modelled. GAIN is a dual 100k linear pot, TREBLE and OUTPUT 10k linear.
+
 ## Pedal-to-amp coupling
 
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
-Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist and Black Op Dist from their volume, OUTPUT or BOOST
+Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist and Gold Transparent OD from their volume, OUTPUT or BOOST
 pot position. Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
 Thevenin source enters the original jack and grid network of V1 directly. For the others

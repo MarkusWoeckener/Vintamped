@@ -10,6 +10,7 @@
 #include "dsp/circuits/pedals/TrebleBooster.h"
 #include "dsp/circuits/pedals/PlusDist.h"
 #include "dsp/circuits/pedals/BlackOpDist.h"
+#include "dsp/circuits/pedals/GoldTransparentOD.h"
 
 #include "dsp/circuits/preamps/BritKT66Preamp.h"
 #include "dsp/circuits/preamps/TweedPreamp.h"
@@ -181,6 +182,7 @@ public:
         pedalTrebleBooster_.prepare(ampRate);
         pedalPlusDist_.prepare(ampRate);
         pedalBlackOpDist_.prepare(ampRate);
+        pedalGoldOD_.prepare(ampRate);
 
         // 2. Preamps
         preampBritKT66_.prepare(ampRate);
@@ -258,6 +260,7 @@ public:
         pedalTrebleBooster_.reset();
         pedalPlusDist_.reset();
         pedalBlackOpDist_.reset();
+        pedalGoldOD_.reset();
 
         preampBritKT66_.reset();
         preampTweed_.reset();
@@ -836,6 +839,8 @@ public:
                 return pedalPlusDist_.getOutputImpedance();
             case PedalType::BlackOpDist:
                 return pedalBlackOpDist_.getOutputImpedance();
+            case PedalType::GoldTransparentOD:
+                return pedalGoldOD_.getOutputImpedance();
         }
         return 6500.0f;
     }
@@ -875,6 +880,9 @@ public:
                     break;
                 case PedalType::BlackOpDist:
                     vPedal = pedalBlackOpDist_.processSample(vIn);
+                    break;
+                case PedalType::GoldTransparentOD:
+                    vPedal = pedalGoldOD_.processSample(vIn);
                     break;
             }
         }
@@ -1333,6 +1341,7 @@ public:
     [[nodiscard]] inline pedals::PlusDist& getPlusDistPedal() noexcept { return pedalPlusDist_; }
     [[nodiscard]] inline const pedals::PlusDist& getPlusDistPedal() const noexcept { return pedalPlusDist_; }
     [[nodiscard]] inline pedals::BlackOpDist& getBlackOpDistPedal() noexcept { return pedalBlackOpDist_; }
+    [[nodiscard]] inline pedals::GoldTransparentOD& getGoldODPedal() noexcept { return pedalGoldOD_; }
 
     // Preamps
     [[nodiscard]] inline preamps::BritKT66Preamp& getBritKT66Preamp() noexcept { return preampBritKT66_; }
@@ -1437,6 +1446,7 @@ private:
     pedals::TrebleBooster pedalTrebleBooster_;
     pedals::PlusDist pedalPlusDist_;
     pedals::BlackOpDist pedalBlackOpDist_;
+    pedals::GoldTransparentOD pedalGoldOD_;
 
     // Preamps
     preamps::BritKT66Preamp preampBritKT66_;
@@ -1511,7 +1521,8 @@ private:
     /// Pedals whose output network already includes the amp's input network.
     [[nodiscard]] static constexpr bool pedalLoadsItsOutput(PedalType p) noexcept {
         return p == PedalType::RoundFuzzGe || p == PedalType::YellowAsymOD || p == PedalType::GreenOD9 ||
-               p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist;
+               p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist ||
+               p == PedalType::GoldTransparentOD;
     }
 
     inline void updateInputCoupling() noexcept {
@@ -1536,6 +1547,7 @@ private:
         pedalGreenOD9_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalPlusDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalBlackOpDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalGoldOD_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
 
         if (internallyLoadedPedal) {
             // FuzzFace, SD-1, TS9, and Rangemaster internal output networks directly model the entire passive network
@@ -1625,6 +1637,7 @@ private:
             case PedalType::TrebleBooster: pedalTrebleBooster_.setBoost(val); break;
             case PedalType::PlusDist:      pedalPlusDist_.setDistortion(val); break;
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setDistortion(val); break;
+            case PedalType::GoldTransparentOD: pedalGoldOD_.setGain(val); break;
         }
         updateInputCoupling();
     }
@@ -1635,6 +1648,7 @@ private:
             case PedalType::GreenOD9:           pedalGreenOD9_.setTone(val); break;
             case PedalType::YellowAsymOD:           pedalYellowAsymOD_.setTone(val); break;
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setFilter(val); break;
+            case PedalType::GoldTransparentOD: pedalGoldOD_.setTreble(val); break;
             default:                       return;
         }
         updateInputCoupling();
@@ -1650,6 +1664,7 @@ private:
             case PedalType::TrebleBooster: pedalTrebleBooster_.setLevel(val); break;
             case PedalType::PlusDist:      pedalPlusDist_.setOutput(val); break;
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setVolume(val); break;
+            case PedalType::GoldTransparentOD: pedalGoldOD_.setOutput(val); break;
         }
         updateInputCoupling();
     }

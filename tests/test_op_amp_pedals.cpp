@@ -4,6 +4,7 @@
 #include "dsp/circuits/pedals/OpAmpStage.h"
 #include "dsp/circuits/pedals/PlusDist.h"
 #include "dsp/circuits/pedals/BlackOpDist.h"
+#include "dsp/circuits/pedals/GoldTransparentOD.h"
 #include "dsp/circuits/pedals/PotTaper.h"
 
 #include <algorithm>
@@ -14,6 +15,7 @@
 #include <numbers>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -312,6 +314,192 @@ void testBlackOpClipping() {
     report("Black Op Dist: silicon pair clips hard after the LM308", ok, m.str());
 }
 
+// ---------------------------------------------------------------------------
+// Gold Transparent OD: the whole netlist as one complex nodal system (op-amps as
+// single-pole VCVS with a 1 mOhm output, diodes as their zero-bias conductance).
+// ---------------------------------------------------------------------------
+struct AcNet {
+    int n;
+    std::vector<cd> y;
+    std::vector<cd> rhs;
+    explicit AcNet(int nodes) : n(nodes), y(size_t(nodes * nodes)), rhs(size_t(nodes)) {}
+    cd& at(int r, int c) { return y[size_t(r * n + c)]; }
+    // admittance between nodes a and b (-1 = ground)
+    void add(int a, int b, cd adm) {
+        if (a >= 0) at(a, a) += adm;
+        if (b >= 0) at(b, b) += adm;
+        if (a >= 0 && b >= 0) { at(a, b) -= adm; at(b, a) -= adm; }
+    }
+    // op-amp: output o driven by A(s)(v+ - v-) through 1 mOhm (p/m = -1 for ground)
+    void opamp(int o, int pIn, int mIn, cd a) {
+        const double g = 1000.0;
+        at(o, o) += g;
+        if (pIn >= 0) at(o, pIn) -= g * a;
+        if (mIn >= 0) at(o, mIn) += g * a;
+    }
+    std::vector<cd> solve() {
+        std::vector<cd> m = y, b = rhs;
+        for (int c = 0; c < n; ++c) {
+            int piv = c;
+            for (int r = c + 1; r < n; ++r) if (std::abs(m[size_t(r * n + c)]) > std::abs(m[size_t(piv * n + c)])) piv = r;
+            for (int j = 0; j < n; ++j) std::swap(m[size_t(c * n + j)], m[size_t(piv * n + j)]);
+            std::swap(b[size_t(c)], b[size_t(piv)]);
+            for (int r = 0; r < n; ++r) {
+                if (r == c) continue;
+                const cd f = m[size_t(r * n + c)] / m[size_t(c * n + c)];
+                if (f == cd(0.0)) continue;
+                for (int j = c; j < n; ++j) m[size_t(r * n + j)] -= f * m[size_t(c * n + j)];
+                b[size_t(r)] -= f * b[size_t(c)];
+            }
+        }
+        std::vector<cd> v(static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i) v[size_t(i)] = b[size_t(i)] / m[size_t(i * n + i)];
+        return v;
+    }
+};
+
+cd goldResponse(double f, double gain, double treble, double out, double rLeak, double rStop, double cIn) {
+    const cd s(0.0, 2.0 * kPi * f);
+    auto C = [&](double c) { return s * c; };
+    auto R = [](double r) { return cd(1.0 / r, 0.0); };
+    auto RC = [&](double r, double c) { return 1.0 / (r + 1.0 / (s * c)); };
+    const double wt = 2.0 * kPi * 3.0e6, aol = 2.0e5, wp = wt / aol;
+    const cd A = aol * wp / (s + wp);
+    enum { IN, N1, BP, B, A_, P, F, M, NN, O, X, W, H, D, S, SO, Q, T, TO, PT, J, G, NUM };
+    AcNet net(NUM);
+    // ideal 1 V source at IN through 1 mOhm
+    net.add(IN, -1, 1000.0); net.rhs[IN] = 1000.0;
+    net.add(IN, N1, R(10.0e3)); net.add(N1, BP, C(100.0e-9)); net.add(BP, -1, R(1.0e6));
+    net.opamp(B, BP, B, A);
+    net.add(B, A_, C(100.0e-9));
+    net.add(A_, P, R(10.0e3) + C(68.0e-9));
+    net.add(P, -1, R(std::max(gain * 1.0e5, 1.0)));
+    net.add(A_, F, R(1.5e3)); net.add(F, -1, C(1.0e-6)); net.add(F, S, R(15.0e3));
+    net.opamp(O, P, M, A);
+    net.add(O, M, R(422.0e3) + C(390.0e-12));
+    net.add(M, NN, R(15.0e3) + C(82.0e-9));
+    net.add(NN, -1, R(2.0e3 + std::max((1.0 - gain) * 1.0e5, 1.0)));
+    net.add(B, X, R(5.1e3) + C(68.0e-9));
+    net.add(X, -1, R(1.5e3)); net.add(X, -1, RC(1.0e3, 390.0e-9));
+    net.add(X, W, R(std::max(gain * 1.0e5, 1.0)));
+    net.add(W, -1, R(std::max((1.0 - gain) * 1.0e5, 1.0)));
+    net.add(W, S, R(27.0e3)); net.add(W, S, RC(12.0e3, 27.0e-9));
+    net.add(W, H, RC(22.0e3, 2.2e-9));
+    net.add(H, S, R(47.0e3));
+    net.add(O, D, RC(1.0e3, 1.0e-6));
+    net.add(D, -1, cd(2.0 * 1.2e-7 / (1.5 * 0.02585), 0.0));
+    net.add(D, H, C(1.0e-6));
+    net.opamp(SO, -1, S, A);
+    net.add(SO, S, R(392.0e3) + C(820.0e-12));
+    net.add(SO, Q, R(100.0e3)); net.add(TO, Q, R(100.0e3)); net.add(Q, T, C(3.9e-9));
+    net.add(SO, T, R(1.8e3 + (1.0 - treble) * 1.0e4)); net.add(TO, T, R(4.7e3 + treble * 1.0e4));
+    net.opamp(TO, -1, Q, A);
+    net.add(TO, PT, RC(560.0, 4.7e-6));
+    net.add(PT, J, R(std::max((1.0 - out) * 1.0e4, 1.0e-3)));
+    net.add(J, -1, R(std::max(out * 1.0e4, 1.0e-3)));
+    net.add(J, -1, R(1.0e5)); net.add(J, -1, R(rLeak));
+    if (cIn > 0.0) { net.add(J, G, R(std::max(rStop, 1.0e-3))); net.add(G, -1, C(cIn)); }
+    else net.add(G, -1, R(1.0));
+    const auto v = net.solve();
+    return cIn > 0.0 ? v[G] : v[J];
+}
+
+void testGoldSmallSignal() {
+    const double fs = 192000.0;
+    double worst = 0.0;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(3);
+    struct Set { double gain, treble, out, rLeak, rStop, cIn; };
+    const Set sets[] = {{0.0, 0.5, 1.0, 1.0e6, 0.0, 0.0}, {0.5, 0.5, 1.0, 1.0e6, 0.0, 0.0},
+                        {1.0, 0.5, 1.0, 1.0e6, 0.0, 0.0}, {0.5, 0.0, 0.7, 1.0e6, 0.0, 0.0},
+                        {0.5, 1.0, 0.3, 1.0e6, 0.0, 0.0}, {0.3, 0.6, 1.0, 1.0e6, 0.0, 200.0e-12},
+                        {0.7, 0.4, 0.5, 1.0e6, 34000.0, 60.0e-12}};
+    for (const Set& st : sets) {
+        for (double fr : {60.0, 200.0, 1000.0, 3000.0, 10000.0}) {
+            dsp::circuits::pedals::GoldTransparentOD p;
+            p.setLoadParameters(float(st.rLeak), float(st.rStop), float(st.cIn));
+            p.setGain(float(st.gain));
+            p.setTreble(float(st.treble));
+            p.setOutput(float(st.out));
+            p.prepare(fs);
+            const double amp = 1.0e-5; // far below the germanium knee at full gain
+            const double g = measureGain([&](float x) { return p.processSample(x); }, fs, fr, amp, 96000);
+            // Trapezoidal companions map f to the analog frequency (fs / pi) tan(pi f / fs).
+            const double fw = fs / kPi * std::tan(kPi * fr / fs);
+            const double ref = std::abs(goldResponse(fw, st.gain, st.treble, st.out, st.rLeak, st.rStop, st.cIn));
+            const double err = std::abs(20.0 * std::log10(g / ref));
+            worst = std::max(worst, err);
+            if ((st.cIn == 0.0 && st.treble == 0.5 && (fr == 200.0 || fr == 3000.0)))
+                m << "g=" << st.gain << " " << fr << " Hz: " << 20.0 * std::log10(g) << " dB (ref "
+                  << 20.0 * std::log10(ref) << "); ";
+        }
+    }
+    m << "worst over 7 settings x 5 frequencies " << worst << " dB (< 0.10)";
+    report("Gold Transparent OD: small-signal response matches the netlist", worst < 0.10, m.str());
+}
+
+void testGoldGainStage() {
+    dsp::circuits::pedals::GoldTransparentOD p;
+    p.setGain(1.0f);
+    const double gMax = p.getGainStageMidband();
+    p.setGain(0.0f);
+    const double gMin = p.getGainStageMidband();
+    // Coda Effects: 1 + 422 / (15 + 2 + pot) -> 4.6 .. 25.8 with the 100k gang.
+    const bool ok = std::abs(gMax - (1.0 + 422.0 / 17.001)) < 1.0e-3 && std::abs(gMin - (1.0 + 422.0 / 117.0)) < 1.0e-3;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(2) << "gain stage " << gMin << " .. " << gMax << " (4.61 .. 25.82)";
+    report("Gold Transparent OD: GAIN spans the original gain-stage range", ok, m.str());
+}
+
+void testGoldClipping() {
+    const double fs = 192000.0;
+    dsp::circuits::pedals::GoldTransparentOD p;
+    p.setGain(1.0f);
+    p.setTreble(0.5f);
+    p.setOutput(1.0f);
+    p.prepare(fs);
+    // Measure the clean-blend share: a hot 220 Hz sine must come out bounded by IC2's swing
+    // and must still contain the fundamental at a level set by the clean paths.
+    double pk = 0.0, nk = 0.0;
+    bool finite = true;
+    for (int i = 0; i < 96000; ++i) {
+        const float y = p.processSample(static_cast<float>(1.0 * std::sin(2.0 * kPi * 220.0 * i / fs)));
+        finite = finite && std::isfinite(y);
+        if (i > 48000) { pk = std::max(pk, double(y)); nk = std::min(nk, double(y)); }
+    }
+    // Output: IC2b swing +-12 V behind C15 / R25 and the 10k pot loaded by 100k || 1M.
+    const bool bounded = finite && pk < 12.5 && nk > -12.5 && pk > 0.5 && nk < -0.5;
+    // Small vs large input at GAIN max: the gain must compress (diodes + rails).
+    dsp::circuits::pedals::GoldTransparentOD q;
+    q.setGain(1.0f);
+    q.setOutput(1.0f);
+    q.prepare(fs);
+    const double gSmall = measureGain([&](float x) { return q.processSample(x); }, fs, 1000.0, 1.0e-4, 96000);
+    q.reset();
+    const double gLarge = measureGain([&](float x) { return q.processSample(x); }, fs, 1000.0, 0.5, 96000);
+    const double compDb = 20.0 * std::log10(gSmall / gLarge);
+    // Silence: output must stay quiet with zero input after a burst.
+    for (int i = 0; i < 4800; ++i) (void)q.processSample(static_cast<float>(0.5 * std::sin(2.0 * kPi * 440.0 * i / fs)));
+    double tail = 0.0;
+    // The coupling capacitors discharge through the germanium pair's leakage (tau ~0.35 s).
+    for (int i = 0; i < 480000; ++i) {
+        const float y = q.processSample(0.0f);
+        if (i > 384000) tail = std::max(tail, std::abs(double(y)));
+    }
+    // Mute at OUTPUT 0.
+    dsp::circuits::pedals::GoldTransparentOD z;
+    z.setOutput(0.0f);
+    z.prepare(fs);
+    double zmax = 0.0;
+    for (int i = 0; i < 9600; ++i) zmax = std::max(zmax, std::abs(double(z.processSample(static_cast<float>(0.5 * std::sin(2.0 * kPi * 440.0 * i / fs))))));
+    const bool ok = bounded && compDb > 6.0 && tail < 1.0e-4 && zmax == 0.0;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(3) << "1 V 220 Hz peaks +" << pk << " / " << nk << " V (inside +-12.5);"
+      << " compression 0.1 mV -> 0.5 V at 1 kHz " << compDb << " dB (> 6); tail 2-2.5 s after the burst "
+      << tail << " V; OUTPUT 0 max " << zmax;
+    report("Gold Transparent OD: germanium clipping, bounded output, silence", ok, m.str());
+}
+
 } // namespace
 
 int main() {
@@ -323,6 +511,9 @@ int main() {
     testBlackOpRanges();
     testBlackOpSmallSignal();
     testBlackOpClipping();
+    testGoldGainStage();
+    testGoldSmallSignal();
+    testGoldClipping();
     std::cout << "\nOP-AMP PEDALS: " << g_passed << " passed, " << g_failed << " failed\n";
     return g_failed == 0 ? 0 : 1;
 }
