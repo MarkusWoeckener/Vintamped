@@ -252,7 +252,7 @@ private:
             limit(x[kE3] - x[kC2], dx[kE3] - dx[kC2]);
             limit(x[kC3] - x[kC2], dx[kC3] - dx[kC2]);
             for (int i = 0; i < 6; ++i) x[i] = std::clamp(x[i] + scale * dx[i], kVee - 10.0, 10.0);
-            if (step < 1.0e-9) return true;
+            if (step < kTol) return true;
         }
         return false;
     }
@@ -364,6 +364,9 @@ private:
     static constexpr double kInvVt = 1.0 / (0.026 * 1.05);
     static constexpr double kIcbo = 2.0e-6;
     static constexpr double kVCrit = 0.25; // junction voltage above which Newton steps are limited
+    // Newton stops after a step below 1 uV: convergence is quadratic, so the remaining error
+    // is many orders below the 0.2 uV signals of the small-signal test.
+    static constexpr double kTol = 1.0e-6;
     static constexpr Transistor kQ1{2.0e-7, 70.0 / 71.0, 0.2, kIcbo};
     static constexpr Transistor kQ2{2.0e-7, 70.0 / 71.0, 0.2, kIcbo};
     static constexpr Transistor kQ3{3.0e-7, 100.0 / 101.0, 0.2, kIcbo};
