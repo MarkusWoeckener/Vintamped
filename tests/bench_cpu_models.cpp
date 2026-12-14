@@ -69,12 +69,13 @@ struct Pedal {
     const char* name;
 };
 
-constexpr std::array<Pedal, 5> kPedals = {{
+constexpr std::array<Pedal, 6> kPedals = {{
     {PedalType::BritBluesOD, "brit_blues_od_pedal", "Brit Blues OD"},
     {PedalType::GreenOD9, "green_od9", "Green OD 9"},
     {PedalType::YellowAsymOD, "yellow_asym_od", "Yellow Asym OD"},
     {PedalType::RoundFuzzGe, "round_fuzz_ge", "Round Fuzz Ge"},
     {PedalType::TrebleBooster, "treble_booster", "Treble Booster"},
+    {PedalType::PlusDist, "plus_dist", "Plus Dist"},
 }};
 
 // Most expensive amp in the 0.9.20 baseline (mean ~60 % above the next one).

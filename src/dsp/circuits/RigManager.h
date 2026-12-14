@@ -8,6 +8,7 @@
 #include "dsp/circuits/pedals/YellowAsymOD.h"
 #include "dsp/circuits/pedals/RoundFuzzGe.h"
 #include "dsp/circuits/pedals/TrebleBooster.h"
+#include "dsp/circuits/pedals/PlusDist.h"
 
 #include "dsp/circuits/preamps/BritKT66Preamp.h"
 #include "dsp/circuits/preamps/TweedPreamp.h"
@@ -176,6 +177,7 @@ public:
         pedalYellowAsymOD_.prepare(ampRate);
         pedalRoundFuzzGe_.prepare(ampRate);
         pedalTrebleBooster_.prepare(ampRate);
+        pedalPlusDist_.prepare(ampRate);
 
         // 2. Preamps
         preampBritKT66_.prepare(ampRate);
@@ -250,6 +252,7 @@ public:
         pedalYellowAsymOD_.reset();
         pedalRoundFuzzGe_.reset();
         pedalTrebleBooster_.reset();
+        pedalPlusDist_.reset();
 
         preampBritKT66_.reset();
         preampTweed_.reset();
@@ -759,6 +762,8 @@ public:
                 return pedalRoundFuzzGe_.getOutputImpedance();
             case PedalType::TrebleBooster:
                 return pedalTrebleBooster_.getOutputImpedance();
+            case PedalType::PlusDist:
+                return pedalPlusDist_.getOutputImpedance();
         }
         return 6500.0f;
     }
@@ -792,6 +797,9 @@ public:
                     break;
                 case PedalType::TrebleBooster:
                     vPedal = pedalTrebleBooster_.processSample(vIn);
+                    break;
+                case PedalType::PlusDist:
+                    vPedal = pedalPlusDist_.processSample(vIn);
                     break;
             }
         }
@@ -1240,6 +1248,8 @@ public:
 
     [[nodiscard]] inline pedals::TrebleBooster& getTrebleBoosterPedal() noexcept { return pedalTrebleBooster_; }
     [[nodiscard]] inline const pedals::TrebleBooster& getTrebleBoosterPedal() const noexcept { return pedalTrebleBooster_; }
+    [[nodiscard]] inline pedals::PlusDist& getPlusDistPedal() noexcept { return pedalPlusDist_; }
+    [[nodiscard]] inline const pedals::PlusDist& getPlusDistPedal() const noexcept { return pedalPlusDist_; }
 
     // Preamps
     [[nodiscard]] inline preamps::BritKT66Preamp& getBritKT66Preamp() noexcept { return preampBritKT66_; }
@@ -1337,6 +1347,7 @@ private:
     pedals::YellowAsymOD pedalYellowAsymOD_;
     pedals::RoundFuzzGe pedalRoundFuzzGe_;
     pedals::TrebleBooster pedalTrebleBooster_;
+    pedals::PlusDist pedalPlusDist_;
 
     // Preamps
     preamps::BritKT66Preamp preampBritKT66_;
@@ -1407,13 +1418,17 @@ private:
     float couplingA1_ = 0.0f;
     float couplingS1_ = 0.0f;
 
+    /// Pedals whose output network already includes the amp's input network.
+    [[nodiscard]] static constexpr bool pedalLoadsItsOutput(PedalType p) noexcept {
+        return p == PedalType::RoundFuzzGe || p == PedalType::YellowAsymOD || p == PedalType::GreenOD9 ||
+               p == PedalType::TrebleBooster || p == PedalType::PlusDist;
+    }
+
     inline void updateInputCoupling() noexcept {
         const float rOut = getCurrentPedalOutputImpedance();
         const auto spec = getPreampInputSpec();
         tweed1x8Amplifier_.setInputStopper(spec.rStopper);
-        const bool internallyLoadedPedal=!pedalBypass_ &&
-            (pedalType_==PedalType::RoundFuzzGe || pedalType_==PedalType::YellowAsymOD ||
-             pedalType_==PedalType::GreenOD9 || pedalType_==PedalType::TrebleBooster);
+        const bool internallyLoadedPedal=!pedalBypass_ && pedalLoadsItsOutput(pedalType_);
         if(isCompleteTweed() && !internallyLoadedPedal) {
             // Raw Thevenin source enters the original jack/grid network. Both
             // capacitor histories and nonlinear grid loading live in V1 now.
@@ -1429,8 +1444,9 @@ private:
         pedalRoundFuzzGe_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalYellowAsymOD_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalGreenOD9_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalPlusDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
 
-        if (!pedalBypass_ && (pedalType_ == PedalType::RoundFuzzGe || pedalType_ == PedalType::YellowAsymOD || pedalType_ == PedalType::GreenOD9 || pedalType_ == PedalType::TrebleBooster)) {
+        if (internallyLoadedPedal) {
             // FuzzFace, SD-1, TS9, and Rangemaster internal output networks directly model the entire passive network
             // (including series stopper, coupling cap, pull-down and connected preamp grid load).
             // Pass-through coupling avoids double-counting the load filter.
@@ -1509,6 +1525,7 @@ private:
             case PedalType::YellowAsymOD:           pedalYellowAsymOD_.setDrive(val); break;
             case PedalType::RoundFuzzGe:      pedalRoundFuzzGe_.setFuzz(val); break;
             case PedalType::TrebleBooster: pedalTrebleBooster_.setBoost(val); break;
+            case PedalType::PlusDist:      pedalPlusDist_.setDistortion(val); break;
         }
         updateInputCoupling();
     }
@@ -1531,6 +1548,7 @@ private:
             case PedalType::YellowAsymOD:           pedalYellowAsymOD_.setLevel(val); break;
             case PedalType::RoundFuzzGe:      pedalRoundFuzzGe_.setVolume(val); break;
             case PedalType::TrebleBooster: pedalTrebleBooster_.setLevel(val); break;
+            case PedalType::PlusDist:      pedalPlusDist_.setOutput(val); break;
         }
         updateInputCoupling();
     }

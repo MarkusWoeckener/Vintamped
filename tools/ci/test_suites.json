@@ -85,6 +85,9 @@
         "name": "treble_booster_network_tests"
       },
       {
+        "name": "op_amp_pedals_tests"
+      },
+      {
         "name": "brit_kt66_tremolo_tests"
       },
       {

@@ -26,7 +26,7 @@ int main(){int failures=0;double maxGroundDifference=0;
  }
  // Actual Rig routing uses exact input only for an unfiltered Thevenin source.
  auto rig=std::make_unique<RigManager>();rig->prepare(48000,128);rig->setRigPreset(RigPreset::Tweed59);rig->setPedalBypass(false);
- for(auto pedal:{PedalType::None,PedalType::BritBluesOD,PedalType::GreenOD9,PedalType::YellowAsymOD,PedalType::RoundFuzzGe,PedalType::TrebleBooster}){
+ for(auto pedal:{PedalType::None,PedalType::BritBluesOD,PedalType::GreenOD9,PedalType::YellowAsymOD,PedalType::RoundFuzzGe,PedalType::TrebleBooster,PedalType::PlusDist}){
   rig->setPedalType(pedal);const bool expected=pedal==PedalType::None||pedal==PedalType::BritBluesOD;
   if(rig->getTweedPreamp().getInputStage().physicalInputEnabled()!=expected)++failures;
   rig->setPedalBypass(true);if(!rig->getTweedPreamp().getInputStage().physicalInputEnabled())++failures;rig->setPedalBypass(false);
