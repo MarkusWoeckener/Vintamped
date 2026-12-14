@@ -541,7 +541,8 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
         // restore the playable defaults too, not retain that instance's values.
         for (const auto& entry : {std::pair{"bassman_power",1.f},
                                  std::pair{"bassman_standby_play",1.f},
-                                 std::pair{"bassman_ground",0.f}}) {
+                                 std::pair{"bassman_ground",0.f},
+                                 std::pair{"pedal_fuzz_version",0.f}}) { // before #115: germanium only
             if (!state.getChildWithProperty("id",entry.first).isValid()) {
                 juce::ValueTree parameter("PARAM");
                 parameter.setProperty("id",entry.first,nullptr);

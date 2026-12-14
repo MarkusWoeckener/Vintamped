@@ -512,6 +512,24 @@ void testContextualLabelsAndStyling() {
                      fresh.getAPVTS().getRawParameterValue("pedal_fuzz_version")->load() == 0.0f &&
                      std::abs(si - ge) > 1.0e-4f,
                      "peak Ge " + std::to_string(ge) + ", Si " + std::to_string(si));
+
+        // A state saved before the switch existed has no pedal_fuzz_version: loading it into
+        // an instance set to silicon must give the germanium circuit it was saved with.
+        juce::MemoryBlock oldState;
+        {
+            VintampedAudioProcessor saver;
+            juce::MemoryBlock block;
+            saver.getStateInformation(block);
+            auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
+            auto tree = juce::ValueTree::fromXml(*xml);
+            tree.removeChild(tree.getChildWithProperty("id", "pedal_fuzz_version"), nullptr);
+            juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), oldState);
+        }
+        VintampedAudioProcessor siInstance;
+        siInstance.getAPVTS().getParameter("pedal_fuzz_version")->setValueNotifyingHost(1.0f);
+        siInstance.setStateInformation(oldState.getData(), static_cast<int>(oldState.getSize()));
+        reportResult("Round Fuzz: a state from before the version switch loads as germanium",
+                     siInstance.getAPVTS().getRawParameterValue("pedal_fuzz_version")->load() == 0.0f);
     }
 
     // Plus Dist: DISTORTION / - / OUTPUT, two original knobs only
