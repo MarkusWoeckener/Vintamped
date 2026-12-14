@@ -52,7 +52,7 @@ print(json.dumps(res, indent=1))
 rng = np.random.default_rng(116)
 S = []
 for i in range(nmc):
-    kw = dict(E_cone=rng.uniform(1.0e9, 4.0e9), eta_cone=rng.uniform(0.02, 0.08), m_neck=rng.uniform(4e-3, 8e-3),
+    kw = dict(E_cone=np.exp(rng.uniform(np.log(1.0e9), np.log(10.0e9))), eta_cone=rng.uniform(0.02, 0.08), m_neck=rng.uniform(4e-3, 8e-3),
               t_cone=rng.uniform(0.00040, 0.00060), depth=rng.uniform(0.060, 0.082), eta_surr=rng.uniform(0.04, 0.15),
               surr_frac=rng.uniform(0.25, 0.6), R_surr=rng.uniform(0.006, 0.010), rib_h=RIB * rng.uniform(0.5, 1.5) if RIB else 0.0)
     ts = (dict(Mms=29.9e-3, Cms=66e-6, Re=6.05, Bl=10.46) if rng.random() < 0.5 else dict(Mms=25.2e-3, Cms=82e-6, Re=6.50, Bl=10.39))

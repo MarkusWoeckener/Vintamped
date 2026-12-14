@@ -110,7 +110,7 @@ def response(p, f, return_fields=False):
         R = np.sqrt((1.0 - pts[:, 1])**2 + rr**2)
         pres = 1j * w * rho0 / (2 * np.pi) * np.sum(vz * Aproj * np.exp(-1j * k * R) / R)
         out_p.append(pres); out_Z.append(Ze)
-        if return_fields: vel_store.append(vz)
+        if return_fields: vel_store.append(np.stack([1j * w * x[0::3] * Fdrv, vz], -1))
     out_p = np.array(out_p); out_Z = np.array(out_Z)
     spl = 20 * np.log10(np.abs(out_p) / 20e-6)
     return (spl, np.abs(out_Z), (pts, np.array(vel_store))) if return_fields else (spl, np.abs(out_Z))
