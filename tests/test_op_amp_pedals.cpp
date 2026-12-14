@@ -3,6 +3,7 @@
 // response of the same netlist, data-sheet slew rate), never against the model itself.
 #include "dsp/circuits/pedals/OpAmpStage.h"
 #include "dsp/circuits/pedals/PlusDist.h"
+#include "dsp/circuits/pedals/BlackOpDist.h"
 #include "dsp/circuits/pedals/PotTaper.h"
 
 #include <algorithm>
@@ -167,6 +168,115 @@ void testPlusDistClipping() {
     report("Plus Dist: OUTPUT at zero is silent", muted == 0.0f, "peak " + std::to_string(muted));
 }
 
+
+// ---------------------------------------------------------------------------
+// Black Op Dist (after the ProCo RAT): small-signal response vs closed form.
+// ---------------------------------------------------------------------------
+/// Small-signal gain of a 2N5458 follower (Idss 6 mA, Vp -3.5 V, Rs 10k, gate 4.5 V),
+/// operating point by bisection on Vs/Rs = Idss (1 - Vgs/Vp)^2.
+double followerGain() {
+    auto f = [](double vs) { const double vgs = 4.5 - vs; const double w = 1.0 - vgs / -3.5; return vs / 1.0e4 - 6.0e-3 * w * w; };
+    double lo = 4.5, hi = 4.5 + 3.5; // Vs = Vg - Vgs, Vgs in [Vp, 0]
+    for (int i = 0; i < 200; ++i) { const double m = 0.5 * (lo + hi); (f(m) > 0.0 ? hi : lo) = m; }
+    const double vgs = 4.5 - lo;
+    const double gm = 2.0 * 6.0e-3 / 3.5 * (1.0 - vgs / -3.5);
+    return gm * 1.0e4 / (1.0 + gm * 1.0e4);
+}
+
+cd ratResponse(double f, double dist, double filt, double vol, double rLeak) {
+    namespace tp = dsp::circuits::pedals::taper;
+    const cd s(0.0, 2.0 * kPi * f);
+    const cd hIn = (s * 1.0e6 * 22.0e-9 / (1.0 + s * 1.0e6 * 22.0e-9)) / (1.0 + s * 1000.0 * 1.0e-9);
+    const double wt = 2.0 * kPi * 3.16e5, wp = wt / 3.0e5;
+    const cd A = wt / (s + wp);
+    const double rd = std::max(tp::audio(dist) * 1.0e5, 1.0);
+    const cd zf = 1.0 / (1.0 / rd + s * 100.0e-12);
+    const cd zg = 1.0 / (1.0 / (47.0 + 1.0 / (s * 2.2e-6)) + 1.0 / (560.0 + 1.0 / (s * 4.7e-6)));
+    const cd beta = zg / (zg + zf);
+    const cd acl = A / (1.0 + A * beta);
+    // T node: C8 || (C9 + R8); the gate is R8's share of the C9 leg.
+    const cd yT = s * 3.3e-9 + 1.0 / (1.0e6 + 1.0 / (s * 22.0e-9));
+    const cd zBranch = tp::audio(filt) * 1.0e5 + 1500.0 + 1.0 / yT;
+    const double gd = 2.0 * 2.52e-9 / (1.752 * 0.02585);
+    const cd yIn = 1.0 / (1000.0 + 1.0 / (s * 4.7e-6));
+    const cd hD = yIn / (yIn + gd + 1.0 / zBranch);
+    const cd hT = (1.0 / yT) / zBranch;
+    const cd hGate = 1.0e6 / (1.0e6 + 1.0 / (s * 22.0e-9));
+    const double w = tp::audio(vol);
+    const double rl = std::max(w * 1.0e5, 1.0e-3), ru = std::max((1.0 - w) * 1.0e5, 1.0e-3);
+    const double rlL = rl * rLeak / (rl + rLeak);
+    const cd hC10 = s * (ru + rlL) * 1.0e-6 / (1.0 + s * (ru + rlL) * 1.0e-6);
+    return hIn * acl * hD * hT * hGate * followerGain() * hC10 * (rlL / (ru + rlL));
+}
+
+void testBlackOpSmallSignal() {
+    const double fs = 192000.0;
+    double worst = 0.0;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(3);
+    for (double dist : {0.0, 0.5, 1.0}) {
+        for (double filt : {0.0, 0.5, 1.0}) {
+            for (double fr : {100.0, 1000.0, 5000.0}) {
+                dsp::circuits::pedals::BlackOpDist p;
+                p.setLoadParameters(1.0e6f, 0.0f, 0.0f);
+                p.setDistortion(static_cast<float>(dist));
+                p.setFilter(static_cast<float>(filt));
+                p.setVolume(1.0f);
+                p.prepare(fs);
+                const double g = measureGain([&](float x) { return p.processSample(x); }, fs, fr, 1.0e-6, 96000);
+                const double ref = std::abs(ratResponse(fr, dist, filt, 1.0, 1.0e6));
+                const double err = std::abs(20.0 * std::log10(g / ref));
+                if (err > worst) {
+                    worst = err;
+                }
+                if (fr == 1000.0) m << "d" << dist << "/f" << filt << ": " << 20.0 * std::log10(g) << " dB (ref " << 20.0 * std::log10(ref) << "); ";
+            }
+        }
+    }
+    m << "worst over 27 points " << worst << " dB (< 0.10)";
+    report("Black Op Dist: small-signal response matches the netlist", worst < 0.10, m.str());
+}
+
+void testBlackOpRanges() {
+    dsp::circuits::pedals::BlackOpDist p;
+    p.setDistortion(1.0f);
+    const double gMax = p.getMidbandGain();
+    p.setFilter(0.0f);
+    const double fHi = p.getFilterCornerHz();
+    p.setFilter(1.0f);
+    const double fLo = p.getFilterCornerHz();
+    // ElectroSmash: gain 1 + R_dist / (R4 || R5) ("2305"), FILTER 475 Hz .. 32 kHz.
+    const bool ok = std::abs(gMax - (1.0 + 1.0e5 * (47.0 + 560.0) / (47.0 * 560.0))) < 1.0e-6 && std::abs(fLo - 475.0) < 5.0 && std::abs(fHi - 32154.0) < 50.0 &&
+                    std::abs(p.getBufferGain() - followerGain()) < 1.0e-6;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(4) << "max gain " << gMax << ", FILTER " << fLo << " .. " << fHi
+      << " Hz, Q1 follower gain " << p.getBufferGain() << " (ref " << followerGain() << ")";
+    report("Black Op Dist: gain, FILTER and buffer match ElectroSmash", ok, m.str());
+}
+
+void testBlackOpClipping() {
+    const double fs = 192000.0;
+    dsp::circuits::pedals::BlackOpDist p;
+    p.setLoadParameters(1.0e6f, 0.0f, 0.0f);
+    p.setDistortion(1.0f);
+    p.setFilter(0.0f);
+    p.setVolume(1.0f);
+    p.prepare(fs);
+    double pk = 0.0, nk = 0.0;
+    bool finite = true;
+    for (int i = 0; i < 96000; ++i) {
+        const float y = p.processSample(static_cast<float>(0.2 * std::sin(2.0 * kPi * 220.0 * i / fs)));
+        finite = finite && std::isfinite(y);
+        if (i > 48000) { pk = std::max(pk, double(y)); nk = std::min(nk, double(y)); }
+    }
+    // 1N914 pair at a few mA through R6 1k: 0.55-0.75 V, times the follower gain.
+    const double fg = followerGain();
+    const bool ok = finite && pk > 0.55 * fg && pk < 0.75 * fg && nk < -0.55 * fg && nk > -0.75 * fg;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(3) << "peaks +" << pk << " / " << nk << " V (+-[0.55, 0.75] x " << fg << ")";
+    report("Black Op Dist: silicon pair clips hard after the LM308", ok, m.str());
+}
+
 } // namespace
 
 int main() {
@@ -175,6 +285,9 @@ int main() {
     testPlusDistGainRange();
     testPlusDistSmallSignal();
     testPlusDistClipping();
+    testBlackOpRanges();
+    testBlackOpSmallSignal();
+    testBlackOpClipping();
     std::cout << "\nOP-AMP PEDALS: " << g_passed << " passed, " << g_failed << " failed\n";
     return g_failed == 0 ? 0 : 1;
 }
