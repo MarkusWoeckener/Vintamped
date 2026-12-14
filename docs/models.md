@@ -346,7 +346,9 @@ forward beta 300 for the BC239 of the '77 (middle of its B group), 200 for the F
 The whole pedal and the amp's input network are one circuit of resistors and capacitors
 (trapezoidal) with ten nonlinear ports: base-emitter and base-collector of the four transistors
 and the two diode pairs. The linear part is reduced to those ports when a pot moves, and every
-sample solves the ten port voltages by Newton's method with SPICE junction limiting.
+sample solves the ten port voltages by Newton's method with SPICE junction limiting. A junction
+whose exponential is negligible (reverse-biased) drops out of the elimination, and once the steps
+are below 0.1 mV the factored Jacobian of the previous iteration is reused.
 
 ## Pedal-to-amp coupling
 

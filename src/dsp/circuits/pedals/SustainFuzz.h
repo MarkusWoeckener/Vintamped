@@ -79,9 +79,13 @@ public:
     }
 
     inline void setLoadParameters(float rLeak, float rStopper = 0.0f, float cIn = 0.0f) noexcept {
-        rLeak_ = std::max(static_cast<double>(rLeak), 1000.0);
-        rStopper_ = std::max(static_cast<double>(rStopper), 0.0);
-        cIn_ = std::max(static_cast<double>(cIn), 0.0);
+        const double leak = std::max(static_cast<double>(rLeak), 1000.0);
+        const double stop = std::max(static_cast<double>(rStopper), 0.0);
+        const double cin = std::max(static_cast<double>(cIn), 0.0);
+        if (leak == rLeak_ && stop == rStopper_ && cin == cIn_) return; // called on every pot move
+        rLeak_ = leak;
+        rStopper_ = stop;
+        cIn_ = cin;
         dirty_ = true;
     }
 
@@ -536,11 +540,12 @@ private:
         const double vCritD = nvt * std::log(nvt / (std::sqrt(2.0) * kIsD));
         std::array<double, kP> c{};
         std::array<double, kP * 2> d{};
-        // LU factors of J: upper triangle in lu (rows padded to kW so every row operation
-        // has a fixed length), unit-lower multipliers in mult.
-        alignas(32) std::array<double, kP * kW> lu{};
-        std::array<double, kP * kP> mult{};
-        std::array<double, kP> invDiag{};
+        alignas(32) double kd[kP][kP]; // kd[a][i]: column act[a] of K dc/dx
+        double m[kP][kP];              // LU of the reduced Jacobian
+        std::array<int, kP> luAct{};
+        int luNa = -1;
+        bool haveLu = false;
+        double lastStep = 1.0e300;
         for (int it = 0; it < maxIt; ++it) {
             evalDevices(x, c, d, true);
             // Residual F = x - p0 - K c; K stored column-major: K(i, j) = kk_[j * kP + i].
@@ -551,50 +556,77 @@ private:
                 const double* col = &kk_[static_cast<size_t>(j * kP)];
                 for (int i = 0; i < kP; ++i) f[static_cast<size_t>(i)] -= col[i] * cj;
             }
-            // Jacobian J = I - K dc/dx (block-diagonal dc/dx), factored every iteration (a
-            // reused Jacobian converged too slowly to pay off).
-            {
-                lu.fill(0.0);
-                for (int q = 0; q < 4; ++q) {
+            // dc/dx per port column (block diagonal): rows I_B / I_C of the same transistor.
+            // A blocked junction (exponential taken as zero) has a zero column, so its row of
+            // J = I - K dc/dx is the unit row: the system splits exactly into the conducting
+            // ports (solved by elimination) and the blocked ones (back-substituted).
+            std::array<int, kP> act{};
+            int na = 0;
+            for (int q = 0; q < 4; ++q) {
+                if (d[static_cast<size_t>(4 * q + 0)] != 0.0) act[static_cast<size_t>(na++)] = 2 * q;
+                if (d[static_cast<size_t>(4 * q + 1)] != 0.0) act[static_cast<size_t>(na++)] = 2 * q + 1;
+            }
+            if (d[16] != 0.0) act[static_cast<size_t>(na++)] = 8;
+            if (d[17] != 0.0) act[static_cast<size_t>(na++)] = 9;
+            // (K dc/dx)(i, j) for conducting column j: K(i, row I_B) * d(I_B)/dx_j + K(i, row I_C) * d(I_C)/dx_j.
+            auto kdCol = [&](int j, double* out) noexcept {
+                if (j < 8) {
+                    const int q = j / 2, col = j % 2;
+                    const double db = d[static_cast<size_t>(4 * q + col)], dcc = d[static_cast<size_t>(4 * q + 2 + col)];
                     const double* kb = &kk_[static_cast<size_t>((2 * q) * kP)];
-                    const double* kcq = &kk_[static_cast<size_t>((2 * q + 1) * kP)];
-                    const double d0 = d[static_cast<size_t>(4 * q + 0)], d1 = d[static_cast<size_t>(4 * q + 1)];
-                    const double d2 = d[static_cast<size_t>(4 * q + 2)], d3 = d[static_cast<size_t>(4 * q + 3)];
-                    for (int i = 0; i < kP; ++i) {
-                        lu[static_cast<size_t>(i * kW + 2 * q)] = -(kb[i] * d0 + kcq[i] * d2);
-                        lu[static_cast<size_t>(i * kW + 2 * q + 1)] = -(kb[i] * d1 + kcq[i] * d3);
-                    }
+                    const double* kc = &kk_[static_cast<size_t>((2 * q + 1) * kP)];
+                    for (int i = 0; i < kP; ++i) out[i] = kb[i] * db + kc[i] * dcc;
+                } else {
+                    const double dd = d[static_cast<size_t>(8 + j)];
+                    const double* kj = &kk_[static_cast<size_t>(j * kP)];
+                    for (int i = 0; i < kP; ++i) out[i] = kj[i] * dd;
                 }
-                for (int i = 0; i < kP; ++i) {
-                    double* ar = &lu[static_cast<size_t>(i * kW)];
-                    ar[8] = -kk_[static_cast<size_t>(8 * kP + i)] * d[16];
-                    ar[9] = -kk_[static_cast<size_t>(9 * kP + i)] * d[17];
-                    ar[i] += 1.0;
+            };
+            // Once the steps are small (below 0.1 mV), the factored Jacobian of the previous
+            // iteration is reused (chord step): it changes by O(step) only, so the iteration
+            // still contracts by about four orders of magnitude per step.
+            const bool reuse = haveLu && na == luNa && act == luAct && lastStep < 1.0e-4;
+            if (!reuse) {
+                for (int a = 0; a < na; ++a) kdCol(act[static_cast<size_t>(a)], kd[a]);
+                for (int r = 0; r < na; ++r) {
+                    const int i = act[static_cast<size_t>(r)];
+                    for (int a = 0; a < na; ++a) m[r][a] = (r == a ? 1.0 : 0.0) - kd[a][i];
                 }
                 // Elimination without pivoting: J has a dominant diagonal (each port's own
-                // device current lowers its own voltage), so no row swaps are needed.
-                for (int col = 0; col < kP; ++col) {
-                    const double* pr = &lu[static_cast<size_t>(col * kW)];
-                    const double inv = 1.0 / pr[col];
-                    invDiag[static_cast<size_t>(col)] = inv;
-                    for (int r = col + 1; r < kP; ++r) {
-                        double* rr = &lu[static_cast<size_t>(r * kW)];
-                        const double fct = rr[col] * inv;
-                        for (int k = 0; k < kW; ++k) rr[k] -= fct * pr[k];
-                        mult[static_cast<size_t>(r * kP + col)] = fct;
+                // device current lowers its own voltage), so no row swaps are needed. The
+                // multipliers are kept below the diagonal for the chord steps.
+                for (int col = 0; col < na; ++col) {
+                    const double inv = 1.0 / m[col][col];
+                    for (int r = col + 1; r < na; ++r) {
+                        const double fct = m[r][col] * inv;
+                        for (int k = col + 1; k < na; ++k) m[r][k] -= fct * m[col][k];
+                        m[r][col] = fct;
                     }
                 }
+                haveLu = true;
+                luNa = na;
+                luAct = act;
             }
-            for (int col = 0; col < kP; ++col)
-                for (int r = col + 1; r < kP; ++r)
-                    f[static_cast<size_t>(r)] -= mult[static_cast<size_t>(r * kP + col)] * f[static_cast<size_t>(col)];
-            std::array<double, kP> dx{};
-            for (int r = kP - 1; r >= 0; --r) {
-                const double* rr = &lu[static_cast<size_t>(r * kW)];
-                double s = f[static_cast<size_t>(r)];
-                for (int k = r + 1; k < kP; ++k) s -= rr[k] * dx[static_cast<size_t>(k)];
-                dx[static_cast<size_t>(r)] = s * invDiag[static_cast<size_t>(r)];
+            // Reduced system on the conducting ports: J_aa dx_a = F_a.
+            double dxa[kP];
+            for (int r = 0; r < na; ++r) {
+                double sum = f[static_cast<size_t>(act[static_cast<size_t>(r)])];
+                for (int k = 0; k < r; ++k) sum -= m[r][k] * dxa[k];
+                dxa[r] = sum;
             }
+            for (int r = na - 1; r >= 0; --r) {
+                double sum = dxa[r];
+                for (int k = r + 1; k < na; ++k) sum -= m[r][k] * dxa[k];
+                dxa[r] = sum / m[r][r];
+            }
+            // Blocked ports: dx_i = F_i + sum_a (K dc/dx)(i, a) dx_a.
+            std::array<double, kP> dx = f;
+            for (int a = 0; a < na; ++a) {
+                const double da = dxa[a];
+                for (int i = 0; i < kP; ++i) dx[static_cast<size_t>(i)] += kd[a][i] * da;
+            }
+            for (int a = 0; a < na; ++a) dx[static_cast<size_t>(act[static_cast<size_t>(a)])] = dxa[a];
+
             double step = 0.0;
             std::array<double, kP> moved{};
             for (int i = 0; i < kP; ++i) {
@@ -610,6 +642,7 @@ private:
                 x[static_cast<size_t>(i)] = nw;
             }
             lastIterations_ = it + 1;
+            lastStep = step;
             // Converged when the step is below 1 uV: Newton converges quadratically, so the
             // error left after that step is of order 1e-10 V.
             if (step < 1.0e-6) {
