@@ -29,6 +29,7 @@ int main(int argc, char** argv) {
         {"amp-blackface_pedal-black_op_dist", RigPreset::Blackface65, PedalType::BlackOpDist},
         {"amp-tweed_pedal-gold_od", RigPreset::Tweed59, PedalType::GoldTransparentOD},
         {"amp-brit_lead_pedal-orange_dist", RigPreset::BritLeadHighGain, PedalType::OrangeDist},
+        {"amp-brit_el34_pedal-sustain_fuzz", RigPreset::BritEL34_69, PedalType::SustainFuzz},
         {"amp-blackface_pedal-none", RigPreset::Blackface65, PedalType::None},
         {"amp-class_a15_pedal-none", RigPreset::ClassA15EF86, PedalType::None},
         {"amp-brit_el34_pedal-none", RigPreset::BritEL34_69, PedalType::None},

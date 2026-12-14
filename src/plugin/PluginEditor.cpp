@@ -871,7 +871,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
                   { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
-                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1" });
+                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Sustain Fuzz" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
                   { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12" });
 
@@ -1005,6 +1005,14 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     addChildComponent(fuzzVersionToggle_);
     fuzzVersionAttachment_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "pedal_fuzz_version", fuzzVersionToggle_);
+
+    sustainVersionToggle_.setButtonText("SUSTAIN VERSION");
+    sustainVersionToggle_.setName("Sustain Fuzz Version");
+    sustainVersionToggle_.setLabels("'77", "'73");
+    sustainVersionToggle_.setTooltip("Factory version: '77 (1u coupling caps, 10k/150R stages) or '73 (100n caps, 12k/100R stages)");
+    addChildComponent(sustainVersionToggle_);
+    sustainVersionAttachment_ = std::make_unique<ButtonAttachment>(
+        processor_.getAPVTS(), "pedal_sustain_version", sustainVersionToggle_);
 
     // Register APVTS listener for bypass state updates and contextual styling
     processor_.getAPVTS().addParameterListener("pedal_bypass", this);
@@ -1986,6 +1994,16 @@ void VintampedAudioProcessorEditor::resized()
         fuzzVersionToggle_.setBounds(0, 0, 0, 0);
     }
 
+    if (pedalType == dsp::circuits::PedalType::SustainFuzz) {
+        const float modW = 68.0f * scale;
+        const float modH = 20.0f * scale;
+        sustainVersionToggle_.setBounds(static_cast<int>(cardPedalX + cardPedalW - modW - 12.0f * scale),
+                                        static_cast<int>(lowerCardY + pTabH + 3.0f * scale),
+                                        static_cast<int>(modW), static_cast<int>(modH));
+    } else {
+        sustainVersionToggle_.setBounds(0, 0, 0, 0);
+    }
+
     // Section 2: Unified Amplifier Chassis (Proportional vintage chassis with focused control strip)
     const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
     const float cardAmpX = cardPedalX + cardPedalW + 14.0f * scale;
@@ -2236,7 +2254,7 @@ void VintampedAudioProcessorEditor::resized()
 
 dsp::circuits::PedalType VintampedAudioProcessorEditor::getCurrentPedalType() const noexcept {
     const int idx = pedalTypeBox_.comboBox.getSelectedItemIndex();
-    if (idx >= 0 && idx <= static_cast<int>(dsp::circuits::PedalType::OrangeDist)) {
+    if (idx >= 0 && idx <= static_cast<int>(dsp::circuits::PedalType::SustainFuzz)) {
         return static_cast<dsp::circuits::PedalType>(idx);
     }
     return dsp::circuits::PedalType::None;
@@ -2340,6 +2358,9 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
     const bool isFuzz = (pedalType == dsp::circuits::PedalType::RoundFuzzGe);
     fuzzVersionToggle_.setVisible(isFuzz);
     fuzzVersionToggle_.setEnabled(isFuzz);
+    const bool isSustain = (pedalType == dsp::circuits::PedalType::SustainFuzz);
+    sustainVersionToggle_.setVisible(isSustain);
+    sustainVersionToggle_.setEnabled(isSustain);
 
     resized();
     repaint();
@@ -2356,6 +2377,7 @@ juce::String VintampedAudioProcessorEditor::getDriveKnobLabel() const {
         case dsp::circuits::PedalType::BlackOpDist: return "DISTORTION";
         case dsp::circuits::PedalType::GoldTransparentOD: return "GAIN";
         case dsp::circuits::PedalType::OrangeDist: return "DIST";
+        case dsp::circuits::PedalType::SustainFuzz: return "SUSTAIN";
         case dsp::circuits::PedalType::None:
         default: return "DRIVE";
     }
@@ -2372,6 +2394,7 @@ juce::String VintampedAudioProcessorEditor::getToneKnobLabel() const {
         case dsp::circuits::PedalType::BlackOpDist: return "FILTER";
         case dsp::circuits::PedalType::GoldTransparentOD: return "TREBLE";
         case dsp::circuits::PedalType::OrangeDist: return "TONE";
+        case dsp::circuits::PedalType::SustainFuzz: return "TONE";
         case dsp::circuits::PedalType::None:
         default: return "TONE";
     }
@@ -2388,6 +2411,7 @@ juce::String VintampedAudioProcessorEditor::getLevelKnobLabel() const {
         case dsp::circuits::PedalType::BlackOpDist: return "VOLUME";
         case dsp::circuits::PedalType::GoldTransparentOD: return "OUTPUT";
         case dsp::circuits::PedalType::OrangeDist: return "LEVEL";
+        case dsp::circuits::PedalType::SustainFuzz: return "VOLUME";
         case dsp::circuits::PedalType::None:
         default: return "LEVEL";
     }
@@ -2436,6 +2460,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionTitle() const {
         case dsp::circuits::PedalType::BlackOpDist: return "1. PEDAL: BLACK OP DIST";
         case dsp::circuits::PedalType::GoldTransparentOD: return "1. PEDAL: GOLD TRANSPARENT OD";
         case dsp::circuits::PedalType::OrangeDist: return "1. PEDAL: ORANGE DIST 1";
+        case dsp::circuits::PedalType::SustainFuzz: return "1. PEDAL: SUSTAIN FUZZ";
         case dsp::circuits::PedalType::None:
         default: return "1. STOMPBOX PEDAL";
     }
@@ -2488,6 +2513,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalSectionAccent() const {
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff9aa0aa);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xfff0d68a);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffffb347);
+        case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xffe0453a);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff60646c);
     }
@@ -2533,6 +2559,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgTop() const noexcept {
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff2a2b2f); // Black crinkle
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xffc9a344); // Gold
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffe8741c); // Orange
+        case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xffd9d4ca); // Off-white
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff181a1d);
     }
@@ -2549,6 +2576,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgBottom() const noexcept {
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff121315);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xff8a6a1e);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffa84a0c);
+        case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xff9c968a);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff101114);
     }
@@ -2565,6 +2593,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillTop() const noexcept {
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff2e3036);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xff5a4618);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xff5c2a08);
+        case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xff4a1414);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff1c1e22);
     }
@@ -2581,6 +2610,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillBottom() const noexcept 
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff17181b);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xff32270c);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xff331704);
+        case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xff2a0b0b);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff141518);
     }
@@ -2597,6 +2627,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBorderColour() const noexcep
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff7d838e);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xfff3dc96);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffffc07a);
+        case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xffeeeae2);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff363a42);
     }
@@ -2770,6 +2801,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionSubtitle() const {
         case dsp::circuits::PedalType::BlackOpDist: return "LM308 DISTORTION";
         case dsp::circuits::PedalType::GoldTransparentOD: return "CLEAN-BLEND OVERDRIVE";
         case dsp::circuits::PedalType::OrangeDist: return "DISTORTION";
+        case dsp::circuits::PedalType::SustainFuzz: return "FOUR-TRANSISTOR FUZZ";
         case dsp::circuits::PedalType::None:
         default: return "BYPASSED";
     }
@@ -3146,6 +3178,7 @@ KnobStyle VintampedAudioProcessorEditor::getPedalKnobStyle() const noexcept {
         case dsp::circuits::PedalType::BlackOpDist: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::GoldTransparentOD: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::OrangeDist: return KnobStyle::PedalKnurled;
+        case dsp::circuits::PedalType::SustainFuzz: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::None:
         default: return KnobStyle::Standard;
     }

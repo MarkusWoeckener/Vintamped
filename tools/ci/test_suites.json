@@ -103,6 +103,9 @@
         "name": "round_fuzz_versions_tests"
       },
       {
+        "name": "sustain_fuzz_tests"
+      },
+      {
         "name": "brit_kt66_tremolo_tests"
       },
       {

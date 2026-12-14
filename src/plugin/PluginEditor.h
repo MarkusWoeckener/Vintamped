@@ -261,6 +261,8 @@ private:
     std::unique_ptr<ButtonAttachment> bbVersionAttachment_;
     GreenOD9ModToggleSwitch fuzzVersionToggle_;
     std::unique_ptr<ButtonAttachment> fuzzVersionAttachment_;
+    GreenOD9ModToggleSwitch sustainVersionToggle_;
+    std::unique_ptr<ButtonAttachment> sustainVersionAttachment_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VintampedAudioProcessorEditor)
 };

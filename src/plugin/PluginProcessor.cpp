@@ -22,6 +22,7 @@ VintampedAudioProcessor::VintampedAudioProcessor()
     pedalGreenOD9ModParam_ = apvts_.getRawParameterValue("pedal_ts9_mod");
     bbVersionParam_ = apvts_.getRawParameterValue("pedal_bb_version");
     fuzzVersionParam_ = apvts_.getRawParameterValue("pedal_fuzz_version");
+    sustainVersionParam_ = apvts_.getRawParameterValue("pedal_sustain_version");
     tremoloSpeedParam_=apvts_.getRawParameterValue("tremolo_speed");
     tremoloIntensityParam_=apvts_.getRawParameterValue("tremolo_intensity");
     tremoloEnabledParam_=apvts_.getRawParameterValue("tremolo_enabled");
@@ -109,7 +110,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "pedal_type", 1 },
         "Pedal Type",
-        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1" },
+        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Sustain Fuzz" },
         0
     ));
 
@@ -190,6 +191,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
         juce::ParameterID{ "pedal_fuzz_version", 1 },
         "Round Fuzz Version",
         juce::StringArray{ "Germanium", "Silicon" },
+        0
+    ));
+
+    // 10d. Sustain Fuzz factory version on the pedal (issue #110):
+    // 0 = '77 (ElectroSmash V3 values), 1 = '73 (Kit Rae's 73#18 trace).
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "pedal_sustain_version", 1 },
+        "Sustain Fuzz Version",
+        juce::StringArray{ "'77", "'73" },
         0
     ));
 
@@ -374,7 +384,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       dsp::circuits::PedalType pedalType,
                       bool pedalBypass,
                       float pedalDrive, float pedalTone, float pedalLevel,
-                      bool pedalGreenOD9Mod, bool bbFirstVersion, bool fuzzSilicon,
+                      bool pedalGreenOD9Mod, bool bbFirstVersion, bool fuzzSilicon, bool sustain73,
                       float gain, float bass, float middle, float treble,
                       float presence, float sagAmount, float master,
                       bool cabBypass, dsp::circuits::CabType cabType,
@@ -388,6 +398,7 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setGreenOD9CleanMod(pedalGreenOD9Mod);
     rig.setBritBluesODFirstVersion(bbFirstVersion);
     rig.setRoundFuzzSilicon(fuzzSilicon);
+    rig.setSustainFuzzVersion73(sustain73);
     rig.setTargetGain(gain);
     rig.setTargetBass(bass);
     rig.setTargetMiddle(middle);
@@ -446,6 +457,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const bool pedalGreenOD9Mod = pedal(pedalGreenOD9ModParam_, plugin_memory::kIdx<pedalParamIndex("pedal_ts9_mod")>) > 0.5f;
     const bool bbFirstVersion = pedal(bbVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_bb_version")>) > 0.5f;
     const bool fuzzSilicon = pedal(fuzzVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_fuzz_version")>) > 0.5f;
+    const bool sustain73 = pedal(sustainVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_sustain_version")>) > 0.5f;
     const float gain = amp(gainParam_, plugin_memory::kIdx<ampParamIndex("gain")>);
     const float bass = amp(bassParam_, plugin_memory::kIdx<ampParamIndex("bass")>);
     const float middle = amp(middleParam_, plugin_memory::kIdx<ampParamIndex("middle")>);
@@ -467,7 +479,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     }
 
     const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
-    const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, static_cast<int>(dsp::circuits::PedalType::OrangeDist)));
+    const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, static_cast<int>(dsp::circuits::PedalType::SustainFuzz)));
     const auto powerampType = plugin_amp::powerampFor(rigPreset, britLeadModel);
     const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, static_cast<int>(dsp::circuits::CabType::Tweed1x12)));
 
@@ -505,7 +517,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
-                     pedalDrive, pedalTone, pedalLevel, pedalGreenOD9Mod, bbFirstVersion, fuzzSilicon,
+                     pedalDrive, pedalTone, pedalLevel, pedalGreenOD9Mod, bbFirstVersion, fuzzSilicon, sustain73,
                      gain, bass, middle, treble, presence, sagAmount,
                      master, cabBypass, cabType,
                      reverbMix);
@@ -580,7 +592,8 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
         for (const auto& entry : {std::pair{"bassman_power",1.f},
                                  std::pair{"bassman_standby_play",1.f},
                                  std::pair{"bassman_ground",0.f},
-                                 std::pair{"pedal_fuzz_version",0.f}}) { // before #115: germanium only
+                                 std::pair{"pedal_fuzz_version",0.f}, // before #115: germanium only
+                                 std::pair{"pedal_sustain_version",0.f}}) { // before #110
             if (!state.getChildWithProperty("id",entry.first).isValid()) {
                 juce::ValueTree parameter("PARAM");
                 parameter.setProperty("id",entry.first,nullptr);

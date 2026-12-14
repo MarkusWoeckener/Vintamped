@@ -12,6 +12,7 @@
 #include "dsp/circuits/pedals/BlackOpDist.h"
 #include "dsp/circuits/pedals/GoldTransparentOD.h"
 #include "dsp/circuits/pedals/OrangeDist.h"
+#include "dsp/circuits/pedals/SustainFuzz.h"
 
 #include "dsp/circuits/preamps/BritKT66Preamp.h"
 #include "dsp/circuits/preamps/TweedPreamp.h"
@@ -193,6 +194,7 @@ public:
         pedalBlackOpDist_.prepare(ampRate);
         pedalGoldOD_.prepare(ampRate);
         pedalOrangeDist_.prepare(ampRate);
+        pedalSustainFuzz_.prepare(ampRate);
 
         // 2. Preamps
         preampBritKT66_.prepare(ampRate);
@@ -275,6 +277,7 @@ public:
         pedalBlackOpDist_.reset();
         pedalGoldOD_.reset();
         pedalOrangeDist_.reset();
+        pedalSustainFuzz_.reset();
 
         preampBritKT66_.reset();
         preampTweed_.reset();
@@ -400,6 +403,10 @@ public:
 
     /// Round Fuzz factory version: false = germanium, true = silicon BC108C (issue #115).
     inline void setRoundFuzzSilicon(bool silicon) noexcept { pedalRoundFuzzGe_.setSilicon(silicon); }
+    /// Sustain Fuzz factory version: false = '77, true = '73.
+    inline void setSustainFuzzVersion73(bool v73) noexcept {
+        pedalSustainFuzz_.setVersion(v73 ? pedals::SustainFuzz::Version::V73 : pedals::SustainFuzz::Version::V77);
+    }
     [[nodiscard]] inline bool getRoundFuzzSilicon() const noexcept { return pedalRoundFuzzGe_.getSilicon(); }
 
     inline void setPreampType(PreampType preamp) noexcept {
@@ -887,6 +894,8 @@ public:
                 return pedalGoldOD_.getOutputImpedance();
             case PedalType::OrangeDist:
                 return pedalOrangeDist_.getOutputImpedance();
+            case PedalType::SustainFuzz:
+                return pedalSustainFuzz_.getOutputImpedance();
         }
         return 6500.0f;
     }
@@ -932,6 +941,9 @@ public:
                     break;
                 case PedalType::OrangeDist:
                     vPedal = pedalOrangeDist_.processSample(vIn);
+                    break;
+                case PedalType::SustainFuzz:
+                    vPedal = pedalSustainFuzz_.processSample(vIn);
                     break;
             }
         }
@@ -1414,6 +1426,7 @@ public:
     [[nodiscard]] inline pedals::BlackOpDist& getBlackOpDistPedal() noexcept { return pedalBlackOpDist_; }
     [[nodiscard]] inline pedals::GoldTransparentOD& getGoldODPedal() noexcept { return pedalGoldOD_; }
     [[nodiscard]] inline pedals::OrangeDist& getOrangeDistPedal() noexcept { return pedalOrangeDist_; }
+    [[nodiscard]] inline pedals::SustainFuzz& getSustainFuzzPedal() noexcept { return pedalSustainFuzz_; }
 
     // Preamps
     [[nodiscard]] inline preamps::BritKT66Preamp& getBritKT66Preamp() noexcept { return preampBritKT66_; }
@@ -1535,6 +1548,7 @@ private:
     pedals::BlackOpDist pedalBlackOpDist_;
     pedals::GoldTransparentOD pedalGoldOD_;
     pedals::OrangeDist pedalOrangeDist_;
+    pedals::SustainFuzz pedalSustainFuzz_;
 
     // Preamps
     preamps::BritKT66Preamp preampBritKT66_;
@@ -1613,7 +1627,8 @@ private:
     [[nodiscard]] static constexpr bool pedalLoadsItsOutput(PedalType p) noexcept {
         return p == PedalType::RoundFuzzGe || p == PedalType::YellowAsymOD || p == PedalType::GreenOD9 ||
                p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist ||
-               p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist;
+               p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
+               p == PedalType::SustainFuzz;
     }
 
     inline void updateInputCoupling() noexcept {
@@ -1640,6 +1655,7 @@ private:
         pedalBlackOpDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalGoldOD_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalOrangeDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalSustainFuzz_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
 
         if (internallyLoadedPedal) {
             // FuzzFace, SD-1, TS9, and Rangemaster internal output networks directly model the entire passive network
@@ -1731,6 +1747,7 @@ private:
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setDistortion(val); break;
             case PedalType::GoldTransparentOD: pedalGoldOD_.setGain(val); break;
             case PedalType::OrangeDist:    pedalOrangeDist_.setDist(val); break;
+            case PedalType::SustainFuzz:   pedalSustainFuzz_.setSustain(val); break;
         }
         updateInputCoupling();
     }
@@ -1743,6 +1760,7 @@ private:
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setFilter(val); break;
             case PedalType::GoldTransparentOD: pedalGoldOD_.setTreble(val); break;
             case PedalType::OrangeDist:    pedalOrangeDist_.setTone(val); break;
+            case PedalType::SustainFuzz:   pedalSustainFuzz_.setTone(val); break;
             default:                       return;
         }
         updateInputCoupling();
@@ -1760,6 +1778,7 @@ private:
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setVolume(val); break;
             case PedalType::GoldTransparentOD: pedalGoldOD_.setOutput(val); break;
             case PedalType::OrangeDist:    pedalOrangeDist_.setLevel(val); break;
+            case PedalType::SustainFuzz:   pedalSustainFuzz_.setVolume(val); break;
         }
         updateInputCoupling();
     }
