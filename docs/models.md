@@ -178,7 +178,7 @@ The unused channel's volume changes the played channel's level and tone, as in t
 Output transformer Hammond 1750E data (8500 CT : 8 ohm, 24 H, flux core with the knee from its
 15 W rating); 13 W at 5 % THD. Supply: 5Y3GT, 16 uF, 5k, 16 uF, 22k, 16 uF, Hammond 290BBX data
 at 110 V mains: B+1 364 V, 6V6 cathode 19.8 V. Preamp to the 6V6 grids is one nodal Newton
-solve per sample. Controls: NORMAL VOL, BRIGHT VOL, TONE, INPUT. Cabinet: Jensen P12R proxy,
+solve per sample. Controls: NORMAL VOLUME, BRIGHT VOLUME, TONE, INPUT. Cabinet: Jensen P12R proxy,
 8 ohm. Sources and values: [tweed-5e3-reference.md](tweed-5e3-reference.md).
 
 ## Blackface '65 1x10 (after the AA1164 schematic)

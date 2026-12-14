@@ -1,10 +1,50 @@
 // Renders the plugin editor for every amp and pedal into PNG files, for UI reviews.
 // Usage: render_ui_screenshots <output-dir>   (on Linux run under xvfb-run)
+// Also lists every visible label that does not fit its bounds at the default, smallest and
+// largest window size, and exits with code 3 if there is one.
 #include "dsp/circuits/RigEnums.h"
 #include "plugin/PluginEditor.h"
 #include "plugin/PluginProcessor.h"
 
+#include <functional>
 #include <iostream>
+
+// A visible label whose text needs more width than its bounds give is squeezed or cut
+// with "..." by the look-and-feel; list those.
+static int reportClippedLabels(juce::Component& root, const char* shot) {
+    int count = 0;
+    std::function<void(juce::Component&)> visit = [&](juce::Component& c) {
+        if (&c != &root && !c.isVisible()) return;
+        if (auto* label = dynamic_cast<juce::Label*>(&c); label != nullptr && label->getText().isNotEmpty()) {
+            const auto area = label->getBorderSize().subtractedFrom(label->getLocalBounds());
+            const auto font = label->getFont();
+            const int lines = std::max(1, static_cast<int>(area.getHeight() / font.getHeight()));
+            // Greedy word wrap at full width (no horizontal squeeze).
+            const float width = static_cast<float>(area.getWidth());
+            int needed = 1;
+            float line = 0.0f;
+            bool wordTooWide = false;
+            for (const auto& word : juce::StringArray::fromTokens(label->getText(), " \n", "")) {
+                const float w = font.getStringWidthFloat(word);
+                wordTooWide |= w > width;
+                if (line == 0.0f) line = w;
+                else if (line + font.getStringWidthFloat(" ") + w <= width) line += font.getStringWidthFloat(" ") + w;
+                else { ++needed; line = w; }
+            }
+            const bool cut = label->getMinimumHorizontalScale() < 1.0f && needed > 1 && lines == 1;
+            const bool tooWide = wordTooWide || needed > lines || cut;
+            if (tooWide) {
+                std::cout << "  CLIPPED [" << shot << "] \"" << label->getText() << "\" text "
+                          << font.getStringWidthFloat(label->getText()) << " px, needs " << needed << " line(s), area "
+                          << area.getWidth() << "x" << area.getHeight() << " px\n";
+                ++count;
+            }
+        }
+        for (auto* child : c.getChildren()) visit(*child);
+    };
+    visit(root);
+    return count;
+}
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -39,6 +79,7 @@ int main(int argc, char** argv) {
         {"amp-blackface_2x12_pedal-none", RigPreset::Blackface65_2x12, PedalType::None},
     };
 
+    int clipped = 0;
     for (const auto& s : shots) {
         VintampedAudioProcessor processor;
         auto& apvts = processor.getAPVTS();
@@ -63,6 +104,14 @@ int main(int argc, char** argv) {
             return 1;
         }
         std::cout << file.getFullPathName() << "\n";
+        clipped += reportClippedLabels(*editor, s.name);
+        // The window is resizable: labels must also fit at the smallest and largest size.
+        for (const auto size : {juce::Point<int>(900, 538), juce::Point<int>(2800, 1674)}) {
+            editor->setSize(size.x, size.y);
+            const auto tag = juce::String(s.name) + " @ " + juce::String(size.x) + "x" + juce::String(size.y);
+            clipped += reportClippedLabels(*editor, tag.toRawUTF8());
+        }
     }
-    return 0;
+    if (clipped > 0) std::cout << clipped << " label(s) do not fit their bounds\n";
+    return clipped > 0 ? 3 : 0;
 }

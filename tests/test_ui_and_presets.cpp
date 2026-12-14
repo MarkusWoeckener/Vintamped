@@ -725,10 +725,10 @@ void testContextualLabelsAndStyling() {
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
     // 2. Test Preamp Contextual Labels
-    // AC30 Top Boost: BRILLIANT VOL / BASS / CUT / TREBLE (original panel, no master)
+    // AC30 Top Boost: BRILLIANT VOLUME / BASS / CUT / TREBLE (original panel, no master)
     setChoice("rig_preset", static_cast<float>(dsp::circuits::RigPreset::ClassA30Chime));
     reportResult("AC30 Cut & Top Boost Contextual Labels",
-                 editor->getGainKnobLabel() == "BRILLIANT VOL" &&   // OS/065: Brilliant channel volume (VR2)
+                 editor->getGainKnobLabel() == "BRILLIANT VOLUME" &&   // OS/065: Brilliant channel volume (VR2)
                  editor->getMiddleKnobLabel() == "CUT",
                  "Gain=" + editor->getGainKnobLabel().toStdString() + ", Middle=" + editor->getMiddleKnobLabel().toStdString());
 
@@ -989,7 +989,7 @@ void testOriginalDualChannels() {
         int knobs=0;bool master=false,normal=false,jack=false;
         for(auto* c:e->getChildren()) {
             if(auto* k=dynamic_cast<juce::Slider*>(c)) if(k->isVisible() && k->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag && k->getX()>e->getWidth()*.27f)++knobs;
-            if(auto* l=dynamic_cast<juce::Label*>(c)) if(l->isVisible()){master|=l->getText()=="MASTER";normal|=l->getText()=="NORMAL VOL"||l->getText()=="LOUDNESS II";}
+            if(auto* l=dynamic_cast<juce::Label*>(c)) if(l->isVisible()){master|=l->getText()=="MASTER";normal|=l->getText()=="NORMAL VOLUME"||l->getText()=="LOUDNESS II";}
             if(auto* b=dynamic_cast<juce::ComboBox*>(c)) if(b->isVisible()&&b->getText()=="Normal Low")jack=true;
         }
         reportResult("Dual amp has original amp pots (Bassman 6, Bluesbreaker 8), no extra master, selectable jack "+std::to_string(model),knobs==(model==2?8:6)&&!master&&normal&&jack);

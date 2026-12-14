@@ -888,7 +888,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     tremoloButton_.setTooltip("Original tremolo on channel II (Normal); speed and intensity on the front panel.");
     addAndMakeVisible(tremoloButton_);
     tremoloAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"tremolo_enabled",tremoloButton_);
-    setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOL");
+    setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOLUME");
     setupKnob(normalTrebleKnob_, "treble_normal", "NORMAL TREBLE");
     setupKnob(normalBassKnob_, "bass_normal", "NORMAL BASS");
     setupKnob(normalMiddleKnob_, "middle_normal", "NORMAL MIDDLE");
@@ -925,8 +925,8 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
                                        "1987 Lead (50 W, 2x EL34), Unicord drawings 70-6-11 / 70-19-11.");
     britEL34ModelBox_.comboBox.onChange = [this] { updateContextualUI(); repaint(); };
     // Class-A 30 (OS/065): Vib/Trem and Normal channel volumes, speed switch SW1, Vib/Trem switch SW3.
-    setupKnob(classA30VibTremVolumeKnob_, "classa30_vibtrem_volume", "VIB/TREM VOL");
-    setupKnob(classA30NormalVolumeKnob_, "classa30_normal_volume", "NORMAL VOL");
+    setupKnob(classA30VibTremVolumeKnob_, "classa30_vibtrem_volume", "VIB/TREM VOLUME");
+    setupKnob(classA30NormalVolumeKnob_, "classa30_normal_volume", "NORMAL VOLUME");
     setupComboBox(classA30InputBox_, "classa30_input", "INPUT / CABLE",
                   {"Brilliant", "Normal", "Vib/Trem", "Brilliant + Normal (Y)", "Brilliant + Vib/Trem (Y)"});
     classA30InputBox_.comboBox.setName("Class-A 30 Input");
@@ -1930,7 +1930,13 @@ void VintampedAudioProcessorEditor::resized()
     const float pBayH = std::clamp(135.0f * scale, 115.0f, 160.0f);
 
     auto layoutPedalKnob = [&](KnobControl& knob, float kx, float kw) {
-        knob.label.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 14.0f), juce::Font::bold));
+        // Never squeezed or cut: a name wider than its column gets a slightly smaller font.
+        juce::Font labelFont(std::clamp(11.0f * scale, 9.0f, 14.0f), juce::Font::bold);
+        const float textW = labelFont.getStringWidthFloat(knob.label.getText());
+        if (textW > kw) labelFont.setHeight(labelFont.getHeight() * kw / textW);
+        knob.label.setFont(labelFont);
+        knob.label.setMinimumHorizontalScale(1.0f);
+        knob.label.setBorderSize(juce::BorderSize<int>(0));
         const float pKnobDiam = std::clamp(kw * 0.88f, 48.0f * scale, 76.0f * scale);
         const float pSliderH = pKnobDiam; // Exact 1:1 square rotary area, NO textbox!
         const float pLabelH = 14.0f * scale;
@@ -2059,7 +2065,13 @@ void VintampedAudioProcessorEditor::resized()
         knob.slider.setVisible(true);
         knob.slider.setEnabled(true);
         knob.label.setVisible(true);
-        knob.label.setFont(juce::Font(std::clamp(11.5f * scale, 9.5f, 15.0f), juce::Font::bold));
+        const juce::Font labelFont(std::clamp(11.5f * scale, 9.5f, 15.0f), juce::Font::bold);
+        knob.label.setFont(labelFont);
+        // Labels are never squeezed or cut: a name wider than its column wraps onto a second
+        // line above the first, so the knob row stays where it is.
+        knob.label.setMinimumHorizontalScale(1.0f);
+        knob.label.setBorderSize(juce::BorderSize<int>(0));
+        knob.label.setJustificationType(juce::Justification::centredBottom);
 
         const float ampKnobDiam = std::clamp(kw * 0.84f, 52.0f * scale, 82.0f * scale);
         const float ampSliderH = ampKnobDiam; // Exact 1:1, NO textbox!
@@ -2069,7 +2081,10 @@ void VintampedAudioProcessorEditor::resized()
         // Centered vertically inside ampControlsAreaH
         const float startY = ampControlsAreaY + std::max(0.0f, (ampControlsAreaH - totalSlotH) * 0.42f);
 
-        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(startY), static_cast<int>(kw), static_cast<int>(ampLabelH));
+        const float labelPad = 3.0f * scale; // every layout leaves at least 6 px * scale between columns
+        const float labelH = 2.0f * labelFont.getHeight() + 2.0f;
+        knob.label.setBounds(static_cast<int>(kx - labelPad), static_cast<int>(startY + ampLabelH - labelH),
+                             static_cast<int>(kw + 2.0f * labelPad), static_cast<int>(std::ceil(labelH)));
         knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(startY + ampLabelH + 2.0f * scale), static_cast<int>(kw), static_cast<int>(ampSliderH));
     };
 
@@ -2259,7 +2274,7 @@ void VintampedAudioProcessorEditor::resized()
             showAndLayoutKnob(middleKnob_, startX + (colW + colSpacing), colW);
         } else if (preamp == dsp::circuits::PreampType::ClassA30ToneUnit) {
             // --- 6-Slot Layout: AC30 Top Boost (OS/065 + OS/010 controls) ---
-            // Slots: [VIB/TREM VOL (VR4)] [NORMAL VOL (VR1)] [VOLUME (Brilliant, VR2)] [BASS] [TREBLE] [CUT]
+            // Slots: [VIB/TREM VOLUME (VR4)] [NORMAL VOLUME (VR1)] [VOLUME (Brilliant, VR2)] [BASS] [TREBLE] [CUT]
             // Speed and Vib/Trem switches sit below the panel. No master volume on the AC30/6.
             hideKnob(presenceKnob_);
             hideKnob(masterKnob_);
@@ -2318,7 +2333,7 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
 
     gainKnob_.label.setText(getGainKnobLabel(), juce::dontSendNotification);
     normalVolumeKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::BritKT66
-                                    || getCurrentPreampType()==dsp::circuits::PreampType::BritEL34 ? "LOUDNESS II" : "NORMAL VOL", juce::dontSendNotification);
+                                    || getCurrentPreampType()==dsp::circuits::PreampType::BritEL34 ? "LOUDNESS II" : "NORMAL VOLUME", juce::dontSendNotification);
     bassKnob_.label.setText(getBassKnobLabel(), juce::dontSendNotification);
     middleKnob_.label.setText(getMiddleKnobLabel(), juce::dontSendNotification);
     trebleKnob_.label.setText(getTrebleKnobLabel(), juce::dontSendNotification);
@@ -2464,14 +2479,14 @@ juce::String VintampedAudioProcessorEditor::getLevelKnobLabel() const {
 
 juce::String VintampedAudioProcessorEditor::getGainKnobLabel() const {
     switch (getCurrentPreampType()) {
-        case dsp::circuits::PreampType::Tweed5F6A: return "BRIGHT VOL";
-        case dsp::circuits::PreampType::Tweed5E3: return "BRIGHT VOL";
+        case dsp::circuits::PreampType::Tweed5F6A: return "BRIGHT VOLUME";
+        case dsp::circuits::PreampType::Tweed5E3: return "BRIGHT VOLUME";
         case dsp::circuits::PreampType::Tweed5F1: return "VOLUME";
         case dsp::circuits::PreampType::BlackfaceAB763: return "VOLUME";
         case dsp::circuits::PreampType::Blackface1x10: return "VOLUME";
         case dsp::circuits::PreampType::Blackface2x12: return "VOLUME";
         case dsp::circuits::PreampType::BritLead2203: return "PRE-AMP";
-        case dsp::circuits::PreampType::ClassA30ToneUnit: return "BRILLIANT VOL"; // VR2 Brilliant volume (OS/065)
+        case dsp::circuits::PreampType::ClassA30ToneUnit: return "BRILLIANT VOLUME"; // VR2 Brilliant volume (OS/065)
         case dsp::circuits::PreampType::ClassA15EF86: return "VOLUME"; // VR1 Normal volume (OA/031)
         case dsp::circuits::PreampType::BritKT66:
         case dsp::circuits::PreampType::BritEL34: return "LOUDNESS I";
