@@ -92,11 +92,7 @@ enum class CabType {
     BlueAlnico1x12,     // appended: one Celestion Blue (Class-A 15 combo)
     Tweed1x12,          // appended (#105): Jensen P12R proxy
     Blackface1x10,      // appended (#106): Jensen C10R proxy
-    Blackface2x12,      // appended (#106): two Jensen C12N in parallel, 4 ohm
-    // TEST BUILD ONLY (#116 A/B): physically simulated Blackface 1x12 IRs, three mic positions
-    Blackface1x12SimClose,
-    Blackface1x12SimAxis,
-    Blackface1x12SimFront1m
+    Blackface2x12       // appended (#106): two Jensen C12N in parallel, 4 ohm
 };
 
 /**

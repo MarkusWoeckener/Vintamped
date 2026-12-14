@@ -2,7 +2,8 @@
 #include "dsp/convolver/OpenBackAlnicoCabinet.h"
 #include "dsp/convolver/Tweed4x10Cabinet.h"
 #include "dsp/convolver/DriverProxyCabinet.h"
-#include "dsp/convolver/SimCabinet116.h"
+#include "dsp/convolver/SimCabinet.h"
+#include <vector>
 
 #include "dsp/circuits/pedals/BritBluesOD.h"
 #include "dsp/circuits/pedals/GreenOD9.h"
@@ -242,8 +243,9 @@ public:
         tweed4x10CabLength_=convolver::Tweed4x10Cabinet::generate(sampleRate_,tweed4x10CabIR_.data());
         for(std::size_t i=0;i<kDriverProxyCabs.size();++i)
             driverProxyCabLength_[i]=convolver::DriverProxyCabinet::generate(kDriverProxyCabs[i],sampleRate_,driverProxyCabIR_[i].data());
-        for(std::size_t i=0;i<kSimCabs.size();++i) // #116 test build
-            simCabLength_[i]=convolver::SimCabinet116::generate(kSimCabs[i],sampleRate_,simCabIR_[i].data());
+        simCabIR_.assign(11 * 3 * convolver::SimCabinet::capacity, 0.f); // #116 test build
+        for(std::size_t c=0;c<11;++c) for(int m=0;m<convolver::SimCabinet::kMics;++m)
+            simCabLength_[c][std::size_t(m)]=convolver::SimCabinet::generate(static_cast<CabType>(c),m,sampleRate_,simIR(c,std::size_t(m)));
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
         cabConvolverL_.prepare(maxBlockSize_, 8192);
@@ -527,10 +529,7 @@ public:
                 coneBreakup_.setAmount(0.f);
                 break;
             }
-            case CabType::Blackface1x12:
-            case CabType::Blackface1x12SimClose: // #116 test: same C12N load, only the IR differs
-            case CabType::Blackface1x12SimAxis:
-            case CabType::Blackface1x12SimFront1m: {
+            case CabType::Blackface1x12: {
                 speaker_.setParameters({ 7.0f, 0.00050f, 10.5f, 0.028f, 1.6f, 5200.0f, 14000.0f, 19000.0f, 2.8e10f, 95.0f, 2.0f, 1.9f, 0.00393f });
                 // Manufacturer driver curve already holds the cone resonances/breakup
                 // region; the former arbitrary modal peaks would count them twice.
@@ -598,6 +597,13 @@ public:
                 break;
             }
         }
+        // #116 test build: simulated cabinet -> load of the same driver/cabinet model
+        // (linear T/S equivalent of the N drivers as wired; no Bl(x)/Kms(x)/thermal terms).
+        if (simActive(cab)) {
+            const auto& l = convolver::SimCabinet::load(cab);
+            speaker_.setParameters({l.Re,l.Le,l.Bl,l.Mms,l.Rms,l.Kms,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+            coneBreakup_.setAmount(0.f);
+        }
         // AC30 output stage solves its own secondary current into this voice coil.
         powerampEL84_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
                                      static_cast<double>(speaker_.getParameters().Le0));
@@ -614,8 +620,22 @@ public:
         generateAndLoadCabinetIR(cab);
     }
 
+    /// #116 test build: 0 = proxy (old), 1..3 = simulated cabinet, mic close r4cm / close axis / 1 m.
+    void setCabSource(int source) noexcept {
+        source = std::clamp(source, 0, convolver::SimCabinet::kMics);
+        if (source == cabSource_) return;
+        cabSource_ = source; isCabPrepared_ = false; setCabType(cabType_);
+    }
+    [[nodiscard]] bool simActive(CabType cab) const noexcept { return cabSource_ > 0 && !simCabIR_.empty() && convolver::SimCabinet::available(cab); }
+
     void generateAndLoadCabinetIR(CabType cab) noexcept {
         builtinCab_=true; // every factory cabinet is one mono proxy response
+        if(simActive(cab)) {
+            const auto c=static_cast<std::size_t>(cab); const auto m=static_cast<std::size_t>(cabSource_-1);
+            cabConvolverL_.loadImpulseResponse(simIR(c,m),simCabLength_[c][m],false);
+            cabConvolverR_.loadImpulseResponse(simIR(c,m),simCabLength_[c][m],false);
+            return;
+        }
         if(cab==CabType::Tweed4x10) {
             cabConvolverL_.loadImpulseResponse(tweed4x10CabIR_.data(),tweed4x10CabLength_,false);
             cabConvolverR_.loadImpulseResponse(tweed4x10CabIR_.data(),tweed4x10CabLength_,false);
@@ -625,11 +645,6 @@ public:
             cabConvolverL_.loadImpulseResponse(openBackAlnicoCabIR_.data(),openBackAlnicoCabLength_,false);
             cabConvolverR_.loadImpulseResponse(openBackAlnicoCabIR_.data(),openBackAlnicoCabLength_,false);
             return; // one mono combo; no invented dual-microphone delay
-        }
-        for(std::size_t i=0;i<kSimCabs.size();++i) if(kSimCabs[i]==cab) {
-            cabConvolverL_.loadImpulseResponse(simCabIR_[i].data(),simCabLength_[i],false);
-            cabConvolverR_.loadImpulseResponse(simCabIR_[i].data(),simCabLength_[i],false);
-            return;
         }
         for(std::size_t i=0;i<kDriverProxyCabs.size();++i) if(kDriverProxyCabs[i]==cab) {
             cabConvolverL_.loadImpulseResponse(driverProxyCabIR_[i].data(),driverProxyCabLength_[i],false);
@@ -655,9 +670,6 @@ public:
     [[nodiscard]] static constexpr CabAcoustics cabAcoustics(CabType cab) noexcept {
         switch (cab) {
             case CabType::Blackface1x12:             return {101.34900579220958, 1}; // Jensen C12N
-            case CabType::Blackface1x12SimClose:
-            case CabType::Blackface1x12SimAxis:
-            case CabType::Blackface1x12SimFront1m:   return {101.34900579220958, 1}; // #116 test, same driver
             case CabType::Tweed4x10:              return {97.151924540322767, 4}; // Jensen P10Q
             case CabType::Brit25W4x12:          return {98.115047044985147, 4}; // Celestion G12M
             case CabType::BlueAlnico2x12:         return {99.094033130592209, 2}; // Celestion Blue (AC30)
@@ -1695,13 +1707,15 @@ private:
     static constexpr std::array<CabType,9> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8,CabType::BlueAlnico1x12,CabType::Tweed1x12,CabType::Blackface1x10,CabType::Blackface2x12};
     std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,9> driverProxyCabIR_{};
     std::array<size_t,9> driverProxyCabLength_{};
-    static constexpr std::array<CabType,3> kSimCabs{CabType::Blackface1x12SimClose,CabType::Blackface1x12SimAxis,CabType::Blackface1x12SimFront1m};
-    std::array<std::array<float,convolver::SimCabinet116::capacity>,3> simCabIR_{};
-    std::array<size_t,3> simCabLength_{};
+    // #116 test build: simulated IRs per CabType and mic position
+    std::vector<float> simCabIR_; // [cab][mic][capacity], heap (allocated in prepare)
+    float* simIR(std::size_t c, std::size_t m) noexcept { return simCabIR_.data() + (c * 3 + m) * convolver::SimCabinet::capacity; }
+    std::array<std::array<size_t,3>,11> simCabLength_{};
+    int cabSource_=0;
     bool builtinCab_=false;
     // cabAcousticGain per CabType, evaluated once (std::pow is not constexpr).
-    inline static const std::array<float, 14> cabGain_ = [] {
-        std::array<float, 14> g{};
+    inline static const std::array<float, 11> cabGain_ = [] {
+        std::array<float, 11> g{};
         for (std::size_t i = 0; i < g.size(); ++i) g[i] = cabAcousticGain(static_cast<CabType>(i));
         return g;
     }();

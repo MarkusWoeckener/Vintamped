@@ -202,6 +202,7 @@ private:
     ComboBoxControl rigPresetBox_;
     ComboBoxControl pedalTypeBox_;
     ComboBoxControl cabTypeBox_;
+    ComboBoxControl cabSimBox_; // #116 test build
 
     // Pedal Controls
     KnobControl pedalDriveKnob_;

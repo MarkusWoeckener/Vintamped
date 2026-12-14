@@ -1,5 +1,5 @@
 {
- "_note": "Cabinet geometry for #116 FDTD. Metres. x = speaker centre offset from the cabinet centre (seen from the front), y = speaker centre above the outer bottom. Flat baffle at the cabinet front (tweed tilt and 1960A slant not modelled: straight 1960B geometry). Sources/status in ../params/cabinets.md; [E] values are estimates.",
+ "_note": "Cabinet geometry for #116 FDTD. Metres. x = speaker centre offset from the cabinet centre (seen from the front), y = speaker centre above the outer bottom. Flat baffle at the cabinet front (tweed tilt and 1960A slant not modelled: straight 1960B geometry). Sources/status in ../params/cabinets.md; [E] values are estimates. wiring: how the drivers are connected (2s2p = Marshall 16 ohm style series-parallel, here with 8 ohm drivers on the 8 ohm tap); driver_Re_variant: 15 ohm Blue (Re 11.8) as in the AC30/AC15/1962 originals; Bl scaled with sqrt(Re), Le with Re.",
  "Blackface1x12": {
   "driver": "C12N",
   "W": 0.6144,
@@ -22,7 +22,8 @@
   "chassis": {
    "h": 0.1,
    "d": 0.2
-  }
+  },
+  "wiring": "parallel"
  },
  "Blackface2x12": {
   "driver": "C12N",
@@ -50,7 +51,8 @@
   "chassis": {
    "h": 0.1,
    "d": 0.23
-  }
+  },
+  "wiring": "parallel"
  },
  "Blackface1x10": {
   "driver": "C10R",
@@ -74,7 +76,8 @@
   "chassis": {
    "h": 0.09,
    "d": 0.19
-  }
+  },
+  "wiring": "parallel"
  },
  "Tweed4x10": {
   "driver": "P10Q",
@@ -111,7 +114,8 @@
    "h": 0.025,
    "d": 0.229
   },
-  "_chassis_note": "5F6-A chassis sits behind the top fascia rail; tubes hang into the cabinet behind the upper drivers (not modelled as solid)"
+  "_chassis_note": "5F6-A chassis sits behind the top fascia rail; tubes hang into the cabinet behind the upper drivers (not modelled as solid)",
+  "wiring": "parallel"
  },
  "Tweed1x12": {
   "driver": "P12R",
@@ -135,7 +139,8 @@
   "chassis": {
    "h": 0.09,
    "d": 0.165
-  }
+  },
+  "wiring": "parallel"
  },
  "Tweed1x8": {
   "driver": "P8R",
@@ -159,7 +164,8 @@
   "chassis": {
    "h": 0.08,
    "d": 0.14
-  }
+  },
+  "wiring": "parallel"
  },
  "OpenBackAlnico2x12": {
   "driver": "Blue",
@@ -187,7 +193,9 @@
   "chassis": {
    "h": 0.15,
    "d": 0.2
-  }
+  },
+  "wiring": "parallel",
+  "driver_Re_variant": 11.8
  },
  "BlueAlnico2x12": {
   "driver": "Blue",
@@ -215,7 +223,9 @@
   "chassis": {
    "h": 0.13,
    "d": 0.2
-  }
+  },
+  "wiring": "parallel",
+  "driver_Re_variant": 11.8
  },
  "BlueAlnico1x12": {
   "driver": "Blue",
@@ -239,7 +249,9 @@
   "chassis": {
    "h": 0.1,
    "d": 0.15
-  }
+  },
+  "wiring": "parallel",
+  "driver_Re_variant": 11.8
  },
  "Brit25W4x12": {
   "driver": "G12M",
@@ -270,7 +282,8 @@
   "back": "closed",
   "back_t": 0.012,
   "chassis": null,
-  "Vb_net": 0.157
+  "Vb_net": 0.157,
+  "wiring": "2s2p"
  },
  "Brit60W4x12": {
   "driver": "V30",
@@ -301,6 +314,7 @@
   "back": "closed",
   "back_t": 0.012,
   "chassis": null,
-  "Vb_net": 0.16
+  "Vb_net": 0.16,
+  "wiring": "2s2p"
  }
 }
