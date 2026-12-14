@@ -982,6 +982,7 @@ public:
                     break;
                 case PedalType::BritFuzzMk2:
                     vPedal = pedalBritFuzzMk2_.processSample(vIn);
+                    break;
                 case PedalType::SustainFuzz:
                     vPedal = pedalSustainFuzz_.processSample(vIn);
                     break;

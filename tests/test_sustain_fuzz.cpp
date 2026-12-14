@@ -5,6 +5,7 @@
 // analysis on all node voltages: DC by Newton, small signal by a complex nodal analysis with
 // hybrid-pi transistors, and the large-signal transient by a full-node trapezoidal Newton.
 #include "dsp/circuits/pedals/SustainFuzz.h"
+#include "dsp/circuits/RigManager.h"
 
 #include <algorithm>
 #include <array>
@@ -13,6 +14,7 @@
 #include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <numbers>
 #include <sstream>
 #include <string>
@@ -392,6 +394,55 @@ void testVersionsAndMute() {
 
 } // namespace
 
+// Every pedal in the rig must run only its own circuit: its output may not depend on the
+// knob settings left in the other pedals. (A missing break once sent the Brit Fuzz MkII
+// through the Sustain Fuzz, so the Sustain Fuzz knobs changed the Brit Fuzz sound.)
+void testRigRoutesEachPedalToItsOwnCircuit() {
+    using dsp::circuits::PedalType;
+    using dsp::circuits::RigManager;
+    using dsp::circuits::RigPreset;
+    constexpr int kLast = static_cast<int>(PedalType::SustainFuzz);
+    auto render = [](int type, float otherKnobs) {
+        auto rig = std::make_unique<RigManager>();
+        rig->prepare(48000.0, 128);
+        rig->setRigPreset(RigPreset::Tweed59);
+        rig->setPedalBypass(false);
+        for (int q = 1; q <= kLast; ++q) { // leave other settings in every other pedal
+            if (q == type) continue;
+            rig->setPedalType(static_cast<PedalType>(q));
+            rig->setPedalDrive(otherKnobs);
+            rig->setPedalTone(otherKnobs);
+            rig->setPedalLevel(otherKnobs);
+        }
+        rig->setPedalType(static_cast<PedalType>(type));
+        rig->setPedalDrive(0.7f);
+        rig->setPedalTone(0.5f);
+        rig->setPedalLevel(0.5f);
+        rig->reset();
+        std::vector<float> y;
+        std::vector<float> b(128);
+        for (int k = 0; k < 30; ++k) {
+            for (int i = 0; i < 128; ++i)
+                b[static_cast<size_t>(i)] = 0.2f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 196.0 * (k * 128 + i) / 48000.0));
+            rig->processBlock(b.data(), 128);
+            y.insert(y.end(), b.begin(), b.end());
+        }
+        return y;
+    };
+    double worst = 0.0;
+    int worstType = 0;
+    for (int t = 1; t <= kLast; ++t) {
+        const auto a = render(t, 0.0f), c = render(t, 1.0f);
+        double d = 0.0;
+        for (size_t n = 0; n < a.size(); ++n) d = std::max(d, static_cast<double>(std::abs(a[n] - c[n])));
+        if (d > worst) { worst = d; worstType = t; }
+    }
+    std::ostringstream msg;
+    msg << kLast << " pedals, other pedals' knobs at 0 vs 1: worst output difference " << worst;
+    if (worst > 0.0) msg << " (pedal type " << worstType << ")";
+    report("Rig: every pedal type runs only its own circuit", worst == 0.0, msg.str());
+}
+
 int main() {
     std::cout << "=== Sustain Fuzz (#110) ===\n";
     testValuesMatchDrawings();
@@ -400,6 +451,7 @@ int main() {
     testTransientAgainstFullNetlist();
     testRobustness();
     testVersionsAndMute();
+    testRigRoutesEachPedalToItsOwnCircuit();
     std::cout << "\n" << g_passed << " passed, " << g_failed << " failed\n";
     return g_failed == 0 ? 0 : 1;
 }
