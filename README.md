@@ -101,7 +101,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Tweed '58 1x8** | 5F1, one channel, VOLUME, inputs 1/2 | 1x 6V6GT single-ended, DC pre-magnetised output transformer, 5Y3 supply | Tweed 1x8 |
 | **Class-A 15 '60** | factory drawing OA/031 (EF86 Normal channel, Volume, Brilliance, Cut) | 2x EL84 cathode bias, EZ81 supply | Brit Alnico 1x12 |
 
-Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz Ge, Treble Booster, Plus Dist. The original circuits that were studied are listed
+Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz Ge, Treble Booster, Plus Dist, Black Op Dist. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
 
 ---
@@ -229,6 +229,7 @@ names appear here only to describe which circuit was studied (see the
 | Round Fuzz Ge | Arbiter/Dallas Fuzz Face (germanium) |
 | Treble Booster | Dallas Rangemaster Treble Booster (OC44) |
 | Plus Dist | MXR Distortion+ |
+| Black Op Dist | ProCo RAT |
 | Cabinet Blackface 1x12 | 1x12 with Jensen C12N |
 | Cabinet Tweed 4x10 | 4x10 with Jensen P10Q |
 | Cabinet Brit 25W 4x12 | 4x12 with Celestion G12M "Greenback" |

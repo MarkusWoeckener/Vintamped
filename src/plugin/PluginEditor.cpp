@@ -871,7 +871,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
                   { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
-                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz Ge", "Treble Booster", "Plus Dist" });
+                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz Ge", "Treble Booster", "Plus Dist", "Black Op Dist" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
                   { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12" });
 
@@ -2189,7 +2189,7 @@ void VintampedAudioProcessorEditor::resized()
 
 dsp::circuits::PedalType VintampedAudioProcessorEditor::getCurrentPedalType() const noexcept {
     const int idx = pedalTypeBox_.comboBox.getSelectedItemIndex();
-    if (idx >= 0 && idx <= static_cast<int>(dsp::circuits::PedalType::PlusDist)) {
+    if (idx >= 0 && idx <= static_cast<int>(dsp::circuits::PedalType::BlackOpDist)) {
         return static_cast<dsp::circuits::PedalType>(idx);
     }
     return dsp::circuits::PedalType::None;
@@ -2302,6 +2302,7 @@ juce::String VintampedAudioProcessorEditor::getDriveKnobLabel() const {
         case dsp::circuits::PedalType::RoundFuzzGe: return "FUZZ";
         case dsp::circuits::PedalType::TrebleBooster: return "BOOST";
         case dsp::circuits::PedalType::PlusDist: return "DISTORTION";
+        case dsp::circuits::PedalType::BlackOpDist: return "DISTORTION";
         case dsp::circuits::PedalType::None:
         default: return "DRIVE";
     }
@@ -2315,6 +2316,7 @@ juce::String VintampedAudioProcessorEditor::getToneKnobLabel() const {
         case dsp::circuits::PedalType::RoundFuzzGe: return "-";
         case dsp::circuits::PedalType::TrebleBooster: return "-";
         case dsp::circuits::PedalType::PlusDist: return "-";
+        case dsp::circuits::PedalType::BlackOpDist: return "FILTER";
         case dsp::circuits::PedalType::None:
         default: return "TONE";
     }
@@ -2328,6 +2330,7 @@ juce::String VintampedAudioProcessorEditor::getLevelKnobLabel() const {
         case dsp::circuits::PedalType::RoundFuzzGe: return "VOLUME";
         case dsp::circuits::PedalType::TrebleBooster: return "LEVEL";
         case dsp::circuits::PedalType::PlusDist: return "OUTPUT";
+        case dsp::circuits::PedalType::BlackOpDist: return "VOLUME";
         case dsp::circuits::PedalType::None:
         default: return "LEVEL";
     }
@@ -2370,6 +2373,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionTitle() const {
         case dsp::circuits::PedalType::RoundFuzzGe: return "1. PEDAL: '66 ROUND FUZZ GE";
         case dsp::circuits::PedalType::TrebleBooster: return "1. PEDAL: '65 TREBLE BOOSTER";
         case dsp::circuits::PedalType::PlusDist: return "1. PEDAL: PLUS DIST";
+        case dsp::circuits::PedalType::BlackOpDist: return "1. PEDAL: BLACK OP DIST";
         case dsp::circuits::PedalType::None:
         default: return "1. STOMPBOX PEDAL";
     }
@@ -2413,6 +2417,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalSectionAccent() const {
         case dsp::circuits::PedalType::RoundFuzzGe: return juce::Colour(0xff4a6984);
         case dsp::circuits::PedalType::TrebleBooster: return juce::Colour(0xffa8b0ba);
         case dsp::circuits::PedalType::PlusDist: return juce::Colour(0xffe2d6a8);
+        case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff9aa0aa);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff60646c);
     }
@@ -2452,6 +2457,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgTop() const noexcept {
         case dsp::circuits::PedalType::RoundFuzzGe: return juce::Colour(0xff2c5468);     // Vintage Hammered Teal / Blue
         case dsp::circuits::PedalType::TrebleBooster: return juce::Colour(0xff4c515a);// Vintage Hammered Steel Grey
         case dsp::circuits::PedalType::PlusDist: return juce::Colour(0xffcdbf8c); // Sand
+        case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff2a2b2f); // Black crinkle
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff181a1d);
     }
@@ -2465,6 +2471,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgBottom() const noexcept {
         case dsp::circuits::PedalType::RoundFuzzGe: return juce::Colour(0xff182e38);     // Deep Teal
         case dsp::circuits::PedalType::TrebleBooster: return juce::Colour(0xff2a2c32);// Dark Hammered Steel
         case dsp::circuits::PedalType::PlusDist: return juce::Colour(0xff8f8158); // Deep sand
+        case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff121315);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff101114);
     }
@@ -2478,6 +2485,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillTop() const noexcept {
         case dsp::circuits::PedalType::RoundFuzzGe: return juce::Colour(0xff1e3946);
         case dsp::circuits::PedalType::TrebleBooster: return juce::Colour(0xff34383e);
         case dsp::circuits::PedalType::PlusDist: return juce::Colour(0xff4a4330);
+        case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff2e3036);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff1c1e22);
     }
@@ -2491,6 +2499,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillBottom() const noexcept 
         case dsp::circuits::PedalType::RoundFuzzGe: return juce::Colour(0xff13232c);
         case dsp::circuits::PedalType::TrebleBooster: return juce::Colour(0xff202226);
         case dsp::circuits::PedalType::PlusDist: return juce::Colour(0xff2c271b);
+        case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff17181b);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff141518);
     }
@@ -2504,6 +2513,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBorderColour() const noexcep
         case dsp::circuits::PedalType::RoundFuzzGe: return juce::Colour(0xff4a7b94);
         case dsp::circuits::PedalType::TrebleBooster: return juce::Colour(0xff6e7480);
         case dsp::circuits::PedalType::PlusDist: return juce::Colour(0xffe8dcae);
+        case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff7d838e);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff363a42);
     }
@@ -2659,6 +2669,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionSubtitle() const {
         case dsp::circuits::PedalType::RoundFuzzGe: return "GERMANIUM FUZZ";
         case dsp::circuits::PedalType::TrebleBooster: return "GERMANIUM BOOST";
         case dsp::circuits::PedalType::PlusDist: return "OP-AMP DISTORTION";
+        case dsp::circuits::PedalType::BlackOpDist: return "LM308 DISTORTION";
         case dsp::circuits::PedalType::None:
         default: return "BYPASSED";
     }
@@ -2992,6 +3003,7 @@ KnobStyle VintampedAudioProcessorEditor::getPedalKnobStyle() const noexcept {
         case dsp::circuits::PedalType::RoundFuzzGe: return KnobStyle::PedalRoundFuzzGe;
         case dsp::circuits::PedalType::TrebleBooster: return KnobStyle::PedalTrebleBooster;
         case dsp::circuits::PedalType::PlusDist: return KnobStyle::PedalKnurled;
+        case dsp::circuits::PedalType::BlackOpDist: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::None:
         default: return KnobStyle::Standard;
     }
