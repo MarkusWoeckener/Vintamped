@@ -679,6 +679,27 @@ void testOrangeFigures() {
     report("Orange Dist 1: gain range and tone figures from the analysis", ok, m.str());
 }
 
+void testOrangeConvergence() {
+    // Codex review on #127: every Q2 solve must converge, also for hot inputs at full DIST.
+    const double fs = 192000.0;
+    long long failed = 0, retried = 0, samples = 0;
+    std::ostringstream m;
+    for (double amp : {0.1, 0.5, 1.0, 2.0}) {
+        for (double fr : {100.0, 1000.0, 5000.0}) {
+            OD p;
+            p.setDist(1.0f);
+            p.setLevel(1.0f);
+            p.prepare(fs);
+            for (int i = 0; i < 48000; ++i) (void)p.processSample(static_cast<float>(amp * std::sin(2.0 * kPi * fr * i / fs)));
+            failed += p.getFailedSolves();
+            retried += p.getRetriedSolves();
+            samples += 48000;
+        }
+    }
+    m << "non-converged Q2 solves " << failed << " of " << samples << " (0); retried from the DC point " << retried;
+    report("Orange Dist 1: the transistor network converges at every sample", failed == 0, m.str());
+}
+
 void testOrangeClipping() {
     const double fs = 192000.0;
     OD p;
@@ -741,6 +762,7 @@ int main() {
     testOrangeFigures();
     testOrangeSmallSignal();
     testOrangeClipping();
+    testOrangeConvergence();
     std::cout << "\nOP-AMP PEDALS: " << g_passed << " passed, " << g_failed << " failed\n";
     return g_failed == 0 ? 0 : 1;
 }

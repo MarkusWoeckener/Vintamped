@@ -105,7 +105,7 @@ public:
     void reset() noexcept {
         hpS_ = 0.0;
         e2_ = 0.0;
-        vB_ = pB_ = dcB_; vC_ = pC_ = dcC_; vE_ = pE_ = dcE_; vP_ = pP_ = kVref; vQ_ = pQ_ = kVref;
+        vB_ = dcB_; vC_ = dcC_; vE_ = dcE_; vP_ = kVref; vQ_ = kVref;
         h3_ = gc3_ * (kVref - dcB_);
         h4_ = gc4_ * (dcB_ - dcC_);
         h5_ = gc5_ * (dcC_ - kVref);
@@ -148,6 +148,10 @@ public:
     [[nodiscard]] double getOpAmpGain() const noexcept { return 1.0 + rA_ / kR13; }
     /// DC operating point of Q2 (base, collector, emitter; volts to ground).
     [[nodiscard]] std::array<double, 3> getQ2DcPoint() const noexcept { return {dcB_, dcC_, dcE_}; }
+    /// Q2 solves that did not converge even from the DC operating point (diagnostic).
+    [[nodiscard]] long long getFailedSolves() const noexcept { return failedSolves_; }
+    /// Q2 solves that needed the retry from the DC operating point (diagnostic).
+    [[nodiscard]] long long getRetriedSolves() const noexcept { return retriedSolves_; }
     /// Emitter resistance re of the Q1 and Q3 followers at their operating points.
     [[nodiscard]] double getQ1Re() const noexcept { return re1_; }
     [[nodiscard]] double getQ3Re() const noexcept { return re3_; }
@@ -261,10 +265,21 @@ private:
     inline void solveQ2(double a3) noexcept { newtonQ2(a3, b3_, gc4_, h4_, gc5_, h5_); }
 
     void newtonQ2(double a3, double b3, double gc4, double h4, double gc5, double h5) noexcept {
-        // Linear extrapolation from the last two samples as the starting point.
-        double u[5] = {2.0 * vB_ - pB_, 2.0 * vC_ - pC_, 2.0 * vE_ - pE_, 2.0 * vP_ - pP_, 2.0 * vQ_ - pQ_};
-        pB_ = vB_; pC_ = vC_; pE_ = vE_; pP_ = vP_; pQ_ = vQ_;
-        for (int it = 0; it < 30; ++it) {
+        // Start from the previous sample; if that does not converge (a fast jump into or out
+        // of saturation), retry from the DC operating point with more iterations.
+        double u[5] = {vB_, vC_, vE_, vP_, vQ_};
+        if (!newtonIterate(u, a3, b3, gc4, h4, gc5, h5, 30)) {
+            ++retriedSolves_;
+            u[0] = dcB_; u[1] = dcC_; u[2] = dcE_; u[3] = kVref; u[4] = kVref;
+            if (!newtonIterate(u, a3, b3, gc4, h4, gc5, h5, 200)) ++failedSolves_;
+        }
+        vB_ = u[0]; vC_ = u[1]; vE_ = u[2]; vP_ = u[3]; vQ_ = u[4];
+    }
+
+    /// Damped Newton on the Q2 network from u; true when the last step is below 10 nV.
+    [[nodiscard]] static bool newtonIterate(double (&u)[5], double a3, double b3, double gc4, double h4,
+                                            double gc5, double h5, int maxIt) noexcept {
+        for (int it = 0; it < maxIt; ++it) {
             const double vbe = std::min(u[0] - u[2], 1.2);
             const double vbc = std::min(u[0] - u[1], 1.2);
             const double eF = std::exp(vbe / kVt), eR = std::exp(vbc / kVt);
@@ -328,20 +343,17 @@ private:
                 u[k] -= scale * d[k];
                 step = std::max(step, std::abs(scale * d[k]));
             }
-            if (step < 1.0e-8) break;
+            if (step < 1.0e-8) return true;
         }
-        vB_ = u[0]; vC_ = u[1]; vE_ = u[2]; vP_ = u[3]; vQ_ = u[4];
+        return false;
     }
 
     /// DC operating point: capacitors open, no input.
     void solveDcPoint() noexcept {
         // C3, C4, C5 open: no ladder current, P/Q at Vref.
-        for (int pass = 0; pass < 4; ++pass) {
-            vB_ = pB_ = 0.64; vC_ = pC_ = 4.4; vE_ = pE_ = 0.01; vP_ = pP_ = kVref; vQ_ = pQ_ = kVref;
-            if (pass > 0) { vB_ = pB_ = dcB_; vC_ = pC_ = dcC_; vE_ = pE_ = dcE_; }
-            newtonQ2(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-            dcB_ = vB_; dcC_ = vC_; dcE_ = vE_;
-        }
+        double u[5] = {0.64, 4.4, 0.01, kVref, kVref};
+        (void)newtonIterate(u, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 400);
+        dcB_ = vB_ = u[0]; dcC_ = vC_ = u[1]; dcE_ = vE_ = u[2]; vP_ = kVref; vQ_ = kVref;
         dcB_ = vB_; dcC_ = vC_; dcE_ = vE_;
     }
 
@@ -448,7 +460,7 @@ private:
     double u1_ = 0.0, b3_ = 0.0, gc4_ = 0.0, gc5_ = 0.0;
     double e2_ = 0.0, h3_ = 0.0, h4_ = 0.0, h5_ = 0.0;
     double vB_ = 0.64, vC_ = 4.4, vE_ = 0.01, vP_ = kVref, vQ_ = kVref;
-    double pB_ = 0.64, pC_ = 4.4, pE_ = 0.01, pP_ = kVref, pQ_ = kVref; // previous sample
+    long long failedSolves_ = 0, retriedSolves_ = 0;
     double dcB_ = 0.64, dcC_ = 4.4, dcE_ = 0.01;
     // IC1B feedback.
     double rA_ = 5.0e4, gc7_ = 0.0, rc8_ = 1.0, gL_ = 0.0, invG_ = 1.0, alpha_ = 0.5, h7_ = 0.0, s8_ = 0.0;
