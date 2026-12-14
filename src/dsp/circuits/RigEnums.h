@@ -18,6 +18,7 @@ enum class RigPreset {
     Tweed57_1x12,     // after the 5E3 drawing (#105)
     Blackface65_1x10, // after the AA1164 drawing (#106)
     Blackface65_2x12, // after the AB763 2x12 drawing (#106)
+    SolidState85_1x10, // after the June 1985 solid-state reverb combo drawing (#133)
     Custom
 };
 
@@ -54,7 +55,8 @@ enum class PreampType {
     BritEL34,       // 1959 / 1987 preamp; always solved with its own output stage (#104)
     Tweed5E3,         // complete 5E3 path (preamp, tone, PI) lives in Tweed5E3Amplifier
     Blackface1x10,    // complete AA1164 path (preamp, reverb, tremolo, PI) lives in Blackface1x10Amplifier
-    Blackface2x12     // complete AB763 2x12 path (both channels, reverb, vibrato, PI) lives in Blackface2x12Amplifier
+    Blackface2x12,    // complete AB763 2x12 path (both channels, reverb, vibrato, PI) lives in Blackface2x12Amplifier
+    SolidState25      // complete solid-state path (op-amp preamp, reverb, power amp) lives in SolidState25Amplifier
 };
 
 /**
@@ -75,7 +77,8 @@ enum class PowerampType {
     EL34_Brit69,        // Marshall 1959 (4x EL34) / 1987 (2x EL34), model switch on the panel (#104)
     PushPull6V6_5E3,   // 5E3: 2x 6V6GT, common cathode bias, no feedback (#105)
     PushPull6V6_1x10,  // AA1164: 2x 6V6GT, fixed bias with bias-vary tremolo, 2.7k feedback (#106)
-    PushPull6L6_2x12   // AB763 2x12: 4x 6L6GC, fixed bias, 820 R feedback into the PI tail (#106)
+    PushPull6L6_2x12,  // AB763 2x12: 4x 6L6GC, fixed bias, 820 R feedback into the PI tail (#106)
+    SolidState25W      // discrete transistor class AB, quasi-complementary, unregulated +/- rails (#133)
 };
 
 /**
@@ -218,6 +221,16 @@ struct PresetConfig {
                 .cab = CabType::Blackface2x12,
                 .gain = 0.40f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f,
+                .reverbMix = 0.25f
+            };
+        case RigPreset::SolidState85_1x10:
+            return {
+                .pedal = PedalType::None,
+                .preamp = PreampType::SolidState25,
+                .poweramp = PowerampType::SolidState25W,
+                .cab = CabType::Blackface1x10,   // 10-inch driver: Jensen C10R proxy (#133)
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.50f, .masterDb = 0.0f,
                 .reverbMix = 0.25f
             };
         case RigPreset::Custom:

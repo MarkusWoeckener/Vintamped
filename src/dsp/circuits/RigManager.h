@@ -31,6 +31,7 @@
 #include "dsp/circuits/Tweed5E3Amplifier.h"
 #include "dsp/circuits/Blackface1x10Amplifier.h"
 #include "dsp/circuits/Blackface2x12Amplifier.h"
+#include "dsp/circuits/SolidState25Amplifier.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
 #include "dsp/circuits/poweramps/PowerampEL34_2204.h"
@@ -176,6 +177,10 @@ public:
     bool isCompleteBlackface2x12()const noexcept {return preampType_==PreampType::Blackface2x12;}
     const Blackface2x12Amplifier& getBlackface2x12Amplifier()const noexcept{return blackface2x12Amplifier_;}
     Blackface2x12Amplifier& getBlackface2x12AmplifierMutable()noexcept{return blackface2x12Amplifier_;}
+    // The solid-state reverb combo: op-amp preamp, reverb, power amplifier and supply are one circuit.
+    bool isCompleteSolidState25()const noexcept {return preampType_==PreampType::SolidState25;}
+    const SolidState25Amplifier& getSolidState25Amplifier()const noexcept{return solidState25Amplifier_;}
+    SolidState25Amplifier& getSolidState25AmplifierMutable()noexcept{return solidState25Amplifier_;}
 
     [[nodiscard]] inline float getCouplingB0() const noexcept { return couplingB0_; }
     [[nodiscard]] inline float reviewCouplingB0() const noexcept { return getCouplingB0(); }
@@ -226,6 +231,7 @@ public:
         tweed5E3Amplifier_.prepare(ampRate);
         blackface1x10Amplifier_.prepare(ampRate);
         blackface2x12Amplifier_.prepare(ampRate);
+        solidState25Amplifier_.prepare(ampRate);
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
         powerampEL34_2204_.prepare(ampRate);
@@ -314,6 +320,7 @@ public:
         tweed5E3Amplifier_.reset();
         blackface1x10Amplifier_.reset();
         blackface2x12Amplifier_.reset();
+        solidState25Amplifier_.reset();
         poweramp6V6_.reset();
         powerampEL34_.reset();
         powerampEL34_2204_.reset();
@@ -464,6 +471,8 @@ public:
             // The 1x10 solve returns the speaker terminal voltage as well.
             case PowerampType::PushPull6V6_1x10: return 0.f;
             case PowerampType::PushPull6L6_2x12: return 0.f;
+            // The solid-state power amplifier drives the voice coil directly (solved inside).
+            case PowerampType::SolidState25W: return 0.f;
         }
         return 0.40f;
     }
@@ -477,6 +486,7 @@ public:
         preampBlackface_.setReverb(targetReverbMix_);
         blackface1x10Amplifier_.setReverb(targetReverbMix_);
         blackface2x12Amplifier_.setReverb(targetReverbMix_);
+        solidState25Amplifier_.setReverb(targetReverbMix_);
     }
 
     inline void setTargetReverbMix(float mix) noexcept {
@@ -489,6 +499,7 @@ public:
         preampBlackface_.setReverb(targetReverbMix_);
         blackface1x10Amplifier_.setReverb(targetReverbMix_);
         blackface2x12Amplifier_.setReverb(targetReverbMix_);
+        solidState25Amplifier_.setReverb(targetReverbMix_);
         smoothedReverbMix_.setCurrentAndTargetValue(targetReverbMix_);
     }
 
@@ -617,6 +628,8 @@ public:
                                                static_cast<double>(speaker_.getParameters().Le0));
         blackface2x12Amplifier_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
                                                static_cast<double>(speaker_.getParameters().Le0));
+        solidState25Amplifier_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
+                                              static_cast<double>(speaker_.getParameters().Le0));
         generateAndLoadCabinetIR(cab);
     }
 
@@ -767,7 +780,7 @@ public:
     // AB763 2x12: Normal MIDDLE and the BRIGHT switches of both channels.
     inline void setNormalMiddle(float val) noexcept { blackface2x12Amplifier_.setNormalMiddle(val); }
     inline void setBrightSwitches(bool vibrato, bool normal) noexcept { blackface2x12Amplifier_.setVibratoBright(vibrato); blackface2x12Amplifier_.setNormalBright(normal); }
-    inline void setReverbFootswitch(bool reverbOn) noexcept { preampBlackface_.setReverbFootswitch(reverbOn); blackface1x10Amplifier_.setReverbPedal(reverbOn); blackface2x12Amplifier_.setReverbPedal(reverbOn); }
+    inline void setReverbFootswitch(bool reverbOn) noexcept { preampBlackface_.setReverbFootswitch(reverbOn); blackface1x10Amplifier_.setReverbPedal(reverbOn); blackface2x12Amplifier_.setReverbPedal(reverbOn); solidState25Amplifier_.setReverbPedal(reverbOn); }
     inline void setNormalVolume(float val) noexcept { smoothedNormalVolume_.setCurrentAndTargetValue(val); applyNormalVolume(val); }
     inline void setTargetNormalVolume(float val) noexcept { smoothedNormalVolume_.setTargetValue(val); }
     inline void setInputChannel(int channel) noexcept {
@@ -779,6 +792,7 @@ public:
         tweed5E3Amplifier_.setInputJack(channel);
         blackface1x10Amplifier_.setInputJack(channel>=3 ? 1 : 0);   // INPUT 1 = choice 0, INPUT 2 = choice 3
         blackface2x12Amplifier_.setInputChannel(channel);            // same five jack choices as the AB763
+        solidState25Amplifier_.setInputJack(channel>=3 ? 1 : 0);     // INPUT 1 = choice 0, INPUT 2 = choice 3
         updateInputCoupling();
     }
     // Brit Lead preamp supply nodes follow the MODEL switch (2204 / 2203 voltage table).
@@ -882,6 +896,7 @@ public:
             case RigPreset::Tweed57_1x12:     return 15.2f;
             case RigPreset::Blackface65_1x10: return 16.9f;
             case RigPreset::Blackface65_2x12: return 12.6f;
+            case RigPreset::SolidState85_1x10: return 11.7f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;
@@ -962,6 +977,10 @@ public:
                 // As the AB763: Input 1 1M, Y cable 500k, Input 2 136k. The 68k || 68k grid feed
                 // and the V1A/V2A grid capacitances are in Blackface2x12Amplifier.
                 return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 0.0f, 200.0e-12f };
+            case PreampType::SolidState25:
+                // INPUT 1: R1 || R2 (16.5k) + R3 470k; INPUT 2: R2 33k + (R1 || R3). The 16.5k
+                // source resistance and the divider are in SolidState25Amplifier.
+                return { inputChannel_>=3 ? 64000.0f : 486500.0f, 0.0f, 200.0e-12f };
         }
         return { 1000000.0f, 34000.0f, 200.0e-12f };
     }
@@ -1080,6 +1099,9 @@ public:
         }else if(isCompleteBlackface2x12()){
             // The jack voltage; jack routing and the 68k feeds are in Blackface2x12Amplifier.
             vPoweramp=blackface2x12Amplifier_.processSample(vGrid,backEMF);
+        }else if(isCompleteSolidState25()){
+            // The jack voltage; the jack divider is in SolidState25Amplifier.
+            vPoweramp=solidState25Amplifier_.processSample(vGrid,backEMF);
         }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;
@@ -1121,6 +1143,8 @@ public:
                 break; // always the complete 1x10 path (isCompleteBlackface1x10)
             case PreampType::Blackface2x12:
                 break; // always the complete 2x12 path (isCompleteBlackface2x12)
+            case PreampType::SolidState25:
+                break; // always the complete solid-state path (isCompleteSolidState25)
         }
 
         // DC Blocker after Preamp Stage
@@ -1178,6 +1202,9 @@ public:
                 break;
             case PowerampType::PushPull6L6_2x12:
                 vPoweramp = blackface2x12Amplifier_.processSample(vGrid, backEMF);
+                break;
+            case PowerampType::SolidState25W:
+                vPoweramp = solidState25Amplifier_.processSample(vGrid, backEMF);
                 break;
         }
 
@@ -1282,6 +1309,7 @@ public:
             preampBlackface_.setReverb(targetReverbMix_);
             blackface1x10Amplifier_.setReverb(targetReverbMix_);   // its own 100k REVERB pot
             blackface2x12Amplifier_.setReverb(targetReverbMix_);
+            solidState25Amplifier_.setReverb(targetReverbMix_);
         }
     }
 
@@ -1691,6 +1719,7 @@ private:
     Tweed5E3Amplifier tweed5E3Amplifier_;
     Blackface1x10Amplifier blackface1x10Amplifier_;
     Blackface2x12Amplifier blackface2x12Amplifier_;
+    SolidState25Amplifier solidState25Amplifier_;
     poweramps::Poweramp6V6 poweramp6V6_;
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL34_2204 powerampEL34_2204_;
@@ -1746,6 +1775,14 @@ private:
             if (blackface2x12Amplifier_.getReverb() <= 0.0) return 0.0f;
             constexpr float kIdleReturn2x12 = 2.0e-4f;
             const float v = static_cast<float>(std::abs(blackface2x12Amplifier_.getTankOutput())) - kIdleReturn2x12;
+            return v > 0.0f ? v * (1.0f / 0.35f) : 0.0f;
+        }
+        if (preampType_ == PreampType::SolidState25) {
+            // The recovery op-amp output is about 3x the tank output; a closed pedal grounds
+            // the REVERB pot, so the tail level follows the pot and the pedal.
+            if (solidState25Amplifier_.getReverb() <= 0.0 || !solidState25Amplifier_.getReverbPedal()) return 0.0f;
+            constexpr float kIdleReturnSS = 2.0e-4f;
+            const float v = static_cast<float>(std::abs(solidState25Amplifier_.getTankOutput())) - kIdleReturnSS;
             return v > 0.0f ? v * (1.0f / 0.35f) : 0.0f;
         }
         if (preampType_ != PreampType::BlackfaceAB763 || !preampBlackface_.getReverbFootswitch() ||
@@ -1931,7 +1968,7 @@ private:
         updateInputCoupling();
     }
 
-    inline void applyNormalVolume(float val) noexcept { preampTweed_.setNormalVolume(val); preampBritKT66_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); britEL34Preamp_.setLoudness2(val); tweed5E3Amplifier_.setNormalVolume(val); blackface2x12Amplifier_.setNormalVolume(val); }
+    inline void applyNormalVolume(float val) noexcept { preampTweed_.setNormalVolume(val); preampBritKT66_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); britEL34Preamp_.setLoudness2(val); tweed5E3Amplifier_.setNormalVolume(val); blackface2x12Amplifier_.setNormalVolume(val); solidState25Amplifier_.setGain(val); }
 
     inline void applyGain(float val) noexcept {
         switch (preampType_) {
@@ -1946,6 +1983,7 @@ private:
             case PreampType::Tweed5E3:            tweed5E3Amplifier_.setBrightVolume(val); break; // Bright volume
             case PreampType::Blackface1x10:       blackface1x10Amplifier_.setVolume(val); break;   // VOLUME
             case PreampType::Blackface2x12:       blackface2x12Amplifier_.setVibratoVolume(val); break; // Vibrato VOLUME
+            case PreampType::SolidState25:        solidState25Amplifier_.setVolume(val); break;   // VOLUME R8
         }
     }
 
@@ -1962,6 +2000,7 @@ private:
             case PreampType::Tweed5E3:            break; // one Tone control only
             case PreampType::Blackface1x10:       blackface1x10Amplifier_.setBass(val); break;
             case PreampType::Blackface2x12:       blackface2x12Amplifier_.setVibratoBass(val); break;
+            case PreampType::SolidState25:        solidState25Amplifier_.setBass(val); break;
         }
     }
 
@@ -1980,6 +2019,7 @@ private:
             case PreampType::Tweed5E3:            break;
             case PreampType::Blackface1x10:       break; // fixed 6.8k mid resistor
             case PreampType::Blackface2x12:       blackface2x12Amplifier_.setVibratoMiddle(val); break; // 10k MIDDLE
+            case PreampType::SolidState25:        solidState25Amplifier_.setMiddle(val); break;
         }
     }
 
@@ -1996,6 +2036,7 @@ private:
             case PreampType::Tweed5E3:            tweed5E3Amplifier_.setTone(val); break; // TONE
             case PreampType::Blackface1x10:       blackface1x10Amplifier_.setTreble(val); break;
             case PreampType::Blackface2x12:       blackface2x12Amplifier_.setVibratoTreble(val); break;
+            case PreampType::SolidState25:        solidState25Amplifier_.setTreble(val); break;
         }
     }
 
@@ -2016,6 +2057,7 @@ private:
             case PowerampType::PushPull6V6_5E3: break;
             case PowerampType::PushPull6V6_1x10: break;
             case PowerampType::PushPull6L6_2x12: break;
+            case PowerampType::SolidState25W: solidState25Amplifier_.setPresence(val); break;   // PRESENCE R27
         }
     }
 
@@ -2033,6 +2075,7 @@ private:
             preampType_ == PreampType::Tweed5E3 || preampType_ == PreampType::Blackface1x10 ||
             preampType_ == PreampType::Blackface2x12)
             val = 1.0f; // No original master pot.
+        solidState25Amplifier_.setMaster(val);   // MASTER R30 (original on this amp)
         if (preampType_ == PreampType::BritLead) {
             preampBritLead_.setMasterVolume(val);
             // Preamp owns the Master Volume pot (VR2 1M Log) at the poweramp interface
@@ -2057,6 +2100,7 @@ private:
                 case PowerampType::PushPull6V6_5E3: break;
                 case PowerampType::PushPull6V6_1x10: break;
                 case PowerampType::PushPull6L6_2x12: break;
+                case PowerampType::SolidState25W: break;   // MASTER is in SolidState25Amplifier
             }
         }
     }

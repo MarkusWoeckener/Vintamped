@@ -119,6 +119,7 @@ int main() {
         {"Tweed 1x12 5E3", RigPreset::Tweed57_1x12, false, 8, CabType::Tweed1x12},
         {"Blackface 1x10 AA1164", RigPreset::Blackface65_1x10, false, 8, CabType::Blackface1x10},
         {"Blackface 2x12 AB763", RigPreset::Blackface65_2x12, false, 4, CabType::Blackface2x12},
+        {"Solid State 1x10", RigPreset::SolidState85_1x10, false, 8, CabType::Blackface1x10},
     };
     // Function-level: the load follows the active power stage, also in a modular rig
     // (6L6 stage behind a non-Bassman preamp still drives its 2-ohm secondary).
@@ -175,6 +176,9 @@ int main() {
         rig->prepare(48000, 128);
         rig->setRigPreset(p);
         rig->setGain(dsp::circuits::getPresetConfig(p).gain);
+        // The Solid State's GAIN sits on the second volume knob, which the plugin's per-amp
+        // memory starts at the preset gain (ModelMemory factory value).
+        if (p == RigPreset::SolidState85_1x10) rig->setNormalVolume(dsp::circuits::getPresetConfig(p).gain);
         rig->setOutputLevelDb(0.f);
         rig->setLevelMatch(match);
         const double f[] = {82.41, 123.47, 164.81, 246.94}; // E2 B2 E3 B3
@@ -196,7 +200,7 @@ int main() {
     for (auto p : {RigPreset::Blackface65, RigPreset::Tweed59, RigPreset::BritKT66_62, RigPreset::ClassA30Chime,
                    RigPreset::BritLeadHighGain, RigPreset::Tweed58_1x8, RigPreset::ClassA15EF86,
                    RigPreset::BritEL34_69, RigPreset::Tweed57_1x12, RigPreset::Blackface65_1x10,
-                   RigPreset::Blackface65_2x12}) {
+                   RigPreset::Blackface65_2x12, RigPreset::SolidState85_1x10}) {
         const double on = chordDb(p, true), off = chordDb(p, false);
         std::ostringstream lm;
         lm << "amp " << int(p) << ": match on " << on << " dBFS (ref " << reference << "), off " << off

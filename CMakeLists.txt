@@ -415,6 +415,18 @@ if(NOT MSVC)
     target_compile_options(blackface_2x12_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+add_executable(solid_state_25_tests
+    tests/test_solid_state_25.cpp
+)
+target_include_directories(solid_state_25_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(solid_state_25_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(solid_state_25_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

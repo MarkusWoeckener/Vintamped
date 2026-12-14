@@ -54,7 +54,7 @@ struct Model {
     const char* name;
 };
 
-constexpr std::array<Model, 11> kModels = {{
+constexpr std::array<Model, 12> kModels = {{
     {RigPreset::Blackface65, "blackface_ab763", "Blackface '65 Reverb (AB763)"},
     {RigPreset::Tweed59, "tweed_5f6a", "Tweed '59 4x10 (5F6-A)"},
     {RigPreset::BritKT66_62, "brit_kt66_62", "Brit KT66 Tremolo '62"},
@@ -66,6 +66,7 @@ constexpr std::array<Model, 11> kModels = {{
     {RigPreset::Tweed57_1x12, "tweed_5e3", "Tweed '57 1x12 (5E3)"},
     {RigPreset::Blackface65_1x10, "blackface_1x10", "Blackface '65 1x10 (AA1164)"},
     {RigPreset::Blackface65_2x12, "blackface_2x12", "Blackface '65 2x12 (AB763)"},
+    {RigPreset::SolidState85_1x10, "solid_state_25", "Solid State '85 1x10"},
 }};
 
 struct Pedal {
