@@ -27,7 +27,8 @@ enum class PedalType {
     RoundFuzzGe,
     TrebleBooster,
     PlusDist,         // after the MXR Distortion+ (#112); appended: saved pedal IDs stay
-    BlackOpDist       // after the ProCo RAT (#109)
+    BlackOpDist,      // after the ProCo RAT (#109)
+    GoldTransparentOD // after the Klon Centaur (#113)
 };
 
 /**

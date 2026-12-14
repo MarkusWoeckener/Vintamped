@@ -100,7 +100,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
 | **Tweed '58 1x8** | 5F1, one channel, VOLUME, inputs 1/2 | 1x 6V6GT single-ended, DC pre-magnetised output transformer, 5Y3 supply | Tweed 1x8 |
 
-Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist. The original circuits that were studied are listed
+Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
 
 ---
@@ -227,6 +227,7 @@ names appear here only to describe which circuit was studied (see the
 | Treble Booster | Dallas Rangemaster Treble Booster (OC44) |
 | Plus Dist | MXR Distortion+ |
 | Black Op Dist | ProCo RAT |
+| Gold Transparent OD | Klon Centaur |
 | Cabinet Blackface 1x12 | 1x12 with Jensen C12N |
 | Cabinet Tweed 4x10 | 4x10 with Jensen P10Q |
 | Cabinet Brit 25W 4x12 | 4x12 with Celestion G12M "Greenback" |
