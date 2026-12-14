@@ -73,7 +73,7 @@ struct Pedal {
     const char* name;
 };
 
-constexpr std::array<Pedal, 10> kPedals = {{
+constexpr std::array<Pedal, 11> kPedals = {{
     {PedalType::BritBluesOD, "brit_blues_od_pedal", "Brit Blues OD"},
     {PedalType::GreenOD9, "green_od9", "Green OD 9"},
     {PedalType::YellowAsymOD, "yellow_asym_od", "Yellow Asym OD"},
