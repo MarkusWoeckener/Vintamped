@@ -118,7 +118,3 @@ output, manufacturer-curve proxy (`reference-data/deluxe-cabinet/`, the same cur
 Blackface 1x12). The output stage sees the two voice coils as one equivalent driver: Re 3.025
 ohm, Le 0.45 mH, Bl 10.46 Tm, Mms 2 x 29.9 g, Cms 66 / 2 um/N, Qms 7.52 [J]. The level
 calibration counts two drivers.
-
-## Not modelled
-
-Heater hum, the bias supply ripple, the extension speaker jack, component tolerances.
