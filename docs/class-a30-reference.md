@@ -205,7 +205,10 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
 - Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the V1 coupling
   load is not fed back into the V1 solve.
 - Pot taper: the project's audio-log approximation (w^3).
-- **Not printed on OS/065:** the depth preset VR5 is set to half its track (250k), the V9a
+- **Not printed on OS/065:** the depth preset VR5 is set to 100k, which keeps the V8
+  modulator grids out of grid current at the slowest speed with about 0.3 V margin for the
+  audio signal (at 250k
+  they conduct on every LFO peak and the channel knocks at twice the LFO rate); the V9a
   cathode capacitor is 25 uF (value hidden on the scan), and C41 is 0.047 uF (the drawing
   prints .005 with a LOC note that it was changed; voxac30.org.uk gives 0.047 uF for
   production amplifiers). R47 reads 2k2 on the scan.

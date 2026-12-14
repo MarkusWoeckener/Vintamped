@@ -626,6 +626,31 @@ void testVolumeFromZero() {
            fromZero < 2.0 * steady + 0.1, fmt(fromZero, 3) + " V vs " + fmt(steady, 3) + " V steady");
 }
 
+void testModulatorGridsStayNegative() {
+    std::cout << "\n--- V8 modulator grids stay below the cathode (depth preset VR5) ---\n";
+    constexpr double rate = 96000.0;
+    double worst = -1e9;
+    std::string msg;
+    for (int sp = 0; sp < 3; ++sp) {
+        Chain c(rate);
+        c.pre->setInput(ClassA30Preamp::Input::VibTrem);
+        c.pre->setVibTremVolume(0.6f);
+        c.pre->setVibTremSpeed(ClassA30VibTrem::Speed(sp));
+        for (int i = 0; i < int(4 * rate); ++i) (void)c.step(0.0f);
+        const auto& v = c.pre->getVibTrem();
+        double vgk = -1e9;
+        for (int i = 0; i < int(2 * rate); ++i) {
+            (void)c.step(0.0f);
+            vgk = std::max({vgk, v.v8Grid(0) - v.v8Cathode(), v.v8Grid(1) - v.v8Cathode()});
+        }
+        worst = std::max(worst, vgk);
+        msg += fmt(vgk, 2) + " V; ";
+    }
+    // Grid current on the LFO peaks knocks at twice the LFO rate (heard at VR5 250k).
+    report("V8 grid-cathode voltage stays below 0 V at every speed (no grid-current knock)", worst < 0.0,
+           "max Vgk slow/medium/fast: " + msg);
+}
+
 void testRatedOutput() {
     std::cout << "\n--- Output power and cathode bias under drive ---\n";
     constexpr double rate = 192000.0;
@@ -716,6 +741,7 @@ int main() {
     testVibTrem();
     testNormalChannel();
     testVolumeFromZero();
+    testModulatorGridsStayNegative();
     std::cout << "\nAC30 OUTPUT SUMMARY: " << gPasses << " PASSED, " << gFailures << " FAILED.\n";
     return gFailures == 0 ? 0 : 1;
 }

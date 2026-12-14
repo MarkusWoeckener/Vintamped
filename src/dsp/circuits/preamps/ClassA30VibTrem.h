@@ -41,8 +41,8 @@ namespace dsp::circuits::preamps {
  *
  * Boundaries (not from the drawing): node B is AC ground (C19 32 uF) at the supply voltage
  * given by the caller; the LFO network drives the audio network's LFO a/b as ideal sources
- * (its output impedance is part of its own solve); VR5 is not printed and sits at half its
- * track resistance (250k); C41 is 0.047 uF (the drawing still prints the pre-8-5-61 .005,
+ * (its output impedance is part of its own solve); VR5 is not printed and is set to 100k
+ * (keeps the V8 grids out of grid current at every speed); C41 is 0.047 uF (the drawing still prints the pre-8-5-61 .005,
  * the change note gives no new value; production chassis carry 0.047 uF); the V9a cathode
  * capacitor value is hidden on the scan (25 uF, the value the drawing's other cathode
  * capacitors carry); V8 uses the Koren ECC82 law (no ECC82 manufacturer table in the project);
@@ -289,7 +289,12 @@ private:
         return b;
     }
 
-    static constexpr double kDepthPreset = 250.0e3; // VR5, not printed: half of its 500k track
+    // VR5 depth preset (500k, setting not printed): 100k keeps the V8 grids out of grid
+    // current at the slowest speed (largest LFO swing) with about 0.3 V left for the audio
+    // signal on the grids, as a factory preset would be set.
+    // At 250k the grids conduct on every LFO peak, which gives an audible knock at 2x the
+    // LFO rate.
+    static constexpr double kDepthPreset = 100.0e3;
 
     wdf::Triode2DLUT lut12ax7_;
     wdf::Triode2DLUT lut12au7_;
