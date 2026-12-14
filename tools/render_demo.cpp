@@ -246,7 +246,7 @@ int main(int argc, char* argv[]) {
               << " (" << dryStats.rmsDb << " dBFS)\n\n";
 
     // 2. Define Rig Presets
-    const std::array<PresetConfig, 5> presets = {{
+    const std::array<PresetConfig, 6> presets = {{
         {
             dsp::circuits::RigPreset::BritKT66_62,
             "Brit KT66 Tremolo '62 (KT66 + GZ34)",
@@ -276,11 +276,17 @@ int main(int argc, char* argv[]) {
             "Class-A 30 Treble '63 (Class-A EL84 + Zero-NFB)",
             "output_class_a30.wav",
             "Signature British harmonic chime, open zero-NFB dynamics, and passive Cut control"
+        },
+        {
+            dsp::circuits::RigPreset::ClassA15EF86,
+            "Class-A 15 '60 (EF86 + 2x EL84 + EZ81)",
+            "output_class_a15.wav",
+            "EF86 pentode preamp into a cathode-biased EL84 pair, no negative feedback"
         }
     }};
 
-    // 3. Render all 5 Presets
-    std::cout << "[2/3] Processing audio through all 5 Rig Presets...\n";
+    // 3. Render all presets
+    std::cout << "[2/3] Processing audio through all 6 Rig Presets...\n";
     std::cout << std::string(80, '-') << "\n";
 
     dsp::circuits::RigManager rig;

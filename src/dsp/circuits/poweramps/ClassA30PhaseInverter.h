@@ -20,9 +20,9 @@ namespace dsp::circuits::poweramps {
  *  CF cathode (V2b, OS/010) --50p-- T1 ==Treble 1M log== T2 --Bass 1M log-- 0V
  *                                         wiper W             wiper N
  *  CF cathode --100k-- M;  M --.022u-- T2;  M --.022u-- N;  N --10k-- 0V
- *  W --R9 220k-- MIX;  MIX --R7 220k-- Normal volume wiper (set to 0: 0V)
+ *  W --R9 220k-- MIX;  MIX --R7 220k-- Normal volume VR1 wiper (500k log)
  *  MIX --C5 .047u-- G1 (V2 pin 2);  G1 --R8 1M-- TL
- *  G2 (V2 pin 7) --C7 .047u-- Vib/Trem volume wiper (set to 0: 0V);  G2 --R17 1M-- TL
+ *  G2 (V2 pin 7) --C7 .047u-- VW, the Vib/Trem volume VR4 wiper (500k log);  G2 --R17 1M-- TL
  *  cathodes (pins 3,8) K --R16 1.2k-- TL --R15 47k-- 0V          (56.5 V / 55 V printed)
  *  P1 (pin 1) --R18 100k-- PI node,  P2 (pin 6) --R19 100k-- PI node (230 V printed)
  *  P1 --C6 .15u-- U1 --R21 220k-- 0V;  P2 --C9 .15u-- U2 --R20 220k-- 0V
@@ -35,15 +35,17 @@ namespace dsp::circuits::poweramps {
  * held by C11 250 uF). Triodes use the nominal GE 12AX7 manufacturer table.
  *
  * Boundaries: the V2b cathode follower is a Thevenin source (its small-signal
- * output impedance from its operating point); Normal and Vib/Trem volumes are
- * at zero; pot taper is the project's audio-log approximation (w^3).
+ * output impedance from its operating point); the Normal (VR1) and Vib/Trem (VR4)
+ * wipers are Thevenin sources: the pot-top voltage (computed by the channel with the
+ * 500k track as its load) times the taper, behind the wiper resistance t(1-t) 500k;
+ * pot taper is the project's audio-log approximation (w^3).
  */
 class ClassA30PhaseInverter {
 public:
-    static constexpr int N = 16;   // nodes
+    static constexpr int N = 17;   // nodes
     static constexpr int P = 6;    // nonlinear ports
     static constexpr int NC = 8;   // capacitors
-    enum Node { CFK = 0, T1, W, T2, M, NB, MIX, G1, G2, K, TL, P1, P2, U1, U2, X };
+    enum Node { CFK = 0, T1, W, T2, M, NB, MIX, G1, G2, K, TL, P1, P2, U1, U2, X, VW };
 
     struct Output {
         double u1 = 0, u2 = 0;          // grid lines (before stoppers)
@@ -61,6 +63,16 @@ public:
     void setBass(double b) noexcept { bass_ = std::clamp(b, 0.0, 1.0); build(); }
     void setCut(double c) noexcept { cut_ = std::clamp(c, 0.0, 1.0); build(); }
     void setSourceResistance(double r) noexcept { rcf_ = std::max(1.0, r); build(); }
+    /// Normal volume VR1 and Vib/Trem volume VR4 rotation [0..1].
+    void setChannelVolumes(double normal, double vibTrem) noexcept {
+        normal = std::clamp(normal, 0.0, 1.0); vibTrem = std::clamp(vibTrem, 0.0, 1.0);
+        if (normal == normalVol_ && vibTrem == vibVol_) return;
+        normalVol_ = normal; vibVol_ = vibTrem; build();
+    }
+    /// Pot-top voltages of VR1 (Normal) and VR4 (Vib/Trem) for the next sample (AC, volts).
+    void setChannelSources(double normalTop, double vibTop) noexcept { normalTop_ = normalTop; vibTop_ = vibTop; }
+    [[nodiscard]] double getNormalVolume() const noexcept { return normalVol_; }
+    [[nodiscard]] double getVibTremVolume() const noexcept { return vibVol_; }
     [[nodiscard]] double getTreble() const noexcept { return treble_; }
     [[nodiscard]] double getBass() const noexcept { return bass_; }
     [[nodiscard]] double getCut() const noexcept { return cut_; }
@@ -95,6 +107,8 @@ private:
     const Output& step(double vSrc, double vPi, double vkEl84) noexcept {
         std::array<double, N> b{};
         if (hybrid_) b[MIX] += vSrc / 220000.0; else b[CFK] += vSrc * gcf_;
+        b[MIX] += normalTaper_ * normalTop_ * gNormal_;
+        b[VW] += vibTaper_ * vibTop_ * gVib_;
         b[P1] += vPi * kGa; b[P2] += vPi * kGa;
         for (int c = 0; c < NC; ++c) {
             const double J = gc_[c] * capV_[c] + capI_[c];
@@ -132,6 +146,7 @@ private:
     static constexpr int kMaxIterations = 60;
     static constexpr double kGa = 1.0 / 100000.0;   // R18, R19
     static constexpr double kStopper = 1500.0;      // R22/R27, R23/R28 (per valve)
+    static constexpr double kPot = 500000.0;        // VR1, VR4
 
     static double nodeV(const std::array<double, N>& v, int n) noexcept { return n < 0 ? 0.0 : v[n]; }
 
@@ -158,7 +173,14 @@ private:
         stamp(NB, -1, 1.0 / 10000.0);
         if (hybrid_) stamp(MIX, -1, 1.0 / 220000.0); // R9 to the foreign source (Norton)
         else stamp(W, MIX, 1.0 / 220000.0);          // R9
-        stamp(MIX, -1, 1.0 / 220000.0);  // R7 to Normal volume wiper at 0
+        // R7 220k in series with the VR1 wiper resistance (source in step())
+        normalTaper_ = normalVol_ * normalVol_ * normalVol_;
+        gNormal_ = 1.0 / (220000.0 + normalTaper_ * (1.0 - normalTaper_) * kPot);
+        stamp(MIX, -1, gNormal_);
+        // VR4 wiper (C7 sits between it and G2)
+        vibTaper_ = vibVol_ * vibVol_ * vibVol_;
+        gVib_ = 1.0 / std::max(1.0, vibTaper_ * (1.0 - vibTaper_) * kPot);
+        stamp(VW, -1, gVib_);
         stamp(G1, TL, 1.0 / 1.0e6);      // R8
         stamp(G2, TL, 1.0 / 1.0e6);      // R17
         stamp(K, TL, 1.0 / 1200.0);      // R16
@@ -170,7 +192,7 @@ private:
         stamp(U1, X, 1.0 / rc);          // VR3
         // capacitors
         const int a[NC] = {CFK, T2, M, MIX, G2, mutateCross_ ? P2 : P1, mutateCross_ ? P1 : P2, X};
-        const int bn[NC] = {T1, M, NB, G1, -1, U1, U2, U2};
+        const int bn[NC] = {T1, M, NB, G1, VW, U1, U2, U2};
         const double C[NC] = {50e-12, 22e-9, 22e-9, 47e-9, 47e-9, 0.15e-6, 0.15e-6, 4.7e-9};
         for (int c = 0; c < NC; ++c) {
             capA_[c] = a[c]; capB_[c] = bn[c];
@@ -288,6 +310,9 @@ private:
     wdf::Triode2DLUT lut_;
     double rate_ = 192000.0;
     double treble_ = 0.5, bass_ = 0.5, cut_ = 0.0, rcf_ = 650.0, gcf_ = 1.0 / 650.0;
+    double normalVol_ = 0.0, vibVol_ = 0.0, normalTaper_ = 0.0, vibTaper_ = 0.0;
+    double gNormal_ = 1.0 / 220000.0, gVib_ = 1.0;
+    double normalTop_ = 0.0, vibTop_ = 0.0;
     bool mutateCross_ = false;
     bool hybrid_ = false;
     double R_[N][N] = {};

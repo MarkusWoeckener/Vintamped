@@ -88,9 +88,15 @@ private:
     std::atomic<float>* tweedGroundParam_=nullptr;
     std::atomic<float>* normalVolumeParam_ = nullptr;
     std::atomic<float>* inputChannelParam_ = nullptr;
+    std::atomic<float>* britLeadInputParam_ = nullptr;
     std::atomic<float>* normalTrebleParam_ = nullptr;
     std::atomic<float>* normalBassParam_ = nullptr;
     std::atomic<float>* reverbPedalParam_ = nullptr;
+    std::atomic<float>* classA30InputParam_ = nullptr;
+    std::atomic<float>* classA30NormalVolumeParam_ = nullptr;
+    std::atomic<float>* classA30VibTremVolumeParam_ = nullptr;
+    std::atomic<float>* classA30VibTremSpeedParam_ = nullptr;
+    std::atomic<float>* classA30VibTremModeParam_ = nullptr;
     std::atomic<float>* gainParam_ = nullptr;
     std::atomic<float>* bassParam_ = nullptr;
     std::atomic<float>* middleParam_ = nullptr;
@@ -104,6 +110,7 @@ private:
     std::atomic<float>* cabTypeParam_ = nullptr;
     std::atomic<float>* oversamplingParam_ = nullptr;
     std::atomic<float>* reverbMixParam_ = nullptr;
+    std::atomic<float>* brillianceParam_ = nullptr;
 
     plugin_memory::ModelMemory modelMemory_{apvts_};
     std::atomic<bool> restoringState_{false};

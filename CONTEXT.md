@@ -61,7 +61,7 @@
   `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`, `reverb_mix`,
   `reverb_dwell`, `reverb_type`, `output_db`, `volume_normal`, `amp_input`, `tremolo_speed`,
   `tremolo_intensity`, `tremolo_enabled`, `bassman_power`, `bassman_standby_play`,
-  `bassman_ground`, `treble_normal`, `bass_normal`, `reverb_footswitch`.
+  `bassman_ground`, `treble_normal`, `bass_normal`, `reverb_footswitch`, `brit_lead_input`.
   `reverb_dwell` and `reverb_type` have no effect; they stay registered so that saved
   projects load and the host parameter list keeps its order.
   IDs are stored by hosts and are never renamed, even where they carry old working names
@@ -74,7 +74,8 @@
   (100 W, four EL34, `PowerampType::EL34_100W`, `PowerampEL34`, supply after the manufacturer
   drawing) is the other position. Preamp, phase inverter and NFB/presence are the same for
   both, as in the original drawings (preamp 1981 "50W & 100W", output stages "2203 STD" and
-  "2204 STD"). Sources: `docs/brit-lead-2204-output-stage.md`,
+  "2204 STD"). The panel's INPUT box selects the original High or Low jack
+  (`brit_lead_input`, High default). Sources: `docs/brit-lead-preamp.md`, `docs/brit-lead-2204-output-stage.md`,
   `docs/brit-lead-2203-power-supply.md`.
 
 ### Speaker & acoustics
