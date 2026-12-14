@@ -96,7 +96,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 |
 | **Tweed '59 4x10** | 5F6-A, both channels, POWER/STANDBY/GROUND | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 |
 | **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back |
-| **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3 | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
+| **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3, all three channels incl. Vib/Trem | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
 | **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
 | **Tweed '58 1x8** | 5F1, one channel, VOLUME, inputs 1/2 | 1x 6V6GT single-ended, DC pre-magnetised output transformer, 5Y3 supply | Tweed 1x8 |
 
