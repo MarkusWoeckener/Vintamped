@@ -88,7 +88,7 @@ V2A cathode 1.22 (1.2), V2B anode 185.3 (200), V2B cathode 45.1 (45) V. The stag
 ## Controls
 
 Normal volume, Bright volume, Tone and the four input jacks; no master, no presence, no
-negative feedback, as in the original. In the plugin: NORMAL VOL, BRIGHT VOL, TONE and the
+negative feedback, as in the original. In the plugin: NORMAL VOLUME, BRIGHT VOLUME, TONE and the
 INPUT selector.
 
 ## Cabinet

@@ -403,6 +403,18 @@ if(NOT MSVC)
     target_compile_options(blackface_1x10_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+add_executable(blackface_2x12_tests
+    tests/test_blackface_2x12.cpp
+)
+target_include_directories(blackface_2x12_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(blackface_2x12_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(blackface_2x12_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================

@@ -869,11 +869,11 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     // Amp selection: each entry is one original amp with its own preamp and power amp
     // (issue #39). Amps with several factory models switch them on their own panel.
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
-                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10" });
+                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10", "Blackface '65 2x12" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
                   { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII", "Sustain Fuzz" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
-                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10" });
+                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
@@ -888,9 +888,20 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     tremoloButton_.setTooltip("Original tremolo on channel II (Normal); speed and intensity on the front panel.");
     addAndMakeVisible(tremoloButton_);
     tremoloAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"tremolo_enabled",tremoloButton_);
-    setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOL");
+    setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOLUME");
     setupKnob(normalTrebleKnob_, "treble_normal", "NORMAL TREBLE");
     setupKnob(normalBassKnob_, "bass_normal", "NORMAL BASS");
+    setupKnob(normalMiddleKnob_, "middle_normal", "NORMAL MIDDLE");
+    for (auto* b : {&brightButton_, &normalBrightButton_}) {
+        b->setColour(juce::ToggleButton::textColourId, juce::Colours::white);
+        addAndMakeVisible(*b);
+    }
+    brightButton_.setButtonText("VIBRATO BRIGHT");
+    brightButton_.setTooltip("Original BRIGHT switch of the Vibrato channel: 120 pF across the VOLUME pot.");
+    normalBrightButton_.setButtonText("NORMAL BRIGHT");
+    normalBrightButton_.setTooltip("Original BRIGHT switch of the Normal channel: 120 pF across the VOLUME pot.");
+    brightAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bright",brightButton_);
+    normalBrightAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bright_normal",normalBrightButton_);
     reverbPedalButton_.setButtonText("REVERB / FOOTSWITCH");
     reverbPedalButton_.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
     reverbPedalButton_.setTooltip("Original reverb footswitch of the AB763 reverb combo: off = V4a grid to ground, the tank keeps decaying.");
@@ -914,8 +925,8 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
                                        "1987 Lead (50 W, 2x EL34), Unicord drawings 70-6-11 / 70-19-11.");
     britEL34ModelBox_.comboBox.onChange = [this] { updateContextualUI(); repaint(); };
     // Class-A 30 (OS/065): Vib/Trem and Normal channel volumes, speed switch SW1, Vib/Trem switch SW3.
-    setupKnob(classA30VibTremVolumeKnob_, "classa30_vibtrem_volume", "VIB/TREM VOL");
-    setupKnob(classA30NormalVolumeKnob_, "classa30_normal_volume", "NORMAL VOL");
+    setupKnob(classA30VibTremVolumeKnob_, "classa30_vibtrem_volume", "VIB/TREM VOLUME");
+    setupKnob(classA30NormalVolumeKnob_, "classa30_normal_volume", "NORMAL VOLUME");
     setupComboBox(classA30InputBox_, "classa30_input", "INPUT / CABLE",
                   {"Brilliant", "Normal", "Vib/Trem", "Brilliant + Normal (Y)", "Brilliant + Vib/Trem (Y)"});
     classA30InputBox_.comboBox.setName("Class-A 30 Input");
@@ -1919,7 +1930,13 @@ void VintampedAudioProcessorEditor::resized()
     const float pBayH = std::clamp(135.0f * scale, 115.0f, 160.0f);
 
     auto layoutPedalKnob = [&](KnobControl& knob, float kx, float kw) {
-        knob.label.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 14.0f), juce::Font::bold));
+        // Never squeezed or cut: a name wider than its column gets a slightly smaller font.
+        juce::Font labelFont(std::clamp(11.0f * scale, 9.0f, 14.0f), juce::Font::bold);
+        const float textW = labelFont.getStringWidthFloat(knob.label.getText());
+        if (textW > kw) labelFont.setHeight(labelFont.getHeight() * kw / textW);
+        knob.label.setFont(labelFont);
+        knob.label.setMinimumHorizontalScale(1.0f);
+        knob.label.setBorderSize(juce::BorderSize<int>(0));
         const float pKnobDiam = std::clamp(kw * 0.88f, 48.0f * scale, 76.0f * scale);
         const float pSliderH = pKnobDiam; // Exact 1:1 square rotary area, NO textbox!
         const float pLabelH = 14.0f * scale;
@@ -2032,6 +2049,7 @@ void VintampedAudioProcessorEditor::resized()
     const bool hasReverb = (preamp == dsp::circuits::PreampType::BlackfaceAB763) ||
                            (rigPreset == dsp::circuits::RigPreset::Blackface65);
     const bool blackface1x10 = preamp == dsp::circuits::PreampType::Blackface1x10;
+    const bool blackface2x12 = preamp == dsp::circuits::PreampType::Blackface2x12;
 
     // Helper to completely disable and hide a knob
     auto hideKnob = [](KnobControl& knob) {
@@ -2047,7 +2065,13 @@ void VintampedAudioProcessorEditor::resized()
         knob.slider.setVisible(true);
         knob.slider.setEnabled(true);
         knob.label.setVisible(true);
-        knob.label.setFont(juce::Font(std::clamp(11.5f * scale, 9.5f, 15.0f), juce::Font::bold));
+        const juce::Font labelFont(std::clamp(11.5f * scale, 9.5f, 15.0f), juce::Font::bold);
+        knob.label.setFont(labelFont);
+        // Labels are never squeezed or cut: a name wider than its column wraps onto a second
+        // line above the first, so the knob row stays where it is.
+        knob.label.setMinimumHorizontalScale(1.0f);
+        knob.label.setBorderSize(juce::BorderSize<int>(0));
+        knob.label.setJustificationType(juce::Justification::centredBottom);
 
         const float ampKnobDiam = std::clamp(kw * 0.84f, 52.0f * scale, 82.0f * scale);
         const float ampSliderH = ampKnobDiam; // Exact 1:1, NO textbox!
@@ -2057,7 +2081,10 @@ void VintampedAudioProcessorEditor::resized()
         // Centered vertically inside ampControlsAreaH
         const float startY = ampControlsAreaY + std::max(0.0f, (ampControlsAreaH - totalSlotH) * 0.42f);
 
-        knob.label.setBounds(static_cast<int>(kx), static_cast<int>(startY), static_cast<int>(kw), static_cast<int>(ampLabelH));
+        const float labelPad = 3.0f * scale; // every layout leaves at least 6 px * scale between columns
+        const float labelH = 2.0f * labelFont.getHeight() + 2.0f;
+        knob.label.setBounds(static_cast<int>(kx - labelPad), static_cast<int>(startY + ampLabelH - labelH),
+                             static_cast<int>(kw + 2.0f * labelPad), static_cast<int>(std::ceil(labelH)));
         knob.slider.setBounds(static_cast<int>(kx), static_cast<int>(startY + ampLabelH + 2.0f * scale), static_cast<int>(kw), static_cast<int>(ampSliderH));
     };
 
@@ -2065,9 +2092,10 @@ void VintampedAudioProcessorEditor::resized()
     hideKnob(sagKnob_);
     hideKnob(normalVolumeKnob_);
     hideKnob(tremoloSpeedKnob_);hideKnob(tremoloIntensityKnob_);
-    hideKnob(normalTrebleKnob_);hideKnob(normalBassKnob_);
+    hideKnob(normalTrebleKnob_);hideKnob(normalBassKnob_);hideKnob(normalMiddleKnob_);
     hideKnob(classA30NormalVolumeKnob_);hideKnob(classA30VibTremVolumeKnob_);
-    const bool ab763 = preamp == dsp::circuits::PreampType::BlackfaceAB763;
+    // The 2x12 has the AB763 channels, jacks and pedals (plus MIDDLE and BRIGHT).
+    const bool ab763 = preamp == dsp::circuits::PreampType::BlackfaceAB763 || blackface2x12;
     const bool classA30 = preamp == dsp::circuits::PreampType::ClassA30ToneUnit;
     tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::BritKT66 || ab763 || classA30 || blackface1x10);
     tremoloButton_.setButtonText(classA30 ? "VIB/TREM / FOOTSWITCH" : "TREMOLO / FOOTSWITCH");
@@ -2080,6 +2108,10 @@ void VintampedAudioProcessorEditor::resized()
     reverbPedalButton_.setBounds(int(faceX+690*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
     brillianceButton_.setVisible(preamp == dsp::circuits::PreampType::ClassA15EF86);
     brillianceButton_.setBounds(int(faceX+420*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
+    normalBrightButton_.setVisible(blackface2x12);
+    brightButton_.setVisible(blackface2x12);
+    normalBrightButton_.setBounds(int(faceX),int(faceY+faceH+48*scale),int(255*scale),int(28*scale));
+    brightButton_.setBounds(int(faceX+420*scale),int(faceY+faceH+48*scale),int(255*scale),int(28*scale));
     const bool dual = preamp == dsp::circuits::PreampType::Tweed5F6A || preamp == dsp::circuits::PreampType::BritKT66
                    || preamp == dsp::circuits::PreampType::BritEL34;
     const bool tweed1x8 = preamp == dsp::circuits::PreampType::Tweed5F1;
@@ -2160,7 +2192,19 @@ void VintampedAudioProcessorEditor::resized()
     tweedGroundBox_.label.setBounds(int(faceX+2*(switchWidth+switchGap)),int(switchY-24*scale),int(switchWidth),int(24*scale));
     tweedGroundBox_.comboBox.setBounds(int(faceX+2*(switchWidth+switchGap)),int(switchY),int(switchWidth),switchHeight);
 
-    if (blackface1x10) {
+    if (blackface2x12) {
+        // --- 11-Slot Layout: 2x12 reverb combo (AB763), original front panel ---
+        // Normal: [VOLUME] [TREBLE] [MIDDLE] [BASS]  Vibrato: [VOLUME] [TREBLE] [MIDDLE] [BASS]
+        // [REVERB] [SPEED] [INTENSITY]; the BRIGHT switches sit below the panel. No master.
+        hideKnob(presenceKnob_); hideKnob(masterKnob_);
+        const float colSpacing = 6.0f * scale;
+        const float colW = (faceW - 20.0f * scale - 10.0f * colSpacing) / 11.0f;
+        const float startX = faceX + 10.0f * scale;
+        KnobControl* controls[] = {&normalVolumeKnob_, &normalTrebleKnob_, &normalMiddleKnob_, &normalBassKnob_,
+                                   &gainKnob_, &trebleKnob_, &middleKnob_, &bassKnob_, &reverbMixKnob_,
+                                   &tremoloSpeedKnob_, &tremoloIntensityKnob_};
+        for (int i = 0; i < 11; ++i) showAndLayoutKnob(*controls[i], startX + i * (colW + colSpacing), colW);
+    } else if (blackface1x10) {
         // --- 6-Slot Layout: 1x10 reverb combo (AA1164), original front panel ---
         // [VOLUME] [TREBLE] [BASS] [REVERB] [SPEED] [INTENSITY]; fixed 6.8k mid, no master.
         hideKnob(middleKnob_); hideKnob(presenceKnob_); hideKnob(masterKnob_);
@@ -2230,7 +2274,7 @@ void VintampedAudioProcessorEditor::resized()
             showAndLayoutKnob(middleKnob_, startX + (colW + colSpacing), colW);
         } else if (preamp == dsp::circuits::PreampType::ClassA30ToneUnit) {
             // --- 6-Slot Layout: AC30 Top Boost (OS/065 + OS/010 controls) ---
-            // Slots: [VIB/TREM VOL (VR4)] [NORMAL VOL (VR1)] [VOLUME (Brilliant, VR2)] [BASS] [TREBLE] [CUT]
+            // Slots: [VIB/TREM VOLUME (VR4)] [NORMAL VOLUME (VR1)] [VOLUME (Brilliant, VR2)] [BASS] [TREBLE] [CUT]
             // Speed and Vib/Trem switches sit below the panel. No master volume on the AC30/6.
             hideKnob(presenceKnob_);
             hideKnob(masterKnob_);
@@ -2289,7 +2333,7 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
 
     gainKnob_.label.setText(getGainKnobLabel(), juce::dontSendNotification);
     normalVolumeKnob_.label.setText(getCurrentPreampType()==dsp::circuits::PreampType::BritKT66
-                                    || getCurrentPreampType()==dsp::circuits::PreampType::BritEL34 ? "LOUDNESS II" : "NORMAL VOL", juce::dontSendNotification);
+                                    || getCurrentPreampType()==dsp::circuits::PreampType::BritEL34 ? "LOUDNESS II" : "NORMAL VOLUME", juce::dontSendNotification);
     bassKnob_.label.setText(getBassKnobLabel(), juce::dontSendNotification);
     middleKnob_.label.setText(getMiddleKnobLabel(), juce::dontSendNotification);
     trebleKnob_.label.setText(getTrebleKnobLabel(), juce::dontSendNotification);
@@ -2320,7 +2364,7 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
     styleAmpKnob(gainKnob_);
     styleAmpKnob(normalVolumeKnob_);
     styleAmpKnob(classA30NormalVolumeKnob_);styleAmpKnob(classA30VibTremVolumeKnob_);
-    styleAmpKnob(normalTrebleKnob_);styleAmpKnob(normalBassKnob_);
+    styleAmpKnob(normalTrebleKnob_);styleAmpKnob(normalBassKnob_);styleAmpKnob(normalMiddleKnob_);
     styleAmpKnob(tremoloSpeedKnob_);styleAmpKnob(tremoloIntensityKnob_);
     styleAmpKnob(bassKnob_);
     styleAmpKnob(middleKnob_);
@@ -2435,13 +2479,14 @@ juce::String VintampedAudioProcessorEditor::getLevelKnobLabel() const {
 
 juce::String VintampedAudioProcessorEditor::getGainKnobLabel() const {
     switch (getCurrentPreampType()) {
-        case dsp::circuits::PreampType::Tweed5F6A: return "BRIGHT VOL";
-        case dsp::circuits::PreampType::Tweed5E3: return "BRIGHT VOL";
+        case dsp::circuits::PreampType::Tweed5F6A: return "BRIGHT VOLUME";
+        case dsp::circuits::PreampType::Tweed5E3: return "BRIGHT VOLUME";
         case dsp::circuits::PreampType::Tweed5F1: return "VOLUME";
         case dsp::circuits::PreampType::BlackfaceAB763: return "VOLUME";
         case dsp::circuits::PreampType::Blackface1x10: return "VOLUME";
+        case dsp::circuits::PreampType::Blackface2x12: return "VOLUME";
         case dsp::circuits::PreampType::BritLead2203: return "PRE-AMP";
-        case dsp::circuits::PreampType::ClassA30ToneUnit: return "BRILLIANT VOL"; // VR2 Brilliant volume (OS/065)
+        case dsp::circuits::PreampType::ClassA30ToneUnit: return "BRILLIANT VOLUME"; // VR2 Brilliant volume (OS/065)
         case dsp::circuits::PreampType::ClassA15EF86: return "VOLUME"; // VR1 Normal volume (OA/031)
         case dsp::circuits::PreampType::BritKT66:
         case dsp::circuits::PreampType::BritEL34: return "LOUDNESS I";
@@ -2488,6 +2533,7 @@ juce::String VintampedAudioProcessorEditor::getPreampSectionTitle() const {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::BlackfaceAB763: return "2. PREAMP: '65 BLACKFACE";
         case dsp::circuits::PreampType::Blackface1x10: return "2. PREAMP: '65 BLACKFACE 1x10 (AA1164)";
+        case dsp::circuits::PreampType::Blackface2x12: return "2. PREAMP: '65 BLACKFACE 2x12 (AB763)";
         case dsp::circuits::PreampType::Tweed5F6A: return "2. PREAMP: '59 TWEED 4x10 (5F6-A)";
         case dsp::circuits::PreampType::Tweed5F1: return "2. PREAMP: '58 TWEED 1x8 (5F1)";
         case dsp::circuits::PreampType::Tweed5E3: return "2. PREAMP: '57 TWEED 1x12 (5E3)";
@@ -2543,6 +2589,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalSectionAccent() const {
 juce::Colour VintampedAudioProcessorEditor::getPreampSectionAccent() const {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::Blackface1x10:
+        case dsp::circuits::PreampType::Blackface2x12:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xffccd2dc);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2664,6 +2711,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBorderColour() const noexcep
 juce::Colour VintampedAudioProcessorEditor::getPreampBgTop() const noexcept {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::Blackface1x10:
+        case dsp::circuits::PreampType::Blackface2x12:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff14171d);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2680,6 +2728,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampBgTop() const noexcept {
 juce::Colour VintampedAudioProcessorEditor::getPreampBgBottom() const noexcept {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::Blackface1x10:
+        case dsp::circuits::PreampType::Blackface2x12:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff0e1014);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2696,6 +2745,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampBgBottom() const noexcept {
 juce::Colour VintampedAudioProcessorEditor::getPreampPillTop() const noexcept {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::Blackface1x10:
+        case dsp::circuits::PreampType::Blackface2x12:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff2c323c);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2712,6 +2762,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampPillTop() const noexcept {
 juce::Colour VintampedAudioProcessorEditor::getPreampPillBottom() const noexcept {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::Blackface1x10:
+        case dsp::circuits::PreampType::Blackface2x12:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff1d222a);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2728,6 +2779,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampPillBottom() const noexcept
 juce::Colour VintampedAudioProcessorEditor::getPreampBorderColour() const noexcept {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::Blackface1x10:
+        case dsp::circuits::PreampType::Blackface2x12:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff3d4756);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2867,6 +2919,7 @@ juce::String VintampedAudioProcessorEditor::getAmpSectionTitle() const {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::BlackfaceAB763: return "2. AMPLIFIER: '65 BLACKFACE";
         case dsp::circuits::PreampType::Blackface1x10: return "2. AMPLIFIER: '65 BLACKFACE 1x10 REVERB (AA1164)";
+        case dsp::circuits::PreampType::Blackface2x12: return "2. AMPLIFIER: '65 BLACKFACE 2x12 REVERB (AB763)";
         case dsp::circuits::PreampType::Tweed5F6A: return "2. AMPLIFIER: '59 TWEED 4x10 (5F6-A)";
         case dsp::circuits::PreampType::Tweed5F1: return "2. AMPLIFIER: '58 TWEED 1x8 (5F1)";
         case dsp::circuits::PreampType::Tweed5E3: return "2. AMPLIFIER: '57 TWEED 1x12 (5E3)";
@@ -2904,6 +2957,7 @@ juce::String VintampedAudioProcessorEditor::getAmpSectionSubtitle() const {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::BlackfaceAB763: return "CUSTOM MODULAR AB763";
         case dsp::circuits::PreampType::Blackface1x10: return "AA1164 2x 6V6 + SPRING REVERB";
+        case dsp::circuits::PreampType::Blackface2x12: return "AB763 4x 6L6GC + SPRING REVERB";
         case dsp::circuits::PreampType::Tweed5F6A: return "CUSTOM MODULAR 5F6-A";
         case dsp::circuits::PreampType::Tweed5F1: return "5F1: 6V6 SINGLE-ENDED / 5Y3";
         case dsp::circuits::PreampType::Tweed5E3: return "5E3: 2x 6V6 / 5Y3";
@@ -3215,6 +3269,7 @@ KnobStyle VintampedAudioProcessorEditor::getAmpKnobStyle() const noexcept {
 
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::Blackface1x10:
+        case dsp::circuits::PreampType::Blackface2x12:
         case dsp::circuits::PreampType::BlackfaceAB763: return KnobStyle::SilverSkirt;
         case dsp::circuits::PreampType::Tweed5E3:
         case dsp::circuits::PreampType::Tweed5F6A: return KnobStyle::TweedBakelite;

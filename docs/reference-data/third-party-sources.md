@@ -46,6 +46,11 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `tweed-5e3/5e3-schematic-annotated.gif` | https://robrobinette.com/images/Guitar/5E3P_Build/5E3_Schematic_Annotated.gif (factory 5E3 drawing, annotated) | 184985 | `67e56603b7ce3293721fa60c99aadf717b0505e7be4b0f749f86e57d9a1e7f79` |
 | `blackface-1x10/aa1164-schematic-annotated.png` | https://robrobinette.com/images/Guitar/AA1164/AA1164_Princeton_Reverb_Annotated_Schematic.png (factory AA1164 drawing, annotated; not stored in the repository) | 922070 | `989951beb50022ba7e75be2227937752e5d81e1d71b819c645b2966794c53099` |
 | `tweed-5e3/1750E.pdf` | https://www.hammfg.com/files/parts/pdf/1750E.pdf | 791752 | `d692e5f0e98224fa3c82c93e35f72c131996ef26d0ac980ad356a2a194e03512` |
+| `blackface-2x12/ab763-2x12-schematic.jpg` | https://robrobinette.com/images/Guitar/Deluxe_Models/AB763_Twin_Reverb_Schematic.jpg (factory AB763 2x12 drawing, annotated; not stored in the repository) | 320874 | `43df0a8504af80db03092a1b160d7d5849f81f536b62c40da8223122f45ca4bd` |
+| `blackface-2x12/1750W.pdf` | https://www.hammfg.com/files/parts/pdf/1750W.pdf (not stored) | 331850 | `1acd7a09a32fbe4c74c2c8d4eef9f5948fed4b91448fea37b71cf41499926fd4` |
+| `blackface-2x12/290FX.pdf` | https://www.hammfg.com/files/parts/pdf/290FX.pdf (not stored) | 340731 | `387abdaba72c440ac648d55c3aff1400cdbfa2ffc22dd135c0b63c28936f4050` |
+| `blackface-2x12/194B.pdf` | https://www.hammfg.com/files/parts/pdf/194B.pdf (not stored) | 185238 | `a070b0b255a44e8d2603439efbe64b79923ccb174795b6cd3a04e169a38d47a3` |
+| `6l6gc-sylvania/data.json` | https://www.qsl.net/wd4nka/TOOLS/Manual/6l6gc.html (Sylvania 1959 rows transcribed; page not stored) | - | - |
 | `ef86-philips/EF86.pdf` | https://frank.pocnet.net/sheets/030/e/EF86.pdf | 325248 | `592ad4ce9298e12412813114dc69aae1aff768c1a907ca38b310ed3afd07c705` |
 | `ez81-philips/EZ81.pdf` | https://frank.pocnet.net/sheets/030/e/EZ81.pdf | 652247 | `5bbb887c98ea58ecc2e8f5c77256d10d606456438bd01209b6b59454d4112711` |
 | `brit-el34/1959u.gif` (Unicord 70-6-11, July 70) | https://www.drtube.com/schematics/marshall/1959u.gif | 83690 | `a38f7e6fe68e87ff7f1f5c043cd9aa301a6afb106dc6de3e835992f95b57964b` |

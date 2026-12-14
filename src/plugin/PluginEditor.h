@@ -212,6 +212,9 @@ private:
     KnobControl gainKnob_;
     KnobControl normalVolumeKnob_;
     KnobControl normalTrebleKnob_, normalBassKnob_;   // AB763 Normal channel
+    KnobControl normalMiddleKnob_;                     // AB763 2x12 Normal MIDDLE
+    juce::ToggleButton brightButton_, normalBrightButton_;   // AB763 2x12 BRIGHT switches
+    std::unique_ptr<ButtonAttachment> brightAttachment_, normalBrightAttachment_;
     juce::ToggleButton reverbPedalButton_;              // AB763 reverb pedal (open = on)
     std::unique_ptr<ButtonAttachment> reverbPedalAttachment_;
     juce::ToggleButton brillianceButton_;               // Class-A 15 brilliance switch SW5
