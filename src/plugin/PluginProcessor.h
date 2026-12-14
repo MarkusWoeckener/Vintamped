@@ -79,6 +79,7 @@ private:
     std::atomic<float>* pedalLevelParam_ = nullptr;
     std::atomic<float>* pedalGreenOD9ModParam_ = nullptr;
     std::atomic<float>* bbVersionParam_ = nullptr;
+    std::atomic<float>* fuzzVersionParam_ = nullptr;
     std::atomic<float>* tremoloSpeedParam_=nullptr;
     std::atomic<float>* tremoloIntensityParam_=nullptr;
     std::atomic<float>* tremoloEnabledParam_=nullptr;

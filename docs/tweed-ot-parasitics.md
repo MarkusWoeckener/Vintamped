@@ -24,14 +24,14 @@ secondary: about 4 % at the same voltage).
 When both 5881s cut off at full drive, the magnetizing and leakage current needs a path. With
 copper, inductance and leakage alone the only paths are the 9.5 pF tube output capacitance and
 the inductive speaker, and the plates would fly back by several kilovolts (up to ~10 kV behind
-the Round Fuzz Ge at maximum), far beyond what a real amplifier does, with the solver failing
+the Round Fuzz (germanium) at maximum), far beyond what a real amplifier does, with the solver failing
 to converge. With the two elements the plate swing at the same settings stays within about
 -2.0 .. 2.8 kV and every sample converges:
 
 | Tweed 4x10, gain/volume/treble max, 48 kHz, 4x, 8 s | plate range | V2PI solves not converged | substep retries |
 |---|---|---|---|
 | Green OD 9 drive/level max | -1.6 .. 2.4 kV | 41 | 38 |
-| Round Fuzz Ge max | -2.0 .. 2.8 kV | 109 | 92 |
+| Round Fuzz (Ge) max | -2.0 .. 2.8 kV | 109 | 92 |
 
 ## Choice of values
 

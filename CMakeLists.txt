@@ -681,6 +681,8 @@ add_executable(treble_booster_network_tests tests/test_treble_booster_network.cp
 
 add_executable(op_amp_pedals_tests tests/test_op_amp_pedals.cpp)
 
+add_executable(round_fuzz_versions_tests tests/test_round_fuzz_versions.cpp)
+
 add_executable(brit_kt66_tremolo_tests tests/test_brit_kt66_tremolo.cpp)
 
 add_executable(open_back_alnico_cabinet_tests tests/test_open_back_alnico_cabinet.cpp)

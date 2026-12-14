@@ -496,6 +496,24 @@ void testContextualLabelsAndStyling() {
                  editor->getLevelKnobLabel() == "LEVEL",
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
+    // Round Fuzz: the GE / SI switch reaches the DSP (silicon renders differently, germanium default).
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::RoundFuzzGe));
+    {
+        auto renderFuzz = [](float version) {
+            VintampedAudioProcessor p;
+            auto set = [&](const char* id, float v) { auto* x = p.getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+            set("pedal_type", float(dsp::circuits::PedalType::RoundFuzzGe));
+            set("pedal_fuzz_version", version);
+            return renderPeak(p);
+        };
+        VintampedAudioProcessor fresh;
+        const float ge = renderFuzz(0.0f), si = renderFuzz(1.0f);
+        reportResult("Round Fuzz version switch: germanium default, silicon reaches the DSP",
+                     fresh.getAPVTS().getRawParameterValue("pedal_fuzz_version")->load() == 0.0f &&
+                     std::abs(si - ge) > 1.0e-4f,
+                     "peak Ge " + std::to_string(ge) + ", Si " + std::to_string(si));
+    }
+
     // Plus Dist: DISTORTION / - / OUTPUT, two original knobs only
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::PlusDist));
     reportResult("Plus Dist Contextual Labels and two knobs",

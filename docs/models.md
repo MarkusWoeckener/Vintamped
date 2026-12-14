@@ -19,7 +19,7 @@ to identify the source circuit.
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
 | Green OD 9 | Ibanez Tube Screamer TS9 | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
-| Round Fuzz Ge | Arbiter/Dallas Fuzz Face (germanium) | - |
+| Round Fuzz | Arbiter/Dallas Fuzz Face (germanium, silicon BC108) | - |
 | Treble Booster | Dallas Rangemaster (OC44) | - |
 | Plus Dist | MXR Distortion+ | - |
 | Black Op Dist | ProCo RAT (LM308) | - |
@@ -143,10 +143,19 @@ with the drive pot to 4.7 k.
 Roland service notes 03.03.1981, sheet 2. Coupling, asymmetric diodes, tone and load network.
 Drive 1M A, tone 20k W. Buffers and op-amp are idealised.
 
-## Round Fuzz Ge (after the Fuzz Face schematic)
+## Round Fuzz (after the Fuzz Face schematic)
 
 Coupled Q1/Q2 KCL, fuzz, volume (500k A) and loaded output. The guitar is a fixed 8.2 k source
-impedance; germanium parameters are nominal.
+impedance. A switch on the pedal selects the factory version:
+
+- GE (default): germanium PNP pair, positive ground, 470 ohm + 8.2 k in the Q2 collector;
+  germanium parameters are nominal.
+- SI: the silicon version with BC108C NPN transistors and negative ground. The only other part
+  change is 470 ohm to 330 ohm in the Q2 collector split
+  (https://fuzzcentral.ssguitar.com/fuzzface.php). The NPN circuit is the mirror image of the
+  PNP one and is solved that way. BC108C after the Central Semiconductor BC107-109 data sheet:
+  hFE 500, VBE 0.62 V at 2 mA, reverse beta 5, leakage neglected. Operating point (NPN, above
+  ground): Q1 base 0.56 V, Q1 collector 1.20 V, Q2 collector 3.81 V.
 
 ## Treble Booster (after the Rangemaster schematic)
 
@@ -184,7 +193,7 @@ into VOLUME 100k A; the wiper drives the amp input directly.
 ## Pedal-to-amp coupling
 
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
-Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz Ge, Treble Booster, Plus Dist and Black Op Dist from their volume, OUTPUT or BOOST
+Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist and Black Op Dist from their volume, OUTPUT or BOOST
 pot position. Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
 Thevenin source enters the original jack and grid network of V1 directly. For the others

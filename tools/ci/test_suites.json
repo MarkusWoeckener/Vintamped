@@ -88,6 +88,9 @@
         "name": "op_amp_pedals_tests"
       },
       {
+        "name": "round_fuzz_versions_tests"
+      },
+      {
         "name": "brit_kt66_tremolo_tests"
       },
       {

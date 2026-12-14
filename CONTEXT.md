@@ -38,6 +38,8 @@
   the Brit Blues OD.
 * **Brit Blues OD version:** `pedal_bb_version` switches between the production values
   (4k7/3k3, 47 pF) and the first-run values (27k/33k, 10 pF).
+* **Round Fuzz version:** `pedal_fuzz_version` switches between the germanium factory version
+  (default) and the silicon one (BC108C NPN, 330 ohm in the Q2 collector).
 * **Oversampling:** the nonlinear amp chain runs at 176.4/192 kHz (4x at 44.1/48 kHz, 2x at
   88.2/96 kHz) with minimum-phase IIR half-band filters.
 * **Sub-sampled parameter smoothing:** control values are smoothed; WDF port resistances and
@@ -55,7 +57,7 @@
   (`ModelMemory.h`); RESET returns only the active amp or pedal to its factory settings.
 * **Flat APVTS parameter scheme:** flat parameter IDs for DAW compatibility: `rig_preset`,
   `pedal_type`, `jcm800_model`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`,
-  `pedal_bypass`, `pedal_ts9_mod`, `pedal_bb_version`, `gain`, `bass`, `middle`, `treble`,
+  `pedal_bypass`, `pedal_ts9_mod`, `pedal_bb_version`, `pedal_fuzz_version`, `gain`, `bass`, `middle`, `treble`,
   `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`, `reverb_mix`,
   `reverb_dwell`, `reverb_type`, `output_db`, `volume_normal`, `amp_input`, `tremolo_speed`,
   `tremolo_intensity`, `tremolo_enabled`, `bassman_power`, `bassman_standby_play`,

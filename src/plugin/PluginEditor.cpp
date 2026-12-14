@@ -871,7 +871,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
                   { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
-                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz Ge", "Treble Booster", "Plus Dist", "Black Op Dist" });
+                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
                   { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8" });
 
@@ -969,6 +969,15 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     addChildComponent(bbVersionToggle_);
     bbVersionAttachment_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "pedal_bb_version", bbVersionToggle_);
+
+    // Round Fuzz factory version switch (issue #115): germanium or silicon.
+    fuzzVersionToggle_.setButtonText("FUZZ VERSION");
+    fuzzVersionToggle_.setName("Round Fuzz Version");
+    fuzzVersionToggle_.setLabels("GE", "SI");
+    fuzzVersionToggle_.setTooltip("Factory version: germanium (PNP, 470R) or silicon (BC108C NPN, 330R)");
+    addChildComponent(fuzzVersionToggle_);
+    fuzzVersionAttachment_ = std::make_unique<ButtonAttachment>(
+        processor_.getAPVTS(), "pedal_fuzz_version", fuzzVersionToggle_);
 
     // Register APVTS listener for bypass state updates and contextual styling
     processor_.getAPVTS().addParameterListener("pedal_bypass", this);
@@ -1939,6 +1948,16 @@ void VintampedAudioProcessorEditor::resized()
         bbVersionToggle_.setBounds(0, 0, 0, 0);
     }
 
+    if (pedalType == dsp::circuits::PedalType::RoundFuzzGe) {
+        const float modW = 68.0f * scale;
+        const float modH = 20.0f * scale;
+        fuzzVersionToggle_.setBounds(static_cast<int>(cardPedalX + cardPedalW - modW - 12.0f * scale),
+                                     static_cast<int>(lowerCardY + pTabH + 3.0f * scale),
+                                     static_cast<int>(modW), static_cast<int>(modH));
+    } else {
+        fuzzVersionToggle_.setBounds(0, 0, 0, 0);
+    }
+
     // Section 2: Unified Amplifier Chassis (Proportional vintage chassis with focused control strip)
     const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
     const float cardAmpX = cardPedalX + cardPedalW + 14.0f * scale;
@@ -2229,6 +2248,9 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
     const bool isBB = (pedalType == dsp::circuits::PedalType::BritBluesOD);
     bbVersionToggle_.setVisible(isBB);
     bbVersionToggle_.setEnabled(isBB);
+    const bool isFuzz = (pedalType == dsp::circuits::PedalType::RoundFuzzGe);
+    fuzzVersionToggle_.setVisible(isFuzz);
+    fuzzVersionToggle_.setEnabled(isFuzz);
 
     resized();
     repaint();
@@ -2308,7 +2330,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionTitle() const {
         case dsp::circuits::PedalType::BritBluesOD: return "1. PEDAL: '91 BRIT BLUES OD";
         case dsp::circuits::PedalType::GreenOD9: return "1. PEDAL: GREEN OD 9";
         case dsp::circuits::PedalType::YellowAsymOD: return "1. PEDAL: YELLOW ASYM OD";
-        case dsp::circuits::PedalType::RoundFuzzGe: return "1. PEDAL: '66 ROUND FUZZ GE";
+        case dsp::circuits::PedalType::RoundFuzzGe: return "1. PEDAL: ROUND FUZZ";
         case dsp::circuits::PedalType::TrebleBooster: return "1. PEDAL: '65 TREBLE BOOSTER";
         case dsp::circuits::PedalType::PlusDist: return "1. PEDAL: PLUS DIST";
         case dsp::circuits::PedalType::BlackOpDist: return "1. PEDAL: BLACK OP DIST";
@@ -2596,7 +2618,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionSubtitle() const {
         case dsp::circuits::PedalType::BritBluesOD: return "VINTAGE OVERDRIVE";
         case dsp::circuits::PedalType::GreenOD9: return "TUBE OVERDRIVE";
         case dsp::circuits::PedalType::YellowAsymOD: return "ASYMMETRIC DRIVE";
-        case dsp::circuits::PedalType::RoundFuzzGe: return "GERMANIUM FUZZ";
+        case dsp::circuits::PedalType::RoundFuzzGe: return "GE / SI FUZZ";
         case dsp::circuits::PedalType::TrebleBooster: return "GERMANIUM BOOST";
         case dsp::circuits::PedalType::PlusDist: return "OP-AMP DISTORTION";
         case dsp::circuits::PedalType::BlackOpDist: return "LM308 DISTORTION";

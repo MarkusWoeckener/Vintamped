@@ -45,7 +45,7 @@ sample rate it measures:
 
 - **amp**: each of the five factory rig presets, no pedal.
 - **chain**: each of the five pedals (Brit Blues OD, Green OD 9, Yellow Asym OD,
-  Round Fuzz Ge, Treble Booster), active with default knobs, in front of the most
+  Round Fuzz, Treble Booster), active with default knobs, in front of the most
   expensive amp, the Tweed '59 4x10 (5F6-A).
 - **events**: each factory rig with a deterministic event every 250 ms: hard
   jumps to the end stops of gain, tone stack (bass/middle/treble/presence),

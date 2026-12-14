@@ -374,6 +374,10 @@ public:
         return pedalBritBluesOD_.getVersion() == pedals::BritBluesOD::Version::First;
     }
 
+    /// Round Fuzz factory version: false = germanium, true = silicon BC108C (issue #115).
+    inline void setRoundFuzzSilicon(bool silicon) noexcept { pedalRoundFuzzGe_.setSilicon(silicon); }
+    [[nodiscard]] inline bool getRoundFuzzSilicon() const noexcept { return pedalRoundFuzzGe_.getSilicon(); }
+
     inline void setPreampType(PreampType preamp) noexcept {
         preampType_ = preamp;
         currentPreset_ = RigPreset::Custom;
