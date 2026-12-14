@@ -33,6 +33,11 @@ VintampedAudioProcessor::VintampedAudioProcessor()
     normalTrebleParam_ = apvts_.getRawParameterValue("treble_normal");
     normalBassParam_ = apvts_.getRawParameterValue("bass_normal");
     reverbPedalParam_ = apvts_.getRawParameterValue("reverb_footswitch");
+    classA30InputParam_ = apvts_.getRawParameterValue("classa30_input");
+    classA30NormalVolumeParam_ = apvts_.getRawParameterValue("classa30_normal_volume");
+    classA30VibTremVolumeParam_ = apvts_.getRawParameterValue("classa30_vibtrem_volume");
+    classA30VibTremSpeedParam_ = apvts_.getRawParameterValue("classa30_vibtrem_speed");
+    classA30VibTremModeParam_ = apvts_.getRawParameterValue("classa30_vibtrem_mode");
     gainParam_ = apvts_.getRawParameterValue("gain");
     bassParam_ = apvts_.getRawParameterValue("bass");
     middleParam_ = apvts_.getRawParameterValue("middle");
@@ -287,6 +292,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     // Append only: per-amp level match after the speaker (on = all amps about equally loud
     // at full drive; off = the real loudness differences, RigManager::levelMatchDb).
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"level_match",1}, "Level Match", true));
+    // Append only: Class-A 30 Normal and Vib/Trem channels (#93). Defaults = Brilliant input,
+    // both volumes at zero, so projects saved before keep their sound.
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"classa30_input",1}, "Class-A 30 Input",
+        juce::StringArray{"Brilliant", "Normal", "Vib/Trem", "Brilliant + Normal (Y)", "Brilliant + Vib/Trem (Y)"}, 0));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"classa30_normal_volume",1}, "Class-A 30 Normal Volume", juce::NormalisableRange<float>(0.f,1.f,.01f), 0.f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"classa30_vibtrem_volume",1}, "Class-A 30 Vib/Trem Volume", juce::NormalisableRange<float>(0.f,1.f,.01f), 0.f));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"classa30_vibtrem_speed",1}, "Class-A 30 Vib/Trem Speed",
+        juce::StringArray{"Slow", "Medium", "Fast"}, 1));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"classa30_vibtrem_mode",1}, "Class-A 30 Vib/Trem Switch",
+        juce::StringArray{"Vibrato", "Tremolo"}, 0));
     // Brit Lead input jacks (issue #94): High (default, through the first stage) or Low.
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"brit_lead_input",1}, "Brit Lead Input", juce::StringArray{"High", "Low"}, 0));
     return { params.begin(), params.end() };
@@ -456,6 +471,11 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         rig.setNormalTreble(amp(normalTrebleParam_, plugin_memory::kIdx<ampParamIndex("treble_normal")>));
         rig.setNormalBass(amp(normalBassParam_, plugin_memory::kIdx<ampParamIndex("bass_normal")>));
         rig.setReverbFootswitch(amp(reverbPedalParam_, plugin_memory::kIdx<ampParamIndex("reverb_footswitch")>)>.5f);
+        rig.setClassA30Channels(static_cast<int>(std::round(amp(classA30InputParam_, plugin_memory::kIdx<ampParamIndex("classa30_input")>))),
+                                amp(classA30NormalVolumeParam_, plugin_memory::kIdx<ampParamIndex("classa30_normal_volume")>),
+                                amp(classA30VibTremVolumeParam_, plugin_memory::kIdx<ampParamIndex("classa30_vibtrem_volume")>),
+                                static_cast<int>(std::round(amp(classA30VibTremSpeedParam_, plugin_memory::kIdx<ampParamIndex("classa30_vibtrem_speed")>))),
+                                amp(classA30VibTremModeParam_, plugin_memory::kIdx<ampParamIndex("classa30_vibtrem_mode")>)>.5f);
     }
     auto& mainRig = rigManagers_[0];
     applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
