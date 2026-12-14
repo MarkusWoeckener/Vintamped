@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
         {"amp-class_a15_pedal-none", RigPreset::ClassA15EF86, PedalType::None},
         {"amp-brit_el34_pedal-none", RigPreset::BritEL34_69, PedalType::None},
         {"amp-tweed_1x12_pedal-none", RigPreset::Tweed57_1x12, PedalType::None},
+        {"amp-blackface_1x10_pedal-none", RigPreset::Blackface65_1x10, PedalType::None},
     };
 
     for (const auto& s : shots) {

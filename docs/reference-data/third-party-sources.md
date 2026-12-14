@@ -42,6 +42,7 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `tweed-1x8/1750C.pdf` | https://www.hammfg.com/files/parts/pdf/1750C.pdf | 832793 | `0b746ca926ba47aa5b82a00faa2bf93660784341757e5d95ce85e77009fa990c` |
 | `class-a15/oa31.jpg` (JMI OA/031, 29-4-60) | https://www.voxac30.org.uk/images/schematics/closeups/oa31.jpg | 11287130 | `9669bbe172ca2c9d3ce9fc907cee2bc453bee817b3d13050c94eab623db1763c` |
 | `tweed-5e3/5e3-schematic-annotated.gif` | https://robrobinette.com/images/Guitar/5E3P_Build/5E3_Schematic_Annotated.gif (factory 5E3 drawing, annotated) | 184985 | `67e56603b7ce3293721fa60c99aadf717b0505e7be4b0f749f86e57d9a1e7f79` |
+| `blackface-1x10/aa1164-schematic-annotated.png` | https://robrobinette.com/images/Guitar/AA1164/AA1164_Princeton_Reverb_Annotated_Schematic.png (factory AA1164 drawing, annotated; not stored in the repository) | 922070 | `989951beb50022ba7e75be2227937752e5d81e1d71b819c645b2966794c53099` |
 | `tweed-5e3/1750E.pdf` | https://www.hammfg.com/files/parts/pdf/1750E.pdf | 791752 | `d692e5f0e98224fa3c82c93e35f72c131996ef26d0ac980ad356a2a194e03512` |
 | `ef86-philips/EF86.pdf` | https://frank.pocnet.net/sheets/030/e/EF86.pdf | 325248 | `592ad4ce9298e12412813114dc69aae1aff768c1a907ca38b310ed3afd07c705` |
 | `ez81-philips/EZ81.pdf` | https://frank.pocnet.net/sheets/030/e/EZ81.pdf | 652247 | `5bbb887c98ea58ecc2e8f5c77256d10d606456438bd01209b6b59454d4112711` |

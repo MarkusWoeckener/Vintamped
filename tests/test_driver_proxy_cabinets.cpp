@@ -131,7 +131,8 @@ int main() {
                                P{dsp::circuits::RigPreset::BritLeadHighGain, CabType::Brit60W4x12},
                                P{dsp::circuits::RigPreset::Tweed58_1x8, CabType::Tweed1x8},
                                P{dsp::circuits::RigPreset::ClassA15EF86, CabType::BlueAlnico1x12},
-                               P{dsp::circuits::RigPreset::Tweed57_1x12, CabType::Tweed1x12}}) {
+                               P{dsp::circuits::RigPreset::Tweed57_1x12, CabType::Tweed1x12},
+                               P{dsp::circuits::RigPreset::Blackface65_1x10, CabType::Blackface1x10}}) {
         dsp::circuits::RigManager rig;
         rig.prepare(48000, 128);
         rig.setRigPreset(preset);

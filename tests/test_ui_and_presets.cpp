@@ -844,7 +844,7 @@ void testAmpChangeKeepsPedal() {
     };
     using RP = dsp::circuits::RigPreset;
     for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62, RP::ClassA15EF86,
-                     RP::BritEL34_69, RP::Tweed57_1x12}) {
+                     RP::BritEL34_69, RP::Tweed57_1x12, RP::Blackface65_1x10}) {
         set("gain", 0.11f);
         set("rig_preset", static_cast<float>(amp));
         step(); step();
