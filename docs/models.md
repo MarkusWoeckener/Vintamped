@@ -89,11 +89,14 @@ high-pass. Tremolo values and cabinet: `reference-data/bluesbreaker-source-audit
 
 JMI OS/065 issue 4 (11-9-64) plus Top Boost OS/010 issue 3 (15-2-65); values and model
 boundaries in [class-a30-reference.md](class-a30-reference.md). Brilliant channel with the Top
-Boost unit; treble/bass network, mixer, ECC83 phase inverter, Cut and EL84 grid coupling as one
+Boost unit, Normal channel (V1b) and Vib/Trem channel (V7 preamp and splitter, V8 phase
+modulator, V9 phase-shift oscillator); treble/bass network, mixer, ECC83 phase inverter, Cut and EL84 grid coupling as one
 nodal network; 4x EL84 fitted to Mullard and Philips table values (`reference-data/el84-mullard/`),
-cathode bias 50 R || 250 uF, GZ34 supply with choke and filter chain including the DC load of
-the Vib/Trem section; sag only from these components. Quiescent voltages within 10 % of the
-printed values. Controls: Volume (Brilliant), Treble, Bass, Cut. No master, as in the
+cathode bias 50 R || 250 uF, GZ34 supply with choke and filter chain, the Vib/Trem section on
+its own R42/C19 node; sag only from these components. Quiescent voltages within 10 % of the
+printed values (V9 cathodes reported only). Controls: Brilliant, Normal and Vib/Trem volume,
+Treble, Bass, Cut, Vib/Trem speed (3 positions), Vib/Trem switch, footswitch, input jack
+selection including Y-cable linking. No master, as in the
 original. Output stage and phase inverter are cross-checked against ngspice with the same
 laws (`reference-data/ac30-spice/`).
 
@@ -117,7 +120,14 @@ nodes): 477 V idle, 116 W at full drive against 115 W specified. Preamp, phase i
 NFB/presence are the same for both, as in the original drawings. Both output transformers
 saturate with flux (Hammond 1750U / 1750N data). Cabinet: Celestion Vintage 30 proxy.
 
-Sources and values: [brit-lead-2204-output-stage.md](brit-lead-2204-output-stage.md),
+Preamp after the 1981 master volume drawing, every position checked against it. INPUT on the
+panel: High (default) through the first stage, or Low, which goes straight onto the 470k/470p
+network before the Preamp Volume, as the original Low jack does (about 34 dB less gain). The
+preamp stages run on the supply voltages of the drawing's voltage table (2204: 256/264 V,
+2203: 280/290 V); the model meets its DC operating points within 4 %.
+
+Sources and values: [brit-lead-preamp.md](brit-lead-preamp.md),
+[brit-lead-2204-output-stage.md](brit-lead-2204-output-stage.md),
 [brit-lead-2203-power-supply.md](brit-lead-2203-power-supply.md).
 
 ## Tweed '58 1x8 (after the 5F1 schematic)

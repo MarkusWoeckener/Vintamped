@@ -58,6 +58,9 @@
         "name": "brit_lead_pi_tests"
       },
       {
+        "name": "brit_lead_preamp_tests"
+      },
+      {
         "name": "class_a30_output_tests"
       },
       {
