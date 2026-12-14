@@ -910,6 +910,10 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupComboBox(classA30ModeBox_, "classa30_vibtrem_mode", "VIB / TREM", {"Vibrato", "Tremolo"});
     classA30ModeBox_.comboBox.setName("Class-A 30 Vib/Trem Switch");
     classA30ModeBox_.comboBox.setTooltip("Original Vib/Trem switch SW3: Tremolo shorts one side of the V8 modulator through C38.");
+    setupComboBox(britLeadInputBox_, "brit_lead_input", "INPUT", {"High", "Low"});
+    britLeadInputBox_.comboBox.setName("Brit Lead Input");
+    britLeadInputBox_.comboBox.setTooltip("Original input jacks: High through the first preamp stage, "
+                                        "Low straight onto the 470k/470p network before the Preamp Volume (first stage bypassed).");
     for(auto* button : {&tweedPowerButton_, &tweedStandbyButton_}) {
         button->setClickingTogglesState(true);
         button->setColour(juce::TextButton::buttonColourId,juce::Colours::black);
@@ -2067,6 +2071,11 @@ void VintampedAudioProcessorEditor::resized()
     britLeadModelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
     britLeadModelBox_.label.setBounds(int(faceX), int(faceY + faceH + 12*scale), int(175*scale), int(28*scale));
     britLeadModelBox_.comboBox.setBounds(int(faceX + 180*scale), int(faceY + faceH + 12*scale), int(225*scale), int(28*scale));
+    britLeadInputBox_.comboBox.setVisible(britLead);
+    britLeadInputBox_.label.setVisible(britLead);
+    britLeadInputBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
+    britLeadInputBox_.label.setBounds(int(faceX + 420*scale), int(faceY + faceH + 12*scale), int(90*scale), int(28*scale));
+    britLeadInputBox_.comboBox.setBounds(int(faceX + 515*scale), int(faceY + faceH + 12*scale), int(160*scale), int(28*scale));
     const bool tweedSwitches=preamp==dsp::circuits::PreampType::Tweed5F6A &&
         getCurrentPowerampType()==dsp::circuits::PowerampType::_6L6_45W;
     tweedPowerButton_.setVisible(tweedSwitches);

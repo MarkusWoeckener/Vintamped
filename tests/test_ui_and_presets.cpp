@@ -147,11 +147,12 @@ float renderPeak(VintampedAudioProcessor& processor, int blocks = 40) {
     return peak;
 }
 
-std::vector<float> renderBritLead(int model) {
+std::vector<float> renderBritLead(int model, int input = 0) {
     auto processor = std::make_unique<VintampedAudioProcessor>();
     auto set = [&](const char* id, float v) { auto* x = processor->getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
     set("rig_preset", float(dsp::circuits::RigPreset::BritLeadHighGain));
     set("jcm800_model", float(model));
+    set("brit_lead_input", float(input));
     set("master", 0.9f);
     processor->setPlayConfigDetails(1, 2, 48000.0, 256);
     processor->prepareToPlay(48000.0, 256);
@@ -216,6 +217,47 @@ void testAmpSelectionWithoutCustom() {
     reportResult("Factory defaults keep the JCM800 model", apvts.getRawParameterValue("jcm800_model")->load() == 1.0f);
     set("rig_preset", float(dsp::circuits::RigPreset::ClassA30Chime));
     reportResult("Other amps process audio with the switch set", renderPeak(*processor) > 1.0e-5f);
+}
+
+// Issue #94: the Brit Lead's original High / Low input jacks on its own panel.
+void testBritLeadInputJack() {
+    std::cout << "\n--- Brit Lead input jacks High / Low (issue #94) ---\n";
+    using dsp::circuits::RigPreset;
+    auto p = std::make_unique<VintampedAudioProcessor>();
+    auto& apvts = p->getAPVTS();
+    auto* jack = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("brit_lead_input"));
+    reportResult("Brit Lead input parameter: High / Low, High by default",
+                 jack != nullptr && jack->choices == juce::StringArray{"High", "Low"} && jack->getIndex() == 0);
+
+    // Low bypasses the first stage: same amp, clearly less drive and level.
+    double high = 0.0, low = 0.0;
+    for (float v : renderBritLead(plugin_amp::kBritLead2204, 0)) high = std::max(high, double(std::abs(v)));
+    for (float v : renderBritLead(plugin_amp::kBritLead2204, 1)) low = std::max(low, double(std::abs(v)));
+    reportResult("Low jack reaches the audio path and is quieter than High", high > 0.0 && low > 0.0 && low < 0.9 * high,
+                 "peak High " + std::to_string(high) + ", Low " + std::to_string(low));
+
+    // The jack belongs to the amp: other amps start at High, the Brit Lead keeps Low.
+    auto set = [&](const char* id, float v) { auto* x = apvts.getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+    auto value = [&](const char* id) { return apvts.getRawParameterValue(id)->load(); };
+    set("rig_preset", float(int(RigPreset::BritLeadHighGain)));
+    set("brit_lead_input", 1.0f);
+    set("rig_preset", float(int(RigPreset::Tweed59)));
+    const bool otherAmpHigh = value("brit_lead_input") == 0.0f;
+    set("rig_preset", float(int(RigPreset::BritLeadHighGain)));
+    reportResult("Brit Lead remembers its Low jack, other amps start at High", otherAmpHigh && value("brit_lead_input") == 1.0f);
+
+    // The INPUT box is on the Brit Lead panel only.
+    auto shown = [&](VintampedAudioProcessorEditor& e) {
+        for (auto* c : e.getChildren())
+            if (auto* b = dynamic_cast<juce::ComboBox*>(c)) if (b->getName() == "Brit Lead Input") return b->isVisible() && b->getText() == "Low";
+        return false;
+    };
+    auto e = std::make_unique<VintampedAudioProcessorEditor>(*p);
+    e->updateContextualUI();
+    const bool onBritLead = shown(*e);
+    set("rig_preset", float(int(RigPreset::Blackface65)));
+    e->updateContextualUI();
+    reportResult("INPUT High/Low shown on the Brit Lead panel only", onBritLead && !shown(*e));
 }
 
 // Issue #75: the visible model names are neutral (no trademarks). Hosts store choice
@@ -1018,6 +1060,7 @@ int main() {
 
         std::cout << "Running testAmpSelectionWithoutCustom()..." << std::endl;
         testAmpSelectionWithoutCustom();
+        testBritLeadInputJack();
         testLegacyStateMigration();
         testNeutralNamesKeepSavedState();
         testLegalNoticeVisible();

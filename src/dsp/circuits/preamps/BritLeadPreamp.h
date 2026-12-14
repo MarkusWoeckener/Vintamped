@@ -8,23 +8,28 @@
 namespace dsp::circuits::preamps {
 
 /**
- * @brief Marshall JCM800 2203 Master Volume Preamp.
- * 
- * Physical topology (Referenced from Marshall JCM800 Model 2203 schematic):
- *  - V1a: High-Gain Input Stage (Ra = 100k, Rk = 2.7k || Ck = 0.68uF, Vb = 350V, Cout = 22nF).
- *  - Pre-Gain Treble Peaker: 470k || 470pF in series with 1M Pre-Amp Gain Pot.
- *  - 1M Pre-Amp Gain Potentiometer with 1000pF Bright-Cap.
- *  - V1b: "Cold Clipper" Stage (Ra = 100k, unbypassed Rk = 10k, Vb = 350V).
- *         Biased cold to produce strongly asymmetrical clipping with rich k2 even harmonics.
- *  - Interstage divider & Treble-Peaker (470k || 470pF with 470k to ground, +6 dB treble shelf).
- *  - V2a: Gain Stage (Ra = 100k, unbypassed Rk = 820 Ohm, Vb = 350V).
- *  - V2b: 12AX7 Galvanic DC-coupled Cathode Follower (Rk = 100k, Vb = 350V):
- *         Grid connected directly to V2a plate (~200V DC).
- *         Physical grid conduction compression: when V2a plate swings positive (Vg > Vk),
- *         V2b draws grid current Ig through V2a Ra (100k), compressing the positive peak.
- *  - Interactive Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid).
- *  - Master Volume control (1M).
- * 
+ * @brief Brit Lead '81 master volume preamp (after the Marshall JCM800 2203/2204).
+ *
+ * Sources: Marshall "JCM800 Lead Series 50W & 100W Preamp Circuit Diagram", drawing 1,
+ * 24-4-81 SG (master volume section), and "2203 STD Preamp" / "2204 STD Preamp",
+ * issue 4, 19-5-88 (same values; the designators below are the 1988 ones).
+ * The component table is in docs/brit-lead-preamp.md.
+ *
+ *  - Input jacks: High J1 (R2 1M to ground, R3 68k grid stopper) feeds the first stage.
+ *    Low J2 bypasses the first stage: its tip goes straight to the R5/C4 node, and its
+ *    switch contact, which carries C3 (first-stage output) to that node, opens when a
+ *    plug is in the Low jack.
+ *  - First stage (V1a in the 1988 drawing): R4 100k, R1 2k7 || C1 0.68u, C3 22n.
+ *  - R5 470k || C4 470p in series with VR1 1M log (Preamp Volume), C5 1n bright cap
+ *    from the top of VR1 to its wiper.
+ *  - Cold clipper (V1b): R7 100k, unbypassed R6 10k, grid on the VR1 wiper, C7 22n.
+ *  - Interstage: R10 470k || C8 470p, R11 470k to ground.
+ *  - V2a: R12 100k, unbypassed R9 820R, plate DC-coupled to the V2b grid.
+ *  - V2b cathode follower: R13 100k; V2b grid current loads the V2a plate.
+ *  - Tone stack: R15 33k, C10 470p, VR3 220k lin (Treble), C11 22n, VR5 1M log (Bass),
+ *    C12 22n, VR4 22k lin (Middle).
+ *  - VR2 1M log Master Volume on the treble wiper (link R14).
+ *
  * Zero-Heap in audio path, noexcept, inline, C++20.
  */
 class BritLeadPreamp {
@@ -103,6 +108,37 @@ public:
         toneStack_.setBass(bass);
     }
 
+    /**
+     * @brief Input jack: false = High (J1, through the first stage), true = Low (J2).
+     * Low feeds the R5/C4 node directly and opens the J2 switch contact, so the first
+     * stage is disconnected. Its state is reset when High is selected again.
+     */
+    inline void setLowInput(bool low) noexcept {
+        if (low == lowInput_) return;
+        lowInput_ = low;
+        if (!low) v1aStage_.reset();
+    }
+    [[nodiscard]] inline bool isLowInput() const noexcept { return lowInput_; }
+
+    /**
+     * @brief Preamp supply nodes (DC voltage table of the 1981 drawing, master volume columns):
+     * node 5 (R4/R7, first stage and cold clipper) and node 6 (R12 and the V2b plate).
+     * 2204: 256 V / 264 V, 2203: 280 V / 290 V. A change re-solves the operating points
+     * and resets the preamp (it follows the MODEL switch, not the signal).
+     */
+    inline void setSupplyVoltages(float v1Node, float v2Node) noexcept {
+        if (v1Node == vbV1_ && v2Node == vbV2_) return;
+        vbV1_ = v1Node;
+        vbV2_ = v2Node;
+        v1aStage_.setSupplyVoltage(vbV1_);
+        v1bColdClipper_.setSupplyVoltage(vbV1_);
+        reset();
+    }
+    [[nodiscard]] inline float getV1SupplyVoltage() const noexcept { return vbV1_; }
+    [[nodiscard]] inline float getV2SupplyVoltage() const noexcept { return vbV2_; }
+    static constexpr float kV1Node2204 = 256.0f, kV2Node2204 = 264.0f;
+    static constexpr float kV1Node2203 = 280.0f, kV2Node2203 = 290.0f;
+
     [[nodiscard]] inline float getPreampGain() const noexcept { return preampGain_; }
     [[nodiscard]] inline float getMasterVolume() const noexcept { return masterVolume_; }
     [[nodiscard]] inline float getTreble() const noexcept { return toneStack_.getTreble(); }
@@ -114,6 +150,7 @@ public:
     [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
     [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
     [[nodiscard]] const wdf::TriodeStage& getV1bColdClipper() const noexcept { return v1bColdClipper_; }
+    [[nodiscard]] const wdf::TriodeStage& getFirstStage() const noexcept { return v1aStage_; }
 
     // Test accessors and public coefficients for direct filter inspection & verification
     float gain_b0_ = 1.0f;
@@ -139,10 +176,11 @@ public:
      * @return Preamp output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        // 1. V1a High-Gain Input Stage
-        const float v1aOut = v1aStage_.processSample(vIn);
+        // 1. High jack: first stage (R3 68k, R4 100k, R1 2k7 || C1 0.68u, C3 22n).
+        //    Low jack: straight onto the R5/C4 node; the first stage is cut off by J2.
+        const float v1aOut = lowInput_ ? vIn : v1aStage_.processSample(vIn);
 
-        // 2 & 3. Joint Input Treble-Peaker & Preamp Gain Network (470k || 470pF in series with 1M pot || 1000pF bright cap)
+        // 2 & 3. Joint Input Treble-Peaker & Preamp Gain Network (R5 470k || C4 470p in series with VR1 1M, C5 1n bright cap)
         // Discretized jointly via Bilinear Transform to account for dynamic impedance loading
         const float vGain = gain_b0_ * v1aOut + gain_s1_;
         gain_s1_ = gain_b1_ * v1aOut - gain_a1_ * vGain + gain_s2_;
@@ -178,7 +216,7 @@ private:
             constexpr double Rs = 470000.0;    // 470k Treble Peaker Resistor (R5)
             constexpr double Cs = 470.0e-12;   // 470pF Treble Peaker Capacitor (C4)
             constexpr double Rp = 1000000.0;   // 1M Pre-Amp Gain Potentiometer (VR1)
-            constexpr double Cb = 1000.0e-12;  // 1000pF Bright Cap (C3)
+            constexpr double Cb = 1000.0e-12;  // 1n Bright Cap (C5)
 
             const double tau_s = Rs * Cs;
             const double tau_u = (1.0 - w) * Rp * Cb;
@@ -250,7 +288,7 @@ private:
         constexpr float Ra = 100000.0f;
         constexpr float Rk2a = 820.0f;
         constexpr float Rk2b = 100000.0f;
-        constexpr float Vb = 350.0f;
+        const float Vb = vbV2_;
         constexpr float Rg0 = 1000.0f;
 
         for (int iter = 0; iter < 16; ++iter) {
@@ -323,7 +361,7 @@ private:
         constexpr float Ra = 100000.0f;
         constexpr float Rk2a = 820.0f;
         constexpr float Rk2b = 100000.0f;
-        constexpr float Vb = 350.0f;
+        const float Vb = vbV2_;
         constexpr float Rg0 = 1000.0f;
 
         float ig2bFinal = 0.0f;
@@ -394,6 +432,10 @@ private:
     }
 
     double sampleRate_ = 48000.0;
+    bool lowInput_ = false;
+    // Supply nodes 5 (first stage, cold clipper) and 6 (V2a, V2b); 2204 values by default.
+    float vbV1_ = kV1Node2204;
+    float vbV2_ = kV2Node2204;
     float preampGain_ = 0.7f;
     float masterVolume_ = 0.8f;
     float masterScale_ = 0.672f;
@@ -407,11 +449,11 @@ private:
     // In TriodeStage, next-stage DC/AC loads (RL = 1.47M for V1a, RL = 940k for V1b) are modeled in
     // the linear output AC coupling highpass filter: H(s) = s*RL*Cout / (1 + s*((Ra || rp) + RL)*Cout),
     // rather than feeding dynamic frequency-dependent peaker/pot loading back into the 2D non-linear tube solver.
-    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Rg = 68k (authentic 2203 R1 single input resistor), Vb = 350V, Cout = 22nF, RL = 1.47M (R5 470k + VR1 1M)
-    wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, 350.0f, 22.0e-9f, 1470000.0f};
+    // V1a: Ra = 100k, Rk = 2.7k, Ck = 0.68uF, Rg = R3 68k (High jack grid stopper), Vb = node 5, Cout = 22nF, RL = 1.47M (R5 470k + VR1 1M)
+    wdf::TriodeStage v1aStage_{100000.0f, 2700.0f, 0.68e-6f, 68000.0f, kV1Node2204, 22.0e-9f, 1470000.0f};
 
-    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Rg = 0 (Gain wiper connects directly to pin 7), Vb = 350V, Cout = 22nF, RL = 940k (R10 470k + R11 470k)
-    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 0.0f, 350.0f, 22.0e-9f, 940000.0f};
+    // V1b Cold Clipper: Ra = 100k, unbypassed Rk = 10k, Rg = 0 (Gain wiper connects directly to pin 7), Vb = node 5, Cout = 22nF, RL = 940k (R10 470k + R11 470k)
+    wdf::TriodeStage v1bColdClipper_{100000.0f, 10000.0f, 1.0e-12f, 0.0f, kV1Node2204, 22.0e-9f, 940000.0f};
 
     // Shared 12AX7 2D LUT for V2a/V2b direct coupled solver
     wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};
@@ -423,7 +465,7 @@ private:
     float vk2b0_ = 202.0f;
     float ig2b_ = 0.0f;
 
-    // Marshall FMV Tone Stack (33k slope, 470pF treble, 22nF bass, 22nF mid, 220k treble pot, 22k mid pot per 24-4-81 SG)
+    // FMV tone stack: R15 33k, C10 470p, VR3 220k Treble, C11 22n, VR5 1M Bass, C12 22n, VR4 22k Middle
     ToneStack toneStack_{ToneStackType::BritLead};
 };
 

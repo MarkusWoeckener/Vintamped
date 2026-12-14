@@ -29,6 +29,7 @@ VintampedAudioProcessor::VintampedAudioProcessor()
     tweedGroundParam_=apvts_.getRawParameterValue("bassman_ground");
     normalVolumeParam_ = apvts_.getRawParameterValue("volume_normal");
     inputChannelParam_ = apvts_.getRawParameterValue("amp_input");
+    britLeadInputParam_ = apvts_.getRawParameterValue("brit_lead_input");
     normalTrebleParam_ = apvts_.getRawParameterValue("treble_normal");
     normalBassParam_ = apvts_.getRawParameterValue("bass_normal");
     reverbPedalParam_ = apvts_.getRawParameterValue("reverb_footswitch");
@@ -301,6 +302,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
         juce::StringArray{"Slow", "Medium", "Fast"}, 1));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"classa30_vibtrem_mode",1}, "Class-A 30 Vib/Trem Switch",
         juce::StringArray{"Vibrato", "Tremolo"}, 0));
+    // Brit Lead input jacks (issue #94): High (default, through the first stage) or Low.
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"brit_lead_input",1}, "Brit Lead Input", juce::StringArray{"High", "Low"}, 0));
     return { params.begin(), params.end() };
 }
 
@@ -464,6 +467,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         rig.setTremolo(amp(tremoloSpeedParam_, plugin_memory::kIdx<ampParamIndex("tremolo_speed")>),amp(tremoloIntensityParam_, plugin_memory::kIdx<ampParamIndex("tremolo_intensity")>),amp(tremoloEnabledParam_, plugin_memory::kIdx<ampParamIndex("tremolo_enabled")>)>.5f);
         rig.setTargetNormalVolume(amp(normalVolumeParam_, plugin_memory::kIdx<ampParamIndex("volume_normal")>));
         rig.setInputChannel(static_cast<int>(std::round(amp(inputChannelParam_, plugin_memory::kIdx<ampParamIndex("amp_input")>))));
+        rig.setBritLeadLowInput(amp(britLeadInputParam_, plugin_memory::kIdx<ampParamIndex("brit_lead_input")>) > .5f);
         rig.setNormalTreble(amp(normalTrebleParam_, plugin_memory::kIdx<ampParamIndex("treble_normal")>));
         rig.setNormalBass(amp(normalBassParam_, plugin_memory::kIdx<ampParamIndex("bass_normal")>));
         rig.setReverbFootswitch(amp(reverbPedalParam_, plugin_memory::kIdx<ampParamIndex("reverb_footswitch")>)>.5f);

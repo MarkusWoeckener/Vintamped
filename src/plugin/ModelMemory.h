@@ -22,12 +22,12 @@
 namespace plugin_memory {
 
 /// Controls that belong to an amp (its panel, its built-in reverb and its cabinet).
-inline constexpr std::array<const char*, 26> kAmpParams{
+inline constexpr std::array<const char*, 27> kAmpParams{
     "gain", "bass", "middle", "treble", "presence", "sag_amount", "master",
     "volume_normal", "amp_input", "treble_normal", "bass_normal", "reverb_footswitch",
     "tremolo_speed", "tremolo_intensity", "tremolo_enabled",
     "bassman_power", "bassman_standby_play", "bassman_ground",
-    "jcm800_model",
+    "jcm800_model", "brit_lead_input",
     "cab_type", "reverb_mix",
     "classa30_input", "classa30_normal_volume", "classa30_vibtrem_volume",
     "classa30_vibtrem_speed", "classa30_vibtrem_mode"};
@@ -59,7 +59,7 @@ template <int I> requires (I >= 0) inline constexpr int kIdx = I;
     if (id == "presence") return cfg.presence;
     if (id == "sag_amount") return cfg.sag;
     if (id == "master") return cfg.powerampMaster;
-    if (id == "amp_input") return 0.0f;
+    if (id == "amp_input" || id == "brit_lead_input") return 0.0f;
     if (id == "reverb_footswitch") return 1.0f;
     if (id == "tremolo_speed" || id == "tremolo_intensity") return 0.5f;
     // The Class-A 30 Vib/Trem runs without a footswitch plugged in (SW2 closed).

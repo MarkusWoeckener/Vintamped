@@ -87,6 +87,7 @@ private:
     std::atomic<float>* tweedGroundParam_=nullptr;
     std::atomic<float>* normalVolumeParam_ = nullptr;
     std::atomic<float>* inputChannelParam_ = nullptr;
+    std::atomic<float>* britLeadInputParam_ = nullptr;
     std::atomic<float>* normalTrebleParam_ = nullptr;
     std::atomic<float>* normalBassParam_ = nullptr;
     std::atomic<float>* reverbPedalParam_ = nullptr;
