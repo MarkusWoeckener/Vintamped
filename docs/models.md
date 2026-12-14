@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains seven amps, five pedals, eight cabinets and the spring reverb of the
+Vintamped contains seven amps, six pedals, eight cabinets and the spring reverb of the
 Blackface '65. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -22,6 +22,7 @@ to identify the source circuit.
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
 | Round Fuzz Ge | Arbiter/Dallas Fuzz Face (germanium) | - |
 | Treble Booster | Dallas Rangemaster (OC44) | - |
+| Plus Dist | MXR Distortion+ | - |
 
 ## Amp selection in the plugin
 
@@ -174,10 +175,24 @@ All nine R/C/Q positions of the GGG reference (JD Sleep, 2003-04-19) are mapped;
 transistor/BOOST/output/load solver. C3 sits at an ideal battery. Germanium parameters and pot
 taper are nominal.
 
+## Plus Dist (after the Distortion+ schematic)
+
+Netlist and values from the ElectroSmash analysis
+(https://electrosmash.com/mxr-distortion-plus-analysis): C2 10n / R2 1M input high-pass,
+741 non-inverting stage with R4 1M feedback and R3 4.7k + DISTORTION (1M) + C3 47n to ground
+(gain 2 to 213), C4 1u and R5 10k into the 1N270 germanium pair with C5 1n, OUTPUT 10k from
+that node to ground; the wiper drives the amp input directly. C1 1n sits at the input jack and
+R1 10k in series with the op-amp input; with the ideal pickup source neither carries signal
+current. The 741 is the dominant-pole op-amp model shared by the op-amp pedals
+(`OpAmpStage.h`): GBW 1 MHz, slew rate 0.5 V/us (data sheet), open-loop gain 2e5, output swing
++-3.5 V around the 4.5 V bias, which C6 holds at AC ground. 1N270: Is 0.2 uA, n 1.5 (0.33 V at
+1 mA, inside the 0.3-0.45 V forward voltage ElectroSmash gives). DISTORTION is a linear 1M
+rheostat whose resistance falls clockwise, OUTPUT a 10k audio pot.
+
 ## Pedal-to-amp coupling
 
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
-Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz Ge and Treble Booster from their volume or BOOST
+Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz Ge, Treble Booster and Plus Dist from their volume, OUTPUT or BOOST
 pot position. Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
 Thevenin source enters the original jack and grid network of V1 directly. For the others

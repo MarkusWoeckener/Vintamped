@@ -26,7 +26,8 @@ enum class PedalType {
     GreenOD9,
     YellowAsymOD,
     RoundFuzzGe,
-    TrebleBooster
+    TrebleBooster,
+    PlusDist          // after the MXR Distortion+ (#112); appended: saved pedal IDs stay
 };
 
 /**
