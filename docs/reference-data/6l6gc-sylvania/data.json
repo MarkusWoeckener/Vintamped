@@ -1,0 +1,17 @@
+{
+  "source": "Sylvania 6L6GC typical operation (Sylvania 1959 data, as tabulated in the TubePad 6L6GC chart qsl.net/wd4nka/TOOLS/Manual/6l6gc.html, data source 'Syl-59')",
+  "classA_single": [
+    {"va": 250, "vs": 250, "vg": -14.0, "drive": 14.0, "ia": 0.072, "ia_max": 0.079, "ig2": 0.005, "ig2_max": 0.0073, "gm": 0.0060, "rp": 22500, "load": 2500, "power": 6.5},
+    {"va": 300, "vs": 200, "vg": -12.5, "drive": 12.5, "ia": 0.048, "ia_max": 0.055, "ig2": 0.0025, "ig2_max": 0.0047, "gm": 0.0053, "rp": 35000, "load": 4500, "power": 6.5},
+    {"va": 350, "vs": 250, "vg": -18.0, "drive": 18.0, "ia": 0.054, "ia_max": 0.066, "ig2": 0.0025, "ig2_max": 0.007, "gm": 0.0052, "rp": 33000, "load": 4200, "power": 10.8}
+  ],
+  "classAB1_pushpull_pair": [
+    {"va": 330, "vs": 330, "vg": -24.0, "drive": 24.0, "ia0": 0.122, "ia_max": 0.184, "ig2_0": 0.005, "ig2_max": 0.011, "load_pp": 3800, "power": 31.5},
+    {"va": 400, "vs": 300, "vg": -25.0, "drive": 25.0, "ia0": 0.102, "ia_max": 0.152, "ig2_0": 0.006, "ig2_max": 0.017, "load_pp": 6600, "power": 34.0},
+    {"va": 450, "vs": 350, "vg": -30.0, "drive": 30.0, "ia0": 0.095, "ia_max": 0.194, "ig2_0": 0.0034, "ig2_max": 0.0192, "load_pp": 6000, "power": 50.0},
+    {"va": 360, "vs": 270, "vg": -22.5, "drive": 22.5, "ia0": 0.088, "ia_max": 0.140, "ig2_0": 0.005, "ig2_max": 0.011, "load_pp": 3800, "power": 18.0},
+    {"va": 360, "vs": 270, "vg": -22.5, "drive": 22.5, "ia0": 0.088, "ia_max": 0.132, "ig2_0": 0.005, "ig2_max": 0.015, "load_pp": 6600, "power": 26.5},
+    {"va": 450, "vs": 400, "vg": -37.0, "drive": 35.0, "ia0": 0.116, "ia_max": 0.210, "ig2_0": 0.0056, "ig2_max": 0.022, "load_pp": 5600, "power": 55.0, "weight": 3.0}
+  ],
+  "notes": "Currents in A. Pair values are for both tubes. 'drive' = peak grid signal per tube (half the printed grid-to-grid peak). Plate dissipation max 30 W, screen 5 W. Cathode-bias and triode rows of the chart are not used. 'weight' 3 on the 450/400/-37 row: the 6L6GC rating row closest to the amp's operating point (460 V plate, 458 V screen)."
+}

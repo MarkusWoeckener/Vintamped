@@ -94,6 +94,9 @@
         "name": "blackface_1x10_tests"
       },
       {
+        "name": "blackface_2x12_tests"
+      },
+      {
         "name": "acoustic_feedback_tests"
       },
       {

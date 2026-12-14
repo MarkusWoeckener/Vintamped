@@ -22,7 +22,7 @@ struct DriverProxyCabinet {
     static bool covers(dsp::circuits::CabType cab) noexcept {
         using C = dsp::circuits::CabType;
         return cab == C::Blackface1x12 || cab == C::Brit25W4x12 || cab == C::BlueAlnico2x12 || cab == C::Brit60W4x12 || cab == C::Tweed1x8
-            || cab == C::BlueAlnico1x12 || cab == C::Tweed1x12 || cab == C::Blackface1x10;
+            || cab == C::BlueAlnico1x12 || cab == C::Tweed1x12 || cab == C::Blackface1x10 || cab == C::Blackface2x12;
     }
 
     // Published curve relative to its 1 kHz value. Outside 20 Hz - 20 kHz the magnitude
@@ -30,7 +30,9 @@ struct DriverProxyCabinet {
     static double responseDb(dsp::circuits::CabType cab, double f) noexcept {
         using C = dsp::circuits::CabType;
         switch (cab) {
-            case C::Blackface1x12: return lookup(driver_data::blackfaceC12NResponse, driver_data::blackfaceC12NReferenceDb, f);
+            case C::Blackface1x12:
+            case C::Blackface2x12: // same driver, two of it
+                return lookup(driver_data::blackfaceC12NResponse, driver_data::blackfaceC12NReferenceDb, f);
             case C::Brit25W4x12: return lookup(driver_data::brit25WG12MResponse, driver_data::brit25WG12MReferenceDb, f);
             case C::BlueAlnico2x12:
             case C::BlueAlnico1x12: // same driver, one of it

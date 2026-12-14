@@ -103,6 +103,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Brit EL34 '69** | 1959 (default) or 1987 after drawings 70-6-11 / 70-19-11, both channels, no master | 4x EL34 100 W / 2x EL34 50 W, solid-state supply from the drawings | Brit 25W 4x12 |
 | **Tweed '57 1x12** | 5E3, Normal and Bright channels, four inputs, interacting volumes, TONE | 2x 6V6GT cathode bias, no NFB, 5Y3 supply | Tweed 1x12 |
 | **Blackface '65 1x10** | AA1164, one channel, two inputs, spring reverb, bias-vary tremolo, REVERB and VIBRATO pedals | 2x 6V6GT fixed bias, 5U4GB supply | Blackface 1x10 |
+| **Blackface '65 2x12** | AB763 2x12, two channels with BRIGHT and MIDDLE, spring reverb, opto vibrato, REVERB and VIBRATO pedals | 4x 6L6GC fixed bias, silicon rectifier and choke | Blackface 2x12 |
 
 Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Orange Dist 1, Brit Fuzz MkII. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
@@ -211,6 +212,7 @@ Output files:
 7. `output_brit_el34.wav` - Brit EL34 '69 (1959, 4x EL34, no master)
 8. `output_tweed_1x12.wav` - Tweed '57 1x12 (5E3, 2x 6V6, 5Y3)
 9. `output_blackface_1x10.wav` - Blackface '65 1x10 (AA1164, 2x 6V6, spring reverb, tremolo)
+10. `output_blackface_2x12.wav` - Blackface '65 2x12 (AB763, 4x 6L6GC, spring reverb, vibrato)
 
 ---
 
@@ -232,6 +234,7 @@ names appear here only to describe which circuit was studied (see the
 | Brit EL34 '69 (1959 / 1987) | Marshall 1959 Super Lead (100 W) and 1987 Lead (50 W), Unicord drawings 70-6-11 / 70-19-11 |
 | Tweed '57 1x12 | Fender Deluxe, circuit 5E3 |
 | Blackface '65 1x10 | Fender Princeton Reverb, circuit AA1164 |
+| Blackface '65 2x12 | Fender Twin Reverb, circuit AB763 |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) |
 | Green OD 9 | Ibanez Tube Screamer TS9 |
 | Yellow Asym OD | Boss SD-1 Super OverDrive |

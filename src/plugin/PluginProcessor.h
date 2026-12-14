@@ -111,6 +111,9 @@ private:
     std::atomic<float>* oversamplingParam_ = nullptr;
     std::atomic<float>* reverbMixParam_ = nullptr;
     std::atomic<float>* brillianceParam_ = nullptr;
+    std::atomic<float>* normalMiddleParam_ = nullptr;
+    std::atomic<float>* brightParam_ = nullptr;
+    std::atomic<float>* normalBrightParam_ = nullptr;
     std::atomic<float>* britEL34ModelParam_ = nullptr;
 
     plugin_memory::ModelMemory modelMemory_{apvts_};

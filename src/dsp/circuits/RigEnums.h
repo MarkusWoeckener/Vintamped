@@ -17,6 +17,7 @@ enum class RigPreset {
     BritEL34_69,     // after the 1959 / 1987 drawings 70-6-11 / 70-19-11 (#104)
     Tweed57_1x12,     // after the 5E3 drawing (#105)
     Blackface65_1x10, // after the AA1164 drawing (#106)
+    Blackface65_2x12, // after the AB763 2x12 drawing (#106)
     Custom
 };
 
@@ -51,7 +52,8 @@ enum class PreampType {
     ClassA15EF86,    // complete Class-A 15 Normal channel lives in PowerampClassA15
     BritEL34,       // 1959 / 1987 preamp; always solved with its own output stage (#104)
     Tweed5E3,         // complete 5E3 path (preamp, tone, PI) lives in Tweed5E3Amplifier
-    Blackface1x10     // complete AA1164 path (preamp, reverb, tremolo, PI) lives in Blackface1x10Amplifier
+    Blackface1x10,    // complete AA1164 path (preamp, reverb, tremolo, PI) lives in Blackface1x10Amplifier
+    Blackface2x12     // complete AB763 2x12 path (both channels, reverb, vibrato, PI) lives in Blackface2x12Amplifier
 };
 
 /**
@@ -71,7 +73,8 @@ enum class PowerampType {
     EL84_15W_ClassA15, // Vox AC15 (2x EL84, EF86 Normal channel, OA/031)
     EL34_Brit69,        // Marshall 1959 (4x EL34) / 1987 (2x EL34), model switch on the panel (#104)
     PushPull6V6_5E3,   // 5E3: 2x 6V6GT, common cathode bias, no feedback (#105)
-    PushPull6V6_1x10   // AA1164: 2x 6V6GT, fixed bias with bias-vary tremolo, 2.7k feedback (#106)
+    PushPull6V6_1x10,  // AA1164: 2x 6V6GT, fixed bias with bias-vary tremolo, 2.7k feedback (#106)
+    PushPull6L6_2x12   // AB763 2x12: 4x 6L6GC, fixed bias, 820 R feedback into the PI tail (#106)
 };
 
 /**
@@ -87,7 +90,8 @@ enum class CabType {
     Tweed1x8,            // appended (#108): Jensen P8R proxy
     BlueAlnico1x12,     // appended: one Celestion Blue (Class-A 15 combo)
     Tweed1x12,          // appended (#105): Jensen P12R proxy
-    Blackface1x10       // appended (#106): Jensen C10R proxy
+    Blackface1x10,      // appended (#106): Jensen C10R proxy
+    Blackface2x12       // appended (#106): two Jensen C12N in parallel, 4 ohm
 };
 
 /**
@@ -202,6 +206,16 @@ struct PresetConfig {
                 .poweramp = PowerampType::PushPull6V6_1x10,
                 .cab = CabType::Blackface1x10,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f,
+                .reverbMix = 0.25f
+            };
+        case RigPreset::Blackface65_2x12:
+            return {
+                .pedal = PedalType::None,
+                .preamp = PreampType::Blackface2x12,
+                .poweramp = PowerampType::PushPull6L6_2x12,
+                .cab = CabType::Blackface2x12,
+                .gain = 0.40f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f,
                 .reverbMix = 0.25f
             };

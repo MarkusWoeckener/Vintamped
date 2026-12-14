@@ -20,6 +20,7 @@ to identify the source circuit.
 | Brit EL34 '69 (1959 / 1987) | Marshall 1959 / 1987 (Unicord 70-6-11 / 70-19-11) | Brit 25W 4x12 (Celestion G12M Greenback) |
 | Tweed '57 1x12 | Fender Deluxe 5E3 | Tweed 1x12 (Jensen P12R) |
 | Blackface '65 1x10 | Fender Princeton Reverb AA1164 | Blackface 1x10 (Jensen C10R) |
+| Blackface '65 2x12 | Fender Twin Reverb AB763 | Blackface 2x12 (2x Jensen C12N) |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
 | Green OD 9 | Ibanez Tube Screamer TS9 | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
@@ -193,6 +194,23 @@ Supply: 5U4GB, 20 uF, 1k, 20 uF, 18k, 20 uF, 18k, 20 uF; transformer EMF and win
 resistance fitted to the printed bias (-34 V) and A node (420 V). Controls: VOLUME, TREBLE,
 BASS, REVERB, SPEED, INTENSITY, INPUT, REVERB and VIBRATO pedals. Cabinet: Jensen C10R proxy,
 8 ohm. Sources and values: [blackface-1x10-reference.md](blackface-1x10-reference.md).
+
+## Blackface '65 2x12 (after the AB763 2x12 schematic)
+
+Two channels with two input jacks each. Normal: V1A 12AX7, blackface tone stack (TREBLE 250k,
+MIDDLE 10k, BASS 250k), VOLUME with the BRIGHT switch (120 pF), V1B. Vibrato: the same with V2,
+then the dry path (3.3M || 10 pF), the spring reverb (paralleled 12AT7 driver, reverb
+transformer, 4AB3C1B tank, V4A recovery, REVERB 100k) and V4B, whose output passes the opto
+vibrato (V5 oscillator, neon bulb, LDR on the INTENSITY pot, 4.2 to 11.4 Hz). Both channels mix
+into a 12AT7 long-tailed-pair phase inverter; 4x 6L6GC in fixed bias (-52 V) with 1500 grid
+stoppers and 470 screen resistors. Negative feedback: 820 from the 4 ohm speaker terminal into
+the phase-inverter tail, solved together with the preamp, the output stage and the speaker
+current (no unit delay). Output transformer Hammond 1750W data (the 125A29A replacement);
+about 90 W below 10 % THD. Supply: silicon rectifier, 35 uF, choke (Hammond 194B data), 20 uF,
+1k, 20 uF, 4.7k, 20 uF, transformer Hammond 290FX data; nothing fitted. Controls: per channel
+BRIGHT, VOLUME, TREBLE, MIDDLE, BASS; REVERB, SPEED, INTENSITY, INPUT, REVERB and VIBRATO
+pedals. Cabinet: two Jensen C12N in parallel (4 ohm), proxy from the C12N curve. Sources and
+values: [blackface-2x12-reference.md](blackface-2x12-reference.md).
 
 ## Brit Blues OD (after the BB-1 schematic)
 
@@ -391,7 +409,7 @@ sound pressure (`tests/test_output_calibration.cpp`).
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
-Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9 (`RigManager::levelMatchDb`).
+Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9, Blackface '65 2x12 +12.6 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated
