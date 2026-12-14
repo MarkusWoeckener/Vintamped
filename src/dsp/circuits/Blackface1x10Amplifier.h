@@ -213,7 +213,7 @@ public:
 private:
     static constexpr int P = 12;   // ports
     static constexpr int Q = 13;   // controlling voltages
-    static constexpr int NC = 24;  // capacitors
+    static constexpr int NC = 25;  // capacitors
     static constexpr double kRin = 34000.0, kRa = 100.0e3, kRk = 1500.0, kCk = 25.0e-6;
     static constexpr double kBiasLoad = 22.0e3, kBiasCap = 25.0e-6;
 
@@ -325,12 +325,12 @@ private:
         stamp(S, -1, 1.0 / preamps::Blackface1x10Tremolo::kRout);
         stamp(BN, -1, 1.0 / kBiasLoad);
         const int ca[NC] = {K1, P1, A, A, K2, P2, D2, D2, K3, P3, PA, PP, KP, S, S, BN,
-                            G1, G1, VW, VW, G3, G3, GP, GP};
+                            G1, G1, VW, VW, G3, G3, GP, GP, KA};
         const int cb[NC] = {-1, TT, BT, MD, -1, D2, G3, SG, NT, GP, RT, U1, U2, -1, S2, -1,
-                            K1, P1, K2, P2, K3, P3, KP, PP};
+                            K1, P1, K2, P2, K3, P3, KP, PP, -1};
         const double C[NC] = {kCk, 250.0e-12, 0.1e-6, 0.047e-6, kCk, 0.02e-6, 10.0e-12, 500.0e-12, kCk, 0.02e-6,
                               0.003e-6, 0.1e-6, 0.1e-6, 0.02e-6, 0.1e-6, kBiasCap,
-                              1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12};
+                              1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, kCk};
         for (int c = 0; c < NC; ++c) {
             capA_[c] = ca[c]; capB_[c] = cb[c];
             gc_[c] = dc ? 0.0 : 2.0 * C[c] * rate_;
