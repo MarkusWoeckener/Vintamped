@@ -903,6 +903,23 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     britLeadModelBox_.comboBox.setTooltip("Original model of the Brit Lead: 2204 (50 W, 2x EL34, 3.2k output transformer) "
                                         "or 2203 (100 W, 4x EL34, 1.75k). Same front panel, different output stage.");
     britLeadModelBox_.comboBox.onChange = [this] { updateContextualUI(); };
+    // Class-A 30 (OS/065): Vib/Trem and Normal channel volumes, speed switch SW1, Vib/Trem switch SW3.
+    setupKnob(classA30VibTremVolumeKnob_, "classa30_vibtrem_volume", "VIB/TREM VOL");
+    setupKnob(classA30NormalVolumeKnob_, "classa30_normal_volume", "NORMAL VOL");
+    setupComboBox(classA30InputBox_, "classa30_input", "INPUT / CABLE",
+                  {"Brilliant", "Normal", "Vib/Trem", "Brilliant + Normal (Y)", "Brilliant + Vib/Trem (Y)"});
+    classA30InputBox_.comboBox.setName("Class-A 30 Input");
+    classA30InputBox_.comboBox.setTooltip("Input jacks of the Class-A 30: one channel, or a Y cable into two channels.");
+    setupComboBox(classA30SpeedBox_, "classa30_vibtrem_speed", "SPEED", {"Slow", "Medium", "Fast"});
+    classA30SpeedBox_.comboBox.setName("Class-A 30 Vib/Trem Speed");
+    classA30SpeedBox_.comboBox.setTooltip("Original three-position speed switch SW1 of the Vib/Trem oscillator V9.");
+    setupComboBox(classA30ModeBox_, "classa30_vibtrem_mode", "VIB / TREM", {"Vibrato", "Tremolo"});
+    classA30ModeBox_.comboBox.setName("Class-A 30 Vib/Trem Switch");
+    classA30ModeBox_.comboBox.setTooltip("Original Vib/Trem switch SW3: Tremolo shorts one side of the V8 modulator through C38.");
+    setupComboBox(britLeadInputBox_, "brit_lead_input", "INPUT", {"High", "Low"});
+    britLeadInputBox_.comboBox.setName("Brit Lead Input");
+    britLeadInputBox_.comboBox.setTooltip("Original input jacks: High through the first preamp stage, "
+                                        "Low straight onto the 470k/470p network before the Preamp Volume (first stage bypassed).");
     for(auto* button : {&tweedPowerButton_, &tweedStandbyButton_}) {
         button->setClickingTogglesState(true);
         button->setColour(juce::TextButton::buttonColourId,juce::Colours::black);
@@ -2000,10 +2017,14 @@ void VintampedAudioProcessorEditor::resized()
     hideKnob(normalVolumeKnob_);
     hideKnob(tremoloSpeedKnob_);hideKnob(tremoloIntensityKnob_);
     hideKnob(normalTrebleKnob_);hideKnob(normalBassKnob_);
+    hideKnob(classA30NormalVolumeKnob_);hideKnob(classA30VibTremVolumeKnob_);
     const bool ab763 = preamp == dsp::circuits::PreampType::BlackfaceAB763;
-    tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::BritKT66 || ab763);
+    const bool classA30 = preamp == dsp::circuits::PreampType::ClassA30ToneUnit;
+    tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::BritKT66 || ab763 || classA30);
+    tremoloButton_.setButtonText(classA30 ? "VIB/TREM / FOOTSWITCH" : "TREMOLO / FOOTSWITCH");
     tremoloButton_.setTooltip(ab763 ? "Original vibrato footswitch of the AB763 reverb combo (closed = on): V5 oscillator, neon/LDR in the Vibrato channel."
-                                    : "Original tremolo on channel II (Normal); speed and intensity on the front panel.");
+                            : classA30 ? "Original Vib/Trem footswitch SW2 (closed = on): stops the V9 oscillator when open."
+                                       : "Original tremolo on channel II (Normal); speed and intensity on the front panel.");
     tremoloButton_.setBounds(int(faceX+420*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
     reverbPedalButton_.setVisible(ab763);
     reverbPedalButton_.setBounds(int(faceX+690*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
@@ -2034,6 +2055,20 @@ void VintampedAudioProcessorEditor::resized()
     inputChannelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
     inputChannelBox_.label.setBounds(int(faceX), int(faceY + faceH + 12*scale), int(175*scale), int(28*scale));
     inputChannelBox_.comboBox.setBounds(int(faceX + 180*scale), int(faceY + faceH + 12*scale), int(225*scale), int(28*scale));
+    {   // Class-A 30: input jacks, then the Vib/Trem switches in a second row.
+        const float rowY = faceY + faceH + 12*scale, row2Y = faceY + faceH + 48*scale;
+        for (auto* box : {&classA30InputBox_, &classA30SpeedBox_, &classA30ModeBox_}) {
+            box->comboBox.setVisible(classA30);
+            box->label.setVisible(classA30);
+            box->label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
+        }
+        classA30InputBox_.label.setBounds(int(faceX), int(rowY), int(175*scale), int(28*scale));
+        classA30InputBox_.comboBox.setBounds(int(faceX + 180*scale), int(rowY), int(225*scale), int(28*scale));
+        classA30SpeedBox_.label.setBounds(int(faceX), int(row2Y), int(175*scale), int(28*scale));
+        classA30SpeedBox_.comboBox.setBounds(int(faceX + 180*scale), int(row2Y), int(225*scale), int(28*scale));
+        classA30ModeBox_.label.setBounds(int(faceX + 420*scale), int(row2Y), int(110*scale), int(28*scale));
+        classA30ModeBox_.comboBox.setBounds(int(faceX + 535*scale), int(row2Y), int(140*scale), int(28*scale));
+    }
     // JCM800: model switch 2204 / 2203 below the panel, where the other amps show their input jacks.
     const bool britLead = rigPreset == dsp::circuits::RigPreset::BritLeadHighGain;
     britLeadModelBox_.comboBox.setVisible(britLead);
@@ -2041,6 +2076,11 @@ void VintampedAudioProcessorEditor::resized()
     britLeadModelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
     britLeadModelBox_.label.setBounds(int(faceX), int(faceY + faceH + 12*scale), int(175*scale), int(28*scale));
     britLeadModelBox_.comboBox.setBounds(int(faceX + 180*scale), int(faceY + faceH + 12*scale), int(225*scale), int(28*scale));
+    britLeadInputBox_.comboBox.setVisible(britLead);
+    britLeadInputBox_.label.setVisible(britLead);
+    britLeadInputBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
+    britLeadInputBox_.label.setBounds(int(faceX + 420*scale), int(faceY + faceH + 12*scale), int(90*scale), int(28*scale));
+    britLeadInputBox_.comboBox.setBounds(int(faceX + 515*scale), int(faceY + faceH + 12*scale), int(160*scale), int(28*scale));
     const bool tweedSwitches=preamp==dsp::circuits::PreampType::Tweed5F6A &&
         getCurrentPowerampType()==dsp::circuits::PowerampType::_6L6_45W;
     tweedPowerButton_.setVisible(tweedSwitches);
@@ -2091,21 +2131,20 @@ void VintampedAudioProcessorEditor::resized()
             const float colW = (faceW - 32.0f * scale) / 4.0f;
             showAndLayoutKnob(gainKnob_, faceX + 0.5f * (faceW - colW), colW);
         } else if (preamp == dsp::circuits::PreampType::ClassA30ToneUnit) {
-            // --- 4-Slot Layout: AC30 Top Boost (OS/065 + OS/010 controls) ---
-            // Slots: [VOLUME (Brilliant, VR2)] [BASS] [TREBLE] [CUT]
-            // The AC30/6 has no master volume, so none is shown.
+            // --- 6-Slot Layout: AC30 Top Boost (OS/065 + OS/010 controls) ---
+            // Slots: [VIB/TREM VOL (VR4)] [NORMAL VOL (VR1)] [VOLUME (Brilliant, VR2)] [BASS] [TREBLE] [CUT]
+            // Speed and Vib/Trem switches sit below the panel. No master volume on the AC30/6.
             hideKnob(presenceKnob_);
             hideKnob(masterKnob_);
 
-            const float colSpacing = 12.0f * scale;
-            const float totalColWidth = faceW - 32.0f * scale;
-            const float colW = (totalColWidth - 3.0f * colSpacing) / 4.0f;
-            const float startX = faceX + 16.0f * scale;
+            const float colSpacing = 10.0f * scale;
+            const float totalColWidth = faceW - 28.0f * scale;
+            const float colW = (totalColWidth - 5.0f * colSpacing) / 6.0f;
+            const float startX = faceX + 14.0f * scale;
 
-            showAndLayoutKnob(gainKnob_, startX, colW);
-            showAndLayoutKnob(bassKnob_, startX + (colW + colSpacing), colW);
-            showAndLayoutKnob(trebleKnob_, startX + (colW + colSpacing) * 2.0f, colW);
-            showAndLayoutKnob(middleKnob_, startX + (colW + colSpacing) * 3.0f, colW);
+            KnobControl* controls[] = {&classA30VibTremVolumeKnob_, &classA30NormalVolumeKnob_, &gainKnob_,
+                                       &bassKnob_, &trebleKnob_, &middleKnob_};
+            for (int i = 0; i < 6; ++i) showAndLayoutKnob(*controls[i], startX + i * (colW + colSpacing), colW);
         } else {
             // --- 6-Slot Layout: Tweed '59, JTM45 '62, JCM800 '81, Modular Custom ---
             // Slots: [GAIN / PRE-AMP] [BASS] [MIDDLE] [TREBLE] [PRESENCE] [MASTER]
@@ -2181,6 +2220,7 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
 
     styleAmpKnob(gainKnob_);
     styleAmpKnob(normalVolumeKnob_);
+    styleAmpKnob(classA30NormalVolumeKnob_);styleAmpKnob(classA30VibTremVolumeKnob_);
     styleAmpKnob(normalTrebleKnob_);styleAmpKnob(normalBassKnob_);
     styleAmpKnob(tremoloSpeedKnob_);styleAmpKnob(tremoloIntensityKnob_);
     styleAmpKnob(bassKnob_);
@@ -2279,7 +2319,7 @@ juce::String VintampedAudioProcessorEditor::getGainKnobLabel() const {
         case dsp::circuits::PreampType::Tweed5F1: return "VOLUME";
         case dsp::circuits::PreampType::BlackfaceAB763: return "VOLUME";
         case dsp::circuits::PreampType::BritLead2203: return "PRE-AMP";
-        case dsp::circuits::PreampType::ClassA30ToneUnit: return "VOLUME"; // VR2 Brilliant volume (OS/065)
+        case dsp::circuits::PreampType::ClassA30ToneUnit: return "BRILLIANT VOL"; // VR2 Brilliant volume (OS/065)
         case dsp::circuits::PreampType::BritKT66: return "LOUDNESS I";
         default: return "GAIN";
     }

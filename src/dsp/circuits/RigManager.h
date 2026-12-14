@@ -303,6 +303,7 @@ public:
         pedalType_ = cfg.pedal;
         preampType_ = cfg.preamp;
         powerampType_ = cfg.poweramp;
+        updateBritLeadPreampSupply();
         setCabType(cfg.cab);
 
         setGain(cfg.gain);
@@ -381,6 +382,7 @@ public:
 
     inline void setPowerampType(PowerampType poweramp) noexcept {
         powerampType_ = poweramp;
+        updateBritLeadPreampSupply();
         currentPreset_ = RigPreset::Custom;
         updateTargetOutputGain();
         applyAllCurrentParams();
@@ -591,7 +593,25 @@ public:
         smoothedGain_.setCurrentAndTargetValue(val);
         applyGain(val);
     }
-    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBritKT66_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); }
+    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBritKT66_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); preampClassA30_.setVibTremFootswitch(enabled); }
+    /**
+     * Class-A 30 channel controls (OS/065): input jack(s) (0 Brilliant, 1 Normal, 2 Vib/Trem,
+     * 3 Y into Brilliant + Normal, 4 Y into Brilliant + Vib/Trem), Normal volume VR1,
+     * Vib/Trem volume VR4, speed switch SW1 (0 slow .. 2 fast), Vib/Trem switch SW3.
+     * The footswitch SW2 follows setTremolo()'s enabled flag.
+     */
+    inline void setClassA30Channels(int input, float normalVolume, float vibTremVolume, int speed, bool tremolo) noexcept {
+        input = std::clamp(input, 0, 4);
+        if (input != classA30Input_) {
+            classA30Input_ = input;
+            preampClassA30_.setInput(static_cast<preamps::ClassA30Preamp::Input>(input));
+            updateInputCoupling();
+        }
+        if (normalVolume != preampClassA30_.getNormalVolume()) preampClassA30_.setNormalVolume(normalVolume);
+        if (static_cast<double>(vibTremVolume) != preampClassA30_.getVibTrem().getVolume()) preampClassA30_.setVibTremVolume(vibTremVolume);
+        preampClassA30_.setVibTremSpeed(static_cast<preamps::ClassA30VibTrem::Speed>(std::clamp(speed, 0, 2)));
+        preampClassA30_.setVibTremTremolo(tremolo);
+    }
     // AB763 Normal channel tone controls (issue #30); the Normal volume shares setNormalVolume().
     inline void setNormalTreble(float val) noexcept { preampBlackface_.setNormalTreble(val); }
     inline void setNormalBass(float val) noexcept { preampBlackface_.setNormalBass(val); }
@@ -605,6 +625,23 @@ public:
         preampTweed_.setInputChannel(channel); preampBritKT66_.setInputChannel(channel); preampBlackface_.setInputChannel(channel);
         updateInputCoupling();
     }
+    // Brit Lead preamp supply nodes follow the MODEL switch (2204 / 2203 voltage table).
+    inline void updateBritLeadPreampSupply() noexcept {
+        using preamps::BritLeadPreamp;
+        if (powerampType_ == PowerampType::EL34_100W)
+            preampBritLead_.setSupplyVoltages(BritLeadPreamp::kV1Node2203, BritLeadPreamp::kV2Node2203);
+        else if (powerampType_ == PowerampType::EL34_50W)
+            preampBritLead_.setSupplyVoltages(BritLeadPreamp::kV1Node2204, BritLeadPreamp::kV2Node2204);
+    }
+    // Brit Lead input jack: false = High (J1), true = Low (J2, bypasses the first stage).
+    inline void setBritLeadLowInput(bool low) noexcept {
+        if(low==preampBritLead_.isLowInput()) return;
+        preampBritLead_.setLowInput(low);
+        updateInputCoupling();
+    }
+    [[nodiscard]] inline bool getBritLeadLowInput() const noexcept { return preampBritLead_.isLowInput(); }
+    /// State of the pedal-to-amp input coupling filter (tests).
+    [[nodiscard]] inline float getInputCouplingHistory() const noexcept { return couplingS1_; }
     inline void setTargetGain(float val) noexcept { smoothedGain_.setTargetValue(val); }
     [[nodiscard]] inline float getSmoothedGain() const noexcept { return smoothedGain_.getCurrentValue(); }
 
@@ -734,9 +771,13 @@ public:
                 // Input 1: 1M; Input 2: 68k/68k divider (136k); Y cable into both Input 1: 500k.
                 return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 200.0e-12f };
             case PreampType::BritLead:
-                return { 1000000.0f, 68000.0f, 210.0e-12f };
+                // High: R2 1M at the jack, R3 68k to the first grid. Low: the jack sees
+                // R5 470k (|| C4) in series with VR1 1M; no grid at the jack.
+                return preampBritLead_.isLowInput() ? AmpInputSpec{ 1470000.0f, 0.0f, 0.0f }
+                                                    : AmpInputSpec{ 1000000.0f, 68000.0f, 210.0e-12f };
             case PreampType::ClassA30ToneUnit:
-                return { 1000000.0f, 0.0f, 200.0e-12f };
+                // One input: 1M grid leak; Y cable into two channels: two 1M leaks in parallel.
+                return { classA30Input_>=3 ? 500000.0f : 1000000.0f, 0.0f, 200.0e-12f };
             case PreampType::Tweed5F1:
                 // INPUT 1: 1M, both 68k in parallel (34k); INPUT 2: 68k/68k divider (136k).
                 // Cin: V1a Miller capacitance, Cgk + Cgp (1 + |A|) with |A| ~ 33 (1.5k unbypassed).
@@ -1339,6 +1380,7 @@ private:
     PowerampType powerampType_ = PowerampType::KT66_30W;
     CabType cabType_ = CabType::Brit25W4x12;
     int inputChannel_ = 0;
+    int classA30Input_ = 0;
     bool isCabPrepared_ = false;
 
     // Pedals
@@ -1462,6 +1504,13 @@ private:
         const float rParallel = (rOut * spec.rLeak) / std::max(rSum, 1.0f);
         const float rThev = spec.rStopper + rParallel;
         const double tau = static_cast<double>(rThev) * static_cast<double>(spec.cIn);
+        if (!(tau > 0.0)) {
+            // No input capacitance (Brit Lead Low jack): a plain resistive divider. The
+            // bilinear form would put its pole at z = -1 and keep stale history alive.
+            couplingB0_ = hDiv;
+            couplingB1_ = couplingA1_ = couplingS1_ = 0.0f;
+            return;
+        }
 
         const double rate = (ampRate_ > 1000.0) ? ampRate_ : (oversamplingEnabled_ ? (sampleRate_ * dsp::wdf::Oversampler4x::factorForRate(sampleRate_)) : sampleRate_);
         const double K = 2.0 * rate;

@@ -356,10 +356,10 @@ void testBritLeadColdClipper() {
 
     std::ostringstream msgDc;
     msgDc << "DC Operating Points: V2a Vp = " << std::fixed << std::setprecision(1) << vp2a
-          << " V (~190-210V DC expected), V2b Vk = " << vk2b
-          << " V (~190-210V DC expected), V2b Grid Current = "
+          << " V (150 V in the 1981 voltage table, 2204), V2b Vk = " << vk2b
+          << " V (152 V), V2b Grid Current = "
           << std::setprecision(3) << (ig2b * 1000.0f) << " mA";
-    const bool dcPassed = (vp2a >= 180.0f && vp2a <= 220.0f && vk2b >= 180.0f && vk2b <= 220.0f);
+    const bool dcPassed = (std::abs(vp2a / 150.0f - 1.0f) < 0.06f && std::abs(vk2b / 152.0f - 1.0f) < 0.06f);
     reportResult("JCM800 2203 V2 Galvanic DC-Coupled Cathode Follower Operating Point", dcPassed, msgDc.str());
 }
 

@@ -28,16 +28,16 @@ described in `brit-lead-2204-output-stage.md`.
 | Choke T3 | 5 H, 115 ohm | H194 |
 | R29 / C21 (X) | 10 kohm / 50 uF | M88, M88P |
 | R8 / C21 (V1) | 10 kohm / 50 uF | M88P |
-| Loads | plate currents -> C23, screen currents -> C22, PI current from the model + 3.50 mA (V2a, V2b) -> X, 1.16 mA (V1a, V1b) -> V1 node | tube currents of the model; preamp currents from the operating point of `BritLeadPreamp` |
+| Loads | plate currents -> C23, screen currents -> C22, PI current from the model + 2.90 mA (V2a, V2b) -> X, 0.92 mA (first stage, cold clipper) -> V1 node | tube currents of the model; preamp currents from the operating point of `BritLeadPreamp` |
 | Idle current | 44.77 mA per EL34 (bias pot RV1 at -39.64 V) | bias setting |
 
 ## Results
 
 | | Model | Reference |
 |---|---|---|
-| Idle plate B+ | 476.9 V (mean), 16 V ripple (peak-to-peak, 100 Hz, common mode) | ~480-500 V (FOR) |
-| Screen rail / node X at idle | 473.0 / 397.4 V | |
-| Full drive 440 Hz (16 V input) | 116.2 W, B+ 436.4 V | 115 W typical at clipping (MS) |
+| Idle plate B+ | 477.0 V (mean), 16 V ripple (peak-to-peak, 100 Hz, common mode) | ~480-500 V (FOR) |
+| Screen rail / node X at idle | 473.2 / 405.0 V | |
+| Full drive 440 Hz (16 V input) | 116.3 W, B+ 436.5 V | 115 W typical at clipping (MS) |
 | Sag at full drive | 40.5 V (8.5 %), recovery through transformer, C23, choke and C22 | |
 
 ## Assumptions (not sourced)
@@ -46,6 +46,7 @@ described in `brit-lead-2204-output-stage.md`.
   and magnetising current are not specified and are missing. Constant mains voltage.
 - Hammond replacement parts instead of the originals (Drake T4145, original choke); no data is
   published for the originals. Older chokes of this maker had 3 H / 110 ohm.
-- The preamp keeps running on its fixed 350 V rail; only its DC currents load the supply.
+- The preamp runs on fixed supply nodes from the voltage table of its drawing
+  ([brit-lead-preamp.md](brit-lead-preamp.md)); only its DC currents load the supply.
 - The bias voltage comes from a separate winding (D1, R30 27k, C19/C20) and stays ideal.
 - The output transformer has no winding resistance; the plate sees B+ minus Ia x 875 ohm.
