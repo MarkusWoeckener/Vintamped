@@ -869,11 +869,11 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     // Amp selection: each entry is one original amp with its own preamp and power amp
     // (issue #39). Amps with several factory models switch them on their own panel.
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
-                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10" });
+                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10", "Blackface '65 2x12" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
                   { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
-                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10" });
+                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
