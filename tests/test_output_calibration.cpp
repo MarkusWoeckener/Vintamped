@@ -90,6 +90,7 @@ int main() {
         {CabType::OpenBackAlnico2x12, "Bluesbreaker 2x Blue", "celestion-blue-response.csv", 2},
         {CabType::Tweed1x8, "Tweed 1x P8R", "tweed-1x8-cabinet/jensen-p8r-4ohm-response.csv", 1},
         {CabType::BlueAlnico1x12, "Class-A 15 1x Blue", "celestion-blue-response.csv", 1},
+        {CabType::Tweed1x12, "Tweed 1x P12R", "tweed-1x12-cabinet/jensen-p12r-8ohm-response.csv", 1},
     };
     for (const auto& c : cabs) {
         const auto a = RigManager::cabAcoustics(c.cab);
@@ -115,6 +116,7 @@ int main() {
         {"Tweed 1x8 5F1", RigPreset::Tweed58_1x8, false, 4, CabType::Tweed1x8},
         {"ClassA15", RigPreset::ClassA15EF86, false, 15, CabType::BlueAlnico1x12},
         {"Brit EL34 1959", RigPreset::BritEL34_69, false, 8, CabType::Brit25W4x12},
+        {"Tweed 1x12 5E3", RigPreset::Tweed57_1x12, false, 8, CabType::Tweed1x12},
     };
     // Function-level: the load follows the active power stage, also in a modular rig
     // (6L6 stage behind a non-Bassman preamp still drives its 2-ohm secondary).
@@ -191,7 +193,7 @@ int main() {
     const double reference = chordDb(RigPreset::BritLeadHighGain, true);
     for (auto p : {RigPreset::Blackface65, RigPreset::Tweed59, RigPreset::BritKT66_62, RigPreset::ClassA30Chime,
                    RigPreset::BritLeadHighGain, RigPreset::Tweed58_1x8, RigPreset::ClassA15EF86,
-                   RigPreset::BritEL34_69}) {
+                   RigPreset::BritEL34_69, RigPreset::Tweed57_1x12}) {
         const double on = chordDb(p, true), off = chordDb(p, false);
         std::ostringstream lm;
         lm << "amp " << int(p) << ": match on " << on << " dBFS (ref " << reference << "), off " << off

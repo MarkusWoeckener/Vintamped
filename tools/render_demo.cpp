@@ -246,7 +246,7 @@ int main(int argc, char* argv[]) {
               << " (" << dryStats.rmsDb << " dBFS)\n\n";
 
     // 2. Define Rig Presets
-    const std::array<PresetConfig, 7> presets = {{
+    const std::array<PresetConfig, 8> presets = {{
         {
             dsp::circuits::RigPreset::BritKT66_62,
             "Brit KT66 Tremolo '62 (KT66 + GZ34)",
@@ -288,11 +288,17 @@ int main(int argc, char* argv[]) {
             "Brit EL34 '69 (1959: 4x ECC83 + 4x EL34, no master)",
             "output_brit_el34.wav",
             "Non-master-volume British lead: bright High Treble channel, cathode follower tone stack, fixed-bias EL34 quartet"
+        },
+        {
+            dsp::circuits::RigPreset::Tweed57_1x12,
+            "Tweed '57 1x12 (12AY7 + 2x 6V6 + 5Y3)",
+            "output_tweed_1x12.wav",
+            "Two-channel tweed with interactive volumes, cathode-biased 6V6 pair, no negative feedback"
         }
     }};
 
     // 3. Render all presets
-    std::cout << "[2/3] Processing audio through all 7 Rig Presets...\n";
+    std::cout << "[2/3] Processing audio through all 8 Rig Presets...\n";
     std::cout << std::string(80, '-') << "\n";
 
     dsp::circuits::RigManager rig;

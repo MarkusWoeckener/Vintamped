@@ -30,6 +30,7 @@ const Case kCases[] = {
     {CabType::Brit60W4x12, "Brit60W4x12 / V30", "v30-cabinet/celestion-v30-8ohm-response.csv"},
     {CabType::Tweed1x8, "Tweed1x8 / Jensen P8R", "tweed-1x8-cabinet/jensen-p8r-4ohm-response.csv"},
     {CabType::BlueAlnico1x12, "BlueAlnico1x12 / Celestion Blue", "celestion-blue-response.csv"},
+    {CabType::Tweed1x12, "Tweed1x12 / Jensen P12R", "tweed-1x12-cabinet/jensen-p12r-8ohm-response.csv"},
 };
 
 std::vector<std::pair<double, double>> readCsv(const std::string& path) {
@@ -129,7 +130,8 @@ int main() {
                                P{dsp::circuits::RigPreset::ClassA30Chime, CabType::BlueAlnico2x12},
                                P{dsp::circuits::RigPreset::BritLeadHighGain, CabType::Brit60W4x12},
                                P{dsp::circuits::RigPreset::Tweed58_1x8, CabType::Tweed1x8},
-                               P{dsp::circuits::RigPreset::ClassA15EF86, CabType::BlueAlnico1x12}}) {
+                               P{dsp::circuits::RigPreset::ClassA15EF86, CabType::BlueAlnico1x12},
+                               P{dsp::circuits::RigPreset::Tweed57_1x12, CabType::Tweed1x12}}) {
         dsp::circuits::RigManager rig;
         rig.prepare(48000, 128);
         rig.setRigPreset(preset);

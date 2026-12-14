@@ -41,6 +41,8 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `tweed-1x8/5f1-schematic.png` | https://robrobinette.com/images/Guitar/HowAmpsWork/5F1_Schematic_Fender.png (factory drawing "Model 5F1") | 203078 | `4834837e1d051e6cfefcc9cbe728168c6f8c2292a994987db1abb7fd9653ce6b` |
 | `tweed-1x8/1750C.pdf` | https://www.hammfg.com/files/parts/pdf/1750C.pdf | 832793 | `0b746ca926ba47aa5b82a00faa2bf93660784341757e5d95ce85e77009fa990c` |
 | `class-a15/oa31.jpg` (JMI OA/031, 29-4-60) | https://www.voxac30.org.uk/images/schematics/closeups/oa31.jpg | 11287130 | `9669bbe172ca2c9d3ce9fc907cee2bc453bee817b3d13050c94eab623db1763c` |
+| `tweed-5e3/5e3-schematic-annotated.gif` | https://robrobinette.com/images/Guitar/5E3P_Build/5E3_Schematic_Annotated.gif (factory 5E3 drawing, annotated) | 184985 | `67e56603b7ce3293721fa60c99aadf717b0505e7be4b0f749f86e57d9a1e7f79` |
+| `tweed-5e3/1750E.pdf` | https://www.hammfg.com/files/parts/pdf/1750E.pdf | 791752 | `d692e5f0e98224fa3c82c93e35f72c131996ef26d0ac980ad356a2a194e03512` |
 | `ef86-philips/EF86.pdf` | https://frank.pocnet.net/sheets/030/e/EF86.pdf | 325248 | `592ad4ce9298e12412813114dc69aae1aff768c1a907ca38b310ed3afd07c705` |
 | `ez81-philips/EZ81.pdf` | https://frank.pocnet.net/sheets/030/e/EZ81.pdf | 652247 | `5bbb887c98ea58ecc2e8f5c77256d10d606456438bd01209b6b59454d4112711` |
 | `brit-el34/1959u.gif` (Unicord 70-6-11, July 70) | https://www.drtube.com/schematics/marshall/1959u.gif | 83690 | `a38f7e6fe68e87ff7f1f5c043cd9aa301a6afb106dc6de3e835992f95b57964b` |

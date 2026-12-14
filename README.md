@@ -101,6 +101,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Tweed '58 1x8** | 5F1, one channel, VOLUME, inputs 1/2 | 1x 6V6GT single-ended, DC pre-magnetised output transformer, 5Y3 supply | Tweed 1x8 |
 | **Class-A 15 '60** | factory drawing OA/031 (EF86 Normal channel, Volume, Brilliance, Cut) | 2x EL84 cathode bias, EZ81 supply | Brit Alnico 1x12 |
 | **Brit EL34 '69** | 1959 (default) or 1987 after drawings 70-6-11 / 70-19-11, both channels, no master | 4x EL34 100 W / 2x EL34 50 W, solid-state supply from the drawings | Brit 25W 4x12 |
+| **Tweed '57 1x12** | 5E3, Normal and Bright channels, four inputs, interacting volumes, TONE | 2x 6V6GT cathode bias, no NFB, 5Y3 supply | Tweed 1x12 |
 
 Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Orange Dist 1. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
@@ -192,7 +193,7 @@ pass.
 
 `tools/render_demo.cpp` (CMake target `render_demo`) generates a 5-second guitar signal
 (power chord E2-A2-D3-G3 with string harmonics and sustain decay) and renders it to 24-bit PCM
-WAV files for six of the amps:
+WAV files for eight of the amps:
 
 ```bash
 cmake --build build --target render_demo
@@ -207,6 +208,7 @@ Output files:
 5. `output_class_a30.wav` - Class-A 30 Treble '63 (class-A EL84, no negative feedback)
 6. `output_class_a15.wav` - Class-A 15 '60 (EF86, 2x EL84, EZ81)
 7. `output_brit_el34.wav` - Brit EL34 '69 (1959, 4x EL34, no master)
+8. `output_tweed_1x12.wav` - Tweed '57 1x12 (5E3, 2x 6V6, 5Y3)
 
 ---
 
@@ -226,6 +228,7 @@ names appear here only to describe which circuit was studied (see the
 | Tweed '58 1x8 | Fender Champ, circuit 5F1 |
 | Class-A 15 '60 | Vox AC15 (JMI) with EF86, drawing OA/031 |
 | Brit EL34 '69 (1959 / 1987) | Marshall 1959 Super Lead (100 W) and 1987 Lead (50 W), Unicord drawings 70-6-11 / 70-19-11 |
+| Tweed '57 1x12 | Fender Deluxe, circuit 5E3 |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) |
 | Green OD 9 | Ibanez Tube Screamer TS9 |
 | Yellow Asym OD | Boss SD-1 Super OverDrive |
@@ -243,6 +246,7 @@ names appear here only to describe which circuit was studied (see the
 | Cabinet Brit 60W 4x12 | 4x12 with Celestion Vintage 30 |
 | Cabinet 2x12 Alnico open back | open 2x12 with Celestion Alnico Blue (1962 combo) |
 | Cabinet Tweed 1x8 | 1x8 with Jensen P8R |
+| Cabinet Tweed 1x12 | 1x12 with Jensen P12R |
 | Reverb tank type 4AB3C1B | Accutronics spring reverb tank of this type |
 
 The cabinets are proxies built from published manufacturer curves, not measured impulse
