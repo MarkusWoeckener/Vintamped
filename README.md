@@ -104,6 +104,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Tweed '57 1x12** | 5E3, Normal and Bright channels, four inputs, interacting volumes, TONE | 2x 6V6GT cathode bias, no NFB, 5Y3 supply | Tweed 1x12 |
 | **Blackface '65 1x10** | AA1164, one channel, two inputs, spring reverb, bias-vary tremolo, REVERB and VIBRATO pedals | 2x 6V6GT fixed bias, 5U4GB supply | Blackface 1x10 |
 | **Blackface '65 2x12** | AB763 2x12, two channels with BRIGHT and MIDDLE, spring reverb, opto vibrato, REVERB and VIBRATO pedals | 4x 6L6GC fixed bias, silicon rectifier and choke | Blackface 2x12 |
+| **Solid State '85 1x10** | June 1985 factory drawing, op-amp preamp with diode clipper, VOLUME/GAIN, three-band active EQ, PRESENCE, MASTER, spring reverb, REVERB pedal | 25 W discrete class-AB transistor amp, unregulated +/- supply | Blackface 1x10 (proxy) |
 
 Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Orange Dist 1, Brit Fuzz MkII, Sustain Fuzz ('77 or '73). The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
@@ -213,6 +214,7 @@ Output files:
 8. `output_tweed_1x12.wav` - Tweed '57 1x12 (5E3, 2x 6V6, 5Y3)
 9. `output_blackface_1x10.wav` - Blackface '65 1x10 (AA1164, 2x 6V6, spring reverb, tremolo)
 10. `output_blackface_2x12.wav` - Blackface '65 2x12 (AB763, 4x 6L6GC, spring reverb, vibrato)
+11. `output_solid_state_1x10.wav` - Solid State '85 1x10 (op-amp preamp, 25 W transistor amp, spring reverb)
 
 ---
 
@@ -235,6 +237,7 @@ names appear here only to describe which circuit was studied (see the
 | Tweed '57 1x12 | Fender Deluxe, circuit 5E3 |
 | Blackface '65 1x10 | Fender Princeton Reverb, circuit AA1164 |
 | Blackface '65 2x12 | Fender Twin Reverb, circuit AB763 |
+| Solid State '85 1x10 | Fender Sidekick Reverb 25 (made in Japan, drawing JUN 1985) |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) |
 | Green OD 9 | Ibanez Tube Screamer TS9 |
 | Yellow Asym OD | Boss SD-1 Super OverDrive |

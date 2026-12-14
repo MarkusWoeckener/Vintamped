@@ -1,7 +1,7 @@
 # Models
 
-Vintamped contains eight amps, eleven pedals, nine cabinets and the spring reverb of the
-Blackface '65. Every model follows a published schematic of an original circuit and has only
+Vintamped contains twelve amps, eleven pedals, eleven cabinets and the spring reverbs of the
+reverb combos. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
 Model names are the plugin's own. The column "after" names the original circuit that was
@@ -21,6 +21,7 @@ to identify the source circuit.
 | Tweed '57 1x12 | Fender Deluxe 5E3 | Tweed 1x12 (Jensen P12R) |
 | Blackface '65 1x10 | Fender Princeton Reverb AA1164 | Blackface 1x10 (Jensen C10R) |
 | Blackface '65 2x12 | Fender Twin Reverb AB763 | Blackface 2x12 (2x Jensen C12N) |
+| Solid State '85 1x10 | Fender Sidekick Reverb 25 (drawing JUN 1985) | Blackface 1x10 (Jensen C10R, proxy) |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
 | Green OD 9 | Ibanez Tube Screamer TS9 | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
@@ -212,6 +213,26 @@ about 90 W below 10 % THD. Supply: silicon rectifier, 35 uF, choke (Hammond 194B
 BRIGHT, VOLUME, TREBLE, MIDDLE, BASS; REVERB, SPEED, INTENSITY, INPUT, REVERB and VIBRATO
 pedals. Cabinet: two Jensen C12N in parallel (4 ohm), proxy from the C12N curve. Sources and
 values: [blackface-2x12-reference.md](blackface-2x12-reference.md).
+
+## Solid State '85 1x10 (after the June 1985 Sidekick Reverb 25 drawing)
+
+The transistor amp of the set. Preamp with M5218 op-amps on +/-15 V zener rails: input stage
+IC1a (non-inverting, GAIN as a rheostat in its feedback tap), VOLUME 10k with the wiper to
+ground (it shunts both the stage input and its output), active three-band EQ IC2a with
+gyrator bass (about 31 Hz) and mid (about 330 Hz) resonators and a treble shelf, a 1.5k / 0.1
+uF network into two silicon diodes to ground, the PRESENCE stage IC3 and MASTER 50k. Spring
+reverb from the pre-out: bridged op-amp driver (2x 135 ohm into the tank coil), recovery
+stage and REVERB 10k; the 4AB3C1B tank model stands in for the original pan, its output level
+fitted (+33 dB) so that REVERB at 10 returns the tail about as loud as the dry signal. Power amp: a
+discrete class-AB stage with closed-loop gain 48 (1 + 47k / 1k), modelled as an ideal
+amplifier whose swing follows the unregulated rails (output drop and 0.5 ohm emitter
+resistors), Zobel network, solved together with the speaker current. Supply: bridge
+rectifier, 2x 3300 uF; transformer source resistance fitted to 25 W at 5 % THD into 8 ohm.
+Op-amp networks are solved by nodal analysis with the op-amps as ideal amplifiers that clamp
+at their swing and slew rate. Controls: VOLUME, GAIN, TREBLE, MIDDLE, BASS, PRESENCE, REVERB,
+MASTER, INPUT 1 / 2, REVERB pedal. Cabinet: Jensen C10R proxy (the original speaker is not
+documented), 8 ohm. Sources and values:
+[solid-state-25-reference.md](solid-state-25-reference.md).
 
 ## Brit Blues OD (after the BB-1 schematic)
 
@@ -447,7 +468,7 @@ sound pressure (`tests/test_output_calibration.cpp`).
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
-Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9, Blackface '65 2x12 +12.6 (`RigManager::levelMatchDb`).
+Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9, Blackface '65 2x12 +12.6, Solid State '85 1x10 +11.7 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated
