@@ -73,13 +73,13 @@ public:
         // DC operating point: PI + output valves + supply, iterated to consistency.
         supply_.resetState();
         double vPi = 290.0, vScreen = 320.0, vRaw = 330.0, vk = 10.0;
-        ClassA30PowerSupply::Loads loads{0.18, 0.02, 1.3e-3, preampV1Current_, preampTbCurrent_};
+        ClassA30PowerSupply::Loads loads{0.18, 0.02, 1.3e-3, preampV1Current_, preampTbCurrent_, vibTremCurrent_};
         for (int round = 0; round < 4; ++round) {
             pi_.resetToOperatingPoint(vPi, vk);
             const auto& o = pi_.last();
             // output valves at DC: balanced, secondary 0 V
             vk = solveDc(o.gridPin1, o.gridPin2, o.gridCurrent1, o.gridCurrent2, vRaw, vScreen);
-            loads = {plateCurrent_, screenCurrent_, o.supplyCurrent, preampV1Current_, preampTbCurrent_};
+            loads = {plateCurrent_, screenCurrent_, o.supplyCurrent, preampV1Current_, preampTbCurrent_, vibTremCurrent_};
             supply_.settle(loads, round == 0 ? 0.8 : 0.3);
             const auto r = supply_.getRails();
             vPi = r.phaseInverter; vScreen = r.screen; vRaw = r.raw;
@@ -109,6 +109,12 @@ public:
     inline void setSpeakerLoad(double re, double le) noexcept { re_ = std::max(0.5, re); le_ = std::max(0.0, le); }
     /// DC currents of the preamp valves on the 290 V nodes (A), for the supply.
     inline void setPreampCurrents(double v1, double toneUnit) noexcept { preampV1Current_ = v1; preampTbCurrent_ = toneUnit; }
+    /// Current drawn by the Vib/Trem section (V7, V8, V9) from node B (A).
+    inline void setVibTremCurrent(double i) noexcept { vibTremCurrent_ = i; }
+    /// Normal (VR1) and Vib/Trem (VR4) volume rotation [0..1].
+    inline void setChannelVolumes(double normal, double vibTrem) noexcept { pi_.setChannelVolumes(normal, vibTrem); }
+    /// Pot-top voltages of the Normal and Vib/Trem channels for the next sample.
+    inline void setChannelSources(double normalTop, double vibTop) noexcept { pi_.setChannelSources(normalTop, vibTop); }
 
     [[nodiscard]] inline float getMaster() const noexcept { return master_; }
     [[nodiscard]] inline float getCut() const noexcept { return cut_; }
@@ -138,7 +144,7 @@ public:
         const auto& o = toneUnitLinked_ ? pi_.process(x, rails_.phaseInverter, vk_)
                                         : pi_.processHybrid(x, rails_.phaseInverter, vk_);
         solveOutput(o, rails_.raw, rails_.screen, static_cast<double>(backEMF));
-        loads_ = {plateCurrent_, screenCurrent_, o.supplyCurrent, preampV1Current_, preampTbCurrent_};
+        loads_ = {plateCurrent_, screenCurrent_, o.supplyCurrent, preampV1Current_, preampTbCurrent_, vibTremCurrent_};
         stepSupply();
         return static_cast<float>(vs_);
     }
@@ -154,7 +160,7 @@ private:
         if (++supplyPhase_ >= supplyDiv_) {
             const double k = 1.0 / supplyDiv_;
             const ClassA30PowerSupply::Loads avg{loadAcc_.plate * k, loadAcc_.screen * k, loadAcc_.phaseInverter * k,
-                                             preampV1Current_, preampTbCurrent_};
+                                             preampV1Current_, preampTbCurrent_, vibTremCurrent_};
             railsPrev_ = railsNext_;
             railsNext_ = supply_.process(avg);
             loadAcc_ = {};
@@ -167,6 +173,7 @@ private:
         rails_.phaseInverter = lerp(railsPrev_.phaseInverter, railsNext_.phaseInverter);
         rails_.v1 = lerp(railsPrev_.v1, railsNext_.v1);
         rails_.toneUnit = lerp(railsPrev_.toneUnit, railsNext_.toneUnit);
+        rails_.vibTrem = lerp(railsPrev_.vibTrem, railsNext_.vibTrem);
         rails_.chokeCurrent = railsNext_.chokeCurrent;
         rails_.rectifierCurrent = railsNext_.rectifierCurrent;
     }
@@ -305,6 +312,7 @@ private:
     double re_ = 6.2, le_ = 0.0004;
     double preampV1Current_ = 1.07e-3;   // V1 both halves, 1.6 V across 1k5 (OS/065)
     double preampTbCurrent_ = 4.3e-3;    // V2a 1.65 V/1k5 + V2b 180 V/56k (OS/010)
+    double vibTremCurrent_ = 4.8e-3;     // V7 + V8 + V9 from node B (operating point of ClassA30VibTrem)
 
     ClassA30PhaseInverter pi_;
     ClassA30PowerSupply supply_;

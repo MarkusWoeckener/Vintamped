@@ -96,9 +96,10 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 |
 | **Tweed '59 4x10** | 5F6-A, both channels, POWER/STANDBY/GROUND | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 |
 | **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back |
-| **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3 | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
+| **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3, all three channels incl. Vib/Trem | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
 | **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
 | **Tweed '58 1x8** | 5F1, one channel, VOLUME, inputs 1/2 | 1x 6V6GT single-ended, DC pre-magnetised output transformer, 5Y3 supply | Tweed 1x8 |
+| **Class-A 15 '60** | factory drawing OA/031 (EF86 Normal channel, Volume, Brilliance, Cut) | 2x EL84 cathode bias, EZ81 supply | Brit Alnico 1x12 |
 
 Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
@@ -190,7 +191,7 @@ pass.
 
 `tools/render_demo.cpp` (CMake target `render_demo`) generates a 5-second guitar signal
 (power chord E2-A2-D3-G3 with string harmonics and sustain decay) and renders it to 24-bit PCM
-WAV files for all five amps:
+WAV files for six of the amps:
 
 ```bash
 cmake --build build --target render_demo
@@ -203,6 +204,7 @@ Output files:
 3. `output_blackface65.wav` - Blackface '65 Reverb (AB763, 6V6 + bright cap)
 4. `output_brit_lead.wav` - Brit Lead '81 (factory preset)
 5. `output_class_a30.wav` - Class-A 30 Treble '63 (class-A EL84, no negative feedback)
+6. `output_class_a15.wav` - Class-A 15 '60 (EF86, 2x EL84, EZ81)
 
 ---
 
@@ -220,6 +222,7 @@ names appear here only to describe which circuit was studied (see the
 | Class-A 30 Treble '63 | Vox AC30 (JMI) with Top Boost, drawings OS/065 + OS/010 |
 | Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 (50 W) and 2203 (100 W) |
 | Tweed '58 1x8 | Fender Champ, circuit 5F1 |
+| Class-A 15 '60 | Vox AC15 (JMI) with EF86, drawing OA/031 |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) |
 | Green OD 9 | Ibanez Tube Screamer TS9 |
 | Yellow Asym OD | Boss SD-1 Super OverDrive |
@@ -231,6 +234,7 @@ names appear here only to describe which circuit was studied (see the
 | Cabinet Tweed 4x10 | 4x10 with Jensen P10Q |
 | Cabinet Brit 25W 4x12 | 4x12 with Celestion G12M "Greenback" |
 | Cabinet Brit Alnico 2x12 | 2x12 with Celestion Alnico Blue |
+| Cabinet Brit Alnico 1x12 | 1x12 with Celestion Alnico Blue (AC15 combo) |
 | Cabinet Brit 60W 4x12 | 4x12 with Celestion Vintage 30 |
 | Cabinet 2x12 Alnico open back | open 2x12 with Celestion Alnico Blue (1962 combo) |
 | Cabinet Tweed 1x8 | 1x8 with Jensen P8R |

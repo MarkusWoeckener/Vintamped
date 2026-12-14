@@ -3,6 +3,7 @@
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
+#include "ClassA30VibTrem.h"
 #include <algorithm>
 #include <cmath>
 
@@ -28,8 +29,16 @@ namespace dsp::circuits::preamps {
  *    the V2b cathode. Driving a foreign power amp, the legacy Vox tone-stack model
  *    with a 1M load and a fallback Cut filter remain (hybrid rigs only).
  *
- * Boundaries: triodes keep the project's Koren 12AX7 law; the V1 coupling load
- * (C3/VR2) is not fed back into the V1 solve (TriodeStage boundary).
+ * Normal channel (OS/065): V1b, the second half of V1 (R6 220k, shared R4/C1, so it
+ * sees the same 3k || 12.5 uF equivalent), C2 .047 uF into VR1 500k log; its wiper feeds
+ * R7 220k into the mixer, which is part of the phase-inverter solve.
+ * Vib/Trem channel (OS/065): ClassA30VibTrem; its VR4 wiper feeds C7 into the second
+ * phase-inverter grid, also inside the phase-inverter solve.
+ * Input jacks: each channel has two equal inputs (68k each, 1M grid leak). setInput()
+ * selects the channel the guitar is plugged into, or a Y cable into two channels.
+ *
+ * Boundaries: triodes keep the project's Koren 12AX7 law; the V1 coupling loads
+ * (C3/VR2, C2/VR1) are not fed back into the V1 solves (TriodeStage boundary).
  *
  * Zero-Heap in audio path, noexcept, inline.
  */
@@ -42,9 +51,13 @@ public:
         computeV2OperatingPoint();
     }
 
+    enum class Input { Brilliant = 0, Normal = 1, VibTrem = 2, BrilliantNormal = 3, BrilliantVibTrem = 4 };
+
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         v1aStage_.prepare(sampleRate_);
+        v1bStage_.prepare(sampleRate_);
+        vibTrem_.prepare(sampleRate_);
         v1Current_ = 2.0 * static_cast<double>(v1aStage_.getDCAnodeCurrent()); // both V1 triodes
         computeV2OperatingPoint();
         toneStack_.prepare(sampleRate_);
@@ -56,6 +69,10 @@ public:
 
     void reset() noexcept {
         v1aStage_.reset();
+        v1bStage_.reset();
+        // Node B from the last settled supply, else the printed operating point.
+        const double vb = linkedPoweramp_ != nullptr ? linkedPoweramp_->getRails().vibTrem : 0.0;
+        vibTrem_.reset(vb > 100.0 ? vb : ClassA30VibTrem::kNominalNodeB);
         vk2a_ = vk2a0_;
         vp2a_ = vp2a0_;
         vk2b_ = vk2b0_;
@@ -67,6 +84,24 @@ public:
     }
 
     // --- Controls ---
+
+    /// Input jack(s) the guitar is plugged into (one channel, or a Y cable into two).
+    inline void setInput(Input in) noexcept { input_ = in; }
+    [[nodiscard]] inline Input getInput() const noexcept { return input_; }
+    /// Normal channel volume VR1 [0..1].
+    inline void setNormalVolume(float v) noexcept { normalVolume_ = std::clamp(v, 0.0f, 1.0f); pushChannelVolumes(); }
+    /// Vib/Trem channel volume VR4 [0..1].
+    inline void setVibTremVolume(float v) noexcept {
+        vibTrem_.setVolume(std::clamp(v, 0.0f, 1.0f)); pushChannelVolumes();
+    }
+    inline void setVibTremSpeed(ClassA30VibTrem::Speed s) noexcept { vibTrem_.setSpeed(s); }
+    /// Vib/Trem switch SW3: false = vibrato, true = tremolo.
+    inline void setVibTremTremolo(bool trem) noexcept { vibTrem_.setTremolo(trem); }
+    /// Footswitch SW2: true = effect running.
+    inline void setVibTremFootswitch(bool on) noexcept { vibTrem_.setFootswitch(on); }
+    [[nodiscard]] inline float getNormalVolume() const noexcept { return normalVolume_; }
+    [[nodiscard]] inline const ClassA30VibTrem& getVibTrem() const noexcept { return vibTrem_; }
+    [[nodiscard]] inline ClassA30VibTrem& getVibTrem() noexcept { return vibTrem_; }
 
     /**
      * @brief Set Preamp Gain [0.0 .. 1.0].
@@ -119,7 +154,9 @@ public:
                 linkedPoweramp_->setToneUnitBass(toneStack_.getBass());
                 linkedPoweramp_->setCut(cut_);
                 linkedPoweramp_->setPreampCurrents(v1Current_, toneUnitCurrent_);
+                linkedPoweramp_->setVibTremCurrent(vibTrem_.supplyCurrent());
             }
+            pushChannelVolumes();
         }
     }
     [[nodiscard]] inline bool drivesClassA30Poweramp() const noexcept { return drivesClassA30_; }
@@ -155,8 +192,11 @@ public:
      * @return Preamp output voltage in Volts.
      */
     [[nodiscard]] inline float processSample(float vIn) noexcept {
+        const bool brilliantIn = input_ == Input::Brilliant || input_ == Input::BrilliantNormal || input_ == Input::BrilliantVibTrem;
+        if (drivesClassA30_) processSideChannels(vIn);
+
         // 1. V1a Brilliant Input Stage (Rg = 0, Cout = 47nF, Rk = 3k || 25uF, Vk ~ 3.0V)
-        const float v1aOut = v1aStage_.processSample(vIn);
+        const float v1aOut = v1aStage_.processSample(brilliantIn || !drivesClassA30_ ? vIn : 0.0f);
 
         // 2. 500k Log Volume Potentiometer with 100pF Bright Cap (JMI OS/010 Issue 3)
         const float vGain = vol_b0_ * v1aOut + vol_s1_;
@@ -186,6 +226,31 @@ public:
     }
 
 private:
+    /// Normal and Vib/Trem channels: their pot-top voltages go to the phase-inverter solve.
+    inline void processSideChannels(float vIn) noexcept {
+        const bool normalIn = input_ == Input::Normal || input_ == Input::BrilliantNormal;
+        const bool vibIn = input_ == Input::VibTrem || input_ == Input::BrilliantVibTrem;
+        // Both channels run at every volume, as in the amp: the pot only sets how much of the
+        // pot-top voltage reaches the mixer. Freezing a channel at volume 0 would leave its
+        // capacitors out of step with the moving LFO and supply and give a transient when the
+        // volume comes up again.
+        const double vNormal = v1bStage_.processSample(normalIn ? vIn : 0.0f);
+        vibTrem_.setSupplyVoltage(linkedPoweramp_->getRails().vibTrem);
+        const double vVib = vibTrem_.processSample(vibIn ? vIn : 0.0f);
+        linkedPoweramp_->setChannelSources(vNormal, vVib);
+        linkedPoweramp_->setVibTremCurrent(vibTrem_.supplyCurrent());
+    }
+
+    inline void pushChannelVolumes() noexcept {
+        if (linkedPoweramp_ == nullptr) return;
+        if (drivesClassA30_) {
+            linkedPoweramp_->setChannelVolumes(normalVolume_, vibTrem_.getVolume());
+        } else { // foreign preamp into the AC30 output section: Normal/Vib-Trem not present
+            linkedPoweramp_->setChannelVolumes(0.0, 0.0);
+            linkedPoweramp_->setChannelSources(0.0, 0.0);
+        }
+    }
+
     void updateGain() noexcept {
         const float w = std::clamp(gain_, 0.001f, 1.0f);
         const float wLog = w * w * w;
@@ -417,6 +482,11 @@ private:
     // V1 (OS/065 issue 4): R5 220k from the 290 V node, shared R4 1k5 || C1 25 uF seen by the
     // active triode as 3k || 12.5 uF, R1/R2 68k grid stopper, C3 500 pF into VR2 500k.
     wdf::TriodeStage v1aStage_{220000.0f, 3000.0f, 12.5e-6f, 68000.0f, 290.0f, 500.0e-12f, 500000.0f};
+    // V1b Normal channel (OS/065): R6 220k, same shared cathode, R12/R13 68k, C2 .047 uF into VR1 500k.
+    wdf::TriodeStage v1bStage_{220000.0f, 3000.0f, 12.5e-6f, 68000.0f, 290.0f, 0.047e-6f, 500000.0f};
+    ClassA30VibTrem vibTrem_;
+    Input input_ = Input::Brilliant;
+    float normalVolume_ = 0.0f;
 
     // Volume pot with 100pF bright cap filter state
     float vol_b0_ = 1.0f;
