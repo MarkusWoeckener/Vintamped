@@ -93,7 +93,8 @@ def response(p, f, return_fields=False):
         # mechanical admittance at the neck per unit force
         v_neck = 1j * w * x[iz0]
         Zm = 1 / v_neck                                 # incl. everything mechanical + air
-        Ze = Re + 1j * w * Le + Bl**2 / Zm
+        ZL = p['ZL'](fi) if p.get('ZL') else 1j * w * Le
+        Ze = Re + ZL + Bl**2 / Zm
         I = U / Ze; Fdrv = Bl * I
         vz = 1j * w * x[1::3] * Fdrv                    # axial velocity per node
         # Rayleigh on axis at 1 m from the baffle plane (z=0 = surround plane); source depth delay

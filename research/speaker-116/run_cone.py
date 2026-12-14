@@ -11,12 +11,18 @@ def load(n):
     a = np.array([[float(x) for x in r] for r in list(csv.reader(open(ref / n)))[1:]]); return a[:, 0], a[:, 1]
 f, zref = load("jensen-c12n-8ohm-impedance.csv"); _, splref = load("jensen-c12n-8ohm-response.csv")
 rho0 = 1.204
+LE = None
+if len(sys.argv) > 4:
+    _d = json.load(open(sys.argv[4]))['results']
+    _f = np.array([r['f'] for r in _d]); _Z = np.array([r['R_eddy_ohm'] + 1j * r['X_ohm'] for r in _d])
+    LE = lambda fq: complex(np.interp(np.log(fq), np.log(_f), _Z.real) + 1j * np.interp(np.log(fq), np.log(_f), _Z.imag))
 def params(**kw):
     p = dict(r_neck=0.0195, r_cone=0.122, R_surr=0.0080, depth=0.072, nu=0.3,
              E_cone=2.0e9, eta_cone=0.05, rho_cone=600.0, t_cone=0.00040,
              E_surr=0.5e9, eta_surr=0.08, rho_surr=700.0, t_surr=0.00030, eta_spider=0.1,
              Re=6.05, Le=0.9e-3, Bl=10.46, Sd=490.9e-4, Mms=29.9e-3, Cms=66e-6, surr_frac=0.4)
     p.update(kw)
+    if LE is not None: p['ZL'] = LE
     a = np.sqrt(p["Sd"] / np.pi)
     m_air_free = 2 * rho0 * np.pi * 0.6133 * a**3          # free-air mass load in the measured Mms
     # neck mass (coil + former + dust cap) from a literature band; cone paper density closes the measured Mms

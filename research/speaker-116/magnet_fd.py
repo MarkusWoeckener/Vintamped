@@ -11,13 +11,14 @@ import numpy as np, scipy.sparse as sp, scipy.sparse.linalg as spla
 
 out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 Br = float(sys.argv[2]) if len(sys.argv) > 2 else 0.40
+gap = float(sys.argv[4]) if len(sys.argv) > 4 else 2.0   # radial gap width [mm], centred on r = 19.25 mm
 h = float(sys.argv[3]) if len(sys.argv) > 3 else 0.25
 mu0 = 4e-7 * np.pi
 
 ASSUMPTIONS = dict(
     back_plate_mm=7.0, magnet_h_mm=15.0, top_plate_mm=8.0,          # 7+15+8 = 30 (drawing proportions)
     magnet_od_mm=134.0, ferrite_density_g_cm3=4.9, magnet_mass_g=810.0,
-    pole_d_mm=37.0, top_plate_id_mm=41.0,                            # 2 mm radial gap around Ø38 coil
+    pole_d_mm=2 * (19.25 - gap / 2), top_plate_id_mm=2 * (19.25 + gap / 2),                            # 2 mm radial gap around Ø38 coil
     pole_flush_with_top_plate=True, pole_vent=False,
     plate_od_mm=134.0, ferrite_mur=1.05, steel="low-carbon 1010 typical B-H",
     coil_r_mm=19.25, winding_mm=10.0,
@@ -111,7 +112,7 @@ res = dict(note='convergence judged on gap field (6 iterations within 1e-4); a f
            Bl_per_turn_x0_Tm=bl_per_turn(0.0), N_turns_implied_by_spec_Bl=N_turns_implied,
            Bl_norm=dict(zip([float(round(x, 1)) for x in xs], [float(v / blt[16]) for v in blt])),
            max_B_steel_T=float(Bm[steel].max()), assumptions=A)
-json.dump(res, open(out / f"magnet_Br{Br:.2f}_h{h:.2f}.json", "w"), indent=1)
+json.dump(res, open(out / f"magnet_Br{Br:.2f}_h{h:.2f}_g{gap:.1f}.json", "w"), indent=1)
 print(json.dumps({k: v for k, v in res.items() if k not in ("Bl_norm", "assumptions")}, indent=1))
 print("Bl(x)/Bl(0):", {k: round(v, 3) for k, v in list(res["Bl_norm"].items())[::4]})
-np.savez_compressed(out / f"field_Br{Br:.2f}_h{h:.2f}.npz", Br=Bcr.astype(np.float32), Bz=Bcz.astype(np.float32), rc=rc, zc=zc)
+np.savez_compressed(out / f"field_Br{Br:.2f}_h{h:.2f}_g{gap:.1f}.npz", Br=Bcr.astype(np.float32), Bz=Bcz.astype(np.float32), rc=rc, zc=zc)
