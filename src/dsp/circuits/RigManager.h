@@ -614,6 +614,11 @@ public:
             const auto& l = convolver::SimCabinet::load(cab);
             speaker_.setParameters({l.Re,l.Le,l.Bl,l.Mms,l.Rms,l.Kms,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
             coneBreakup_.setAmount(0.f);
+            // The complete Bassman solves its own four-driver load: give it the same model per driver.
+            if (cab == CabType::Tweed4x10)
+                tweedAmplifier_.setSpeakerDriver({l.Re*4.f,l.Le*4.f,l.Bl,l.Mms/4.f,l.Rms/4.f,l.Kms/4.f,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+        } else if (cab == CabType::Tweed4x10) {
+            tweedAmplifier_.setSpeakerDriver({5.57f,.00052f,6.07f,.0197f,1.117239927f,6289.308176f,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
         }
         // AC30 output stage solves its own secondary current into this voice coil.
         powerampEL84_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),

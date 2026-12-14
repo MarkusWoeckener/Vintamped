@@ -22,6 +22,8 @@ public:
                                 0.f,0.f,0.f,0.f,1.f,0.f,0.f});
         reset();
     }
+    // #116 test build: per-driver parameters of the simulated cabinet's load model.
+    void setSpeakerDriver(const speaker::KlippelParameters& singleDriver)noexcept{speaker_.setParameters(singleDriver);}
     void setIntegrationRate(double rate)noexcept{loadHistCount_=0;output_.setIntegrationRate(rate);supply_.setIntegrationRate(rate);speaker_.setIntegrationRate(rate);}
     void reset()noexcept{
         previousInput_=0;adaptive_={};loadHistCount_=0;
