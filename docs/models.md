@@ -17,6 +17,7 @@ to identify the source circuit.
 | Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 / 2203 | Brit 60W 4x12 (Celestion Vintage 30) |
 | Tweed '58 1x8 | Fender Champ 5F1 | Tweed 1x8 (Jensen P8R) |
 | Class-A 15 '60 | Vox AC15 with EF86 (JMI OA/031) | Brit Alnico 1x12 (Celestion Blue) |
+| Brit EL34 '69 (1959 / 1987) | Marshall 1959 / 1987 (Unicord 70-6-11 / 70-19-11) | Brit 25W 4x12 (Celestion G12M Greenback) |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
 | Green OD 9 | Ibanez Tube Screamer TS9 | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
@@ -114,6 +115,19 @@ cathode bias 130 R || 50 uF and no negative feedback, speaker on the 15 R tap; E
 (`reference-data/ez81-philips/`) with choke and the DC load of the Vib/Trem channel. Quiescent
 voltages within 10 % of the printed values (cathodes within 15 %). Controls: Volume, Cut
 (Middle slot) and the BRILLIANCE switch. No master, as in the original.
+
+## Brit EL34 '69 (after the 1959 / 1987 drawings)
+
+Unicord drawings 70-6-11 (1959, 100 W) and 70-19-11 (1987, 50 W), July 70; values and
+assumptions in [brit-el34-reference.md](brit-el34-reference.md). Preamp: both V1 channels,
+LOUDNESS I with its 0.005 uF bright capacitor, LOUDNESS II, the 470k mixer, V2a, the V2b
+cathode follower and the tone stack as one nodal network with four ECC83 triodes. Long-tailed
+pair phase inverter with 47 pF across the anodes, feedback 47k from the 16 R tap with the 5k
+PRESENCE network. MODEL 1959 (default): 4x EL34 with grid stoppers and screen resistors,
+1.75k output transformer, bridge-rectified supply, about 110 W at full drive. MODEL 1987: 2x
+EL34, 3.2k, centre-tap full-wave supply, about 57 W. Fixed bias at 17.5 W anode dissipation.
+Controls: PRESENCE, BASS, MIDDLE, TREBLE, LOUDNESS I, LOUDNESS II and the four inputs. No
+master, as in the original.
 
 ## Brit Lead '81 (after the JCM800 2204 / 2203 schematics)
 
@@ -317,7 +331,7 @@ sound pressure (`tests/test_output_calibration.cpp`).
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
-Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4 (`RigManager::levelMatchDb`).
+Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated

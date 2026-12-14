@@ -43,6 +43,8 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `class-a15/oa31.jpg` (JMI OA/031, 29-4-60) | https://www.voxac30.org.uk/images/schematics/closeups/oa31.jpg | 11287130 | `9669bbe172ca2c9d3ce9fc907cee2bc453bee817b3d13050c94eab623db1763c` |
 | `ef86-philips/EF86.pdf` | https://frank.pocnet.net/sheets/030/e/EF86.pdf | 325248 | `592ad4ce9298e12412813114dc69aae1aff768c1a907ca38b310ed3afd07c705` |
 | `ez81-philips/EZ81.pdf` | https://frank.pocnet.net/sheets/030/e/EZ81.pdf | 652247 | `5bbb887c98ea58ecc2e8f5c77256d10d606456438bd01209b6b59454d4112711` |
+| `brit-el34/1959u.gif` (Unicord 70-6-11, July 70) | https://www.drtube.com/schematics/marshall/1959u.gif | 83690 | `a38f7e6fe68e87ff7f1f5c043cd9aa301a6afb106dc6de3e835992f95b57964b` |
+| `brit-el34/1987u.gif` (Unicord 70-19-11, July 70) | https://www.drtube.com/schematics/marshall/1987u.gif | 76363 | `b31b70c9e9e572d312bb696102ee83c139c6cca76d6b7ebfe85ffa13d5a7444a` |
 | `orange-dist/dual-opamp-drawing.png` | https://thermionic-studios.com/wiki/images/5/50/Boss_DS-1Schematic2.png (netlist of the Orange Dist 1) | 536689 | `3ca9f56ba901d6b924a24070bf9f90c12cf8045ff64342f0a7eec513b7b73c2f` |
 
 The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,

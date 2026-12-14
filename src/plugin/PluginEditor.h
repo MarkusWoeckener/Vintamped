@@ -221,6 +221,7 @@ private:
     std::unique_ptr<ButtonAttachment> tremoloAttachment_;
     ComboBoxControl inputChannelBox_;
     ComboBoxControl britLeadModelBox_;   // JCM800 panel: original model 2204 / 2203 (issue #39)
+    ComboBoxControl britEL34ModelBox_;      // Brit EL34 panel: original model 1959 / 1987 (issue #104)
     ComboBoxControl britLeadInputBox_;   // Brit Lead input jacks High / Low (issue #94)
     // Class-A 30 Normal and Vib/Trem channels (issue #93)
     KnobControl classA30NormalVolumeKnob_, classA30VibTremVolumeKnob_;
