@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains seven amps, eight pedals, eight cabinets and the spring reverb of the
+Vintamped contains seven amps, nine pedals, eight cabinets and the spring reverb of the
 Blackface '65. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -25,6 +25,7 @@ to identify the source circuit.
 | Plus Dist | MXR Distortion+ | - |
 | Black Op Dist | ProCo RAT (LM308) | - |
 | Gold Transparent OD | Klon Centaur | - |
+| Orange Dist 1 | Boss DS-1 (NJM2904 revision) | - |
 
 ## Amp selection in the plugin
 
@@ -247,11 +248,47 @@ germanium parts (ElectroSmash names 1N34A, Aion measures about 0.35 V): Is 0.12 
 0.35 V at 1 mA. The 68k anti-pop resistors on the bypass switch carry no signal while the pedal
 is on and are not modelled. GAIN is a dual 100k linear pot, TREBLE and OUTPUT 10k linear.
 
+## Orange Dist 1 (after the DS-1 schematic)
+
+Netlist from the dual op-amp drawing credited by the ElectroSmash analysis
+(https://electrosmash.com/boss-ds1-analysis; drawing:
+https://thermionic-studios.com/wiki/images/5/50/Boss_DS-1Schematic2.png, see
+`docs/reference-data/third-party-sources.md`). The op-amp is the NJM2904 the analysis uses. Supply
+9 V, bias rail 4.5 V (R24/R25 10k, C15 47u).
+
+- Input buffer: R1 1k and C1 47n into the base of Q1 (R2 470k to the bias), Q1 2SC2240 emitter
+  follower with R3 10k. Q1 is linear: input resistance R2 || (beta + 1)(re + R3), emitter as a
+  Thevenin source with re from its operating point (0.34 mA, re 77 ohm).
+- C2 0.47u with R4 100k to the bias, the Q6 switch, R5 1M to the bias, C3 47n into Q2.
+- Booster: Q2 2SC2240 common emitter with R6 100k base to ground, R7 470k || C4 250p from
+  collector to base, R8 10k to 9 V, R9 22 ohm emitter; C5 68n into R10 100k to the bias and R39
+  47k to IC1A pin 3, which D8 1N4148 clamps against ground. Q2 is an Ebers-Moll transistor
+  (Is 1e-14 A, beta 300 from the GR rank 200-400, reverse beta 5); Q2, C3, C4, C5, R6-R10, R39
+  and D8 are solved together by Newton's method every sample. The operating point of these
+  values is 0.64 V base, 4.38 V collector, 0.45 mA. ElectroSmash quotes about 5.8 V for the
+  collector; with R6 100k and R7 470k that needs a beta of about 65.
+- IC1A follower, IC1B non-inverting gain stage: DIST 100k B from the output to the wiper with
+  C7 100p across it, the wiper on pin 6 through R11 100k, the rest of the track + R13 4.7k +
+  C8 0.47u to ground. Gain 1 to 1 + 100k / 4.7k = 22.3. Both halves use the shared op-amp model
+  (`OpAmpStage.h`) with NJM2904 data: unity-gain bandwidth 0.6 MHz, slew rate 0.5 V/us, open-loop
+  gain 100 dB, output 0.1 V to 7.5 V on 9 V. R40 1k (output pull-up of the M5223AL fit) does
+  not change the gain and is not modelled.
+- Clipper: R14 2.2k and C9 0.47u into the D4/D5 1N4148 pair and C10 10n to the bias.
+- TONE: R16 6.8k + C12 100n (low-pass, 234 Hz) and C11 22n + R15 2.2k + R17 6.8k (high-pass,
+  1063 Hz), mixed by TONE 20k B; LEVEL 100k B from the TONE wiper; R18 10k and the Q7 switch
+  into R19 1M, C13 47n to the base of Q3 (R20 1M). The clip node, tone, level and Q3 input
+  are one linear network, solved exactly around the diode pair.
+- Output: Q3 2SC732 emitter follower (R21 10k, linear like Q1), R22 1k, C14 1u, R23 100k;
+  C14 is solved with the amp's input network.
+
+The 2SK30A switches Q6 and Q7 are on while the pedal is on and are modelled as their channel
+resistance at zero gate voltage, 1 / |Yfs| = 833 ohm (data-sheet minimum |Yfs| 1.2 mS).
+
 ## Pedal-to-amp coupling
 
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
 Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist and Gold Transparent OD from their volume, OUTPUT or BOOST
-pot position. Pedals that load their own output solve against the amp's input network (grid
+pot position, Orange Dist 1 from its output follower and R22 (1.1 k). Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
 Thevenin source enters the original jack and grid network of V1 directly. For the others
 RigManager applies
