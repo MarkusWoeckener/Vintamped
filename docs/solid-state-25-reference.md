@@ -41,10 +41,12 @@ load), slew rate 3 V/us [M]. Each op-amp stage is one linear nodal network with 
 capacitors; an op-amp that reaches its swing or slew limit is held there until its input
 difference reverses (active-set iteration, inverses cached per clamp state).
 
-Pot tapers: "RA" on the drawing is taken as audio (`pedals::taper::audio`), "L" as linear.
-VOLUME: the share between node X and the wiper follows the audio law; GAIN and PRESENCE:
-the rheostat resistance falls with the audio law as the knob turns up; BASS and TREBLE: the
-share from the cut end follows the audio law; MIDDLE, MASTER and REVERB are linear. Q1
+Pot tapers: "RA" on the drawing is reverse audio,
+"L" linear. For an RA pot the resistance from the lug the wiper touches at rotation 0 follows
+1 - audio(1 - x). VOLUME: the X-to-wiper part; GAIN and PRESENCE: the rheostat part left in
+circuit falls as audio(1 - x), so the IC1a and presence gains rise evenly in dB over the
+rotation (IC1a: about 19 to 50 dB, 1.6 to 4.3 dB per tenth of the rotation); BASS and
+TREBLE: the share from the cut end. MIDDLE, MASTER and REVERB are linear. Q1
 (2SK30, turn-on mute) is off in normal operation and omitted.
 
 ## Reverb
@@ -53,9 +55,15 @@ share from the cut end follows the audio law; MIDDLE, MASTER and REVERB are line
 |---|---|---|---|
 | Driver | R56 10k from the clipper node; non-inverting, R58 18k \|\| C33 1n over R57 1k + C32 3.3u (gain 19) | | [F] |
 | Bridge drive | inverter R59/R60 10k, paralleled buffers, 2x (270 \|\| 270) = 2x 135 ohm, C34 1u in series with the input coil | | [F] |
-| Pan | SR01542C | not documented: the project's 4AB3C1B tank model (input coil 0.81 ohm, 1.27 mH) stands in | [P] |
+| Pan | SR01542C | not documented: the project's 4AB3C1B tank model (input coil 0.81 ohm, 1.27 mH) stands in, its output scaled by 45 (fitted, see below) | [P] |
 | Recovery | non-inverting, R65 10k \|\| C36 2.2n over R66 4.7k (gain 3.1); C35 3.3n across the output coil omitted | | [F] |
 | REVERB | C37 1u, R67 2.2k, R68 10k linear (the footswitch shorts its top to ground), C38 1u, R69 10k into the presence stage | | [F] |
+
+The recovery stage has a gain of only 3.1 and the wet signal enters the presence stage
+through the same 10k as the dry signal, so the original pan delivers far more output than
+the 4AB3C1B (6.5 mV at its rated 28 mA, made for a tube recovery stage of about 50x). The
+proxy output is therefore scaled by 45 (+33 dB): at REVERB 10 the tail returns about as loud
+as the dry signal (-0.6 dB in the test), at REVERB 5 about 7 dB lower.
 
 The tank runs decimated (2x at 96 kHz, 4x at 192 kHz) behind a 6 kHz anti-aliasing filter.
 

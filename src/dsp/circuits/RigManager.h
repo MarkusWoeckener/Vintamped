@@ -870,7 +870,7 @@ public:
             case RigPreset::Tweed57_1x12:     return 15.2f;
             case RigPreset::Blackface65_1x10: return 16.9f;
             case RigPreset::Blackface65_2x12: return 12.6f;
-            case RigPreset::SolidState85_1x10: return 32.8f;
+            case RigPreset::SolidState85_1x10: return 11.7f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;
@@ -1283,7 +1283,7 @@ public:
             preampBlackface_.setReverb(targetReverbMix_);
             blackface1x10Amplifier_.setReverb(targetReverbMix_);   // its own 100k REVERB pot
             blackface2x12Amplifier_.setReverb(targetReverbMix_);
-        solidState25Amplifier_.setReverb(targetReverbMix_);
+            solidState25Amplifier_.setReverb(targetReverbMix_);
         }
     }
 

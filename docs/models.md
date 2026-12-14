@@ -222,7 +222,8 @@ ground (it shunts both the stage input and its output), active three-band EQ IC2
 gyrator bass (about 31 Hz) and mid (about 330 Hz) resonators and a treble shelf, a 1.5k / 0.1
 uF network into two silicon diodes to ground, the PRESENCE stage IC3 and MASTER 50k. Spring
 reverb from the pre-out: bridged op-amp driver (2x 135 ohm into the tank coil), recovery
-stage and REVERB 10k; the 4AB3C1B tank model stands in for the original pan. Power amp: a
+stage and REVERB 10k; the 4AB3C1B tank model stands in for the original pan, its output level
+fitted (+33 dB) so that REVERB at 10 returns the tail about as loud as the dry signal. Power amp: a
 discrete class-AB stage with closed-loop gain 48 (1 + 47k / 1k), modelled as an ideal
 amplifier whose swing follows the unregulated rails (output drop and 0.5 ohm emitter
 resistors), Zobel network, solved together with the speaker current. Supply: bridge
@@ -467,7 +468,7 @@ sound pressure (`tests/test_output_calibration.cpp`).
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
-Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9, Blackface '65 2x12 +12.6, Solid State '85 1x10 +32.8 (`RigManager::levelMatchDb`).
+Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9, Blackface '65 2x12 +12.6, Solid State '85 1x10 +11.7 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated

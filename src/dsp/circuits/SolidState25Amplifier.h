@@ -113,7 +113,7 @@ public:
         supply_.processSample(std::max(is_, 0.0), std::max(-is_, 0.0));
 
         // 1. Reverb return: tank output (from earlier drive) through the recovery stage.
-        vTank_ = tankOutput();
+        vTank_ = kPanSensitivity * tankOutput();
         rec_.clear();
         rec_.inject(E_P, kGBig * vTank_);
         rec_.solve();
@@ -179,6 +179,11 @@ public:
     // Values of the drawing used by the tests.
     static constexpr double kRsource = 16.5e3;   // R1 || R2
     static constexpr double kSwing = 13.5;       // M5218 on +/-15 V
+    // Output of the SR01542C pan relative to the 4AB3C1B proxy tank (0.232 V/A). The pan is
+    // not documented; the factor is fitted so that REVERB at 10 returns the tail about as loud
+    // as the dry signal, as the summing network implies (R22 = R69 = 10k after a recovery
+    // stage of only 3.1x). docs/solid-state-25-reference.md.
+    static constexpr double kPanSensitivity = 45.0;
     static constexpr double kOutputDrop = 1.65;  // driver saturation + two base-emitter drops
     static constexpr double kEmitterR = 0.5;     // R46 / R47
     static constexpr double kR22 = 10.0e3, kR69 = 10.0e3;
@@ -270,10 +275,14 @@ private:
     void rebuildIfDirty() noexcept {
         using pedals::taper::audio;
         if (pre_.dirty()) {
-            // Tapers: "RA" on the drawing = audio, "L" = linear (docs/solid-state-25-reference.md).
-            const double vol = audio(volume_);            // X-to-wiper share of R8
-            const double gainR = 10.0e3 * (1.0 - audio(gain_));
-            const double b = audio(bass_), t = audio(treble_), m = middle_;
+            // Tapers (docs/solid-state-25-reference.md): "RA" on the drawing = reverse audio,
+            // "L" = linear. The share measured from the knob-0 lug (wiper at rotation 0)
+            // follows rA(x) = 1 - audio(1 - x): VOLUME from the X end, BASS / TREBLE from the
+            // (+) (cut) end; the GAIN and PRESENCE rheostats keep the other part in circuit.
+            auto rA = [](double x) { return 1.0 - audio(1.0 - x); };
+            const double vol = rA(volume_);                 // X-to-wiper share of R8
+            const double gainR = 10.0e3 * (1.0 - rA(gain_));
+            const double b = rA(bass_), t = rA(treble_), m = middle_;
             pre_.rebuild([&](auto& G) {
                 using Net = decltype(pre_);
                 Net::stamp(G, A_IN, -1, 1.0 / kRsource + 1.0 / 470.0e3);   // source, R3
@@ -303,7 +312,7 @@ private:
             });
         }
         if (pres_.dirty()) {
-            const double rp = 50.0e3 * (1.0 - audio(presence_));
+            const double rp = 50.0e3 * audio(1.0 - presence_);   // PRESENCE R27, reverse audio
             pres_.rebuild([&](auto& G) {
                 using Net = decltype(pres_);
                 Net::stamp(G, C_M, -1, 1.0 / kR22 + 1.0 / kR69);           // R22, R69 (sources)

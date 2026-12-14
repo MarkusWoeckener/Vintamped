@@ -14,9 +14,17 @@
 //  5. Output power into an 8-ohm resistor, 440 Hz, clean preamp: fundamental power at 5 % THD
 //     between 22 and 28 W (rated 25 W; the source resistance of the supply is fitted to it).
 //  6. Reverb: with REVERB up a tone burst leaves a tail after the input stops; REVERB at zero
-//     or a closed pedal removes it.
+//     or a closed pedal leaves at least 60 dB less (what remains is the decay of the dry
+//     path's own resonators, e.g. the 31 Hz bass gyrator).
 //  7. MASTER raises the level monotonically; PRESENCE raises 5 kHz relative to 500 Hz.
 //  8. Rate independence: small-signal gain at 96 and 192 kHz within 0.2 dB.
+//  9. GAIN law: GAIN is a reverse-audio 10k rheostat in series with R7 100 in the IC1a
+//     feedback tap, so the stage gain (~ 1 + 20k / (100 + R9)) rises evenly in dB over the
+//     rotation: every 10 % step adds between 1 and 5 dB (an audio track instead leaves the
+//     first two thirds nearly dead and puts > 10 dB into the last step).
+// 10. Reverb level: small signal, REVERB at 10 returns a tail within 3 dB of the dry level
+//     (the fitted pan sensitivity, docs/solid-state-25-reference.md); REVERB 5 lies 3 to 15 dB
+//     below that.
 #include <array>
 #include <cmath>
 #include <complex>
@@ -40,9 +48,9 @@ void report(const std::string& name, bool ok, const std::string& detail) {
     if (!ok) ++failures;
 }
 
-std::string fmt(const char* f, double a, double b = 0.0, double c = 0.0) {
+std::string fmt(const char* f, double a, double b = 0.0, double c = 0.0, double d = 0.0) {
     char buf[256];
-    std::snprintf(buf, sizeof buf, f, a, b, c);
+    std::snprintf(buf, sizeof buf, f, a, b, c, d);
     return buf;
 }
 
@@ -79,6 +87,8 @@ std::complex<double> preampAc(double f, const Settings& s) {
     using C = std::complex<double>;
     using pedals_audio = double (*)(double);
     pedals_audio audio = dsp::circuits::pedals::taper::audio;
+    // "RA" on the drawing: reverse audio, share from the knob-0 lug = 1 - audio(1 - x).
+    auto rA = [&](double x) { return 1.0 - audio(1.0 - x); };
     enum { IN, N1, O1, T, A7, B9, L8, D6, E6, X, P2, M2, O2, WB, GB1, GB2, WM, GM1, GM2, WT, T20, J1, J2, NN };
     std::array<std::array<C, NN>, NN> G{};
     std::array<C, NN> b{};
@@ -92,13 +102,13 @@ std::complex<double> preampAc(double f, const Settings& s) {
     auto cap = [&](int a, int c, double Cv) { y(a, c, jw * Cv); };
     r(IN, -1, 16.5e3); r(IN, -1, 470e3); cap(IN, -1, 10e-12); b[IN] = 1.0 / 16.5e3;
     cap(N1, O1, 33e-12); r(N1, T, 10e3); r(T, O1, 10e3); r(T, A7, 100); cap(A7, B9, 4.7e-6);
-    r(B9, -1, 10e3 * (1.0 - audio(s.gain)));
+    r(B9, -1, 10e3 * (1.0 - rA(s.gain)));
     r(N1, D6, 3.3e3); cap(D6, L8, 10e-6);
-    const double vol = audio(s.volume);
+    const double vol = rA(s.volume);
     r(L8, -1, 10e3 * (1.0 - vol)); r(X, -1, 10e3 * vol);
     cap(O1, E6, 10e-6); r(E6, X, 1e3); r(X, P2, 6.8e3);
     r(M2, O2, 6.8e3); cap(M2, O2, 1e-9);
-    const double bb = audio(s.bass), tt = audio(s.treble), mm = s.middle;
+    const double bb = rA(s.bass), tt = rA(s.treble), mm = s.middle;
     r(P2, WB, 50e3 * bb); r(WB, M2, 50e3 * (1 - bb));
     r(P2, WM, 50e3 * mm); r(WM, M2, 50e3 * (1 - mm));
     r(P2, WT, 50e3 * tt); r(WT, M2, 50e3 * (1 - tt));
@@ -229,7 +239,7 @@ int main() {
     // 6. Reverb tail.
     {
         auto tail = [&](double reverb, bool pedal) {
-            Settings s; s.reverb = reverb; s.pedal = pedal; s.volume = 0.6; s.gain = 0.3; s.master = 0.6;
+            Settings s; s.reverb = reverb; s.pedal = pedal; s.volume = 0.3; s.gain = 0.0; s.master = 0.6; // clean
             auto a = makeAmp(fs, s);
             for (int i = 0; i < static_cast<int>(fs * 0.3); ++i)
                 (void)a->processSample(static_cast<float>(0.1 * std::sin(2 * std::numbers::pi * 440.0 * i / fs)), 0.0f);
@@ -241,7 +251,7 @@ int main() {
             return e;
         };
         const double on = tail(1.0, true), off = tail(0.0, true), pedal = tail(1.0, false);
-        report("reverb tail", on > 0.05 && off < 1e-3 && pedal < 1e-3,
+        report("reverb tail", on > 0.05 && off < 1e-3 * on && pedal < 1e-3 * on,
                fmt("tail peak %.3f V on, %.2g V at REVERB 0, %.2g V with the pedal closed", on, off, pedal));
     }
 
@@ -276,6 +286,46 @@ int main() {
         const double ga = db(std::abs(response(*a, fs, 1000.0, 1e-3, [&] { return a->getOutput(); })));
         const double gb = db(std::abs(response(*b, 96000.0, 1000.0, 1e-3, [&] { return b->getOutput(); })));
         report("rate independence", std::abs(ga - gb) < 0.2, fmt("1 kHz gain %.2f dB at 192 kHz, %.2f dB at 96 kHz", ga, gb));
+    }
+
+
+    // 9. GAIN law.
+    {
+        std::vector<double> g;
+        for (int k = 0; k <= 10; ++k) {
+            Settings s; s.gain = 0.1 * k; s.volume = 0.5;
+            auto a = makeAmp(fs, s);
+            g.push_back(db(std::abs(response(*a, fs, 1000.0, 1e-4, [&] { return a->preNode(2); }))));
+        }
+        bool even = true; double lo = 1e9, hi = -1e9;
+        for (int k = 1; k <= 10; ++k) {
+            const double d = g[size_t(k)] - g[size_t(k - 1)];
+            even = even && d > 1.0 && d < 5.0;
+            lo = std::min(lo, d); hi = std::max(hi, d);
+        }
+        report("GAIN rises evenly", even, fmt("IC1a gain %.1f .. %.1f dB, 10 %% steps %.1f .. %.1f dB", g.front(), g.back(), lo, hi));
+    }
+
+    // 10. Reverb level against the dry signal.
+    {
+        auto level = [&](double reverb) {
+            Settings s; s.reverb = reverb; s.gain = 0.0; s.volume = 0.3; s.master = 0.3;
+            auto a = makeAmp(fs, s);
+            const int burst = static_cast<int>(fs * 0.3);
+            double dry = 0.0, wet = 0.0; int nd = 0, nw = 0;
+            for (int i = 0; i < burst; ++i) {
+                const double y = a->processSample(static_cast<float>(0.01 * std::sin(2 * std::numbers::pi * 440.0 * i / fs)), 0.0f);
+                if (i > burst / 3) { dry += y * y; ++nd; }
+            }
+            for (int i = 0; i < static_cast<int>(fs * 0.5); ++i) {
+                const double y = a->processSample(0.0f, 0.0f);
+                if (i > static_cast<int>(fs * 0.05)) { wet += y * y; ++nw; }
+            }
+            return 10.0 * std::log10((wet / nw) / (dry / nd));
+        };
+        const double full = level(1.0), half = level(0.5);
+        report("reverb level", std::abs(full) < 3.0 && full - half > 3.0 && full - half < 15.0,
+               fmt("tail / dry: %.1f dB at REVERB 10, %.1f dB at 5", full, half));
     }
 
     std::printf("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASS" : "FAILED", failures, failures == 1 ? "" : "s");
