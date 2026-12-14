@@ -2,6 +2,7 @@
 #include "dsp/convolver/OpenBackAlnicoCabinet.h"
 #include "dsp/convolver/Tweed4x10Cabinet.h"
 #include "dsp/convolver/DriverProxyCabinet.h"
+#include "dsp/convolver/SimCabinet116.h"
 
 #include "dsp/circuits/pedals/BritBluesOD.h"
 #include "dsp/circuits/pedals/GreenOD9.h"
@@ -241,6 +242,8 @@ public:
         tweed4x10CabLength_=convolver::Tweed4x10Cabinet::generate(sampleRate_,tweed4x10CabIR_.data());
         for(std::size_t i=0;i<kDriverProxyCabs.size();++i)
             driverProxyCabLength_[i]=convolver::DriverProxyCabinet::generate(kDriverProxyCabs[i],sampleRate_,driverProxyCabIR_[i].data());
+        for(std::size_t i=0;i<kSimCabs.size();++i) // #116 test build
+            simCabLength_[i]=convolver::SimCabinet116::generate(kSimCabs[i],sampleRate_,simCabIR_[i].data());
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
         cabConvolverL_.prepare(maxBlockSize_, 8192);
@@ -524,7 +527,10 @@ public:
                 coneBreakup_.setAmount(0.f);
                 break;
             }
-            case CabType::Blackface1x12: {
+            case CabType::Blackface1x12:
+            case CabType::Blackface1x12SimClose: // #116 test: same C12N load, only the IR differs
+            case CabType::Blackface1x12SimAxis:
+            case CabType::Blackface1x12SimFront1m: {
                 speaker_.setParameters({ 7.0f, 0.00050f, 10.5f, 0.028f, 1.6f, 5200.0f, 14000.0f, 19000.0f, 2.8e10f, 95.0f, 2.0f, 1.9f, 0.00393f });
                 // Manufacturer driver curve already holds the cone resonances/breakup
                 // region; the former arbitrary modal peaks would count them twice.
@@ -620,6 +626,11 @@ public:
             cabConvolverR_.loadImpulseResponse(openBackAlnicoCabIR_.data(),openBackAlnicoCabLength_,false);
             return; // one mono combo; no invented dual-microphone delay
         }
+        for(std::size_t i=0;i<kSimCabs.size();++i) if(kSimCabs[i]==cab) {
+            cabConvolverL_.loadImpulseResponse(simCabIR_[i].data(),simCabLength_[i],false);
+            cabConvolverR_.loadImpulseResponse(simCabIR_[i].data(),simCabLength_[i],false);
+            return;
+        }
         for(std::size_t i=0;i<kDriverProxyCabs.size();++i) if(kDriverProxyCabs[i]==cab) {
             cabConvolverL_.loadImpulseResponse(driverProxyCabIR_[i].data(),driverProxyCabLength_[i],false);
             cabConvolverR_.loadImpulseResponse(driverProxyCabIR_[i].data(),driverProxyCabLength_[i],false);
@@ -644,6 +655,9 @@ public:
     [[nodiscard]] static constexpr CabAcoustics cabAcoustics(CabType cab) noexcept {
         switch (cab) {
             case CabType::Blackface1x12:             return {101.34900579220958, 1}; // Jensen C12N
+            case CabType::Blackface1x12SimClose:
+            case CabType::Blackface1x12SimAxis:
+            case CabType::Blackface1x12SimFront1m:   return {101.34900579220958, 1}; // #116 test, same driver
             case CabType::Tweed4x10:              return {97.151924540322767, 4}; // Jensen P10Q
             case CabType::Brit25W4x12:          return {98.115047044985147, 4}; // Celestion G12M
             case CabType::BlueAlnico2x12:         return {99.094033130592209, 2}; // Celestion Blue (AC30)
@@ -1681,10 +1695,13 @@ private:
     static constexpr std::array<CabType,9> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8,CabType::BlueAlnico1x12,CabType::Tweed1x12,CabType::Blackface1x10,CabType::Blackface2x12};
     std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,9> driverProxyCabIR_{};
     std::array<size_t,9> driverProxyCabLength_{};
+    static constexpr std::array<CabType,3> kSimCabs{CabType::Blackface1x12SimClose,CabType::Blackface1x12SimAxis,CabType::Blackface1x12SimFront1m};
+    std::array<std::array<float,convolver::SimCabinet116::capacity>,3> simCabIR_{};
+    std::array<size_t,3> simCabLength_{};
     bool builtinCab_=false;
     // cabAcousticGain per CabType, evaluated once (std::pow is not constexpr).
-    inline static const std::array<float, 11> cabGain_ = [] {
-        std::array<float, 11> g{};
+    inline static const std::array<float, 14> cabGain_ = [] {
+        std::array<float, 14> g{};
         for (std::size_t i = 0; i < g.size(); ++i) g[i] = cabAcousticGain(static_cast<CabType>(i));
         return g;
     }();
