@@ -200,8 +200,8 @@ void testAmpSelectionWithoutCustom() {
     auto processor = std::make_unique<VintampedAudioProcessor>();
     auto& apvts = processor->getAPVTS();
     auto* rig = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("rig_preset"));
-    reportResult("Rig selector lists the 9 original amps, no Custom",
-                 rig != nullptr && rig->choices.size() == plugin_amp::kNumAmps && plugin_amp::kNumAmps == 9 &&
+    reportResult("Rig selector lists the 10 original amps, no Custom",
+                 rig != nullptr && rig->choices.size() == plugin_amp::kNumAmps && plugin_amp::kNumAmps == 10 &&
                  !rig->choices.contains("Custom"));
     reportResult("No separate preamp / power amp selectors",
                  apvts.getParameter("preamp_type") == nullptr && apvts.getParameter("poweramp_type") == nullptr);
