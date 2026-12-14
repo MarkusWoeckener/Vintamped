@@ -91,6 +91,9 @@
         "name": "tweed_5e3_tests"
       },
       {
+        "name": "blackface_1x10_tests"
+      },
+      {
         "name": "acoustic_feedback_tests"
       },
       {
@@ -103,6 +106,7 @@
         "name": "round_fuzz_versions_tests"
       },
       {
+        "name": "brit_fuzz_mk2_tests"
         "name": "sustain_fuzz_tests"
       },
       {

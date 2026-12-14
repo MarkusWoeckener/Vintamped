@@ -246,7 +246,7 @@ int main(int argc, char* argv[]) {
               << " (" << dryStats.rmsDb << " dBFS)\n\n";
 
     // 2. Define Rig Presets
-    const std::array<PresetConfig, 8> presets = {{
+    const std::array<PresetConfig, 9> presets = {{
         {
             dsp::circuits::RigPreset::BritKT66_62,
             "Brit KT66 Tremolo '62 (KT66 + GZ34)",
@@ -294,6 +294,12 @@ int main(int argc, char* argv[]) {
             "Tweed '57 1x12 (12AY7 + 2x 6V6 + 5Y3)",
             "output_tweed_1x12.wav",
             "Two-channel tweed with interactive volumes, cathode-biased 6V6 pair, no negative feedback"
+        },
+        {
+            dsp::circuits::RigPreset::Blackface65_1x10,
+            "Blackface '65 1x10 (4x 12AX7 + 12AT7 + 2x 6V6 + 5U4GB)",
+            "output_blackface_1x10.wav",
+            "Single-channel blackface with spring reverb and bias-vary tremolo, fixed-bias 6V6 pair, light negative feedback"
         }
     }};
 

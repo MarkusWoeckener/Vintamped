@@ -9,7 +9,7 @@ namespace {
 /// Pedals with two original knobs (drive-like and level-like); the tone slot stays hidden.
 [[nodiscard]] bool isTwoKnobPedal(dsp::circuits::PedalType p) noexcept {
     return p == dsp::circuits::PedalType::RoundFuzzGe || p == dsp::circuits::PedalType::TrebleBooster ||
-           p == dsp::circuits::PedalType::PlusDist;
+           p == dsp::circuits::PedalType::PlusDist || p == dsp::circuits::PedalType::BritFuzzMk2;
 }
 // Product name on the amp nameplate (product name decided in #73).
 constexpr const char* kProductPlateText = "VINTAMPED";
@@ -869,11 +869,11 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     // Amp selection: each entry is one original amp with its own preamp and power amp
     // (issue #39). Amps with several factory models switch them on their own panel.
     setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
-                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12" });
+                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10" });
     setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
-                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Sustain Fuzz" });
+                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII", "Sustain Fuzz" });
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
-                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12" });
+                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
@@ -1475,7 +1475,7 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
                 g.drawLine(cardAmpX + diag + lowerCardH, lowerCardY, cardAmpX + diag, lowerCardY + lowerCardH, 0.8f * scale);
             }
             g.restoreState();
-        } else if (currentPreset == dsp::circuits::RigPreset::Blackface65) {
+        } else if ((currentPreset == dsp::circuits::RigPreset::Blackface65 || currentPreset == dsp::circuits::RigPreset::Blackface65_1x10)) {
             // '65 Blackface: Rough Levant Jet-Black Tolex
             g.setGradientFill(juce::ColourGradient(
                 juce::Colour(0xff22252b), cardAmpX, lowerCardY,
@@ -1507,7 +1507,7 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
         // ---------------------------------------------------------------------
         // 1b. Vintage Leather Strap Handle (Center top cabinet)
         // ---------------------------------------------------------------------
-        const juce::Colour cpMetal = (currentPreset == dsp::circuits::RigPreset::Blackface65)
+        const juce::Colour cpMetal = ((currentPreset == dsp::circuits::RigPreset::Blackface65 || currentPreset == dsp::circuits::RigPreset::Blackface65_1x10))
             ? juce::Colour(0xffccd5e2)  // Chrome
             : (plugin_amp::hasTweedLook(currentPreset))
                 ? juce::Colour(0xffd4aa55)  // Tweed Brass/Gold
@@ -1556,7 +1556,7 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
         // ---------------------------------------------------------------------
         // 1c. Lower Cabinet Section (Speaker Baffle / Grille Cloth & Nameplate)
         // ---------------------------------------------------------------------
-        const juce::Colour pipingCol = (currentPreset == dsp::circuits::RigPreset::Blackface65)
+        const juce::Colour pipingCol = ((currentPreset == dsp::circuits::RigPreset::Blackface65 || currentPreset == dsp::circuits::RigPreset::Blackface65_1x10))
             ? juce::Colour(0xddced6e2) // Silver/White
             : (plugin_amp::hasTweedLook(currentPreset))
                 ? juce::Colour(0xaa78501e) // Tweed dark leather piping
@@ -1590,7 +1590,7 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
                 // Subtle inner shadow
                 g.setColour(juce::Colour(0x55000000));
                 g.drawRoundedRectangle(bafX, bafY, bafW, bafH, 3.0f * scale, 1.5f * scale);
-            } else if (currentPreset == dsp::circuits::RigPreset::Blackface65) {
+            } else if ((currentPreset == dsp::circuits::RigPreset::Blackface65 || currentPreset == dsp::circuits::RigPreset::Blackface65_1x10)) {
                 // Silver sparkle grille cloth with turquoise thread
                 g.setGradientFill(juce::ColourGradient(
                     juce::Colour(0xff2e343d), bafX, bafY,
@@ -1722,7 +1722,7 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
             g.setColour(juce::Colour(0x55ffffff));
             g.drawHorizontalLine(static_cast<int>(faceY + 2.0f * scale), faceX, faceX + faceW);
             g.drawHorizontalLine(static_cast<int>(faceY + 46.0f * scale), faceX, faceX + faceW);
-        } else if (currentPreset == dsp::circuits::RigPreset::Blackface65) {
+        } else if ((currentPreset == dsp::circuits::RigPreset::Blackface65 || currentPreset == dsp::circuits::RigPreset::Blackface65_1x10)) {
             // '65 Blackface: Thin Silver Framing Pinstripe Enclosure Line
             g.setColour(juce::Colour(0xff687484));
             g.drawRoundedRectangle(faceX + 3.0f * scale, faceY + 3.0f * scale, faceW - 6.0f * scale, faceH - 6.0f * scale, 2.0f * scale, 1.0f * scale);
@@ -2031,6 +2031,7 @@ void VintampedAudioProcessorEditor::resized()
     // Determine if this amp model has an onboard spring reverb
     const bool hasReverb = (preamp == dsp::circuits::PreampType::BlackfaceAB763) ||
                            (rigPreset == dsp::circuits::RigPreset::Blackface65);
+    const bool blackface1x10 = preamp == dsp::circuits::PreampType::Blackface1x10;
 
     // Helper to completely disable and hide a knob
     auto hideKnob = [](KnobControl& knob) {
@@ -2068,13 +2069,14 @@ void VintampedAudioProcessorEditor::resized()
     hideKnob(classA30NormalVolumeKnob_);hideKnob(classA30VibTremVolumeKnob_);
     const bool ab763 = preamp == dsp::circuits::PreampType::BlackfaceAB763;
     const bool classA30 = preamp == dsp::circuits::PreampType::ClassA30ToneUnit;
-    tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::BritKT66 || ab763 || classA30);
+    tremoloButton_.setVisible(preamp==dsp::circuits::PreampType::BritKT66 || ab763 || classA30 || blackface1x10);
     tremoloButton_.setButtonText(classA30 ? "VIB/TREM / FOOTSWITCH" : "TREMOLO / FOOTSWITCH");
-    tremoloButton_.setTooltip(ab763 ? "Original vibrato footswitch of the AB763 reverb combo (closed = on): V5 oscillator, neon/LDR in the Vibrato channel."
+    tremoloButton_.setTooltip(blackface1x10 ? "Original vibrato pedal of the 1x10 reverb combo (on = pedal open): V4A oscillator swings the 6V6 bias."
+                            : ab763 ? "Original vibrato footswitch of the AB763 reverb combo (closed = on): V5 oscillator, neon/LDR in the Vibrato channel."
                             : classA30 ? "Original Vib/Trem footswitch SW2 (closed = on): stops the V9 oscillator when open."
                                        : "Original tremolo on channel II (Normal); speed and intensity on the front panel.");
     tremoloButton_.setBounds(int(faceX+420*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
-    reverbPedalButton_.setVisible(ab763);
+    reverbPedalButton_.setVisible(ab763 || blackface1x10);
     reverbPedalButton_.setBounds(int(faceX+690*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
     brillianceButton_.setVisible(preamp == dsp::circuits::PreampType::ClassA15EF86);
     brillianceButton_.setBounds(int(faceX+420*scale),int(faceY+faceH+12*scale),int(255*scale),int(28*scale));
@@ -2090,8 +2092,9 @@ void VintampedAudioProcessorEditor::resized()
         static const char* const blackface[] = {"Vibrato Input 1", "Normal Input 1", "Input 1 beide (Y)", "Vibrato Input 2", "Normal Input 2"};
         static const char* const oneChannel[] = {"Input 1", "-", "-", "Input 2", "-"};
         for (int i = 0; i < 5; ++i) {
-            inputChannelBox_.comboBox.changeItemText(i + 1, tweed1x8 ? oneChannel[i] : ab763 ? blackface[i] : britEL34Jacks ? britEL34[i] : generic[i]);
-            inputChannelBox_.comboBox.setItemEnabled(i + 1, !tweed1x8 || i == 0 || i == 3);
+            const bool single = tweed1x8 || blackface1x10;
+            inputChannelBox_.comboBox.changeItemText(i + 1, single ? oneChannel[i] : ab763 ? blackface[i] : britEL34Jacks ? britEL34[i] : generic[i]);
+            inputChannelBox_.comboBox.setItemEnabled(i + 1, !single || i == 0 || i == 3);
         }
         // changeItemText does not refresh the closed box's label: show the renamed choice of
         // the current parameter value (silently; the parameter itself is unchanged).
@@ -2104,8 +2107,8 @@ void VintampedAudioProcessorEditor::resized()
             }
         }
     }
-    inputChannelBox_.comboBox.setVisible(dual || ab763 || tweed1x8 || tweed5E3);
-    inputChannelBox_.label.setVisible(dual || ab763 || tweed1x8 || tweed5E3);
+    inputChannelBox_.comboBox.setVisible(dual || ab763 || tweed1x8 || tweed5E3 || blackface1x10);
+    inputChannelBox_.label.setVisible(dual || ab763 || tweed1x8 || tweed5E3 || blackface1x10);
     inputChannelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
     inputChannelBox_.label.setBounds(int(faceX), int(faceY + faceH + 12*scale), int(175*scale), int(28*scale));
     inputChannelBox_.comboBox.setBounds(int(faceX + 180*scale), int(faceY + faceH + 12*scale), int(225*scale), int(28*scale));
@@ -2157,7 +2160,17 @@ void VintampedAudioProcessorEditor::resized()
     tweedGroundBox_.label.setBounds(int(faceX+2*(switchWidth+switchGap)),int(switchY-24*scale),int(switchWidth),int(24*scale));
     tweedGroundBox_.comboBox.setBounds(int(faceX+2*(switchWidth+switchGap)),int(switchY),int(switchWidth),switchHeight);
 
-    if (hasReverb) {
+    if (blackface1x10) {
+        // --- 6-Slot Layout: 1x10 reverb combo (AA1164), original front panel ---
+        // [VOLUME] [TREBLE] [BASS] [REVERB] [SPEED] [INTENSITY]; fixed 6.8k mid, no master.
+        hideKnob(middleKnob_); hideKnob(presenceKnob_); hideKnob(masterKnob_);
+        const float colSpacing = 10.0f * scale;
+        const float colW = (faceW - 28.0f * scale - 5.0f * colSpacing) / 6.0f;
+        const float startX = faceX + 14.0f * scale;
+        KnobControl* controls[] = {&gainKnob_, &trebleKnob_, &bassKnob_, &reverbMixKnob_,
+                                   &tremoloSpeedKnob_, &tremoloIntensityKnob_};
+        for (int i = 0; i < 6; ++i) showAndLayoutKnob(*controls[i], startX + i * (colW + colSpacing), colW);
+    } else if (hasReverb) {
         hideKnob(middleKnob_);
         hideKnob(presenceKnob_);
 
@@ -2377,6 +2390,7 @@ juce::String VintampedAudioProcessorEditor::getDriveKnobLabel() const {
         case dsp::circuits::PedalType::BlackOpDist: return "DISTORTION";
         case dsp::circuits::PedalType::GoldTransparentOD: return "GAIN";
         case dsp::circuits::PedalType::OrangeDist: return "DIST";
+        case dsp::circuits::PedalType::BritFuzzMk2: return "ATTACK";
         case dsp::circuits::PedalType::SustainFuzz: return "SUSTAIN";
         case dsp::circuits::PedalType::None:
         default: return "DRIVE";
@@ -2394,6 +2408,7 @@ juce::String VintampedAudioProcessorEditor::getToneKnobLabel() const {
         case dsp::circuits::PedalType::BlackOpDist: return "FILTER";
         case dsp::circuits::PedalType::GoldTransparentOD: return "TREBLE";
         case dsp::circuits::PedalType::OrangeDist: return "TONE";
+        case dsp::circuits::PedalType::BritFuzzMk2: return "-";
         case dsp::circuits::PedalType::SustainFuzz: return "TONE";
         case dsp::circuits::PedalType::None:
         default: return "TONE";
@@ -2411,6 +2426,7 @@ juce::String VintampedAudioProcessorEditor::getLevelKnobLabel() const {
         case dsp::circuits::PedalType::BlackOpDist: return "VOLUME";
         case dsp::circuits::PedalType::GoldTransparentOD: return "OUTPUT";
         case dsp::circuits::PedalType::OrangeDist: return "LEVEL";
+        case dsp::circuits::PedalType::BritFuzzMk2: return "LEVEL";
         case dsp::circuits::PedalType::SustainFuzz: return "VOLUME";
         case dsp::circuits::PedalType::None:
         default: return "LEVEL";
@@ -2423,6 +2439,7 @@ juce::String VintampedAudioProcessorEditor::getGainKnobLabel() const {
         case dsp::circuits::PreampType::Tweed5E3: return "BRIGHT VOL";
         case dsp::circuits::PreampType::Tweed5F1: return "VOLUME";
         case dsp::circuits::PreampType::BlackfaceAB763: return "VOLUME";
+        case dsp::circuits::PreampType::Blackface1x10: return "VOLUME";
         case dsp::circuits::PreampType::BritLead2203: return "PRE-AMP";
         case dsp::circuits::PreampType::ClassA30ToneUnit: return "BRILLIANT VOL"; // VR2 Brilliant volume (OS/065)
         case dsp::circuits::PreampType::ClassA15EF86: return "VOLUME"; // VR1 Normal volume (OA/031)
@@ -2460,6 +2477,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionTitle() const {
         case dsp::circuits::PedalType::BlackOpDist: return "1. PEDAL: BLACK OP DIST";
         case dsp::circuits::PedalType::GoldTransparentOD: return "1. PEDAL: GOLD TRANSPARENT OD";
         case dsp::circuits::PedalType::OrangeDist: return "1. PEDAL: ORANGE DIST 1";
+        case dsp::circuits::PedalType::BritFuzzMk2: return "1. PEDAL: BRIT FUZZ MKII";
         case dsp::circuits::PedalType::SustainFuzz: return "1. PEDAL: SUSTAIN FUZZ";
         case dsp::circuits::PedalType::None:
         default: return "1. STOMPBOX PEDAL";
@@ -2469,6 +2487,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionTitle() const {
 juce::String VintampedAudioProcessorEditor::getPreampSectionTitle() const {
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::BlackfaceAB763: return "2. PREAMP: '65 BLACKFACE";
+        case dsp::circuits::PreampType::Blackface1x10: return "2. PREAMP: '65 BLACKFACE 1x10 (AA1164)";
         case dsp::circuits::PreampType::Tweed5F6A: return "2. PREAMP: '59 TWEED 4x10 (5F6-A)";
         case dsp::circuits::PreampType::Tweed5F1: return "2. PREAMP: '58 TWEED 1x8 (5F1)";
         case dsp::circuits::PreampType::Tweed5E3: return "2. PREAMP: '57 TWEED 1x12 (5E3)";
@@ -2484,6 +2503,7 @@ juce::String VintampedAudioProcessorEditor::getPreampSectionTitle() const {
 juce::String VintampedAudioProcessorEditor::getPowerampSectionTitle() const {
     switch (getCurrentPowerampType()) {
         case dsp::circuits::PowerampType::_6V6_22W: return "4. POWERAMP: 6V6 (22W P-P)";
+        case dsp::circuits::PowerampType::PushPull6V6_1x10: return "4. POWERAMP: 2x 6V6 / 5U4GB (FIXED BIAS)";
         case dsp::circuits::PowerampType::SingleEnded6V6: return "4. POWERAMP: 6V6 SINGLE-ENDED / 5Y3";
         case dsp::circuits::PowerampType::PushPull6V6_5E3: return "4. POWERAMP: 2x 6V6 / 5Y3 (CATHODE BIAS)";
         case dsp::circuits::PowerampType::_6L6_45W:
@@ -2513,6 +2533,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalSectionAccent() const {
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff9aa0aa);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xfff0d68a);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffffb347);
+        case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xffd8d2c4);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xffe0453a);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff60646c);
@@ -2521,6 +2542,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalSectionAccent() const {
 
 juce::Colour VintampedAudioProcessorEditor::getPreampSectionAccent() const {
     switch (getCurrentPreampType()) {
+        case dsp::circuits::PreampType::Blackface1x10:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xffccd2dc);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2536,6 +2558,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampSectionAccent() const {
 
 juce::Colour VintampedAudioProcessorEditor::getPowerampSectionAccent() const {
     switch (getCurrentPowerampType()) {
+        case dsp::circuits::PowerampType::PushPull6V6_1x10:
         case dsp::circuits::PowerampType::_6V6_22W: return juce::Colour(0xffccd2dc);
         case dsp::circuits::PowerampType::SingleEnded6V6:
         case dsp::circuits::PowerampType::PushPull6V6_5E3:
@@ -2559,6 +2582,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgTop() const noexcept {
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff2a2b2f); // Black crinkle
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xffc9a344); // Gold
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffe8741c); // Orange
+        case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xff8e8a80); // Hammered grey
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xffd9d4ca); // Off-white
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff181a1d);
@@ -2576,6 +2600,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgBottom() const noexcept {
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff121315);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xff8a6a1e);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffa84a0c);
+        case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xff4a4740);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xff9c968a);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff101114);
@@ -2593,6 +2618,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillTop() const noexcept {
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff2e3036);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xff5a4618);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xff5c2a08);
+        case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xff33312c);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xff4a1414);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff1c1e22);
@@ -2610,6 +2636,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillBottom() const noexcept 
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff17181b);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xff32270c);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xff331704);
+        case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xff1c1b18);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xff2a0b0b);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff141518);
@@ -2627,6 +2654,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBorderColour() const noexcep
         case dsp::circuits::PedalType::BlackOpDist: return juce::Colour(0xff7d838e);
         case dsp::circuits::PedalType::GoldTransparentOD: return juce::Colour(0xfff3dc96);
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffffc07a);
+        case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xffb8b2a4);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xffeeeae2);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff363a42);
@@ -2635,6 +2663,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBorderColour() const noexcep
 
 juce::Colour VintampedAudioProcessorEditor::getPreampBgTop() const noexcept {
     switch (getCurrentPreampType()) {
+        case dsp::circuits::PreampType::Blackface1x10:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff14171d);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2650,6 +2679,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampBgTop() const noexcept {
 
 juce::Colour VintampedAudioProcessorEditor::getPreampBgBottom() const noexcept {
     switch (getCurrentPreampType()) {
+        case dsp::circuits::PreampType::Blackface1x10:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff0e1014);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2665,6 +2695,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampBgBottom() const noexcept {
 
 juce::Colour VintampedAudioProcessorEditor::getPreampPillTop() const noexcept {
     switch (getCurrentPreampType()) {
+        case dsp::circuits::PreampType::Blackface1x10:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff2c323c);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2680,6 +2711,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampPillTop() const noexcept {
 
 juce::Colour VintampedAudioProcessorEditor::getPreampPillBottom() const noexcept {
     switch (getCurrentPreampType()) {
+        case dsp::circuits::PreampType::Blackface1x10:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff1d222a);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2695,6 +2727,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampPillBottom() const noexcept
 
 juce::Colour VintampedAudioProcessorEditor::getPreampBorderColour() const noexcept {
     switch (getCurrentPreampType()) {
+        case dsp::circuits::PreampType::Blackface1x10:
         case dsp::circuits::PreampType::BlackfaceAB763: return juce::Colour(0xff3d4756);
         case dsp::circuits::PreampType::Tweed5F1:
         case dsp::circuits::PreampType::Tweed5E3:
@@ -2710,6 +2743,7 @@ juce::Colour VintampedAudioProcessorEditor::getPreampBorderColour() const noexce
 
 juce::Colour VintampedAudioProcessorEditor::getPowerampBgTop() const noexcept {
     switch (getCurrentPowerampType()) {
+        case dsp::circuits::PowerampType::PushPull6V6_1x10:
         case dsp::circuits::PowerampType::_6V6_22W: return juce::Colour(0xff13161a);
         case dsp::circuits::PowerampType::SingleEnded6V6:
         case dsp::circuits::PowerampType::PushPull6V6_5E3:
@@ -2724,6 +2758,7 @@ juce::Colour VintampedAudioProcessorEditor::getPowerampBgTop() const noexcept {
 
 juce::Colour VintampedAudioProcessorEditor::getPowerampBgBottom() const noexcept {
     switch (getCurrentPowerampType()) {
+        case dsp::circuits::PowerampType::PushPull6V6_1x10:
         case dsp::circuits::PowerampType::_6V6_22W: return juce::Colour(0xff0d0f12);
         case dsp::circuits::PowerampType::SingleEnded6V6:
         case dsp::circuits::PowerampType::PushPull6V6_5E3:
@@ -2738,6 +2773,7 @@ juce::Colour VintampedAudioProcessorEditor::getPowerampBgBottom() const noexcept
 
 juce::Colour VintampedAudioProcessorEditor::getPowerampPillTop() const noexcept {
     switch (getCurrentPowerampType()) {
+        case dsp::circuits::PowerampType::PushPull6V6_1x10:
         case dsp::circuits::PowerampType::_6V6_22W: return juce::Colour(0xff262d36);
         case dsp::circuits::PowerampType::SingleEnded6V6:
         case dsp::circuits::PowerampType::PushPull6V6_5E3:
@@ -2752,6 +2788,7 @@ juce::Colour VintampedAudioProcessorEditor::getPowerampPillTop() const noexcept 
 
 juce::Colour VintampedAudioProcessorEditor::getPowerampPillBottom() const noexcept {
     switch (getCurrentPowerampType()) {
+        case dsp::circuits::PowerampType::PushPull6V6_1x10:
         case dsp::circuits::PowerampType::_6V6_22W: return juce::Colour(0xff181d24);
         case dsp::circuits::PowerampType::SingleEnded6V6:
         case dsp::circuits::PowerampType::PushPull6V6_5E3:
@@ -2766,6 +2803,7 @@ juce::Colour VintampedAudioProcessorEditor::getPowerampPillBottom() const noexce
 
 juce::Colour VintampedAudioProcessorEditor::getPowerampBorderColour() const noexcept {
     switch (getCurrentPowerampType()) {
+        case dsp::circuits::PowerampType::PushPull6V6_1x10:
         case dsp::circuits::PowerampType::_6V6_22W: return juce::Colour(0xff354150);
         case dsp::circuits::PowerampType::SingleEnded6V6:
         case dsp::circuits::PowerampType::PushPull6V6_5E3:
@@ -2801,6 +2839,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionSubtitle() const {
         case dsp::circuits::PedalType::BlackOpDist: return "LM308 DISTORTION";
         case dsp::circuits::PedalType::GoldTransparentOD: return "CLEAN-BLEND OVERDRIVE";
         case dsp::circuits::PedalType::OrangeDist: return "DISTORTION";
+        case dsp::circuits::PedalType::BritFuzzMk2: return "3-TRANSISTOR GE FUZZ";
         case dsp::circuits::PedalType::SustainFuzz: return "FOUR-TRANSISTOR FUZZ";
         case dsp::circuits::PedalType::None:
         default: return "BYPASSED";
@@ -2812,6 +2851,7 @@ juce::String VintampedAudioProcessorEditor::getAmpSectionTitle() const {
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
             case dsp::circuits::RigPreset::Blackface65: return "2. AMPLIFIER: '65 BLACKFACE REVERB (AB763)";
+            case dsp::circuits::RigPreset::Blackface65_1x10: return "2. AMPLIFIER: '65 BLACKFACE 1x10 REVERB (AA1164)";
             case dsp::circuits::RigPreset::Tweed59: return "2. AMPLIFIER: '59 TWEED 4x10 (5F6-A)";
             case dsp::circuits::RigPreset::Tweed58_1x8: return "2. AMPLIFIER: '58 TWEED 1x8 (5F1)";
             case dsp::circuits::RigPreset::Tweed57_1x12: return "2. AMPLIFIER: '57 TWEED 1x12 (5E3)";
@@ -2826,6 +2866,7 @@ juce::String VintampedAudioProcessorEditor::getAmpSectionTitle() const {
 
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::BlackfaceAB763: return "2. AMPLIFIER: '65 BLACKFACE";
+        case dsp::circuits::PreampType::Blackface1x10: return "2. AMPLIFIER: '65 BLACKFACE 1x10 REVERB (AA1164)";
         case dsp::circuits::PreampType::Tweed5F6A: return "2. AMPLIFIER: '59 TWEED 4x10 (5F6-A)";
         case dsp::circuits::PreampType::Tweed5F1: return "2. AMPLIFIER: '58 TWEED 1x8 (5F1)";
         case dsp::circuits::PreampType::Tweed5E3: return "2. AMPLIFIER: '57 TWEED 1x12 (5E3)";
@@ -2843,6 +2884,7 @@ juce::String VintampedAudioProcessorEditor::getAmpSectionSubtitle() const {
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
             case dsp::circuits::RigPreset::Blackface65: return "AB763 22W 6V6 + SPRING REVERB";
+            case dsp::circuits::RigPreset::Blackface65_1x10: return "AA1164 2x 6V6 + SPRING REVERB";
             case dsp::circuits::RigPreset::Tweed59: return "5F6-A: 2x5881 / GZ34";
             case dsp::circuits::RigPreset::Tweed58_1x8: return "5F1: 6V6 SINGLE-ENDED / 5Y3";
             case dsp::circuits::RigPreset::Tweed57_1x12: return "5E3: 2x 6V6 / 5Y3";
@@ -2861,6 +2903,7 @@ juce::String VintampedAudioProcessorEditor::getAmpSectionSubtitle() const {
 
     switch (getCurrentPreampType()) {
         case dsp::circuits::PreampType::BlackfaceAB763: return "CUSTOM MODULAR AB763";
+        case dsp::circuits::PreampType::Blackface1x10: return "AA1164 2x 6V6 + SPRING REVERB";
         case dsp::circuits::PreampType::Tweed5F6A: return "CUSTOM MODULAR 5F6-A";
         case dsp::circuits::PreampType::Tweed5F1: return "5F1: 6V6 SINGLE-ENDED / 5Y3";
         case dsp::circuits::PreampType::Tweed5E3: return "5E3: 2x 6V6 / 5Y3";
@@ -2877,6 +2920,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpChassisAccent() const {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffdbe2ec); // Polished Chrome/Silver
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -2896,6 +2940,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpBgTop() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff14161a); // Deep-black matte
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -2915,6 +2960,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpBgBottom() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff090b0d); // Jet-black shadow
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -2934,6 +2980,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpPillTop() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff252932);
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -2953,6 +3000,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpPillBottom() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff161920);
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -2972,6 +3020,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpBorderColour() const noexcept 
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff6a7588); // Bright silver border
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -2991,6 +3040,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpLabelColour() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xfff0f4fa); // High-contrast bright white
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -3010,6 +3060,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpValueBoxBg() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff0d0f12);
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -3029,6 +3080,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpValueBoxText() const noexcept 
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffe8edf5);
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -3048,6 +3100,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpValueBoxOutline() const noexce
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff363d4a);
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -3067,6 +3120,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpKnobBezel() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xff606875); // Silver fluted skirt bezel
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -3086,6 +3140,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpKnobCap() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffd5dce6); // Silver spun aluminum center cap
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -3105,6 +3160,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpKnobPointer() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffffffff); // Crisp white indicator line
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -3124,6 +3180,7 @@ juce::Colour VintampedAudioProcessorEditor::getAmpKnobArc() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return juce::Colour(0xffa5b4cc); // Silver arc
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -3143,6 +3200,7 @@ KnobStyle VintampedAudioProcessorEditor::getAmpKnobStyle() const noexcept {
     const auto rigPreset = getCurrentRigPreset();
     if (rigPreset != dsp::circuits::RigPreset::Custom) {
         switch (rigPreset) {
+            case dsp::circuits::RigPreset::Blackface65_1x10:
             case dsp::circuits::RigPreset::Blackface65: return KnobStyle::SilverSkirt;
             case dsp::circuits::RigPreset::Tweed58_1x8:
             case dsp::circuits::RigPreset::Tweed57_1x12:
@@ -3156,6 +3214,7 @@ KnobStyle VintampedAudioProcessorEditor::getAmpKnobStyle() const noexcept {
     }
 
     switch (getCurrentPreampType()) {
+        case dsp::circuits::PreampType::Blackface1x10:
         case dsp::circuits::PreampType::BlackfaceAB763: return KnobStyle::SilverSkirt;
         case dsp::circuits::PreampType::Tweed5E3:
         case dsp::circuits::PreampType::Tweed5F6A: return KnobStyle::TweedBakelite;
@@ -3178,6 +3237,7 @@ KnobStyle VintampedAudioProcessorEditor::getPedalKnobStyle() const noexcept {
         case dsp::circuits::PedalType::BlackOpDist: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::GoldTransparentOD: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::OrangeDist: return KnobStyle::PedalKnurled;
+        case dsp::circuits::PedalType::BritFuzzMk2: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::SustainFuzz: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::None:
         default: return KnobStyle::Standard;

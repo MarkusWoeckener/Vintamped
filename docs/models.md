@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains eight amps, ten pedals, nine cabinets and the spring reverb of the
+Vintamped contains eight amps, eleven pedals, nine cabinets and the spring reverb of the
 Blackface '65. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -19,6 +19,7 @@ to identify the source circuit.
 | Class-A 15 '60 | Vox AC15 with EF86 (JMI OA/031) | Brit Alnico 1x12 (Celestion Blue) |
 | Brit EL34 '69 (1959 / 1987) | Marshall 1959 / 1987 (Unicord 70-6-11 / 70-19-11) | Brit 25W 4x12 (Celestion G12M Greenback) |
 | Tweed '57 1x12 | Fender Deluxe 5E3 | Tweed 1x12 (Jensen P12R) |
+| Blackface '65 1x10 | Fender Princeton Reverb AA1164 | Blackface 1x10 (Jensen C10R) |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
 | Green OD 9 | Ibanez Tube Screamer TS9 | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
@@ -28,6 +29,7 @@ to identify the source circuit.
 | Black Op Dist | ProCo RAT (LM308) | - |
 | Gold Transparent OD | Klon Centaur | - |
 | Orange Dist 1 | Boss DS-1 (NJM2904 revision) | - |
+| Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966, OC81D) | - |
 | Sustain Fuzz | Electro-Harmonix Big Muff Pi ('77 "V3", '73 "Ram's Head") | - |
 
 ## Amp selection in the plugin
@@ -178,6 +180,21 @@ at 110 V mains: B+1 364 V, 6V6 cathode 19.8 V. Preamp to the 6V6 grids is one no
 solve per sample. Controls: NORMAL VOL, BRIGHT VOL, TONE, INPUT. Cabinet: Jensen P12R proxy,
 8 ohm. Sources and values: [tweed-5e3-reference.md](tweed-5e3-reference.md).
 
+## Blackface '65 1x10 (after the AA1164 schematic)
+
+One channel with two input jacks: V1A 12AX7, blackface tone stack (TREBLE 250k, BASS 250k,
+fixed 6.8k mid) and VOLUME, V1B, then the dry path (3.3M || 10 pF) and the spring reverb
+(paralleled 12AT7 driver, reverb transformer, 4AB3C1B tank, V3A recovery, REVERB 100k) mixed
+at the V3B grid, cathodyne phase inverter and 2x 6V6GT in fixed bias. The tremolo is a 12AX7
+phase-shift oscillator that varies the 6V6 bias through the INTENSITY pot (2.8 to 7.8 Hz,
+about 7 dB level swing). Negative feedback: 2.7k from the speaker terminal into the V3B
+cathode, solved together with the preamp, the output stage and the speaker current (no unit
+delay). Output transformer Hammond 1750E data (the 125A10B replacement); 21 W at 5 % THD.
+Supply: 5U4GB, 20 uF, 1k, 20 uF, 18k, 20 uF, 18k, 20 uF; transformer EMF and winding
+resistance fitted to the printed bias (-34 V) and A node (420 V). Controls: VOLUME, TREBLE,
+BASS, REVERB, SPEED, INTENSITY, INPUT, REVERB and VIBRATO pedals. Cabinet: Jensen C10R proxy,
+8 ohm. Sources and values: [blackface-1x10-reference.md](blackface-1x10-reference.md).
+
 ## Brit Blues OD (after the BB-1 schematic)
 
 Two linked gain stages with a dual-stage drive pot, diodes, tone and load network. Topology
@@ -314,6 +331,34 @@ https://thermionic-studios.com/wiki/images/5/50/Boss_DS-1Schematic2.png, see
 The 2SK30A switches Q6 and Q7 are on while the pedal is on and are modelled as their channel
 resistance at zero gate voltage, 1 / |Yfs| = 833 ohm (data-sheet minimum |Yfs| 1.2 mS).
 
+## Brit Fuzz MkII (after the Tone Bender MkII schematic)
+
+There is no factory drawing; the netlist follows the Fuzz Central drawing "ToneBender
+Professional MKII" (https://fuzzcentral.ssguitar.com/mkII.php; drawing
+https://fuzzcentral.ssguitar.com/mkII/mkIIschematic.gif, see
+`docs/reference-data/third-party-sources.md`) with the standard 1966 Sola Sound values. Three
+OC81D germanium PNP transistors, positive ground, 9 V battery with 50 uF across it.
+
+- Input: 0.01 uF from the jack to ground, 5 uF into the base of Q1, 100k from the base to ground.
+  Q1 has no other bias path: its collector current comes from its own leakage.
+- Q1: grounded emitter, 10k collector load, 0.1 uF into the base of Q2.
+- Q2 and Q3 as a direct-coupled pair: Q2 grounded emitter with 100k collector load straight
+  into the base of Q3, 100k from the emitter of Q3 back to the base of Q2.
+- ATTACK 1k linear from the emitter of Q3 to ground, its wiper to ground through 5 uF.
+- Q3 collector load 8.2k + 470 ohm to the battery; the output is taken between them through
+  0.01 uF into LEVEL (100k audio), wiper to the output jack.
+
+All six transistor nodes are solved together by Newton's method every sample (Ebers-Moll with
+collector-base leakage, trapezoidal capacitors). Transistors: hFE 70 / 70 / 100 as drawn,
+saturation current and reverse alpha as in the Round Fuzz, leakage 2 uA in each. With these
+values the operating point is Q1 collector -8.5 V, Q2 collector -0.23 V, Q3 emitter -0.08 V
+and Q3 collector -8.3 V, inside the typical MkII voltages of the vero-p2p value table
+(https://vero-p2p.blogspot.com/2022/10/tone-bender-mkii-component-values-table.html). Small-signal
+gain at 1 kHz with LEVEL full is 33 dB with ATTACK at zero and 55 dB at full; above a few
+millivolts of input the pair clips. As for the Round Fuzz, the guitar is an 8.2k source and a
+15 kHz low-pass after the output tap stands for the transistors' transit frequency and
+collector-base capacitance.
+
 ## Sustain Fuzz (after the Big Muff Pi schematics)
 
 Four-transistor fuzz in two factory versions with the same circuit (VERSION switch on the pedal):
@@ -353,7 +398,7 @@ are below 0.1 mV the factored Jacobian of the previous iteration is reused.
 ## Pedal-to-amp coupling
 
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
-Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist and Gold Transparent OD from their volume, OUTPUT or BOOST
+Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD and Brit Fuzz MkII from their volume, OUTPUT, LEVEL or BOOST
 pot position, Orange Dist 1 from its output follower and R22 (1.1 k), Sustain Fuzz from R6 and its VOLUME
 pot position. Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
@@ -384,7 +429,7 @@ sound pressure (`tests/test_output_calibration.cpp`).
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
-Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2 (`RigManager::levelMatchDb`).
+Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated

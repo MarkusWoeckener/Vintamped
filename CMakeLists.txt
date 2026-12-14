@@ -391,6 +391,18 @@ if(NOT MSVC)
     target_compile_options(tweed_5e3_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+add_executable(blackface_1x10_tests
+    tests/test_blackface_1x10.cpp
+)
+target_include_directories(blackface_1x10_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(blackface_1x10_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(blackface_1x10_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 # ==============================================================================
 # Audio Demo Renderer Tool
 # ==============================================================================
@@ -732,6 +744,7 @@ add_executable(op_amp_pedals_tests tests/test_op_amp_pedals.cpp)
 
 add_executable(round_fuzz_versions_tests tests/test_round_fuzz_versions.cpp)
 
+add_executable(brit_fuzz_mk2_tests tests/test_brit_fuzz_mk2.cpp)
 add_executable(sustain_fuzz_tests tests/test_sustain_fuzz.cpp)
 
 add_executable(brit_kt66_tremolo_tests tests/test_brit_kt66_tremolo.cpp)

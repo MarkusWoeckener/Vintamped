@@ -16,6 +16,7 @@ enum class RigPreset {
     ClassA15EF86,    // appended: preserve the saved indices of the amps above
     BritEL34_69,     // after the 1959 / 1987 drawings 70-6-11 / 70-19-11 (#104)
     Tweed57_1x12,     // after the 5E3 drawing (#105)
+    Blackface65_1x10, // after the AA1164 drawing (#106)
     Custom
 };
 
@@ -33,6 +34,7 @@ enum class PedalType {
     BlackOpDist,      // after the ProCo RAT (#109)
     GoldTransparentOD, // after the Klon Centaur (#113)
     OrangeDist,        // Orange Dist 1, after the Boss DS-1 (#111)
+    BritFuzzMk2,      // after the Sola Sound Tone Bender MkII 1966 (#114)
     SustainFuzz        // after the Electro-Harmonix Big Muff Pi, '77 and '73 versions (#110)
 };
 
@@ -49,7 +51,8 @@ enum class PreampType {
     Tweed5F1,          // V1a/V1b of the 1x8 combo; always solved with its own output stage
     ClassA15EF86,    // complete Class-A 15 Normal channel lives in PowerampClassA15
     BritEL34,       // 1959 / 1987 preamp; always solved with its own output stage (#104)
-    Tweed5E3          // complete 5E3 path (preamp, tone, PI) lives in Tweed5E3Amplifier
+    Tweed5E3,         // complete 5E3 path (preamp, tone, PI) lives in Tweed5E3Amplifier
+    Blackface1x10     // complete AA1164 path (preamp, reverb, tremolo, PI) lives in Blackface1x10Amplifier
 };
 
 /**
@@ -68,7 +71,8 @@ enum class PowerampType {
     SingleEnded6V6,   // 5F1: one 6V6GT, cathode bias, single-ended OT (#108)
     EL84_15W_ClassA15, // Vox AC15 (2x EL84, EF86 Normal channel, OA/031)
     EL34_Brit69,        // Marshall 1959 (4x EL34) / 1987 (2x EL34), model switch on the panel (#104)
-    PushPull6V6_5E3    // 5E3: 2x 6V6GT, common cathode bias, no feedback (#105)
+    PushPull6V6_5E3,   // 5E3: 2x 6V6GT, common cathode bias, no feedback (#105)
+    PushPull6V6_1x10   // AA1164: 2x 6V6GT, fixed bias with bias-vary tremolo, 2.7k feedback (#106)
 };
 
 /**
@@ -83,7 +87,8 @@ enum class CabType {
     OpenBackAlnico2x12, // appended: preserve existing saved cabinet IDs
     Tweed1x8,            // appended (#108): Jensen P8R proxy
     BlueAlnico1x12,     // appended: one Celestion Blue (Class-A 15 combo)
-    Tweed1x12           // appended (#105): Jensen P12R proxy
+    Tweed1x12,          // appended (#105): Jensen P12R proxy
+    Blackface1x10       // appended (#106): Jensen C10R proxy
 };
 
 /**
@@ -190,6 +195,16 @@ struct PresetConfig {
                 .cab = CabType::Tweed1x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
+            };
+        case RigPreset::Blackface65_1x10:
+            return {
+                .pedal = PedalType::None,
+                .preamp = PreampType::Blackface1x10,
+                .poweramp = PowerampType::PushPull6V6_1x10,
+                .cab = CabType::Blackface1x10,
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f,
+                .reverbMix = 0.25f
             };
         case RigPreset::Custom:
         default:

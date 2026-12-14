@@ -117,6 +117,7 @@ int main() {
         {"ClassA15", RigPreset::ClassA15EF86, false, 15, CabType::BlueAlnico1x12},
         {"Brit EL34 1959", RigPreset::BritEL34_69, false, 8, CabType::Brit25W4x12},
         {"Tweed 1x12 5E3", RigPreset::Tweed57_1x12, false, 8, CabType::Tweed1x12},
+        {"Blackface 1x10 AA1164", RigPreset::Blackface65_1x10, false, 8, CabType::Blackface1x10},
     };
     // Function-level: the load follows the active power stage, also in a modular rig
     // (6L6 stage behind a non-Bassman preamp still drives its 2-ohm secondary).
@@ -193,7 +194,7 @@ int main() {
     const double reference = chordDb(RigPreset::BritLeadHighGain, true);
     for (auto p : {RigPreset::Blackface65, RigPreset::Tweed59, RigPreset::BritKT66_62, RigPreset::ClassA30Chime,
                    RigPreset::BritLeadHighGain, RigPreset::Tweed58_1x8, RigPreset::ClassA15EF86,
-                   RigPreset::BritEL34_69, RigPreset::Tweed57_1x12}) {
+                   RigPreset::BritEL34_69, RigPreset::Tweed57_1x12, RigPreset::Blackface65_1x10}) {
         const double on = chordDb(p, true), off = chordDb(p, false);
         std::ostringstream lm;
         lm << "amp " << int(p) << ": match on " << on << " dBFS (ref " << reference << "), off " << off

@@ -341,7 +341,7 @@ void testNeutralNamesKeepSavedState() {
     const juce::StringArray marks{"Fender", "Marshall", "Vox", "VOX", "Bassman", "Deluxe", "JCM", "JTM", "AC30", // trademark-check: allow
                                   "Bluesbreaker", "TS9", "Screamer", "SD1", "SD-1", "Fuzz Face", "FuzzFace", // trademark-check: allow
                                   "Rangemaster", "Greenback", "Vintage30", "Celestion", "Jensen", "Accutronics", "AKG", // trademark-check: allow
-                                  "MXR", "Distortion+", "ProCo", "RAT", "Klon", "Centaur", "Boss", "DS-1", "DS1", "Muff", "Electro-Harmonix"}; // trademark-check: allow
+                                  "MXR", "Distortion+", "ProCo", "RAT", "Klon", "Centaur", "Boss", "DS-1", "DS1", "Tone Bender", "Sola", "Muff", "Electro-Harmonix"}; // trademark-check: allow
     juce::String visible;
     for (auto* p : processor->getParameters()) {
         visible << p->getName(256) << "\n";
@@ -680,6 +680,14 @@ void testContextualLabelsAndStyling() {
                  !editor->getPedalToneSlider().isVisible(),
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
+    // Brit Fuzz MkII: ATTACK / - / LEVEL, two original knobs only
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::BritFuzzMk2));
+    reportResult("Brit Fuzz MkII Contextual Labels and two knobs",
+                 editor->getDriveKnobLabel() == "ATTACK" &&
+                 editor->getLevelKnobLabel() == "LEVEL" &&
+                 !editor->getPedalToneSlider().isVisible(),
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
     // Sustain Fuzz: SUSTAIN / TONE / VOLUME
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::SustainFuzz));
     reportResult("Sustain Fuzz Contextual Labels",
@@ -885,7 +893,7 @@ void testAmpChangeKeepsPedal() {
     };
     using RP = dsp::circuits::RigPreset;
     for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62, RP::ClassA15EF86,
-                     RP::BritEL34_69, RP::Tweed57_1x12}) {
+                     RP::BritEL34_69, RP::Tweed57_1x12, RP::Blackface65_1x10}) {
         set("gain", 0.11f);
         set("rig_preset", static_cast<float>(amp));
         step(); step();

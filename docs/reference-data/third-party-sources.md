@@ -41,13 +41,17 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `tweed-1x8/5f1-schematic.png` | https://robrobinette.com/images/Guitar/HowAmpsWork/5F1_Schematic_Fender.png (factory drawing "Model 5F1") | 203078 | `4834837e1d051e6cfefcc9cbe728168c6f8c2292a994987db1abb7fd9653ce6b` |
 | `tweed-1x8/1750C.pdf` | https://www.hammfg.com/files/parts/pdf/1750C.pdf | 832793 | `0b746ca926ba47aa5b82a00faa2bf93660784341757e5d95ce85e77009fa990c` |
 | `class-a15/oa31.jpg` (JMI OA/031, 29-4-60) | https://www.voxac30.org.uk/images/schematics/closeups/oa31.jpg | 11287130 | `9669bbe172ca2c9d3ce9fc907cee2bc453bee817b3d13050c94eab623db1763c` |
+| `blackface-1x10-cabinet/c10r.html` | https://www.jensentone.com/vintage-ceramic/c10r | 68267 | `94157ec2cd1b8c30f8ae45314b150bf2a63c218417039151f77f9d9d7d73e347` |
+| `blackface-1x10-cabinet/c10r-chart.html` | https://www.jensentone.com/frequency-response-chart/14/0 | 40293 | `bb866fa2c16b4d34e4c943dbb870aa694f44854f2bf2c196b546f1e3e6234db0` |
 | `tweed-5e3/5e3-schematic-annotated.gif` | https://robrobinette.com/images/Guitar/5E3P_Build/5E3_Schematic_Annotated.gif (factory 5E3 drawing, annotated) | 184985 | `67e56603b7ce3293721fa60c99aadf717b0505e7be4b0f749f86e57d9a1e7f79` |
+| `blackface-1x10/aa1164-schematic-annotated.png` | https://robrobinette.com/images/Guitar/AA1164/AA1164_Princeton_Reverb_Annotated_Schematic.png (factory AA1164 drawing, annotated; not stored in the repository) | 922070 | `989951beb50022ba7e75be2227937752e5d81e1d71b819c645b2966794c53099` |
 | `tweed-5e3/1750E.pdf` | https://www.hammfg.com/files/parts/pdf/1750E.pdf | 791752 | `d692e5f0e98224fa3c82c93e35f72c131996ef26d0ac980ad356a2a194e03512` |
 | `ef86-philips/EF86.pdf` | https://frank.pocnet.net/sheets/030/e/EF86.pdf | 325248 | `592ad4ce9298e12412813114dc69aae1aff768c1a907ca38b310ed3afd07c705` |
 | `ez81-philips/EZ81.pdf` | https://frank.pocnet.net/sheets/030/e/EZ81.pdf | 652247 | `5bbb887c98ea58ecc2e8f5c77256d10d606456438bd01209b6b59454d4112711` |
 | `brit-el34/1959u.gif` (Unicord 70-6-11, July 70) | https://www.drtube.com/schematics/marshall/1959u.gif | 83690 | `a38f7e6fe68e87ff7f1f5c043cd9aa301a6afb106dc6de3e835992f95b57964b` |
 | `brit-el34/1987u.gif` (Unicord 70-19-11, July 70) | https://www.drtube.com/schematics/marshall/1987u.gif | 76363 | `b31b70c9e9e572d312bb696102ee83c139c6cca76d6b7ebfe85ffa13d5a7444a` |
 | `orange-dist/dual-opamp-drawing.png` | https://thermionic-studios.com/wiki/images/5/50/Boss_DS-1Schematic2.png (netlist of the Orange Dist 1) | 536689 | `3ca9f56ba901d6b924a24070bf9f90c12cf8045ff64342f0a7eec513b7b73c2f` |
+| `brit-fuzz-mk2/mkIIschematic.gif` | https://fuzzcentral.ssguitar.com/mkII/mkIIschematic.gif (netlist of the Brit Fuzz MkII) | 6569 | `bebe0ab7753a9040dadb0da208285b6147e58e1e260d48cd8ec79c438b46839f` |
 | `sustain-fuzz/big-muff-pi-v3-circuit-stages.png` | https://electrosmash.com/posts/big-muff-pi-analysis/images/big-muff-pi-v3-circuit-stages.png (netlist of the Sustain Fuzz '77) | 234373 | `8b01ada743fada0e1e585433b63ab8430c802081fd5458d64682a7833baab053` |
 | `sustain-fuzz/KR_1973_V2_Big_Muff_FS36999_schem.jpg` | https://www.bigmuffpage.com/images/schematics/KR_1973_V2_Big_Muff_FS36999_schem.jpg (values of the Sustain Fuzz '73) | 104727 | `b0c01980a80ddd506f0da28222a5566d3c5010a9fdf697aea03ca926468cbea9` |
 

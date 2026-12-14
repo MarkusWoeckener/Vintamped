@@ -38,7 +38,8 @@ MARKS = [
     'topboost', 'top_boost', 'ibanez', 'tubescreamer', 'tube_screamer', 'screamer', 'ts9', 'ts808', 'boss',
     'sd1', 'superoverdrive', 'dallas', 'arbiter', 'fuzzface', 'fuzz_face', 'rangemaster', 'celestion',
     'greenback', 'vintage30', 'jensen', 'accutronics', 'tungsol', 'tung_sol', 'mullard', 'hammond',
-    'ge12a', 'hiwatt', 'mesaboogie', 'klon', 'ampeg', 'guitarrig', 'guitar_rig', 'champ', 'mxr', 'dunlop', 'proco', 'centaur', 'ds1', 'muff', 'electroharmonix', 'electro_harmonix', 'ehx',
+    'ge12a', 'princeton', 'twinreverb', 'twin_reverb', 'hiwatt', 'mesaboogie', 'klon', 'ampeg', 'guitarrig', 'guitar_rig', 'champ', 'mxr', 'dunlop', 'proco', 'centaur', 'ds1',
+    'tonebender', 'tone_bender', 'solasound', 'sola_sound', 'muff', 'electroharmonix', 'electro_harmonix', 'ehx',
 ]
 MARK_RE = re.compile('|'.join(MARKS), re.I)
 # Parameter IDs from before the rename. They are stored in hosts' projects and

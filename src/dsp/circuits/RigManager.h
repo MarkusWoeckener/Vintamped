@@ -12,6 +12,7 @@
 #include "dsp/circuits/pedals/BlackOpDist.h"
 #include "dsp/circuits/pedals/GoldTransparentOD.h"
 #include "dsp/circuits/pedals/OrangeDist.h"
+#include "dsp/circuits/pedals/BritFuzzMk2.h"
 #include "dsp/circuits/pedals/SustainFuzz.h"
 
 #include "dsp/circuits/preamps/BritKT66Preamp.h"
@@ -26,6 +27,7 @@
 #include "dsp/circuits/AB763Amplifier.h"
 #include "dsp/circuits/Tweed1x8Amplifier.h"
 #include "dsp/circuits/Tweed5E3Amplifier.h"
+#include "dsp/circuits/Blackface1x10Amplifier.h"
 #include "dsp/circuits/poweramps/Poweramp6V6.h"
 #include "dsp/circuits/poweramps/PowerampEL34.h"
 #include "dsp/circuits/poweramps/PowerampEL34_2204.h"
@@ -163,6 +165,10 @@ public:
     bool isCompleteTweed5E3()const noexcept {return preampType_==PreampType::Tweed5E3;}
     const Tweed5E3Amplifier& getTweed5E3Amplifier()const noexcept{return tweed5E3Amplifier_;}
     Tweed5E3Amplifier& getTweed5E3AmplifierMutable()noexcept{return tweed5E3Amplifier_;}
+    // The 1x10 combo (AA1164): preamp, reverb, tremolo, PI, output stage and supply are one circuit.
+    bool isCompleteBlackface1x10()const noexcept {return preampType_==PreampType::Blackface1x10;}
+    const Blackface1x10Amplifier& getBlackface1x10Amplifier()const noexcept{return blackface1x10Amplifier_;}
+    Blackface1x10Amplifier& getBlackface1x10AmplifierMutable()noexcept{return blackface1x10Amplifier_;}
 
     [[nodiscard]] inline float getCouplingB0() const noexcept { return couplingB0_; }
     [[nodiscard]] inline float reviewCouplingB0() const noexcept { return getCouplingB0(); }
@@ -194,6 +200,7 @@ public:
         pedalBlackOpDist_.prepare(ampRate);
         pedalGoldOD_.prepare(ampRate);
         pedalOrangeDist_.prepare(ampRate);
+        pedalBritFuzzMk2_.prepare(ampRate);
         pedalSustainFuzz_.prepare(ampRate);
 
         // 2. Preamps
@@ -210,6 +217,7 @@ public:
         ab763Amplifier_.prepare(ampRate);
         tweed1x8Amplifier_.prepare(ampRate);
         tweed5E3Amplifier_.prepare(ampRate);
+        blackface1x10Amplifier_.prepare(ampRate);
         poweramp6V6_.prepare(ampRate);
         powerampEL34_.prepare(ampRate);
         powerampEL34_2204_.prepare(ampRate);
@@ -277,6 +285,7 @@ public:
         pedalBlackOpDist_.reset();
         pedalGoldOD_.reset();
         pedalOrangeDist_.reset();
+        pedalBritFuzzMk2_.reset();
         pedalSustainFuzz_.reset();
 
         preampBritKT66_.reset();
@@ -292,6 +301,7 @@ public:
         ab763Amplifier_.reset(preampBlackface_);
         tweed1x8Amplifier_.reset();
         tweed5E3Amplifier_.reset();
+        blackface1x10Amplifier_.reset();
         poweramp6V6_.reset();
         powerampEL34_.reset();
         powerampEL34_2204_.reset();
@@ -439,6 +449,8 @@ public:
             case PowerampType::EL34_Brit69: return britEL34Power_.getLoadImpedance();
             // The 5E3 solve returns the speaker terminal voltage (voice coil and back-EMF inside).
             case PowerampType::PushPull6V6_5E3: return 0.f;
+            // The 1x10 solve returns the speaker terminal voltage as well.
+            case PowerampType::PushPull6V6_1x10: return 0.f;
         }
         return 0.40f;
     }
@@ -450,6 +462,7 @@ public:
         targetReverbMix_ = std::clamp(mix, 0.0f, 1.0f);
         smoothedReverbMix_.setCurrentAndTargetValue(targetReverbMix_);
         preampBlackface_.setReverb(targetReverbMix_);
+        blackface1x10Amplifier_.setReverb(targetReverbMix_);
     }
 
     inline void setTargetReverbMix(float mix) noexcept {
@@ -460,6 +473,7 @@ public:
     inline void setReverbMixInstant(float mix) noexcept {
         targetReverbMix_ = std::clamp(mix, 0.0f, 1.0f);
         preampBlackface_.setReverb(targetReverbMix_);
+        blackface1x10Amplifier_.setReverb(targetReverbMix_);
         smoothedReverbMix_.setCurrentAndTargetValue(targetReverbMix_);
     }
 
@@ -531,6 +545,15 @@ public:
                 coneBreakup_.setAmount(0.f);
                 break;
             }
+            case CabType::Blackface1x10: {
+                // Jensen C10R 8 ohm T/S (docs/reference-data/blackface-1x10-cabinet): Re 6.7,
+                // Le 0.53 mH, Bl 6.42, Mms 17.6 g, Rms = 2 pi Fs Mms / Qms (96.6 Hz, 9.0),
+                // Kms = 1 / Cms (154 um/N).
+                speaker_.setParameters({6.7f,.00053f,6.42f,.0176f,1.18691f,6493.5065f,
+                    0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+                coneBreakup_.setAmount(0.f);
+                break;
+            }
             case CabType::BlueAlnico1x12: {
                 // One 15-ohm Alnico driver: the single-driver values behind the
                 // OpenBackAlnico2x12 pair (Re 11.8, Le 0.8 mH, Bl 10, mass/damping/
@@ -557,6 +580,8 @@ public:
                                  static_cast<double>(speaker_.getParameters().Le0));
         tweed5E3Amplifier_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
                                           static_cast<double>(speaker_.getParameters().Le0));
+        blackface1x10Amplifier_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
+                                               static_cast<double>(speaker_.getParameters().Le0));
         generateAndLoadCabinetIR(cab);
     }
 
@@ -604,6 +629,7 @@ public:
             case CabType::Tweed1x8:              return {convolver::driver_data::tweed1x8P8RReferenceDb, 1}; // Jensen P8R
             case CabType::BlueAlnico1x12:     return {99.094033130592209, 1}; // Celestion Blue (AC15)
             case CabType::Tweed1x12:          return {convolver::driver_data::tweed1x12P12RReferenceDb, 1}; // Jensen P12R
+            case CabType::Blackface1x10:      return {convolver::driver_data::blackface1x10C10RReferenceDb, 1}; // Jensen C10R
         }
         return {kAcousticReferenceDb, 1};
     }
@@ -660,7 +686,11 @@ public:
         smoothedGain_.setCurrentAndTargetValue(val);
         applyGain(val);
     }
-    inline void setTremolo(float speed,float intensity,bool enabled) noexcept { preampBritKT66_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); preampClassA30_.setVibTremFootswitch(enabled); }
+    inline void setTremolo(float speed,float intensity,bool enabled) noexcept {
+        preampBritKT66_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); preampClassA30_.setVibTremFootswitch(enabled);
+        // 1x10: SPEED and INTENSITY pots; the VIBRATO pedal (open = running) follows the footswitch.
+        blackface1x10Amplifier_.setSpeed(speed); blackface1x10Amplifier_.setIntensity(intensity); blackface1x10Amplifier_.setVibratoPedal(enabled);
+    }
     /**
      * Class-A 30 channel controls (OS/065): input jack(s) (0 Brilliant, 1 Normal, 2 Vib/Trem,
      * 3 Y into Brilliant + Normal, 4 Y into Brilliant + Vib/Trem), Normal volume VR1,
@@ -682,7 +712,7 @@ public:
     // AB763 Normal channel tone controls (issue #30); the Normal volume shares setNormalVolume().
     inline void setNormalTreble(float val) noexcept { preampBlackface_.setNormalTreble(val); }
     inline void setNormalBass(float val) noexcept { preampBlackface_.setNormalBass(val); }
-    inline void setReverbFootswitch(bool reverbOn) noexcept { preampBlackface_.setReverbFootswitch(reverbOn); }
+    inline void setReverbFootswitch(bool reverbOn) noexcept { preampBlackface_.setReverbFootswitch(reverbOn); blackface1x10Amplifier_.setReverbPedal(reverbOn); }
     inline void setNormalVolume(float val) noexcept { smoothedNormalVolume_.setCurrentAndTargetValue(val); applyNormalVolume(val); }
     inline void setTargetNormalVolume(float val) noexcept { smoothedNormalVolume_.setTargetValue(val); }
     inline void setInputChannel(int channel) noexcept {
@@ -692,6 +722,7 @@ public:
         preampTweed_.setInputChannel(channel); preampBritKT66_.setInputChannel(channel); preampBlackface_.setInputChannel(channel);
         britEL34Preamp_.setInput(channel);
         tweed5E3Amplifier_.setInputJack(channel);
+        blackface1x10Amplifier_.setInputJack(channel>=3 ? 1 : 0);   // INPUT 1 = choice 0, INPUT 2 = choice 3
         updateInputCoupling();
     }
     // Brit Lead preamp supply nodes follow the MODEL switch (2204 / 2203 voltage table).
@@ -793,6 +824,7 @@ public:
             case RigPreset::ClassA15EF86:     return 11.4f;
             case RigPreset::BritEL34_69:      return 1.3f;
             case RigPreset::Tweed57_1x12:     return 15.2f;
+            case RigPreset::Blackface65_1x10: return 16.9f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;
@@ -865,6 +897,10 @@ public:
                 // As the Bassman: high 1M, Y cable 500k, low 68k + 68k (136k). The 68k grid
                 // feed and the V1 grid capacitances are in Tweed5E3Network.
                 return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 0.0f, 200.0e-12f };
+            case PreampType::Blackface1x10:
+                // INPUT 1: 1M; INPUT 2: 68k + 68k (136k). The 68k grid feed and the V1A grid
+                // capacitances are in Blackface1x10Amplifier.
+                return { inputChannel_>=3 ? 136000.0f : 1000000.0f, 0.0f, 200.0e-12f };
         }
         return { 1000000.0f, 34000.0f, 200.0e-12f };
     }
@@ -894,6 +930,8 @@ public:
                 return pedalGoldOD_.getOutputImpedance();
             case PedalType::OrangeDist:
                 return pedalOrangeDist_.getOutputImpedance();
+            case PedalType::BritFuzzMk2:
+                return pedalBritFuzzMk2_.getOutputImpedance();
             case PedalType::SustainFuzz:
                 return pedalSustainFuzz_.getOutputImpedance();
         }
@@ -942,6 +980,8 @@ public:
                 case PedalType::OrangeDist:
                     vPedal = pedalOrangeDist_.processSample(vIn);
                     break;
+                case PedalType::BritFuzzMk2:
+                    vPedal = pedalBritFuzzMk2_.processSample(vIn);
                 case PedalType::SustainFuzz:
                     vPedal = pedalSustainFuzz_.processSample(vIn);
                     break;
@@ -972,6 +1012,9 @@ public:
         }else if(isCompleteTweed5E3()){
             // The jack voltage; jack routing and the 68k dividers are in Tweed5E3Network.
             vPoweramp=tweed5E3Amplifier_.processSample(vGrid,backEMF);
+        }else if(isCompleteBlackface1x10()){
+            // The jack voltage; the jack divider and 68k feed are in Blackface1x10Amplifier.
+            vPoweramp=blackface1x10Amplifier_.processSample(vGrid,backEMF);
         }else{
         // 2. Preamp Stage
         float vPreamp = vGrid;
@@ -1009,6 +1052,8 @@ public:
                 break; // always the complete BritEL34 path (isCompleteBritEL34)
             case PreampType::Tweed5E3:
                 break; // always the complete 1x12 path (isCompleteTweed5E3)
+            case PreampType::Blackface1x10:
+                break; // always the complete 1x10 path (isCompleteBlackface1x10)
         }
 
         // DC Blocker after Preamp Stage
@@ -1054,10 +1099,15 @@ public:
             case PowerampType::EL34_Brit69:
                 // Modular fallback only: the preamp's own supply nodes are not coupled here.
                 vPoweramp = britEL34Power_.processSample(vPreamp, backEMF);
+                break;
             case PowerampType::PushPull6V6_5E3:
                 // Only reachable with another preamp (not a factory rig): its own network
                 // is the whole 5E3, so the jack voltage goes in.
                 vPoweramp = tweed5E3Amplifier_.processSample(vGrid, backEMF);
+                break;
+            case PowerampType::PushPull6V6_1x10:
+                // Same for the 1x10: its network is the whole amplifier.
+                vPoweramp = blackface1x10Amplifier_.processSample(vGrid, backEMF);
                 break;
         }
 
@@ -1160,6 +1210,7 @@ public:
             targetReverbMix_ = smoothedReverbMix_.getCurrentValue();
             // AB763: the REVERB knob is the amp's own 100k reverb pot (issue #32).
             preampBlackface_.setReverb(targetReverbMix_);
+            blackface1x10Amplifier_.setReverb(targetReverbMix_);   // its own 100k REVERB pot
         }
     }
 
@@ -1426,6 +1477,7 @@ public:
     [[nodiscard]] inline pedals::BlackOpDist& getBlackOpDistPedal() noexcept { return pedalBlackOpDist_; }
     [[nodiscard]] inline pedals::GoldTransparentOD& getGoldODPedal() noexcept { return pedalGoldOD_; }
     [[nodiscard]] inline pedals::OrangeDist& getOrangeDistPedal() noexcept { return pedalOrangeDist_; }
+    [[nodiscard]] inline pedals::BritFuzzMk2& getBritFuzzMk2Pedal() noexcept { return pedalBritFuzzMk2_; }
     [[nodiscard]] inline pedals::SustainFuzz& getSustainFuzzPedal() noexcept { return pedalSustainFuzz_; }
 
     // Preamps
@@ -1548,6 +1600,7 @@ private:
     pedals::BlackOpDist pedalBlackOpDist_;
     pedals::GoldTransparentOD pedalGoldOD_;
     pedals::OrangeDist pedalOrangeDist_;
+    pedals::BritFuzzMk2 pedalBritFuzzMk2_;
     pedals::SustainFuzz pedalSustainFuzz_;
 
     // Preamps
@@ -1565,6 +1618,7 @@ private:
     AB763Amplifier ab763Amplifier_;
     Tweed1x8Amplifier tweed1x8Amplifier_;
     Tweed5E3Amplifier tweed5E3Amplifier_;
+    Blackface1x10Amplifier blackface1x10Amplifier_;
     poweramps::Poweramp6V6 poweramp6V6_;
     poweramps::PowerampEL34 powerampEL34_;
     poweramps::PowerampEL34_2204 powerampEL34_2204_;
@@ -1578,13 +1632,13 @@ private:
     size_t openBackAlnicoCabLength_=0;
     std::array<float,convolver::Tweed4x10Cabinet::capacity> tweed4x10CabIR_{};
     size_t tweed4x10CabLength_=0;
-    static constexpr std::array<CabType,7> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8,CabType::BlueAlnico1x12,CabType::Tweed1x12};
-    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,7> driverProxyCabIR_{};
-    std::array<size_t,7> driverProxyCabLength_{};
+    static constexpr std::array<CabType,8> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8,CabType::BlueAlnico1x12,CabType::Tweed1x12,CabType::Blackface1x10};
+    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,8> driverProxyCabIR_{};
+    std::array<size_t,8> driverProxyCabLength_{};
     bool builtinCab_=false;
     // cabAcousticGain per CabType, evaluated once (std::pow is not constexpr).
-    inline static const std::array<float, 9> cabGain_ = [] {
-        std::array<float, 9> g{};
+    inline static const std::array<float, 10> cabGain_ = [] {
+        std::array<float, 10> g{};
         for (std::size_t i = 0; i < g.size(); ++i) g[i] = cabAcousticGain(static_cast<CabType>(i));
         return g;
     }();
@@ -1603,6 +1657,14 @@ private:
     // amp: its return above the idle level (input-referred like the pickup, 1.0 = 0.35 V) keeps
     // the gate open while the tail rings, unless the reverb pedal grounds the recovery grid.
     [[nodiscard]] inline float springTailLevel() const noexcept {
+        if (preampType_ == PreampType::Blackface1x10) {
+            // Same tank and send circuit as the AB763 (ReverbDriverTank); a closed pedal
+            // grounds the recovery grid, which getTankOutput() already reflects.
+            if (blackface1x10Amplifier_.getReverb() <= 0.0) return 0.0f;
+            constexpr float kIdleReturn1x10 = 2.0e-4f;
+            const float v = static_cast<float>(std::abs(blackface1x10Amplifier_.getTankOutput())) - kIdleReturn1x10;
+            return v > 0.0f ? v * (1.0f / 0.35f) : 0.0f;
+        }
         if (preampType_ != PreampType::BlackfaceAB763 || !preampBlackface_.getReverbFootswitch() ||
             preampBlackface_.getReverb() <= 0.0f) return 0.0f;
         // 0.2 mV: above the idle return (supply ripple through V3/TR4, ~20-45 uV), so the gate
@@ -1628,6 +1690,7 @@ private:
         return p == PedalType::RoundFuzzGe || p == PedalType::YellowAsymOD || p == PedalType::GreenOD9 ||
                p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist ||
                p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
+               p == PedalType::BritFuzzMk2;
                p == PedalType::SustainFuzz;
     }
 
@@ -1655,6 +1718,7 @@ private:
         pedalBlackOpDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalGoldOD_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalOrangeDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedalBritFuzzMk2_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
         pedalSustainFuzz_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
 
         if (internallyLoadedPedal) {
@@ -1747,6 +1811,7 @@ private:
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setDistortion(val); break;
             case PedalType::GoldTransparentOD: pedalGoldOD_.setGain(val); break;
             case PedalType::OrangeDist:    pedalOrangeDist_.setDist(val); break;
+            case PedalType::BritFuzzMk2:   pedalBritFuzzMk2_.setAttack(val); break;
             case PedalType::SustainFuzz:   pedalSustainFuzz_.setSustain(val); break;
         }
         updateInputCoupling();
@@ -1778,6 +1843,7 @@ private:
             case PedalType::BlackOpDist:   pedalBlackOpDist_.setVolume(val); break;
             case PedalType::GoldTransparentOD: pedalGoldOD_.setOutput(val); break;
             case PedalType::OrangeDist:    pedalOrangeDist_.setLevel(val); break;
+            case PedalType::BritFuzzMk2:   pedalBritFuzzMk2_.setLevel(val); break;
             case PedalType::SustainFuzz:   pedalSustainFuzz_.setVolume(val); break;
         }
         updateInputCoupling();
@@ -1796,6 +1862,7 @@ private:
             case PreampType::ClassA15EF86:        classA15_.setVolume(val); break; // VR1
             case PreampType::BritEL34:         britEL34Preamp_.setLoudness1(val); break; // High Treble
             case PreampType::Tweed5E3:            tweed5E3Amplifier_.setBrightVolume(val); break; // Bright volume
+            case PreampType::Blackface1x10:       blackface1x10Amplifier_.setVolume(val); break;   // VOLUME
         }
     }
 
@@ -1810,6 +1877,7 @@ private:
             case PreampType::ClassA15EF86:        break; // no Bass control on the Normal channel
             case PreampType::BritEL34:         britEL34Preamp_.setBass(val); break;
             case PreampType::Tweed5E3:            break; // one Tone control only
+            case PreampType::Blackface1x10:       blackface1x10Amplifier_.setBass(val); break;
         }
     }
 
@@ -1826,6 +1894,7 @@ private:
             case PreampType::ClassA15EF86:        classA15_.setCut(val); break;
             case PreampType::BritEL34:         britEL34Preamp_.setMiddle(val); break;
             case PreampType::Tweed5E3:            break;
+            case PreampType::Blackface1x10:       break; // fixed 6.8k mid resistor
         }
     }
 
@@ -1840,6 +1909,7 @@ private:
             case PreampType::ClassA15EF86:        break; // no Treble control on the Normal channel
             case PreampType::BritEL34:         britEL34Preamp_.setTreble(val); break;
             case PreampType::Tweed5E3:            tweed5E3Amplifier_.setTone(val); break; // TONE
+            case PreampType::Blackface1x10:       blackface1x10Amplifier_.setTreble(val); break;
         }
     }
 
@@ -1858,6 +1928,7 @@ private:
             case PowerampType::EL84_15W_ClassA15: break; // no presence control
             case PowerampType::EL34_Brit69: britEL34Power_.setPresence(val); break;
             case PowerampType::PushPull6V6_5E3: break;
+            case PowerampType::PushPull6V6_1x10: break;
         }
     }
 
@@ -1872,7 +1943,7 @@ private:
             preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::ClassA30ToneUnit ||
             preampType_ == PreampType::Tweed5F1 ||
             preampType_ == PreampType::ClassA15EF86 || preampType_ == PreampType::BritEL34 ||
-            preampType_ == PreampType::Tweed5E3)
+            preampType_ == PreampType::Tweed5E3 || preampType_ == PreampType::Blackface1x10)
             val = 1.0f; // No original master pot.
         if (preampType_ == PreampType::BritLead) {
             preampBritLead_.setMasterVolume(val);
@@ -1896,6 +1967,7 @@ private:
                 case PowerampType::EL84_15W_ClassA15: break; // no master in the original
                 case PowerampType::EL34_Brit69: break;        // no master in the original
                 case PowerampType::PushPull6V6_5E3: break;
+                case PowerampType::PushPull6V6_1x10: break;
             }
         }
     }
