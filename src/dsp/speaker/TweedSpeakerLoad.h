@@ -30,7 +30,7 @@ public:
         dt_=next;thermalDecay_=std::exp(-dt_/std::max(double(params_.tauTh),1.0e-6));updateCache();
     }
     void reset() noexcept {
-        i_=v_=x_=temperature_=voltage_=0.0;
+        i_=v_=x_=temperature_=voltage_=0.0;acousticCorrection_=magnetTemperature_=0.0;
         trialI_=trialV_=trialX_=trialVoltage_=0.0;
         trialPort_={}; converged_=true; hasTrial_=false; iterations_=0;
         residual_=0.0; updateCache();
@@ -48,7 +48,7 @@ public:
             const double ni=cachedI0_+cachedIU_*terminalVoltage;
             const double nv=cachedV0_+cachedVU_*terminalVoltage;
             const double rhs1=cachedRhs10_+.5*(terminalVoltage+voltage_);
-            residual_=std::max(std::abs(cachedA_*ni+cachedB_*nv-rhs1),std::abs(-cachedB_*ni+cachedD_*nv-cachedRhs2_));
+            residual_=std::max(std::abs(cachedA_*ni+cachedB1_*nv-rhs1),std::abs(-cachedB_*ni+cachedD_*nv-cachedRhs2_));
             converged_=std::isfinite(residual_)&&residual_<1e-9;iterations_=1;
             return finishTrial(ni,nv,cachedConductance_);
         }
@@ -84,10 +84,22 @@ public:
         if(!hasTrial_)return;
         const double re=params_.Re0*(1.0+params_.alphaCu*temperature_);
         const double im=0.5*(i_+trialI_);
-        temperature_=thermalDecay_*temperature_+(1.0-thermalDecay_)*params_.Rth*re*im*im;
+        if(params_.curves!=nullptr){
+            acousticCorrection_=curvesCorrection(re);
+            // Two-node thermal network per coil: coil -> motor -> ambient (forward Euler; tau >> dt).
+            const double rv=std::max(double(params_.Rth),1e-6),cv=params_.tauTh/rv;
+            const double toMagnet=(temperature_-magnetTemperature_)/rv;
+            temperature_=std::max(0.0,temperature_+dt_*(re*im*im-toMagnet)/cv);
+            if(params_.RthMagnet>0.0f){
+                const double cm=params_.tauMagnet/params_.RthMagnet;
+                magnetTemperature_=std::max(0.0,magnetTemperature_+dt_*(toMagnet-magnetTemperature_/params_.RthMagnet)/cm);
+            }
+        }else{
+            temperature_=thermalDecay_*temperature_+(1.0-thermalDecay_)*params_.Rth*re*im*im;
+        }
         i_=trialI_;v_=trialV_;x_=trialX_;voltage_=trialVoltage_;
         hasTrial_=false;
-        if(params_.alphaCu!=0.0f)updateLinearCoefficients();
+        if(params_.alphaCu!=0.0f||params_.curves!=nullptr)updateLinearCoefficients();
         updateLinearHistory();
     }
     struct TrialState {
@@ -108,6 +120,10 @@ public:
     }
     [[nodiscard]] double getCurrent() const noexcept { return 4.0*i_; }
     [[nodiscard]] double getBackEMF() const noexcept { return bl(x_)*v_; }
+    /// Linear-equivalent drive voltage minus terminal voltage of the last committed step [V]
+    /// (0 without simulated curves): terminal voltage + this drives the linear cabinet response.
+    [[nodiscard]] double getAcousticCorrection() const noexcept { return acousticCorrection_; }
+    [[nodiscard]] double getMagnetTemp() const noexcept { return magnetTemperature_; }
     [[nodiscard]] double getDisplacement() const noexcept { return x_; }
     [[nodiscard]] double getVelocity() const noexcept { return v_; }
     [[nodiscard]] double getVoiceCoilTemp() const noexcept { return temperature_; }
@@ -132,31 +148,69 @@ public:
 
 private:
     void updateLinearCoefficients() noexcept {
-        linear_=params_.betaBl==0&&params_.betaKms==0&&params_.gammaKms==0&&params_.betaLe==0;
+        const bool curves=params_.curves!=nullptr;
+        linear_=curves||(params_.betaBl==0&&params_.betaKms==0&&params_.gammaKms==0&&params_.betaLe==0);
         if(!linear_)return;
         const double re=params_.Re0*(1.0+params_.alphaCu*temperature_);
-        cachedA_=params_.Le0/dt_+.5*re;cachedB_=.5*params_.Bl0;
-        cachedD_=params_.Mms/dt_+.5*params_.Rms+.25*dt_*params_.Kms0;
-        cachedInvDet_=1.0/(cachedA_*cachedD_+cachedB_*cachedB_);
-        cachedRhs1A_=params_.Le0/dt_-.5*re;
-        cachedRhs2D_=params_.Mms/dt_-.5*params_.Rms-.25*dt_*params_.Kms0;
+        // With simulated curves (#116) the step is linearised at the committed excursion: Bl, Le, dLe/dx
+        // and the spring's tangent stiffness are frozen over one sample (at the 4x/8x solver rate the coil
+        // moves a few micrometres per step), so the trial solve stays closed-form.
+        double le=params_.Le0,bl=params_.Bl0,dle=0.0,kt=params_.Kms0;
+        springForce_=params_.Kms0*x_;reluctance_=0.0;
+        if(curves){
+            const auto& c=*params_.curves;const float xf=float(x_);
+            const auto b=c.blAt(xf);const auto k=c.kmsAt(xf);const auto l=c.leAt(xf);
+            bl=params_.Bl0*std::max(0.05,double(b.f));
+            le=params_.Le0*std::max(0.2,double(l.f));dle=l.f>0.2f?params_.Le0*double(l.df):0.0;
+            const double kLin=params_.Kms0-params_.kmsSuspension;
+            springForce_=(kLin+params_.kmsSuspension*double(k.f))*x_;
+            kt=kLin+params_.kmsSuspension*(double(k.f)+double(k.df)*x_);
+            reluctance_=0.5*dle*i_*i_;
+        }
+        frozenLe_=le;frozenBl_=bl;frozenDle_=dle;
+        cachedA_=le/dt_+.5*re;cachedB_=.5*bl;cachedB1_=.5*(bl+dle*i_);
+        cachedD_=params_.Mms/dt_+.5*params_.Rms+.25*dt_*kt;
+        cachedInvDet_=1.0/(cachedA_*cachedD_+cachedB1_*cachedB_);
+        cachedRhs1A_=le/dt_-.5*re;
+        cachedRhs2D_=params_.Mms/dt_-.5*params_.Rms-.25*dt_*kt;
         cachedIU_=.5*cachedD_*cachedInvDet_;
         cachedVU_=.5*cachedB_*cachedInvDet_;
         cachedConductance_=2.0*cachedD_*cachedInvDet_;
     }
     void updateLinearHistory() noexcept {
         if(!linear_)return;
-        cachedRhs10_=cachedRhs1A_*i_-cachedB_*v_;
-        cachedRhs2_=cachedB_*i_+cachedRhs2D_*v_-params_.Kms0*x_;
+        if(params_.curves==nullptr){springForce_=params_.Kms0*x_;reluctance_=0.0;}
+        cachedRhs10_=cachedRhs1A_*i_-cachedB1_*v_;
+        cachedRhs2_=cachedB_*i_+cachedRhs2D_*v_-springForce_+reluctance_;
         const double rh=cachedRhs10_+.5*voltage_;
-        cachedI0_=(cachedD_*rh-cachedB_*cachedRhs2_)*cachedInvDet_;
+        cachedI0_=(cachedD_*rh-cachedB1_*cachedRhs2_)*cachedInvDet_;
         cachedV0_=(cachedA_*cachedRhs2_+cachedB_*rh)*cachedInvDet_;
+    }
+    // Linear-equivalent drive correction of the committed step (see KlippelModel::getAcousticDrive):
+    // u_lin - u on the trapezoidal midpoint, so it vanishes for the linear driver at rest temperature.
+    [[nodiscard]] double curvesCorrection(double re) const noexcept {
+        const double im=0.5*(i_+trialI_),vm=0.5*(v_+trialV_),didt=(trialI_-i_)/dt_;
+        const double uModel=re*im+frozenLe_*didt+(frozenBl_+frozenDle_*i_)*vm;
+        const auto& c=*params_.curves;
+        const double k0=params_.kmsSuspension,kLin=params_.Kms0-k0;
+        auto force=[&](double i,double x){
+            const float xf=float(x);
+            const double b=params_.Bl0*std::max(0.05,double(c.blAt(xf).f));
+            const auto l=c.leAt(xf);const double dl=l.f>0.2f?params_.Le0*double(l.df):0.0;
+            const double ks=(kLin+k0*double(c.kmsAt(xf).f))*x;
+            return b*i+0.5*dl*i*i-(ks-params_.Kms0*x);
+        };
+        const double f0=force(i_,x_),f1=force(trialI_,trialX_);
+        const double uLin=(params_.Re0*0.5*(f0+f1)+params_.Le0*(f1-f0)/dt_)/params_.Bl0+params_.Bl0*vm;
+        return uLin-uModel;
     }
     void updateCache() noexcept {
         updateLinearCoefficients();
         updateLinearHistory();
     }
     bool linear_=false;
+    double springForce_=0,reluctance_=0,frozenLe_=0,frozenBl_=0,frozenDle_=0,cachedB1_=0;
+    double acousticCorrection_=0,magnetTemperature_=0;
     double cachedA_=0,cachedB_=0,cachedD_=0,cachedInvDet_=0,cachedRhs1A_=0,cachedRhs2D_=0,cachedRhs10_=0,cachedRhs2_=0,cachedI0_=0,cachedIU_=0,cachedV0_=0,cachedVU_=0,cachedConductance_=0;
     [[nodiscard]] Port finishTrial(double ni,double nv,double conductance)noexcept {
         trialI_=ni;trialV_=nv;trialX_=x_+0.5*dt_*(v_+nv);
@@ -171,6 +225,7 @@ private:
         return 1.0-params_.betaLe*x>0.2?-double(params_.Le0)*params_.betaLe:0.0;
     }
     [[nodiscard]] double bl(double x) const noexcept {
+        if(params_.curves!=nullptr)return params_.Bl0*std::max(0.05,double(params_.curves->blAt(float(x)).f));
         return params_.Bl0*std::max(0.1,1.0-params_.betaBl*x*x);
     }
     [[nodiscard]] double blDerivative(double x) const noexcept {

@@ -1,0 +1,21 @@
+{
+ "_note": "Motor geometry for motor_nl.py, mm. Sources: ../params/jensen-drivers.md, ../params/celestion-drivers.md, ../recherche-phase0.md (C12N drawing: magnet OD 134, 30 mm stack, 8 mm plate, 38 mm coil, 10 mm winding; gap 1.5 mm radial total from the 1.15 T check). Published (P): top plate / gap height, winding height, coil diameter, magnet mass. Estimated (E): pole and plate radii (coil radius -/+ 0.75 mm, 1.5 mm total gap as identified on the C12N), plate/wall thicknesses, alnico slug size (from magnet mass), return wall position (axisymmetric stand-in for the U-yoke). G12H is the validation motor (Klippel LSI curve, g12h_klippel_reference.json), not used in the plugin.",
+ "C12N": {"type": "ferrite", "back_plate": 7, "magnet_h": 15, "magnet_od": 134, "magnet_mass_g": 810, "top_plate": 8,
+          "coil_r": 19.25, "pole_r": 18.5, "plate_id_r": 20.0, "winding": 10, "B_spec": 1.15, "Br": 0.40},
+ "C10R": {"type": "ferrite", "back_plate": 5, "magnet_h": 12, "magnet_od": 86, "magnet_id": 40, "top_plate": 6,
+          "coil_r": 12.5, "pole_r": 11.75, "plate_id_r": 13.25, "winding": 8, "B_spec": 1.0, "Br": 0.40},
+ "G12M": {"type": "ferrite", "back_plate": 8, "magnet_h": 23, "magnet_od": 145, "magnet_mass_g": 990, "top_plate": 8,
+          "coil_r": 22.25, "pole_r": 21.5, "plate_id_r": 23.0, "winding": 9.4, "B_spec": 1.1, "Br": 0.40},
+ "V30":  {"type": "ferrite", "back_plate": 8, "magnet_h": 22, "magnet_od": 156, "magnet_id": 88, "top_plate": 8,
+          "coil_r": 22.25, "pole_r": 21.5, "plate_id_r": 23.0, "winding": 9.4, "B_spec": 1.2, "Br": 0.40},
+ "G12H": {"type": "ferrite", "back_plate": 8, "magnet_h": 22, "magnet_od": 168, "magnet_mass_g": 1420, "top_plate": 8,
+          "coil_r": 22.25, "pole_r": 21.5, "plate_id_r": 23.0, "winding": 9.4, "Br": 0.40},
+ "P8R":  {"type": "alnico", "bottom_plate": 5, "slug_r": 15, "slug_h": 38, "pole_piece_h": 6.5, "top_plate": 6,
+          "outer_r": 35, "wall_t": 4, "coil_r": 12.5, "pole_r": 11.75, "plate_id_r": 13.25, "winding": 4, "B_spec": 0.96},
+ "P12R": {"type": "alnico", "bottom_plate": 5, "slug_r": 15, "slug_h": 38, "pole_piece_h": 6.5, "top_plate": 6,
+          "outer_r": 35, "wall_t": 4, "coil_r": 12.5, "pole_r": 11.75, "plate_id_r": 13.25, "winding": 8, "B_spec": 0.96},
+ "P10Q": {"type": "alnico", "bottom_plate": 5, "slug_r": 17.5, "slug_h": 43, "pole_piece_h": 6.5, "top_plate": 6,
+          "outer_r": 36, "wall_t": 4, "coil_r": 16, "pole_r": 15.25, "plate_id_r": 16.75, "winding": 8, "B_spec": 1.05},
+ "Blue": {"type": "alnico", "bottom_plate": 6, "slug_r": 24, "slug_h": 40, "pole_piece_h": 9, "top_plate": 8,
+          "outer_r": 64, "wall_t": 4, "coil_r": 22.25, "pole_r": 21.5, "plate_id_r": 23.0, "winding": 9.4, "B_spec": 1.1}
+}

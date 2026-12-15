@@ -456,7 +456,8 @@ licensed IRs (`docs/simulated-cabinets.md`): Jensen P10Q (Tweed 4x10), P8R (Twee
 and Vintage 30 (Brit 60W 4x12, closed). Each cabinet has three microphone positions (MIC POSITION):
 Close (2.5 cm in front, 4 cm off axis at the dust cap edge, default), Close Axis (dust cap centre)
 and Room 1 m (on axis). The IRs are mono, 48 kHz, resampled to the host rate in `prepare`. The
-output stage sees the speaker load of the same simulation (the drivers as wired, linear T/S).
+output stage sees the speaker load of the same simulation (the drivers as wired, with Bl(x), Kms(x),
+Le(x) and voice-coil heating; `simulated-cabinets.md`).
 
 Output level: the line output follows the radiated power, not the speaker voltage:
 level ~ U / sqrt(Z_load) * 10^((S_1kHz + 10 lg N) / 20) with the 1 kHz sensitivity of the

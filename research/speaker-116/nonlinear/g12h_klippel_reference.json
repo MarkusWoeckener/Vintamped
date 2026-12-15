@@ -1,0 +1,8 @@
+{
+ "_source": "Voice Coil Test Bench, Celestion G12H(55) Heritage 16 ohm, V. Dickason, Voice Coil Feb 2015 (audioXpress 2016-02-17), Klippel LSI Figures 5, 7, 9; values read off the published plots (+-2 % of full scale). x > 0 = coil out.",
+ "x_mm":   [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5],
+ "Bl_NA":  [8.8, 10.3, 12.2, 14.0, 15.7, 17.1, 18.0, 18.1, 17.3, 15.6, 13.1],
+ "Kms_Nmm":[12.1, 9.2, 7.0, 5.5, 4.65, 4.35, 4.4, 4.75, 5.4, 6.3, 7.5],
+ "Le_mH_approx": {"-5": 1.04, "-1": 1.29, "5": 0.89},
+ "text": {"XBl_82pct_mm": 2.0, "XC_75pct_mm": 2.3, "Bl_offset_coil_out_mm": 1.6, "Kms_offset_mm": 0.34, "Xmax_physical_mm": 0.7, "Le_swing_at_Xmax_mH": 0.04, "top_plate_mm": 8, "back_plate_mm": 8, "magnet_d_mm": 168, "coil_d_in": 1.75, "former": "aluminium", "spider": "4.5 in elevated cloth", "cone": "one-piece ribbed paper, twin roll edge"}
+}
