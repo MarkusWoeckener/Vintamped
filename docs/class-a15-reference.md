@@ -89,5 +89,6 @@ No negative feedback, as on the drawing. Output power at 5 % THD into 15 R: 17 W
 
 ### Cabinet
 
-Factory cabinet "Brit Alnico 1x12": one Celestion Blue (15 R), the same driver curve proxy as
-the Brit Alnico 2x12 (`reference-data/blue-alnico-cabinet/`), single-driver voice-coil values.
+Factory cabinet "Brit Alnico 1x12": one Celestion Blue (15 R) in the simulated open-back 1x12
+(see `simulated-cabinets.md`); the output stage sees the single-driver load of the same
+simulation.

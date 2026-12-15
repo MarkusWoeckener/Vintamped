@@ -202,6 +202,7 @@ private:
     ComboBoxControl rigPresetBox_;
     ComboBoxControl pedalTypeBox_;
     ComboBoxControl cabTypeBox_;
+    ComboBoxControl cabMicBox_;
 
     // Pedal Controls
     KnobControl pedalDriveKnob_;

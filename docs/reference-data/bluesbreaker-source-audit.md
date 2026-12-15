@@ -41,13 +41,9 @@ The response is a proxy from manufacturer data:
   https://celestion.com/wp-content/uploads/2019/09/T4427-Celestion-Blue-copy.jpg (grid
   20 Hz x69, 20 kHz x829, 110 dB y30, 50 dB y331; median red-curve pixel in a five-pixel
   column window). The modern 8 ohm curve shape stands in for the 15 ohm T652.
-- Open-back cancellation: first-order dipole high-pass f/sqrt(f^2 + 100^2) with an
-  engineering estimate of 100 Hz. No sealed-box air stiffness.
-- Minimum phase at the host rate, 21.33 ms impulse, 2.67 ms cosine taper, unity at 1 kHz.
-  No microphone model, stereo delay or room.
+- The cabinet itself (open back, two drivers, microphone positions) is simulated
+  (`../simulated-cabinets.md`); the curve is a reference only.
 - Output level: Celestion Blue 1 kHz sensitivity (99.09 dB), two drivers
   (`RigManager::cabAcoustics`).
-- Electrical load of the two parallel drivers, symmetry-reduced: Re 5.9 ohm, Mms 44 g,
-  Kms 9770.9 N/m (Fs 75 Hz), Rms 2.6 kg/s, Bl 14.14, Le 0.4 mH. Re and Fs from the source
-  above; the other values are nominal. The speaker back-EMF stays active; cone breakup is
-  linear.
+- Electrical load: the two parallel 15 ohm drivers of the same simulation
+  (`SimCabinet::load`, Re 5.9 ohm for the pair).

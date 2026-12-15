@@ -103,5 +103,5 @@ control list.
 ## Cabinet
 
 The drawing only notes "same as SK20" for the speaker; the original 10" driver is not
-identified. Until it is, the factory cabinet is the "Blackface 1x10" proxy (one Jensen C10R,
-8 ohm, see `blackface-1x10-reference.md`).
+identified. Until it is, the factory cabinet is the simulated "Blackface 1x10" (one Jensen
+C10R, 8 ohm, see `blackface-1x10-reference.md`).

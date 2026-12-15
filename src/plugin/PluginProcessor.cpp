@@ -51,6 +51,7 @@ VintampedAudioProcessor::VintampedAudioProcessor()
     cabBypassParam_ = apvts_.getRawParameterValue("cab_bypass");
     levelMatchParam_ = apvts_.getRawParameterValue("level_match");
     cabTypeParam_ = apvts_.getRawParameterValue("cab_type");
+    cabMicParam_ = apvts_.getRawParameterValue("cab_mic");
     oversamplingParam_ = apvts_.getRawParameterValue("oversampling_enabled");
     reverbMixParam_ = apvts_.getRawParameterValue("reverb_mix");
     brillianceParam_ = apvts_.getRawParameterValue("brilliance");
@@ -138,6 +139,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
         juce::ParameterID{ "cab_type", 1 },
         "Cab Type",
         juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12" },
+        0
+    ));
+
+    // Microphone position of the simulated cabinet (dsp::convolver::SimCabinet)
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "cab_mic", 1 },
+        "Mic Position",
+        juce::StringArray{ "Close", "Close Axis", "Room 1 m" },
         0
     ));
 
@@ -507,6 +516,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
                                    amp(tweedStandbyPlayParam_, plugin_memory::kIdx<ampParamIndex("bassman_standby_play")>)>.5f,
                                    static_cast<int>(std::round(amp(tweedGroundParam_, plugin_memory::kIdx<ampParamIndex("bassman_ground")>))));
         rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
+        rig.setCabMic(static_cast<int>(std::round(cabMicParam_->load(std::memory_order_relaxed))));
         rig.setLevelMatch(levelMatchParam_->load(std::memory_order_relaxed) > 0.5f);
         rig.setTremolo(amp(tremoloSpeedParam_, plugin_memory::kIdx<ampParamIndex("tremolo_speed")>),amp(tremoloIntensityParam_, plugin_memory::kIdx<ampParamIndex("tremolo_intensity")>),amp(tremoloEnabledParam_, plugin_memory::kIdx<ampParamIndex("tremolo_enabled")>)>.5f);
         rig.setTargetNormalVolume(amp(normalVolumeParam_, plugin_memory::kIdx<ampParamIndex("volume_normal")>));

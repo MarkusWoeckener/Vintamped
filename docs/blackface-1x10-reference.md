@@ -102,6 +102,7 @@ functions (REVERB, VIBRATO), as on the original; no middle, presence or master c
 
 ## Cabinet
 
-Factory cabinet "Blackface 1x10": one Jensen C10R, 8 ohm, manufacturer-curve proxy
-(`reference-data/blackface-1x10-cabinet/`); the voice-coil values Re 6.7 ohm, Le 0.53 mH,
-Bl 6.42 Tm, Mms 17.6 g, Cms 154 um/N, Qms 9 load the output stage [J].
+Factory cabinet "Blackface 1x10": one Jensen C10R, 8 ohm, in the simulated open-back 1x10
+cabinet (see `simulated-cabinets.md`). Driver inputs: Jensen data sheet [J] (Re 6.7 ohm,
+Le 0.53 mH, Bl 6.42 Tm, Mms 17.6 g, Cms 154 um/N, Qms 9); the output stage sees the linear
+T/S equivalent of the same simulation. Reference curve: `reference-data/blackface-1x10-cabinet/`.

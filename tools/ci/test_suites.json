@@ -121,18 +121,7 @@
         "name": "brit_kt66_tremolo_tests"
       },
       {
-        "name": "open_back_alnico_cabinet_tests",
-        "args": [
-          "{outdir}"
-        ],
-        "post": [
-          "{python}",
-          "tests/check_open_back_alnico_cabinet_response.py",
-          "{outdir}"
-        ]
-      },
-      {
-        "name": "driver_proxy_cabinet_tests"
+        "name": "sim_cabinet_tests"
       },
       {
         "name": "output_calibration_tests"

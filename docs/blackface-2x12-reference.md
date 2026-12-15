@@ -114,7 +114,7 @@ pedals, as on the original; no presence or master control.
 ## Cabinet
 
 Factory cabinet "Blackface 2x12": two Jensen C12N, 8 ohm each, in parallel on the 4 ohm
-output, manufacturer-curve proxy (`reference-data/deluxe-cabinet/`, the same curve as the
-Blackface 1x12). The output stage sees the two voice coils as one equivalent driver: Re 3.025
-ohm, Le 0.45 mH, Bl 10.46 Tm, Mms 2 x 29.9 g, Cms 66 / 2 um/N, Qms 7.52 [J]. The level
-calibration counts two drivers.
+output, in the simulated open-back 2x12 cabinet (see `simulated-cabinets.md`). The output
+stage sees the two voice coils as one equivalent driver of the same simulation: Re 3.025 ohm,
+Le 0.45 mH, Bl 10.46 Tm, Mms 2 x 29.9 g, Cms 66 / 2 um/N, Qms 7.52 [J]. The level calibration
+counts two drivers.

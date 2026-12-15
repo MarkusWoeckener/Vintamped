@@ -1,14 +1,16 @@
 // Issues #56/#57: line output follows the radiated level, not the speaker voltage.
-//  1. The 1 kHz sensitivity each cabinet uses equals the manufacturer CSV the cabinet
-//     proxy is built from (read independently from docs/reference-data at run time).
+//  1. The 1 kHz sensitivity each cabinet uses equals the manufacturer CSV of its driver
+//     (read independently from docs/reference-data at run time).
 //  2. Gain = 10^((S1k + 10 log10 N - 100) / 20) * sqrt(8 / Zload) for every factory cab
 //     and amp load (Bassman 2 ohm, others 8 ohm); user IRs count as one 100 dB driver.
 //  3. End to end in RigManager: per amp, the 1 kHz fundamental at the output relative to
-//     the cab-bypass output (speaker voltage * 0.0015) equals that gain * 5 within 1 dB
+//     the cab-bypass output (speaker voltage * 0.0015) equals that gain * 5 times the
+//     simulated cabinet IR's 1 kHz magnitude (SimCabinet, default mic) within 1 dB
 //     (the bypass path has no voice-coil back-EMF, which moves the AC30 by ~0.5 dB).
 //  4. Relative loudness of the original amps at full power follows the published
 //     ratings: Bassman (45 W, 4x P10Q) louder than Deluxe Reverb (22 W, 1x C12N).
 #include "dsp/circuits/RigManager.h"
+#include "dsp/convolver/SimCabinet.h"
 #include <cmath>
 #include <complex>
 #include <fstream>
@@ -26,6 +28,14 @@ using namespace dsp::circuits;
 
 namespace {
 int failures = 0;
+// 1 kHz magnitude of the cabinet's simulated IR at 48 kHz, default mic position.
+double cabIr1k(CabType cab) {
+    std::vector<float> h(dsp::convolver::SimCabinet::capacity);
+    const auto n = dsp::convolver::SimCabinet::generate(cab, 0, 48000.0, h.data());
+    std::complex<double> s = 0;
+    for (std::size_t k = 0; k < n; ++k) s += double(h[k]) * std::polar(1.0, -2 * std::numbers::pi * 1000.0 * double(k) / 48000.0);
+    return std::abs(s);
+}
 void report(bool ok, const std::string& name, const std::string& detail) {
     std::cout << (ok ? "  [PASS] " : "  [FAIL] ") << name << " - " << detail << "\n";
     if (!ok) ++failures;
@@ -138,7 +148,7 @@ int main() {
         const double withCab = runAmp(a.p, a.el34_100, false, 0.01f);
         const double bypass = runAmp(a.p, a.el34_100, true, 0.01f);
         // cab path: V * 0.05 * 0.15 * G; bypass: V * 0.0015 -> ratio 5 G
-        const double expect = 5.0 * RigManager::cabAcousticGain(a.cab) * std::sqrt(8.0 / a.zLoad);
+        const double expect = 5.0 * RigManager::cabAcousticGain(a.cab) * std::sqrt(8.0 / a.zLoad) * cabIr1k(a.cab);
         const double errDb = 20 * std::log10(withCab / bypass / expect);
         std::ostringstream m;
         m << a.name << ": output/bypass " << withCab / bypass << ", expected " << expect << " (" << errDb << " dB)";

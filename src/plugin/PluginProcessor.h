@@ -109,6 +109,7 @@ private:
     std::atomic<float>* cabBypassParam_ = nullptr;
     std::atomic<float>* levelMatchParam_ = nullptr;
     std::atomic<float>* cabTypeParam_ = nullptr;
+    std::atomic<float>* cabMicParam_ = nullptr;
     std::atomic<float>* oversamplingParam_ = nullptr;
     std::atomic<float>* reverbMixParam_ = nullptr;
     std::atomic<float>* brillianceParam_ = nullptr;

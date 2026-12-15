@@ -1,4 +1,3 @@
-#include "dsp/convolver/EmbeddedCabinetIRs.h"
 #include "dsp/convolver/WavLoader.h"
 #include "dsp/circuits/RigManager.h"
 
@@ -30,48 +29,10 @@ void reportResult(const std::string& testName, bool passed, const std::string& m
 }
 
 // =============================================================================
-// Test 1: Embedded Reference Cabinet IR Verification
-// =============================================================================
-void testEmbeddedCabinetIRs() {
-    std::cout << "\n--- Test 1: Embedded Reference Cabinet IRs ---\n";
-
-    const std::array<dsp::circuits::CabType, 5> cabs = {
-        dsp::circuits::CabType::Brit25W4x12,
-        dsp::circuits::CabType::Tweed4x10,
-        dsp::circuits::CabType::Blackface1x12,
-        dsp::circuits::CabType::Brit60W4x12,
-        dsp::circuits::CabType::BlueAlnico2x12
-    };
-
-    bool allCabsValid = true;
-    for (auto cab : cabs) {
-        auto irView = dsp::convolver::EmbeddedCabinetIRs::getStereoIR(cab, 48000.0);
-        if (irView.leftIR.empty() || irView.rightIR.empty() || irView.leftIR.size() != irView.rightIR.size()) {
-            allCabsValid = false;
-            continue;
-        }
-
-        // Verify energy and non-zero peak
-        float maxL = 0.0f, maxR = 0.0f;
-        for (size_t i = 0; i < irView.leftIR.size(); ++i) {
-            maxL = std::max(maxL, std::abs(irView.leftIR[i]));
-            maxR = std::max(maxR, std::abs(irView.rightIR[i]));
-        }
-
-        if (maxL < 0.1f || maxR < 0.1f) {
-            allCabsValid = false;
-        }
-    }
-
-    reportResult("Embedded Factory IRs Integrity Across 5 Cabs", allCabsValid,
-                 "All 5 factory stereo IR pairs loaded in memory with valid energy");
-}
-
-// =============================================================================
-// Test 2: Mono-In to Stereo-Out Convolution Routing
+// Test 1: Mono-In to Stereo-Out Convolution Routing
 // =============================================================================
 void testMonoInStereoOutConvolution() {
-    std::cout << "\n--- Test 2: Mono-In -> Stereo-Out Spatial Convolution ---\n";
+    std::cout << "\n--- Test 1: Mono-In -> Stereo-Out Spatial Convolution ---\n";
 
     constexpr double sampleRate = 48000.0;
     constexpr size_t numSamples = 2048;
@@ -128,10 +89,10 @@ void testMonoInStereoOutConvolution() {
 }
 
 // =============================================================================
-// Test 3: Cab Bypass Stereo Pass-Through
+// Test 2: Cab Bypass Stereo Pass-Through
 // =============================================================================
 void testCabBypassStereoPassThrough() {
-    std::cout << "\n--- Test 3: Cab Bypass Stereo Match ---\n";
+    std::cout << "\n--- Test 2: Cab Bypass Stereo Match ---\n";
 
     constexpr double sampleRate = 48000.0;
     constexpr size_t numSamples = 1024;
@@ -159,10 +120,10 @@ void testCabBypassStereoPassThrough() {
 }
 
 // =============================================================================
-// Test 4: Custom WAV IR File Loader
+// Test 3: Custom WAV IR File Loader
 // =============================================================================
 void testCustomWavLoader() {
-    std::cout << "\n--- Test 4: Custom WAV IR File Loader ---\n";
+    std::cout << "\n--- Test 3: Custom WAV IR File Loader ---\n";
 
     // Create a temporary synthetic 16-bit PCM mono WAV file
     const std::string testWavPath = "temp_test_ir.wav";
@@ -223,10 +184,9 @@ void testCustomWavLoader() {
 
 int main() {
     std::cout << "====================================================\n";
-    std::cout << "  VINTAMPED - EMBEDDED IRS & STEREO CONVOLUTION\n";
+    std::cout << "  VINTAMPED - STEREO CONVOLUTION & IR LOADER\n";
     std::cout << "====================================================\n";
 
-    testEmbeddedCabinetIRs();
     testMonoInStereoOutConvolution();
     testCabBypassStereoPassThrough();
     testCustomWavLoader();

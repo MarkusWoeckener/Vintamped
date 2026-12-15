@@ -1,0 +1,320 @@
+{
+ "_note": "Cabinet geometry for #116 FDTD. Metres. x = speaker centre offset from the cabinet centre (seen from the front), y = speaker centre above the outer bottom. Flat baffle at the cabinet front (tweed tilt and 1960A slant not modelled: straight 1960B geometry). Sources/status in ../params/cabinets.md; [E] values are estimates. wiring: how the drivers are connected (2s2p = Marshall 16 ohm style series-parallel, here with 8 ohm drivers on the 8 ohm tap); driver_Re_variant: 15 ohm Blue (Re 11.8) as in the AC30/AC15/1962 originals; Bl scaled with sqrt(Re), Le with Re.",
+ "Blackface1x12": {
+  "driver": "C12N",
+  "W": 0.6144,
+  "H": 0.4286,
+  "D": 0.2413,
+  "wall": 0.019,
+  "baffle_t": 0.012,
+  "speakers": [
+   [
+    -0.0254,
+    0.189
+   ]
+  ],
+  "cutout_r": 0.1385,
+  "back": {
+   "top_h": 0.12,
+   "bot_h": 0.08,
+   "t": 0.012
+  },
+  "chassis": {
+   "h": 0.1,
+   "d": 0.2
+  },
+  "wiring": "parallel"
+ },
+ "Blackface2x12": {
+  "driver": "C12N",
+  "W": 0.664,
+  "H": 0.508,
+  "D": 0.267,
+  "wall": 0.019,
+  "baffle_t": 0.012,
+  "speakers": [
+   [
+    -0.16,
+    0.2
+   ],
+   [
+    0.16,
+    0.2
+   ]
+  ],
+  "cutout_r": 0.1365,
+  "back": {
+   "top_h": 0.16,
+   "bot_h": 0.1,
+   "t": 0.012
+  },
+  "chassis": {
+   "h": 0.1,
+   "d": 0.23
+  },
+  "wiring": "parallel"
+ },
+ "Blackface1x10": {
+  "driver": "C10R",
+  "W": 0.505,
+  "H": 0.406,
+  "D": 0.241,
+  "wall": 0.019,
+  "baffle_t": 0.012,
+  "speakers": [
+   [
+    -0.04,
+    0.16
+   ]
+  ],
+  "cutout_r": 0.1145,
+  "back": {
+   "top_h": 0.11,
+   "bot_h": 0.075,
+   "t": 0.012
+  },
+  "chassis": {
+   "h": 0.09,
+   "d": 0.19
+  },
+  "wiring": "parallel"
+ },
+ "Tweed4x10": {
+  "driver": "P10Q",
+  "W": 0.584,
+  "H": 0.572,
+  "D": 0.267,
+  "wall": 0.019,
+  "baffle_t": 0.01,
+  "speakers": [
+   [
+    -0.143,
+    0.143
+   ],
+   [
+    0.143,
+    0.143
+   ],
+   [
+    -0.143,
+    0.405
+   ],
+   [
+    0.143,
+    0.405
+   ]
+  ],
+  "cutout_r": 0.1145,
+  "back": {
+   "top_h": 0.19,
+   "bot_h": 0.127,
+   "t": 0.006
+  },
+  "chassis": {
+   "h": 0.025,
+   "d": 0.229
+  },
+  "_chassis_note": "5F6-A chassis sits behind the top fascia rail; tubes hang into the cabinet behind the upper drivers (not modelled as solid)",
+  "wiring": "parallel"
+ },
+ "Tweed1x12": {
+  "driver": "P12R",
+  "W": 0.508,
+  "H": 0.419,
+  "D": 0.241,
+  "wall": 0.019,
+  "baffle_t": 0.01,
+  "speakers": [
+   [
+    0.0,
+    0.165
+   ]
+  ],
+  "cutout_r": 0.1365,
+  "back": {
+   "top_h": 0.115,
+   "bot_h": 0.076,
+   "t": 0.006
+  },
+  "chassis": {
+   "h": 0.09,
+   "d": 0.165
+  },
+  "wiring": "parallel"
+ },
+ "Tweed1x8": {
+  "driver": "P8R",
+  "W": 0.343,
+  "H": 0.318,
+  "D": 0.203,
+  "wall": 0.019,
+  "baffle_t": 0.01,
+  "speakers": [
+   [
+    0.0,
+    0.125
+   ]
+  ],
+  "cutout_r": 0.089,
+  "back": {
+   "top_h": 0.1,
+   "bot_h": 0.064,
+   "t": 0.006
+  },
+  "chassis": {
+   "h": 0.08,
+   "d": 0.14
+  },
+  "wiring": "parallel"
+ },
+ "OpenBackAlnico2x12": {
+  "driver": "Blue",
+  "W": 0.813,
+  "H": 0.584,
+  "D": 0.267,
+  "wall": 0.019,
+  "baffle_t": 0.014,
+  "speakers": [
+   [
+    -0.185,
+    0.25
+   ],
+   [
+    0.185,
+    0.25
+   ]
+  ],
+  "cutout_r": 0.1395,
+  "back": {
+   "top_h": 0.18,
+   "bot_h": 0.12,
+   "t": 0.012
+  },
+  "chassis": {
+   "h": 0.15,
+   "d": 0.2
+  },
+  "wiring": "parallel",
+  "driver_Re_variant": 11.8
+ },
+ "BlueAlnico2x12": {
+  "driver": "Blue",
+  "W": 0.692,
+  "H": 0.521,
+  "D": 0.26,
+  "wall": 0.013,
+  "baffle_t": 0.019,
+  "speakers": [
+   [
+    -0.17,
+    0.23
+   ],
+   [
+    0.17,
+    0.23
+   ]
+  ],
+  "cutout_r": 0.138,
+  "back": {
+   "top_h": 0.203,
+   "bot_h": 0.178,
+   "t": 0.01
+  },
+  "chassis": {
+   "h": 0.13,
+   "d": 0.2
+  },
+  "wiring": "parallel",
+  "driver_Re_variant": 11.8
+ },
+ "BlueAlnico1x12": {
+  "driver": "Blue",
+  "W": 0.527,
+  "H": 0.527,
+  "D": 0.263,
+  "wall": 0.012,
+  "baffle_t": 0.019,
+  "speakers": [
+   [
+    0.0,
+    0.24
+   ]
+  ],
+  "cutout_r": 0.131,
+  "back": {
+   "top_h": 0.2,
+   "bot_h": 0.1,
+   "t": 0.01
+  },
+  "chassis": {
+   "h": 0.1,
+   "d": 0.15
+  },
+  "wiring": "parallel",
+  "driver_Re_variant": 11.8
+ },
+ "Brit25W4x12": {
+  "driver": "G12M",
+  "W": 0.762,
+  "H": 0.749,
+  "D": 0.356,
+  "wall": 0.016,
+  "baffle_t": 0.013,
+  "speakers": [
+   [
+    -0.18,
+    0.2
+   ],
+   [
+    0.18,
+    0.2
+   ],
+   [
+    -0.18,
+    0.54
+   ],
+   [
+    0.18,
+    0.54
+   ]
+  ],
+  "cutout_r": 0.1395,
+  "back": "closed",
+  "back_t": 0.012,
+  "chassis": null,
+  "Vb_net": 0.157,
+  "wiring": "2s2p"
+ },
+ "Brit60W4x12": {
+  "driver": "V30",
+  "W": 0.77,
+  "H": 0.755,
+  "D": 0.365,
+  "wall": 0.016,
+  "baffle_t": 0.013,
+  "speakers": [
+   [
+    -0.18,
+    0.2
+   ],
+   [
+    0.18,
+    0.2
+   ],
+   [
+    -0.18,
+    0.54
+   ],
+   [
+    0.18,
+    0.54
+   ]
+  ],
+  "cutout_r": 0.1395,
+  "back": "closed",
+  "back_t": 0.012,
+  "chassis": null,
+  "Vb_net": 0.16,
+  "wiring": "2s2p"
+ }
+}

@@ -67,6 +67,5 @@ The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
 `tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the
 exact document each fit was made from.
 
-`bassman-cabinet/p10q-source-response.png` and
-`bassman-cabinet/validated-response.png` are own plots of the digitized data, not copies
+`bassman-cabinet/p10q-source-response.png` is an own plot of the digitized data, not a copy
 of a manufacturer graphic.

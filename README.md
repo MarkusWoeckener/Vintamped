@@ -44,7 +44,7 @@ schematic of an original circuit; the sources and every assumption are documente
      compression, back-EMF).
   2. Modal cone resonance synthesis (cone breakup).
   3. Zero-latency partitioned FFT convolver (head FIR + tail overlap-save FFT with AVX2/FMA)
-     with cabinet proxies generated from published speaker curves.
+     with physically simulated cabinet IRs (driver, cone, enclosure, air, three mic positions).
 - **Bidirectional coupling:** the speaker back-EMF feeds back into the output stage and its
   negative feedback loop.
 - **JUCE 7 APVTS:** VST3 and standalone; settings remembered per amp and per pedal; the plugin
@@ -91,7 +91,7 @@ preamp/power-amp combinations; factory variants are chosen in the amp's own pane
 '81: switch MODEL 2204/2203). Pedal and cabinet are freely selectable. Each amp has only the
 controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 
-| Amp | Circuit | Output stage / supply | Factory cabinet (manufacturer-curve proxy) |
+| Amp | Circuit | Output stage / supply | Factory cabinet (simulated) |
 | :--- | :--- | :--- | :--- |
 | **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 |
 | **Tweed '59 4x10** | 5F6-A, both channels, POWER/STANDBY/GROUND | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 |
@@ -104,7 +104,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Tweed '57 1x12** | 5E3, Normal and Bright channels, four inputs, interacting volumes, TONE | 2x 6V6GT cathode bias, no NFB, 5Y3 supply | Tweed 1x12 |
 | **Blackface '65 1x10** | AA1164, one channel, two inputs, spring reverb, bias-vary tremolo, REVERB and VIBRATO pedals | 2x 6V6GT fixed bias, 5U4GB supply | Blackface 1x10 |
 | **Blackface '65 2x12** | AB763 2x12, two channels with BRIGHT and MIDDLE, spring reverb, opto vibrato, REVERB and VIBRATO pedals | 4x 6L6GC fixed bias, silicon rectifier and choke | Blackface 2x12 |
-| **Solid State '85 1x10** | June 1985 factory drawing, op-amp preamp with diode clipper, VOLUME/GAIN, three-band active EQ, PRESENCE, MASTER, spring reverb, REVERB pedal | 25 W discrete class-AB transistor amp, unregulated +/- supply | Blackface 1x10 (proxy) |
+| **Solid State '85 1x10** | June 1985 factory drawing, op-amp preamp with diode clipper, VOLUME/GAIN, three-band active EQ, PRESENCE, MASTER, spring reverb, REVERB pedal | 25 W discrete class-AB transistor amp, unregulated +/- supply | Blackface 1x10 |
 
 Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Orange Dist 1, Brit Fuzz MkII, Sustain Fuzz ('77 or '73). The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
@@ -147,7 +147,7 @@ cabinet convolution adds no latency.
 │   │   │   ├── preamps/        # preamps (AB763, 5F6-A, 1962, OS/065, 2203/2204), tremolos
 │   │   │   ├── poweramps/      # 6V6, 5881/6L6, KT66, EL84, EL34 (2203/2204), PIs, supplies
 │   │   │   └── reverb/         # AB763 spring reverb tank (type 4AB3C1B)
-│   │   ├── convolver/          # partitioned convolution, cabinet proxies from speaker curves
+│   │   ├── convolver/          # partitioned convolution, simulated cabinet IRs
 │   │   ├── speaker/            # speaker load, cone breakup
 │   │   ├── utils/              # smoothing
 │   │   └── wdf/                # WDF primitives, tubes, diodes, adaptors, oversampler
@@ -260,8 +260,9 @@ names appear here only to describe which circuit was studied (see the
 | Cabinet Tweed 1x12 | 1x12 with Jensen P12R |
 | Reverb tank type 4AB3C1B | Accutronics spring reverb tank of this type |
 
-The cabinets are proxies built from published manufacturer curves, not measured impulse
-responses of the originals.
+The cabinets are physical simulations of the drivers in their cabinets
+([docs/simulated-cabinets.md](docs/simulated-cabinets.md)), not measured impulse responses of the
+originals.
 
 ---
 

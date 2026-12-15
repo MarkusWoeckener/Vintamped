@@ -180,7 +180,7 @@ original).
 | Plate voltage | node A - copper - half the plate-to-plate voltage | in the PI Newton: plate = B+ - 214 ohm x Ia -/+ n x secondary / 2 | [HM] |
 | 6V6 screens | node B through 470 ohm 1 W | screen current from the tube law, voltage drop with the previous sample's current | [S][R] |
 | Output transformer 125A1A | 6.6 k CT : 8 ohm | `OutputTransformerFluxCore`: Lp 21.4 H, core knee from 20 W and < 1 % at 70 Hz, primary DCR 428 ohm (2 x 214), 16 kHz low-pass | [HM] |
-| Speaker 1 x 12" | 8 ohm | the plugin's speaker/cabinet chain (C12N proxy) | |
+| Speaker 1 x 12" | 8 ohm | the plugin's speaker/cabinet chain (simulated C12N) | |
 | Reverb driver V3 12AT7 + transformer, tremolo V5 | at node B | current from `getDriverSupplyCurrent()` (V3 and V5) | |
 
 Idle point: 27.4 mA plate, 2.15 mA screen per tube at -35 V, 11.3 W plate dissipation
@@ -223,7 +223,7 @@ stays at 0.2 mV.
   0.41 ohm and leakage inductance enter through the 16 kHz low-pass.
 - **Bias tap:** voltage from the replacement transformer (Hammond 290BX), winding resistance
   assumed; tremolo load on the bias network neglected.
-- **Speaker:** proxy from the manufacturer curve.
+- **Speaker:** simulated Jensen C12N in the open-back 1x12 (`simulated-cabinets.md`).
 - **Power transformer:** winding resistance fitted, no leakage inductance; heater winding and
   mains switch/standby are not part of the model.
 - **Supply coupling:** load currents enter the filter chain with a one-sample delay (5.2 us at

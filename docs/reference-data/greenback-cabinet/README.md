@@ -1,8 +1,8 @@
-# Brit 25W 4x12: Celestion G12M Greenback manufacturer-curve proxy
+# Brit 25W 4x12: Celestion G12M Greenback manufacturer data
 
-Same method, generator and limits as `../v30-cabinet/README.md`: one driver's published
-8 ohm on-axis response, minimum phase, no microphone or 4x12 enclosure. No amp uses this
-cabinet by default; it is selectable in the cabinet menu.
+Manufacturer data of the driver in the simulated cabinet (`../../simulated-cabinets.md`):
+the 1 kHz sensitivity sets the output level, the curves are the reference for the simulation.
+The Brit EL34 '69 uses this cabinet.
 
 - Product page: https://celestion.com/product/G12M-Greenback/ ("8 ohm Frequency Response";
   Fs 75 Hz, Re 6.7 ohm, 98 dB, 25 W, 75-5000 Hz).
@@ -14,7 +14,5 @@ cabinet by default; it is selectable in the cabinet menu.
 - Digitized trace: `chart-trace.csv`; resampled: `celestion-g12m-greenback-8ohm-response.csv`.
 - Output level: G12M 1 kHz sensitivity (98.12 dB), four drivers
   (`RigManager::cabAcoustics`).
-- Check (`driver_proxy_cabinet_tests`): max 0.167 dB (80 Hz-8 kHz), 0.241 dB (40 Hz-18 kHz),
-  cross-rate spread 0.022 dB.
 
 The chart image is not stored here (Celestion terms of use); see `../celestion-charts.md`.
