@@ -41,7 +41,7 @@ deploy folders configured with `VINTAMPED_DEPLOY_*`, see `AGENTS.md`):
 
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBUILD_PLUGIN=ON -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2"
-cmake --build build --config Release --parallel --target ui_presets_tests buffer_stress_tests denormal_rt_tests split_plugins_tests bench_cpu_models
+cmake --build build --config Release --parallel --target ui_presets_tests buffer_stress_tests denormal_rt_tests split_plugins_tests split_plugins_matrix_tests bench_cpu_models
 python tools/ci/run_tests.py --suite plugin --build-dir build/Release --log-dir ci-logs/plugin
 build/Release/bench_cpu_models.exe ci-logs/plugin/bench.json 8 3 48000,96000
 python tools/ci/compare_bench.py --baseline tools/ci/cpu-baseline-windows.json --current ci-logs/plugin/bench.json
