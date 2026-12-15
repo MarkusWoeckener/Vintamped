@@ -1,5 +1,6 @@
 #pragma once
 #include "dsp/convolver/SimCabinet.h"
+#include "dsp/convolver/SimSpeakerNonlinear.h"
 #include <vector>
 
 #include "dsp/circuits/pedals/BritBluesOD.h"
@@ -507,14 +508,29 @@ public:
 
         // Speaker load from the same driver/cabinet simulation as the IR: linear T/S equivalent
         // of the cabinet's drivers as wired (closed backs include the box air spring).
+        // Nonlinear and thermal behaviour of the same drivers (#116): Bl(x), Kms(x), Le(x) and the
+        // two-node voice coil / motor temperature (SimSpeakerNonlinear.h).
         const auto& l = convolver::SimCabinet::load(cab);
-        speaker_.setParameters({l.Re,l.Le,l.Bl,l.Mms,l.Rms,l.Kms,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+        const auto& nl = convolver::simcab::kNonlinear[static_cast<std::size_t>(cab)];
+        {
+            speaker::KlippelParameters p{l.Re,l.Le,l.Bl,l.Mms,l.Rms,l.Kms,0.f,0.f,0.f,0.f,nl.tauTh,nl.Rth,0.00393f};
+            p.curves = &nl.curves; p.kmsSuspension = nl.kmsSuspension;
+            p.tauMagnet = nl.tauMagnet; p.RthMagnet = nl.RthMagnet;
+            speaker_.setParameters(p);
+        }
         // The simulated IR already holds the cone resonances and breakup.
         coneBreakup_.setAmount(0.f);
         // The complete Bassman solves its own four-driver load (always the 4x10 drivers): one driver
         // of the same simulated cabinet.
         const auto& p10 = convolver::SimCabinet::load(CabType::Tweed4x10);
-        tweedAmplifier_.setSpeakerDriver({p10.Re*4.f,p10.Le*4.f,p10.Bl,p10.Mms/4.f,p10.Rms/4.f,p10.Kms/4.f,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+        {
+            const auto& n10 = convolver::simcab::kNonlinear[static_cast<std::size_t>(CabType::Tweed4x10)];
+            speaker::KlippelParameters p{p10.Re*4.f,p10.Le*4.f,p10.Bl,p10.Mms/4.f,p10.Rms/4.f,p10.Kms/4.f,
+                                         0.f,0.f,0.f,0.f,n10.tauTh,n10.Rth*4.f,0.00393f};
+            p.curves = &n10.curves; p.kmsSuspension = n10.kmsSuspension/4.f;
+            p.tauMagnet = n10.tauMagnet; p.RthMagnet = n10.RthMagnet*4.f;
+            tweedAmplifier_.setSpeakerDriver(p);
+        }
         // AC30 output stage solves its own secondary current into this voice coil.
         powerampEL84_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
                                      static_cast<double>(speaker_.getParameters().Le0));
@@ -960,6 +976,8 @@ public:
         float vPoweramp=0.0f;
         if(preampType_==PreampType::Tweed5F6A && powerampType_==PowerampType::_6L6_45W){
             vPoweramp=tweedAmplifier_.processSample(vGrid,poweramp6L6_.getPresence(),preampTweed_);
+            // The cabinet response is driven with the drivers' linear-equivalent voltage (#116).
+            if(!cabBypass_)vPoweramp+=float(tweedAmplifier_.getSpeaker().getAcousticCorrection());
         }else if(isCompleteAB763()){
             vPoweramp=ab763Amplifier_.processSample(vGrid,backEMF,preampBlackface_);
             ab763RailDriven_=true;
@@ -1258,11 +1276,14 @@ public:
                 if(!isCompleteTweed())(void)speaker_.processSample(vPoweramp);
                 // Acoustic feedback runs at base sample rate; holding it for 16 samples
                 // produces fs/16 modulation sidebands in every cabinet-enabled rig.
-                backEMF_ = isCompleteTweed()?0.f:speaker_.getBackEMF() * gateGain;
+                backEMF_ = isCompleteTweed()?0.f:speaker_.getCouplingEMF() * gateGain;
+                // The simulated cabinet response belongs to the linear driver: drive it with the
+                // voltage that makes the linear driver move as the nonlinear one did (#116).
+                const float vAcoustic = isCompleteTweed() ? vPoweramp : speaker_.getAcousticDrive();
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
-                const float pBreakup = coneBreakup_.processSample(vPoweramp * kDriveScale);
+                const float pBreakup = coneBreakup_.processSample(vAcoustic * kDriveScale);
 
                 // 3. Cabinet impulse response convolution (authentic speaker & cabinet acoustics)
                 const float pOut = cabConvolverL_.processSample(pBreakup) * gateGain;
@@ -1340,11 +1361,14 @@ public:
                 if(!isCompleteTweed())(void)speaker_.processSample(vPoweramp);
                 // Acoustic feedback runs at base sample rate; holding it for 16 samples
                 // produces fs/16 modulation sidebands in every cabinet-enabled rig.
-                backEMF_ = isCompleteTweed()?0.f:speaker_.getBackEMF() * gateGain;
+                backEMF_ = isCompleteTweed()?0.f:speaker_.getCouplingEMF() * gateGain;
+                // The simulated cabinet response belongs to the linear driver: drive it with the
+                // voltage that makes the linear driver move as the nonlinear one did (#116).
+                const float vAcoustic = isCompleteTweed() ? vPoweramp : speaker_.getAcousticDrive();
 
                 // 2. Dynamic cone breakup & non-linear membrane saturation on poweramp drive
                 constexpr float kDriveScale = 0.05f;
-                const float pBreakup = coneBreakup_.processSample(vPoweramp * kDriveScale);
+                const float pBreakup = coneBreakup_.processSample(vAcoustic * kDriveScale);
 
                 // 3. Cabinet impulse response convolution (authentic stereo speaker soundstage)
                 const float pOutL = cabConvolverL_.processSample(pBreakup) * gateGain;

@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "SpeakerCurves.h"
+
 namespace dsp::speaker {
 
 /**
@@ -28,6 +30,16 @@ struct KlippelParameters {
     float tauTh = 2.0f;         // Thermal time constant [s]
     float Rth = 1.8f;           // Thermal resistance [K/W]
     float alphaCu = 0.00393f;   // Copper temperature coefficient [1/K]
+
+    // Simulated driver curves (#116). When set, Bl(x), Kms(x), Le(x) come from the tables instead of
+    // the polynomial coefficients above, the reluctance force 1/2 i^2 dLe/dx and the flux-motion EMF
+    // i v dLe/dx are included, and the stiffness table applies to kmsSuspension only (the rest of Kms0,
+    // a closed box's air spring, stays linear). tauTh/Rth then describe the voice coil node and
+    // tauMagnet/RthMagnet a second (motor) node in series to ambient (RthMagnet = 0: single node).
+    const SpeakerCurves* curves = nullptr;
+    float kmsSuspension = 0.0f;  // [N/m]
+    float tauMagnet = 0.0f;      // [s]
+    float RthMagnet = 0.0f;      // [K/W]
 };
 
 /**
@@ -61,7 +73,12 @@ public:
         x_ = 0.0f;
         a_ = 0.0f;
         tempRise_ = 0.0f;
+        magnetRise_ = 0.0f;
+        coilTemp_ = 0.0;
+        magnetTemp_ = 0.0;
         backEMF_ = 0.0f;
+        couplingEMF_ = 0.0f;
+        acousticDrive_ = 0.0f;
     }
 
     void setParameters(const KlippelParameters& params) noexcept {
@@ -73,8 +90,12 @@ public:
     }
 
     [[nodiscard]] inline float processSample(float uIn) noexcept {
+        if (params_.curves != nullptr) {
+            return processCurves(uIn);
+        }
         // Runge-Kutta 4th Order (RK4) integration for hard real-time speed & stability
         rk4Step(uIn, dt_);
+        acousticDrive_ = uIn;
 
         // Compute Back-EMF: e_back = Bl(x) * v
         const float currentBl = computeBl(x_);
@@ -98,6 +119,27 @@ public:
     [[nodiscard]] inline float getBackEMF() const noexcept {
         return backEMF_;
     }
+
+    /**
+     * @brief Voltage the amplifier sees beyond its own fixed Re0/Le0 voice-coil model [V]:
+     * Bl(x) v + i v dLe/dx + (Re(T) - Re0) i + (Le(x) - Le0) di/dt. Equals getBackEMF() without curves.
+     */
+    [[nodiscard]] inline float getCouplingEMF() const noexcept {
+        return params_.curves != nullptr ? couplingEMF_ : backEMF_;
+    }
+
+    /**
+     * @brief Linear-equivalent drive voltage of the last sample [V]: the terminal voltage at which the
+     * linear driver (Re0, Le0, Bl0, Kms0) would make the same cone motion as the nonlinear one. A
+     * cabinet response computed for the linear driver, driven with it, radiates the nonlinear motion.
+     * Equals the terminal voltage at small signal and rest temperature, and without curves.
+     */
+    [[nodiscard]] inline float getAcousticDrive() const noexcept {
+        return acousticDrive_;
+    }
+
+    /// Motor (magnet) temperature rise [K] (two-node thermal model).
+    [[nodiscard]] inline float getMagnetTemp() const noexcept { return magnetRise_; }
 
     /**
      * @brief Get instantaneous voice coil displacement x(t) [m].
@@ -145,6 +187,7 @@ public:
      * @brief Evaluate instantaneous non-linear force factor Bl(x) [N/A].
      */
     [[nodiscard]] inline float computeBl(float disp) const noexcept {
+        if (params_.curves != nullptr) return curveState(disp).bl;
         const float xSq = disp * disp;
         return params_.Bl0 * std::max(0.1f, 1.0f - params_.betaBl * xSq);
     }
@@ -153,6 +196,7 @@ public:
      * @brief Evaluate instantaneous non-linear suspension stiffness Kms(x) [N/m].
      */
     [[nodiscard]] inline float computeKms(float disp) const noexcept {
+        if (params_.curves != nullptr) return params_.Kms0 - params_.kmsSuspension + curveState(disp).kSusp;
         const float xSq = disp * disp;
         const float xQuad = xSq * xSq;
         return params_.Kms0 * (1.0f + params_.betaKms * xSq + params_.gammaKms * xQuad);
@@ -162,10 +206,89 @@ public:
      * @brief Evaluate instantaneous non-linear voice coil inductance Le(x) [H].
      */
     [[nodiscard]] inline float computeLe(float disp) const noexcept {
+        if (params_.curves != nullptr) return curveState(disp).le;
         return params_.Le0 * std::max(0.2f, 1.0f - params_.betaLe * disp);
     }
 
 private:
+    struct CurveState {
+        float bl, dbl, kSusp, dkSusp, le, dle;
+    };
+
+    [[nodiscard]] inline CurveState curveState(float x) const noexcept {
+        const auto& c = *params_.curves;
+        const auto b = c.blAt(x);
+        const auto k = c.kmsAt(x);
+        const auto l = c.leAt(x);
+        const float blv = params_.Bl0 * std::max(0.05f, b.f);
+        const float dbl = b.f > 0.05f ? params_.Bl0 * b.df : 0.0f;
+        return { blv, dbl, params_.kmsSuspension * k.f, params_.kmsSuspension * k.df,
+                 params_.Le0 * std::max(0.2f, l.f), l.f > 0.2f ? params_.Le0 * l.df : 0.0f };
+    }
+
+    struct CurveDeriv {
+        float di, dv, dx;
+    };
+
+    [[nodiscard]] inline CurveDeriv evalCurves(float i, float v, float x, float u, float re) const noexcept {
+        const auto c = curveState(x);
+        const float kLin = params_.Kms0 - params_.kmsSuspension;
+        // Electrical: u = Re i + Le(x) di/dt + i v dLe/dx + Bl(x) v
+        const float di = (u - re * i - c.bl * v - i * v * c.dle) / c.le;
+        // Mechanical: Mms a = Bl(x) i + 1/2 i^2 dLe/dx - Rms v - (Kbox + Ksusp(x)) x
+        const float dv = (c.bl * i + 0.5f * i * i * c.dle - params_.Rms * v - (kLin + c.kSusp) * x) / params_.Mms;
+        return { di, dv, v };
+    }
+
+    inline float processCurves(float u) noexcept {
+        const float h = dt_;
+        const float re = computeRe();
+        const auto k1 = evalCurves(i_, v_, x_, u, re);
+        const auto k2 = evalCurves(i_ + 0.5f * h * k1.di, v_ + 0.5f * h * k1.dv, x_ + 0.5f * h * k1.dx, u, re);
+        const auto k3 = evalCurves(i_ + 0.5f * h * k2.di, v_ + 0.5f * h * k2.dv, x_ + 0.5f * h * k2.dx, u, re);
+        const auto k4 = evalCurves(i_ + h * k3.di, v_ + h * k3.dv, x_ + h * k3.dx, u, re);
+        constexpr float inv6 = 1.0f / 6.0f;
+        i_ += h * inv6 * (k1.di + 2.0f * k2.di + 2.0f * k3.di + k4.di);
+        v_ += h * inv6 * (k1.dv + 2.0f * k2.dv + 2.0f * k3.dv + k4.dv);
+        x_ += h * inv6 * (k1.dx + 2.0f * k2.dx + 2.0f * k3.dx + k4.dx);
+        if (!std::isfinite(i_) || !std::isfinite(v_) || !std::isfinite(x_)) [[unlikely]] {
+            i_ = v_ = x_ = 0.0f;
+        }
+        const auto e = evalCurves(i_, v_, x_, u, re);
+        a_ = e.dv;
+        const auto c = curveState(x_);
+        backEMF_ = c.bl * v_;
+        // Everything beyond the amplifier's own Re0 + Le0 di/dt: Bl(x) v, flux motion, the resistance
+        // rise and the inductance difference (Le(x) - Le0) di/dt.
+        couplingEMF_ = backEMF_ + i_ * v_ * c.dle + (re - params_.Re0) * i_ + (c.le - params_.Le0) * e.di;
+
+        // Linear-equivalent drive: the force on the moving mass beyond the linear driver's is mapped
+        // back through the linear motor. F = Bl i + 1/2 i^2 Le' - (Ksusp(x) - Ksusp0) x,
+        // i_lin = F / Bl0, u_lin = Re0 i_lin + Le0 di_lin/dt + Bl0 v.
+        const float k0 = params_.kmsSuspension;
+        const float force = c.bl * i_ + 0.5f * i_ * i_ * c.dle - (c.kSusp - k0) * x_;
+        const float dForce = c.dbl * v_ * i_ + c.bl * e.di + c.dle * i_ * e.di - (c.dkSusp * x_ + c.kSusp - k0) * v_;
+        const float invBl0 = 1.0f / params_.Bl0;
+        acousticDrive_ = params_.Re0 * force * invBl0 + params_.Le0 * dForce * invBl0 + params_.Bl0 * v_;
+
+        // Two-node thermal network: coil (Rth, tauTh) -> motor (RthMagnet, tauMagnet) -> ambient.
+        // Double precision: per-sample increments of the minutes-long motor node are far below float
+        // resolution of the accumulated temperature.
+        const double pDiss = double(i_) * double(i_) * double(re);
+        const double rv = std::max(double(params_.Rth), 1.0e-6);
+        const double cv = double(params_.tauTh) / rv;
+        const double toMagnet = (coilTemp_ - magnetTemp_) / rv;
+        coilTemp_ = std::max(0.0, coilTemp_ + double(dt_) * (pDiss - toMagnet) / cv);
+        if (params_.RthMagnet > 0.0f) {
+            const double cm = double(params_.tauMagnet) / double(params_.RthMagnet);
+            magnetTemp_ = std::max(0.0, magnetTemp_ + double(dt_) * (toMagnet - magnetTemp_ / double(params_.RthMagnet)) / cm);
+        }
+        tempRise_ = float(coilTemp_);
+        magnetRise_ = float(magnetTemp_);
+        constexpr float kPressureScale = 0.02f;
+        return a_ * kPressureScale;
+    }
+
     struct Derivatives {
         float di;
         float dv;
@@ -230,6 +353,10 @@ private:
     float a_ = 0.0f;         // Membrane acceleration [m/s^2]
     float tempRise_ = 0.0f;  // Voice coil temperature rise deltaT [K]
     float backEMF_ = 0.0f;   // Back-EMF [V]
+    float magnetRise_ = 0.0f;   // Motor temperature rise [K]
+    double coilTemp_ = 0.0, magnetTemp_ = 0.0; // thermal network state (curves path)
+    float couplingEMF_ = 0.0f;  // EMF seen by the amplifier's fixed Re0/Le0 coil model [V]
+    float acousticDrive_ = 0.0f; // Linear-equivalent drive voltage [V]
 };
 
 } // namespace dsp::speaker

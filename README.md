@@ -40,7 +40,7 @@ schematic of an original circuit; the sources and every assumption are documente
 - **Tube supply dynamics:** GZ34 tube and silicon rectifiers, chokes and filter chains from
   the schematics; sag comes from these components, not from an envelope.
 - **Three-stage hybrid speaker:**
-  1. Nonlinear electromechanics ($Bl(x), K_{ms}(x), L_e(x,i)$, voice-coil excursion, thermal
+  1. Nonlinear electromechanics of the simulated drivers ($Bl(x), K_{ms}(x), L_e(x)$, two-node thermal
      compression, back-EMF).
   2. Modal cone resonance synthesis (cone breakup).
   3. Zero-latency partitioned FFT convolver (head FIR + tail overlap-save FFT with AVX2/FMA)

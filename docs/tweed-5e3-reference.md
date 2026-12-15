@@ -95,7 +95,7 @@ INPUT selector.
 
 Factory cabinet "Tweed 1x12": one Jensen P12R, 8 ohm, in the simulated open-back 1x12 (see
 `simulated-cabinets.md`). Driver inputs: Re 6.05 ohm, Le 0.5 mH, Bl 5.53 Tm, Mms 25.2 g,
-Cms 157 um/N, Qms 13.07; the output stage sees the linear T/S equivalent of the same
+Cms 157 um/N, Qms 13.07; the output stage sees the nonlinear load of the same
 simulation. Reference curve: `reference-data/tweed-1x12-cabinet/`.
 
 ## Not modelled

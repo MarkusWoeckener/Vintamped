@@ -1,5 +1,8 @@
 #include "dsp/speaker/KlippelModel.h"
 #include "dsp/speaker/ConeBreakup.h"
+#include "dsp/speaker/TweedSpeakerLoad.h"
+#include "dsp/convolver/SimCabinet.h"
+#include "dsp/convolver/SimSpeakerNonlinear.h"
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
 
@@ -355,6 +358,153 @@ void testFullChainIntegration() {
     reportResult("Full Chain Preamp -> ToneStack -> Klippel Speaker -> Cone Breakup", passFullChain, msg.str());
 }
 
+
+// -----------------------------------------------------------------------------
+// Simulated driver curves (#116): tables, small-signal identity, large-signal
+// distortion, two-node thermal network, Bassman load.
+// -----------------------------------------------------------------------------
+dsp::speaker::KlippelParameters simParams(int cab) {
+    const auto& l = dsp::convolver::simcab::kEntries[static_cast<std::size_t>(cab)].load;
+    const auto& nl = dsp::convolver::simcab::kNonlinear[static_cast<std::size_t>(cab)];
+    dsp::speaker::KlippelParameters p{l.Re,l.Le,l.Bl,l.Mms,l.Rms,l.Kms,0.f,0.f,0.f,0.f,nl.tauTh,nl.Rth,0.00393f};
+    p.curves = &nl.curves; p.kmsSuspension = nl.kmsSuspension; p.tauMagnet = nl.tauMagnet; p.RthMagnet = nl.RthMagnet;
+    return p;
+}
+
+void testSimCurveTables() {
+    std::cout << "\n--- Simulated Driver Curve Tables ---\n";
+    bool ok = true; std::ostringstream msg;
+    for (std::size_t c = 0; c < dsp::convolver::simcab::kNonlinear.size(); ++c) {
+        const auto& nl = dsp::convolver::simcab::kNonlinear[c];
+        const auto& t = nl.curves;
+        const float b0 = t.blAt(0.f).f, k0 = t.kmsAt(0.f).f, l0 = t.leAt(0.f).f;
+        // nodes reproduced exactly by the Hermite interpolation
+        float nodeErr = 0.f;
+        for (int i = 0; i < dsp::speaker::SpeakerCurves::kPoints; ++i) {
+            const float x = t.x0 + t.dx * float(i);
+            nodeErr = std::max({nodeErr, std::abs(t.blAt(x).f - t.bl[i]), std::abs(t.kmsAt(x).f - t.kms[i]), std::abs(t.leAt(x).f - t.le[i])});
+        }
+        // physical sanity: Bl falls and Kms rises away from rest; all positive; thermal data positive
+        const bool shape = t.blAt(-0.008f).f < 0.7f && t.blAt(0.008f).f < 0.7f && t.kmsAt(-0.005f).f > 1.2f &&
+                           t.kmsAt(0.005f).f > 1.2f && t.bl[0] > 0.f && t.le[0] > 0.f;
+        const bool thermal = nl.Rth > 0.f && nl.tauTh > 0.f && nl.RthMagnet > 0.f && nl.tauMagnet > nl.tauTh &&
+                             nl.kmsSuspension > 0.f && nl.kmsSuspension <= dsp::convolver::simcab::kEntries[c].load.Kms * 1.0001f;
+        if (std::abs(b0 - 1.f) > 2e-3f || std::abs(k0 - 1.f) > 2e-3f || std::abs(l0 - 1.f) > 2e-3f || nodeErr > 1e-5f || !shape || !thermal) {
+            ok = false; msg << nl.driver << "@" << c << " b0 " << b0 << " k0 " << k0 << " l0 " << l0 << " node " << nodeErr
+                            << " shape " << shape << " thermal " << thermal << "; ";
+        }
+    }
+    reportResult("Curve tables normalised at rest, nodes exact, physical shape", ok, ok ? "11 cabinets" : msg.str());
+}
+
+void testSimSmallSignalIdentity() {
+    std::cout << "\n--- Simulated Curves: Small-Signal Identity ---\n";
+    constexpr double fs = 48000.0;
+    auto p = simParams(0);
+    dsp::speaker::KlippelModel nl(p); nl.prepare(fs);
+    auto pl = p; pl.curves = nullptr; pl.Rth = 1.f; pl.alphaCu = 0.f;
+    dsp::speaker::KlippelModel lin(pl); lin.prepare(fs);
+    double maxDrive = 0, maxU = 0, maxCur = 0, maxI = 0;
+    for (int n = 0; n < 24000; ++n) {
+        const float u = 0.01f * std::sin(2.0 * std::numbers::pi * 110.0 * n / fs);
+        (void)nl.processSample(u); (void)lin.processSample(u);
+        maxDrive = std::max(maxDrive, double(std::abs(nl.getAcousticDrive() - u)));
+        maxU = std::max(maxU, double(std::abs(u)));
+        maxCur = std::max(maxCur, double(std::abs(nl.getCurrent() - lin.getCurrent())));
+        maxI = std::max(maxI, double(std::abs(lin.getCurrent())));
+    }
+    const double eDrive = maxDrive / maxU, eCur = maxCur / maxI;
+    std::ostringstream m; m << "drive dev " << eDrive << ", current dev " << eCur;
+    reportResult("10 mV: linear-equivalent drive = terminal voltage, current = linear model", eDrive < 1e-4 && eCur < 1e-3, m.str());
+}
+
+double toneLevel(const std::vector<float>& y, double f, double fs) {
+    double re = 0, im = 0;
+    for (std::size_t n = 0; n < y.size(); ++n) { const double w = 2 * std::numbers::pi * f * n / fs; re += y[n] * std::cos(w); im += y[n] * std::sin(w); }
+    return 2.0 * std::hypot(re, im) / double(y.size());
+}
+
+void testSimLargeSignalDistortion() {
+    std::cout << "\n--- Simulated Curves: Large-Signal Distortion ---\n";
+    constexpr double fs = 48000.0, f = 75.0;   // near the open-back C12N resonance: largest excursion
+    bool ok = true; std::ostringstream m;
+    double h2Small = 0, h2Large = 0, gainLarge = 0, xPeak = 0;
+    for (float amp : {0.1f, 20.0f}) {
+        auto p = simParams(0); p.alphaCu = 0.f;   // isolate the excursion nonlinearity
+        dsp::speaker::KlippelModel s(p); s.prepare(fs);
+        std::vector<float> y; y.reserve(48000); double xp = 0;
+        for (int n = 0; n < 96000; ++n) {
+            const float u = amp * float(std::sin(2.0 * std::numbers::pi * f * n / fs));
+            (void)s.processSample(u);
+            if (n >= 48000) { y.push_back(s.getAcousticDrive()); xp = std::max(xp, double(std::abs(s.getDisplacement()))); }
+        }
+        const double h1 = toneLevel(y, f, fs), h2 = toneLevel(y, 2 * f, fs), h3 = toneLevel(y, 3 * f, fs);
+        const double thd = std::hypot(h2, h3) / h1;
+        m << amp << " V: x " << xp * 1e3 << " mm, gain " << h1 / amp << ", THD " << 100 * thd << " %; ";
+        if (amp < 1.f) { h2Small = thd; } else { h2Large = thd; gainLarge = h1 / amp; xPeak = xp; }
+    }
+    ok = h2Small < 1e-3 && h2Large > 0.02 && gainLarge < 0.98 && xPeak > 1.5e-3 && xPeak < 10e-3;
+    reportResult("C12N: clean at 0.1 V, compressed + distorted at 20 V (excursion past XBl)", ok, m.str());
+}
+
+void testSimThermalTwoNode() {
+    std::cout << "\n--- Two-Node Thermal Network ---\n";
+    constexpr double fs = 48000.0;
+    auto p = simParams(0);
+    p.Rth = 3.f; p.tauTh = 0.1f; p.RthMagnet = 1.f; p.tauMagnet = 1.0f; p.alphaCu = 0.f;   // fast, analytic check
+    dsp::speaker::KlippelModel s(p); s.prepare(fs);
+    // 1 kHz: almost purely electrical load; measure the dissipated power directly
+    double pSum = 0; int cnt = 0;
+    for (int n = 0; n < int(12 * fs); ++n) {
+        const float u = 10.f * float(std::sin(2.0 * std::numbers::pi * 1000.0 * n / fs));
+        (void)s.processSample(u);
+        if (n > int(11 * fs)) { pSum += double(s.getCurrent()) * s.getCurrent() * p.Re0; ++cnt; }
+    }
+    const double P = pSum / cnt, expectCoil = P * (p.Rth + p.RthMagnet), expectMag = P * p.RthMagnet;
+    const double eC = std::abs(s.getVoiceCoilTemp() - expectCoil) / expectCoil, eM = std::abs(s.getMagnetTemp() - expectMag) / expectMag;
+    std::ostringstream m; m << "P " << P << " W, coil " << s.getVoiceCoilTemp() << " K (exp " << expectCoil << "), motor "
+                            << s.getMagnetTemp() << " K (exp " << expectMag << ")";
+    reportResult("Steady state = P (Rtv + Rtm) and P Rtm", eC < 0.02 && eM < 0.02, m.str());
+    // hot coil raises Re: less current at the same voltage
+    auto p2 = simParams(0); p2.Rth = 3.f; p2.tauTh = 0.1f; p2.RthMagnet = 1.f; p2.tauMagnet = 1.0f;
+    dsp::speaker::KlippelModel hot(p2); hot.prepare(fs);
+    double iStart = 0, iEnd = 0;
+    for (int n = 0; n < int(12 * fs); ++n) {
+        const float u = 10.f * float(std::sin(2.0 * std::numbers::pi * 1000.0 * n / fs));
+        (void)hot.processSample(u);
+        if (n < int(0.05 * fs)) iStart = std::max(iStart, double(std::abs(hot.getCurrent())));
+        if (n > int(11.9 * fs)) iEnd = std::max(iEnd, double(std::abs(hot.getCurrent())));
+    }
+    const double reHot = p2.Re0 * (1 + p2.alphaCu * hot.getVoiceCoilTemp());
+    std::ostringstream m2; m2 << "current drop " << 20 * std::log10(iEnd / iStart) << " dB, Re " << reHot << " ohm";
+    reportResult("Thermal compression: current falls as the coil heats", iEnd < 0.97 * iStart, m2.str());
+}
+
+void testTweedLoadCurves() {
+    std::cout << "\n--- Bassman Load With Simulated Curves ---\n";
+    const auto& l = dsp::convolver::simcab::kEntries[1].load;
+    const auto& nl = dsp::convolver::simcab::kNonlinear[1];
+    dsp::speaker::KlippelParameters p{l.Re*4.f,l.Le*4.f,l.Bl,l.Mms/4.f,l.Rms/4.f,l.Kms/4.f,0.f,0.f,0.f,0.f,nl.tauTh,nl.Rth*4.f,0.00393f};
+    auto pl = p; pl.Rth = 1.f; pl.alphaCu = 0.f;
+    p.curves = &nl.curves; p.kmsSuspension = nl.kmsSuspension / 4.f; p.tauMagnet = nl.tauMagnet; p.RthMagnet = nl.RthMagnet * 4.f;
+    constexpr double fs = 192000.0;
+    auto run = [&](const dsp::speaker::KlippelParameters& q, float amp, double& maxCorr, double& maxI, std::vector<float>* drive) {
+        dsp::speaker::TweedSpeakerLoad s; s.setParameters(q); s.prepare(fs); maxCorr = 0; maxI = 0;
+        for (int n = 0; n < int(fs); ++n) {
+            const double u = amp * std::sin(2.0 * std::numbers::pi * 70.0 * n / fs);
+            (void)s.solveTrial(u); s.commit();
+            maxCorr = std::max(maxCorr, std::abs(s.getAcousticCorrection())); maxI = std::max(maxI, std::abs(s.getCurrent()));
+            if (drive && n >= int(fs / 2)) drive->push_back(float(u + s.getAcousticCorrection()));
+        }
+    };
+    double cS, iS, cL, iL, c0, i0;
+    run(p, 0.01f, cS, iS, nullptr); run(pl, 0.01f, c0, i0, nullptr);
+    std::vector<float> d; run(p, 25.f, cL, iL, &d);
+    const double thd = std::hypot(toneLevel(d, 140, fs), toneLevel(d, 210, fs)) / toneLevel(d, 70, fs);
+    std::ostringstream m; m << "10 mV corr/u " << cS / 0.01 << ", current dev " << std::abs(iS - i0) / i0 << "; 25 V THD " << 100 * thd << " %";
+    reportResult("P10Q x4: linear at 10 mV, distorted at 25 V", cS / 0.01 < 1e-3 && std::abs(iS - i0) / i0 < 1e-3 && thd > 0.01, m.str());
+}
+
 } // anonymous namespace
 
 int main() {
@@ -368,6 +518,11 @@ int main() {
     testThermalCompression();
     testConeBreakupHarmonics();
     testFullChainIntegration();
+    testSimCurveTables();
+    testSimSmallSignalIdentity();
+    testSimLargeSignalDistortion();
+    testSimThermalTwoNode();
+    testTweedLoadCurves();
 
     std::cout << "\n====================================================\n";
     std::cout << "SPEAKER SUMMARY: " << g_passedTests << " PASSED, " << g_failedTests << " FAILED.\n";
