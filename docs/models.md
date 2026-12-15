@@ -497,9 +497,8 @@ a half-band low-pass with > 70 dB stop-band attenuation from 30 kHz. On stereo t
 runs for the guitar input.
 
 Windows builds use clang-cl; the plugin for releases is built with profile-guided optimisation
-(`tools/pgo/build_pgo.ps1`, output bit-identical to the plain build). With the Tweed 4x10 at full
-drive behind a pedal the p99 block time on the maintainer's PC is about 72 % of the 48 kHz/128
-deadline. CPU reference values: `tools/ci/cpu-baseline-windows.json`.
+(`tools/pgo/build_pgo.ps1`, output bit-identical to the plain build). Block times of all amps
+are listed in the README (CPU cost).
 
 ## Approximations
 

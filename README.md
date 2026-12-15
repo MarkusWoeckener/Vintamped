@@ -117,21 +117,33 @@ under [Original circuits](#original-circuits).
 ## CPU cost
 
 The criterion is a test over ASIO at 48 kHz/128 samples (deadline 2.667 ms; at 96 kHz
-1.333 ms). All amps run within it on the maintainer's PC. Windows builds use clang-cl;
-release builds of the plugin use profile-guided optimisation (`tools/pgo/build_pgo.ps1`), which
-makes the DSP about 15 % (clang-cl) plus 8-14 % (PGO) faster than the MSVC build behind the
-table below. At full drive behind a pedal the Tweed 4x10 reaches
-a p99 of about 72 % of the 48 kHz deadline there.
+1.333 ms). Windows builds use clang-cl; release builds of the plugin use profile-guided
+optimisation (`tools/pgo/build_pgo.ps1`).
 
-Reference values of the CPU benchmark (`bench_cpu_models`, GitHub runner `windows-2022`, MSVC,
-no ASIO; baseline `tools/ci/cpu-baseline-windows.json`), block 128:
+Block times of the CPU benchmark (`bench_cpu_models`, release build with clang-cl + PGO on the
+maintainer's PC, no ASIO), block 128, all amps at their factory settings with their cabinet:
 
-| Scenario | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
+| Amp | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
 | :--- | :--- | :--- |
-| Most expensive amp alone | Class-A 30 628 / 814 us, Tweed 4x10 533 / 897 us | Class-A 30 316 / 416 us, Tweed 4x10 254 / 443 us |
-| Cheapest amp | Brit Lead '81 (2204) 315 / 414 us | Brit Lead '81 (2204) 162 / 226 us |
-| Worst pedal + Tweed 4x10 chain | Treble Booster 735 / 1365 us | Yellow Asym OD 362 / 628 us |
-| Largest peak after a control/preset/pedal change | 1645 us (pedal change, Tweed 4x10) | 968 us (pedal change, Tweed 4x10) |
+| Tweed '58 1x8 | 949 / 1106 us | 497 / 602 us |
+| Tweed '57 1x12 | 699 / 967 us | 370 / 519 us |
+| Tweed '59 4x10 | 717 / 1079 us | 340 / 529 us |
+| Blackface '65 1x10 | 1047 / 1200 us | 543 / 600 us |
+| Blackface '65 Reverb | 877 / 1124 us | 450 / 571 us |
+| Blackface '65 2x12 | 1537 / 1804 us | 784 / 1113 us |
+| Solid State '85 1x10 | 325 / 380 us | 184 / 215 us |
+| Class-A 15 '60 | 697 / 947 us | 369 / 505 us |
+| Class-A 30 Treble '63 | 1298 / 1532 us | 664 / 770 us |
+| Brit KT66 Tremolo '62 | 449 / 579 us | 248 / 329 us |
+| Brit EL34 '69 (1959) | 746 / 912 us | 394 / 486 us |
+| Brit Lead '81 (2204) | 420 / 484 us | 230 / 269 us |
+
+No amp exceeds the deadline at its factory settings. The most expensive pedal chain at
+48 kHz is the Sustain Fuzz in front of the Tweed '59 4x10 (mean 1339 us, p99 2022 us = 76 % of
+the deadline). With amp and pedal at full drive the Tweed '59 4x10 and the Blackface '65 Reverb
+reach a p99 of about 90-93 % of the deadline at 48 kHz and up to 99 % at 96 kHz; for such
+settings a buffer of 256 samples leaves headroom. `tools/ci/cpu-baseline-windows.json` is the
+regression baseline of the CI runner, not a reference for these numbers.
 
 Oversampling latency: 3.44 samples at 4x (44.1/48 kHz), 2.29 samples at 2x (88.2/96 kHz). The
 cabinet convolution adds no latency.
