@@ -388,6 +388,8 @@ void VintampedAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
 
 void VintampedAudioProcessor::releaseResources() {
     pedalRig_.reset();
+    // The pedal plugin never prepares the amp rigs; an unprepared rig must not be reset.
+    if (edition_ == plugin_edition::Edition::Pedals) return;
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
         rigManagers_[ch].reset();
     }
