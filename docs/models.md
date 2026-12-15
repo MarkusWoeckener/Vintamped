@@ -10,28 +10,28 @@ to identify the source circuit.
 
 | Model | After | Factory cabinet |
 | :--- | :--- | :--- |
-| Blackface '65 Reverb | Fender Deluxe Reverb AB763 | Blackface 1x12 (Jensen C12N) |
-| Tweed '59 4x10 | Fender Bassman 5F6-A | Tweed 4x10 (Jensen P10Q) |
-| Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo | 2x12 Alnico open back (Celestion Blue) |
-| Class-A 30 Treble '63 | Vox AC30 with Top Boost (JMI OS/065, OS/010) | Brit Alnico 2x12 (Celestion Blue) |
-| Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 / 2203 | Brit 60W 4x12 (Celestion Vintage 30) |
 | Tweed '58 1x8 | Fender Champ 5F1 | Tweed 1x8 (Jensen P8R) |
-| Class-A 15 '60 | Vox AC15 with EF86 (JMI OA/031) | Brit Alnico 1x12 (Celestion Blue) |
-| Brit EL34 '69 (1959 / 1987) | Marshall 1959 / 1987 (Unicord 70-6-11 / 70-19-11) | Brit 25W 4x12 (Celestion G12M Greenback) |
 | Tweed '57 1x12 | Fender Deluxe 5E3 | Tweed 1x12 (Jensen P12R) |
+| Tweed '59 4x10 | Fender Bassman 5F6-A | Tweed 4x10 (Jensen P10Q) |
 | Blackface '65 1x10 | Fender Princeton Reverb AA1164 | Blackface 1x10 (Jensen C10R) |
+| Blackface '65 Reverb | Fender Deluxe Reverb AB763 | Blackface 1x12 (Jensen C12N) |
 | Blackface '65 2x12 | Fender Twin Reverb AB763 | Blackface 2x12 (2x Jensen C12N) |
 | Solid State '85 1x10 | Fender Sidekick Reverb 25 (drawing JUN 1985) | Blackface 1x10 (Jensen C10R) |
-| Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
-| Green OD 9 | Ibanez Tube Screamer TS9 | - |
-| Yellow Asym OD | Boss SD-1 Super OverDrive | - |
-| Round Fuzz | Arbiter/Dallas Fuzz Face (germanium, silicon BC108) | - |
+| Class-A 15 '60 | Vox AC15 with EF86 (JMI OA/031) | Brit Alnico 1x12 (Celestion Blue) |
+| Class-A 30 Treble '63 | Vox AC30 with Top Boost (JMI OS/065, OS/010) | Brit Alnico 2x12 (Celestion Blue) |
+| Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo | 2x12 Alnico open back (Celestion Blue) |
+| Brit EL34 '69 (1959 / 1987) | Marshall 1959 / 1987 (Unicord 70-6-11 / 70-19-11) | Brit 25W 4x12 (Celestion G12M Greenback) |
+| Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 / 2203 | Brit 60W 4x12 (Celestion Vintage 30) |
 | Treble Booster | Dallas Rangemaster (OC44) | - |
+| Yellow Asym OD | Boss SD-1 Super OverDrive | - |
+| Green OD 9 | Ibanez Tube Screamer TS9 | - |
+| Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
+| Gold Transparent OD | Klon Centaur | - |
 | Plus Dist | MXR Distortion+ | - |
 | Black Op Dist | ProCo RAT (LM308) | - |
-| Gold Transparent OD | Klon Centaur | - |
 | Orange Dist 1 | Boss DS-1 (NJM2904 revision) | - |
 | Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966, OC81D) | - |
+| Round Fuzz | Arbiter/Dallas Fuzz Face (germanium, silicon BC108) | - |
 | Sustain Fuzz | Electro-Harmonix Big Muff Pi ('77 "V3", '73 "Ram's Head") | - |
 
 ## Amp selection in the plugin
@@ -497,14 +497,14 @@ a half-band low-pass with > 70 dB stop-band attenuation from 30 kHz. On stereo t
 runs for the guitar input.
 
 Windows builds use clang-cl; the plugin for releases is built with profile-guided optimisation
-(`tools/pgo/build_pgo.ps1`, output bit-identical to the plain build). With the Tweed 4x10 at full
-drive behind a pedal the p99 block time on the maintainer's PC is about 72 % of the 48 kHz/128
-deadline. CPU reference values: `tools/ci/cpu-baseline-windows.json`.
+(`tools/pgo/build_pgo.ps1`, output bit-identical to the plain build). Block times of all amps
+are listed in the README (CPU cost).
 
 ## Approximations
 
 Oversampling, 16-sample control smoothing, fitted tube and transistor models, simplified
-transformers and supplies, and cabinet proxies are approximations of the original circuits.
+transformers and supplies, and the anechoic cabinet simulation (band limit 9-10 kHz) are
+approximations of the original circuits.
 Sub-network checks in the tests compare the mathematical sub-models with independent
 solutions. Tests with a documented known deviation are listed with the reason in
 `tools/ci/test_suites.json` (`known_red`).

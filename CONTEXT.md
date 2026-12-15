@@ -83,14 +83,14 @@
 ### Speaker & acoustics
 * **Nonlinear speaker:** physical simulation of excursion $x$, cone nonlinearity $K_{ms}(x)$
   and back-EMF into the amp.
-* **Cabinet responses:** all six factory cabinets are documented manufacturer-curve proxies
-  (mono, minimum phase, generated at runtime at the host rate), not microphone, enclosure or
-  room measurements. Tweed 4x10 = Jensen P10Q (`docs/reference-data/bassman-cabinet`), 2x12
-  Alnico open back = Celestion Blue with approximated open-back radiation
-  (`docs/reference-data/bluesbreaker-source-audit.md`), Blackface 1x12 = Jensen C12N 8 ohm,
-  Brit 25W 4x12 = Celestion G12M Greenback, Brit Alnico 2x12 = Celestion Blue, Brit 60W 4x12 =
-  Celestion Vintage 30 (each `docs/reference-data/{deluxe,greenback,blue-alnico,v30}-cabinet/README.md`).
-  Some folder names under `docs/reference-data` carry the names of the source circuits.
+* **Cabinet responses:** all eleven factory cabinets are physical simulations of their drivers
+  in their enclosures (motor, cone, suspension, enclosure and air; `docs/simulated-cabinets.md`),
+  not measured or licensed IRs. Mono, 48 kHz, resampled to the host rate in `prepare`; three
+  microphone positions (MIC POSITION: Close, Close Axis, Room 1 m).
+* **Speaker load:** the output stage sees the same simulated drivers as wired, with Bl(x),
+  Kms(x), Le(x) and voice-coil heating (`SimSpeakerNonlinear.h`).
+* **Level match:** LEVEL MATCH (on by default) adds a fixed trim per amp after the speaker so
+  that every amp at its factory settings is about as loud as the Brit Lead '81.
 * **Output level:** the line output follows radiated power (speaker sensitivity, number of
   drivers, rated load), so amps compare at realistic relative loudness.
 * **Custom IR loading:** `RigManager::loadWavIR` loads an external WAV impulse response; the

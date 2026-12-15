@@ -10,7 +10,7 @@ models themselves are described in [models.md](models.md); the domain vocabulary
 guitar in -> pedal -> preamp + tone stack -> phase inverter -> output stage + transformer + supply
                                                                      |  ^
                                                     (drive voltage)  v  | (back-EMF)
-line out  <- reverb (Blackface '65: inside the preamp) <- cabinet convolver <- cone breakup <- speaker
+line out  <- level match + OUTPUT <- cabinet convolver <- cone breakup <- speaker
 ```
 
 `RigManager` (`src/dsp/circuits/RigManager.h`) owns all stages. Every amp has a fixed preamp and
@@ -40,16 +40,18 @@ coefficients, which are expensive to recompute, are updated every 16 samples (~0
 
 ### Zero-latency partitioned convolution
 
-Cabinet responses are generated at the host rate in `prepare` (see models.md, Cabinets) and
-run through `PartitionedConvolver`: a direct time-domain FIR head partition of 64 samples
+Cabinet responses are simulated IRs at 48 kHz, resampled to the host rate in `prepare`
+([simulated-cabinets.md](simulated-cabinets.md)), and run through `PartitionedConvolver`: a direct time-domain FIR head partition of 64 samples
 (0 samples latency) followed by overlap-save FFT partitions (AVX2/FMA).
 
 ## Reverb
 
-The Blackface '65 has the original AB763 spring reverb inside its coupled preamp network: V3
-12AT7 driver with TR4 into a type 4AB3C1B tank (one dispersive waveguide per spring), recovery
-stage V4a, REVERB pot and reverb footswitch. The tank runs at 48 kHz at most. Details:
-[ab763-component-map.md](ab763-component-map.md).
+The reverb combos have their original spring reverb inside the amp circuit, before the power
+amp: the Blackface '65 Reverb (AB763: V3 12AT7 driver with TR4 into a type 4AB3C1B tank, one
+dispersive waveguide per spring, recovery stage V4a, REVERB pot and footswitch; details:
+[ab763-component-map.md](ab763-component-map.md)), the Blackface '65 1x10 and 2x12 (paralleled
+12AT7 driver, reverb transformer, 4AB3C1B tank, recovery triode) and the Solid State '85 1x10
+(bridged op-amp driver and recovery stage). The tank runs at 48 kHz at most.
 
 The other amps have no reverb in their original circuits: they show no reverb control and
 ignore the shared parameter `reverb_mix`.

@@ -93,20 +93,23 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 
 | Amp | Circuit | Output stage / supply | Factory cabinet (simulated) |
 | :--- | :--- | :--- | :--- |
-| **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 |
-| **Tweed '59 4x10** | 5F6-A, both channels, POWER/STANDBY/GROUND | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 |
-| **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back |
-| **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3, all three channels incl. Vib/Trem | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
-| **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
 | **Tweed '58 1x8** | 5F1, one channel, VOLUME, inputs 1/2 | 1x 6V6GT single-ended, DC pre-magnetised output transformer, 5Y3 supply | Tweed 1x8 |
-| **Class-A 15 '60** | factory drawing OA/031 (EF86 Normal channel, Volume, Brilliance, Cut) | 2x EL84 cathode bias, EZ81 supply | Brit Alnico 1x12 |
-| **Brit EL34 '69** | 1959 (default) or 1987 after drawings 70-6-11 / 70-19-11, both channels, no master | 4x EL34 100 W / 2x EL34 50 W, solid-state supply from the drawings | Brit 25W 4x12 |
 | **Tweed '57 1x12** | 5E3, Normal and Bright channels, four inputs, interacting volumes, TONE | 2x 6V6GT cathode bias, no NFB, 5Y3 supply | Tweed 1x12 |
+| **Tweed '59 4x10** | 5F6-A, both channels, POWER/STANDBY/GROUND | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 |
 | **Blackface '65 1x10** | AA1164, one channel, two inputs, spring reverb, bias-vary tremolo, REVERB and VIBRATO pedals | 2x 6V6GT fixed bias, 5U4GB supply | Blackface 1x10 |
+| **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 |
 | **Blackface '65 2x12** | AB763 2x12, two channels with BRIGHT and MIDDLE, spring reverb, opto vibrato, REVERB and VIBRATO pedals | 4x 6L6GC fixed bias, silicon rectifier and choke | Blackface 2x12 |
 | **Solid State '85 1x10** | June 1985 factory drawing, op-amp preamp with diode clipper, VOLUME/GAIN, three-band active EQ, PRESENCE, MASTER, spring reverb, REVERB pedal | 25 W discrete class-AB transistor amp, unregulated +/- supply | Blackface 1x10 |
+| **Class-A 15 '60** | factory drawing OA/031 (EF86 Normal channel, Volume, Brilliance, Cut) | 2x EL84 cathode bias, EZ81 supply | Brit Alnico 1x12 |
+| **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3, all three channels incl. Vib/Trem | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
+| **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back |
+| **Brit EL34 '69** | 1959 (default) or 1987 after drawings 70-6-11 / 70-19-11, both channels, no master | 4x EL34 100 W / 2x EL34 50 W, solid-state supply from the drawings | Brit 25W 4x12 |
+| **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
 
-Pedals: Brit Blues OD, Green OD 9, Yellow Asym OD, Round Fuzz (germanium or silicon), Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Orange Dist 1, Brit Fuzz MkII, Sustain Fuzz ('77 or '73). The original circuits that were studied are listed
+Pedals: Treble Booster (boost); Yellow Asym OD, Green OD 9, Brit Blues OD, Gold Transparent OD
+(overdrive); Plus Dist, Black Op Dist, Orange Dist 1 (distortion); Brit Fuzz MkII, Round Fuzz
+(germanium or silicon), Sustain Fuzz ('77 or '73) (fuzz). The menus list the amps by family and
+the pedals by type, in the order of the tables here. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
 
 ---
@@ -114,21 +117,33 @@ under [Original circuits](#original-circuits).
 ## CPU cost
 
 The criterion is a test over ASIO at 48 kHz/128 samples (deadline 2.667 ms; at 96 kHz
-1.333 ms). All amps run within it on the maintainer's PC. Windows builds use clang-cl;
-release builds of the plugin use profile-guided optimisation (`tools/pgo/build_pgo.ps1`), which
-makes the DSP about 15 % (clang-cl) plus 8-14 % (PGO) faster than the MSVC build behind the
-table below. At full drive behind a pedal the Tweed 4x10 reaches
-a p99 of about 72 % of the 48 kHz deadline there.
+1.333 ms). Windows builds use clang-cl; release builds of the plugin use profile-guided
+optimisation (`tools/pgo/build_pgo.ps1`).
 
-Reference values of the CPU benchmark (`bench_cpu_models`, GitHub runner `windows-2022`, MSVC,
-no ASIO; baseline `tools/ci/cpu-baseline-windows.json`), block 128:
+Block times of the CPU benchmark (`bench_cpu_models`, release build with clang-cl + PGO on the
+maintainer's PC, no ASIO), block 128, all amps at their factory settings with their cabinet:
 
-| Scenario | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
+| Amp | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
 | :--- | :--- | :--- |
-| Most expensive amp alone | Class-A 30 628 / 814 us, Tweed 4x10 533 / 897 us | Class-A 30 316 / 416 us, Tweed 4x10 254 / 443 us |
-| Cheapest amp | Brit Lead '81 (2204) 315 / 414 us | Brit Lead '81 (2204) 162 / 226 us |
-| Worst pedal + Tweed 4x10 chain | Treble Booster 735 / 1365 us | Yellow Asym OD 362 / 628 us |
-| Largest peak after a control/preset/pedal change | 1645 us (pedal change, Tweed 4x10) | 968 us (pedal change, Tweed 4x10) |
+| Tweed '58 1x8 | 949 / 1106 us | 497 / 602 us |
+| Tweed '57 1x12 | 699 / 967 us | 370 / 519 us |
+| Tweed '59 4x10 | 717 / 1079 us | 340 / 529 us |
+| Blackface '65 1x10 | 1047 / 1200 us | 543 / 600 us |
+| Blackface '65 Reverb | 877 / 1124 us | 450 / 571 us |
+| Blackface '65 2x12 | 1537 / 1804 us | 784 / 1113 us |
+| Solid State '85 1x10 | 325 / 380 us | 184 / 215 us |
+| Class-A 15 '60 | 697 / 947 us | 369 / 505 us |
+| Class-A 30 Treble '63 | 1298 / 1532 us | 664 / 770 us |
+| Brit KT66 Tremolo '62 | 449 / 579 us | 248 / 329 us |
+| Brit EL34 '69 (1959) | 746 / 912 us | 394 / 486 us |
+| Brit Lead '81 (2204) | 420 / 484 us | 230 / 269 us |
+
+No amp exceeds the deadline at its factory settings. The most expensive pedal chain at
+48 kHz is the Sustain Fuzz in front of the Tweed '59 4x10 (mean 1339 us, p99 2022 us = 76 % of
+the deadline). With amp and pedal at full drive the Tweed '59 4x10 and the Blackface '65 Reverb
+reach a p99 of about 90-93 % of the deadline at 48 kHz and up to 99 % at 96 kHz; for such
+settings a buffer of 256 samples leaves headroom. `tools/ci/cpu-baseline-windows.json` is the
+regression baseline of the CI runner, not a reference for these numbers.
 
 Oversampling latency: 3.44 samples at 4x (44.1/48 kHz), 2.29 samples at 2x (88.2/96 kHz). The
 cabinet convolution adds no latency.
@@ -180,7 +195,7 @@ cmake --build build --config Release --target Vintamped_All
 powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1
 ```
 
-On Linux the plugin targets need the GTK, WebKit and ALSA development packages and
+On Linux the plugin targets need the GTK, WebKit, ALSA and JACK development packages and
 `-DCMAKE_CXX_FLAGS="-DJUCE_WEB_BROWSER=0 -DJUCE_USE_CURL=0"`. Copying the built plugin to
 your plugin folders after a build is optional; see `AGENTS.md` (`VINTAMPED_DEPLOY_*`).
 
@@ -226,28 +241,28 @@ names appear here only to describe which circuit was studied (see the
 
 | Name in the plugin | Original circuit studied |
 | :--- | :--- |
-| Blackface '65 Reverb | Fender Deluxe Reverb, circuit AB763 |
-| Tweed '59 4x10 | Fender Bassman, circuit 5F6-A |
-| Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo |
-| Class-A 30 Treble '63 | Vox AC30 (JMI) with Top Boost, drawings OS/065 + OS/010 |
-| Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 (50 W) and 2203 (100 W) |
 | Tweed '58 1x8 | Fender Champ, circuit 5F1 |
-| Class-A 15 '60 | Vox AC15 (JMI) with EF86, drawing OA/031 |
-| Brit EL34 '69 (1959 / 1987) | Marshall 1959 Super Lead (100 W) and 1987 Lead (50 W), Unicord drawings 70-6-11 / 70-19-11 |
 | Tweed '57 1x12 | Fender Deluxe, circuit 5E3 |
+| Tweed '59 4x10 | Fender Bassman, circuit 5F6-A |
 | Blackface '65 1x10 | Fender Princeton Reverb, circuit AA1164 |
+| Blackface '65 Reverb | Fender Deluxe Reverb, circuit AB763 |
 | Blackface '65 2x12 | Fender Twin Reverb, circuit AB763 |
 | Solid State '85 1x10 | Fender Sidekick Reverb 25 (made in Japan, drawing JUN 1985) |
-| Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) |
-| Green OD 9 | Ibanez Tube Screamer TS9 |
-| Yellow Asym OD | Boss SD-1 Super OverDrive |
-| Round Fuzz | Arbiter/Dallas Fuzz Face (germanium; silicon BC108 version) |
+| Class-A 15 '60 | Vox AC15 (JMI) with EF86, drawing OA/031 |
+| Class-A 30 Treble '63 | Vox AC30 (JMI) with Top Boost, drawings OS/065 + OS/010 |
+| Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo |
+| Brit EL34 '69 (1959 / 1987) | Marshall 1959 Super Lead (100 W) and 1987 Lead (50 W), Unicord drawings 70-6-11 / 70-19-11 |
+| Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 (50 W) and 2203 (100 W) |
 | Treble Booster | Dallas Rangemaster Treble Booster (OC44) |
+| Yellow Asym OD | Boss SD-1 Super OverDrive |
+| Green OD 9 | Ibanez Tube Screamer TS9 |
+| Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) |
+| Gold Transparent OD | Klon Centaur |
 | Plus Dist | MXR Distortion+ |
 | Black Op Dist | ProCo RAT |
-| Gold Transparent OD | Klon Centaur |
 | Orange Dist 1 | Boss DS-1 |
 | Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966) |
+| Round Fuzz | Arbiter/Dallas Fuzz Face (germanium; silicon BC108 version) |
 | Sustain Fuzz | Electro-Harmonix Big Muff Pi |
 | Cabinet Blackface 1x12 | 1x12 with Jensen C12N |
 | Cabinet Tweed 4x10 | 4x10 with Jensen P10Q |
