@@ -497,7 +497,8 @@ deadline. CPU reference values: `tools/ci/cpu-baseline-windows.json`.
 ## Approximations
 
 Oversampling, 16-sample control smoothing, fitted tube and transistor models, simplified
-transformers and supplies, and cabinet proxies are approximations of the original circuits.
+transformers and supplies, and the anechoic cabinet simulation (band limit 9-10 kHz) are
+approximations of the original circuits.
 Sub-network checks in the tests compare the mathematical sub-models with independent
 solutions. Tests with a documented known deviation are listed with the reason in
 `tools/ci/test_suites.json` (`known_red`).
