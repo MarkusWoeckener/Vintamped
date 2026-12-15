@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "MenuOrder.h"
 #include "PluginProcessor.h"
 
 #include <memory>
@@ -173,6 +174,7 @@ public:
         juce::ComboBox comboBox;
         juce::Label label;
         std::unique_ptr<ComboBoxAttachment> attachment;
+        std::unique_ptr<plugin_menu::ChoiceIdAttachment> idAttachment; // grouped menus (issue #141)
     };
 
     [[nodiscard]] const KnobControl& getReverbMixKnob() const noexcept { return reverbMixKnob_; }
@@ -191,6 +193,9 @@ private:
 
     void setupKnob(KnobControl& knob, const juce::String& paramId, const juce::String& labelText, const juce::String& suffix = "");
     void setupComboBox(ComboBoxControl& combo, const juce::String& paramId, const juce::String& labelText, const juce::StringArray& items);
+    template <std::size_t N>
+    void setupGroupedComboBox(ComboBoxControl& combo, const juce::String& paramId, const juce::String& labelText,
+                              const std::array<plugin_menu::Entry, N>& menu);
 
     VintampedAudioProcessor& processor_;
     juce::Slider outputLevelSlider_;

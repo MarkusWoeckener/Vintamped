@@ -352,6 +352,89 @@ void testNeutralNamesKeepSavedState() {
     reportResult("Parameter names and choices carry no trademark model names", found.isEmpty(), found.toStdString());
 }
 
+// Issue #141: AMP and PEDAL menus are grouped by family / pedal type. The menu order is
+// display only: the parameter index (stored by hosts, projects and the model memory)
+// still selects the same model, and every menu entry writes its own index.
+void testGroupedMenusKeepIndices() {
+    std::cout << "\n--- Test 2e: Grouped AMP / PEDAL Menus Keep Parameter Indices ---\n";
+    auto p = std::make_unique<VintampedAudioProcessor>();
+    auto& apvts = p->getAPVTS();
+    auto e = std::make_unique<VintampedAudioProcessorEditor>(*p);
+    auto choice = [&apvts](const char* id) { return dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter(id)); };
+    auto findBox = [&](const juce::String& firstItem) -> juce::ComboBox* {
+        for (auto* c : e->getChildren())
+            if (auto* b = dynamic_cast<juce::ComboBox*>(c)) if (b->getNumItems() > 0 && b->getItemText(0) == firstItem) return b;
+        return nullptr;
+    };
+    auto* ampBox = findBox("Tweed '58 1x8");
+    auto* pedalBox = findBox("None");
+    reportResult("AMP and PEDAL menus start with Tweed '58 1x8 / None", ampBox != nullptr && pedalBox != nullptr);
+    if (ampBox == nullptr || pedalBox == nullptr) return;
+
+    auto menuText = [](juce::ComboBox& box) {
+        juce::StringArray lines;
+        for (juce::PopupMenu::MenuItemIterator it(*box.getRootMenu()); it.next();) {
+            const auto& item = it.getItem();
+            lines.add(item.isSectionHeader ? "[" + item.text + "]" : item.text);
+        }
+        return lines.joinIntoString(" | ");
+    };
+    const juce::String ampExpected = "[USA Tweed] | Tweed '58 1x8 | Tweed '57 1x12 | Tweed '59 4x10 | "
+        "[USA Blackface] | Blackface '65 1x10 | Blackface '65 Reverb | Blackface '65 2x12 | "
+        "[USA Solid State] | Solid State '85 1x10 | [UK Class-A] | Class-A 15 '60 | Class-A 30 Treble '63 | "
+        "[UK Brit] | Brit KT66 Tremolo '62 | Brit EL34 '69 | Brit Lead '81";
+    const juce::String pedalExpected = "None | [Boost] | Treble Booster | [Overdrive] | Yellow Asym OD | Green OD 9 | "
+        "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | "
+        "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz";
+    reportResult("AMP menu grouped by family", menuText(*ampBox) == ampExpected, menuText(*ampBox).toStdString());
+    reportResult("PEDAL menu grouped by type", menuText(*pedalBox) == pedalExpected, menuText(*pedalBox).toStdString());
+
+    auto check = [&](const char* id, juce::ComboBox& box, auto currentModel) {
+        auto* param = choice(id);
+        bool hostToMenu = true, menuToHost = true;
+        juce::String detail;
+        for (int i = 0; i < param->choices.size(); ++i) {
+            param->setValueNotifyingHost(param->convertTo0to1(float(i)));
+            if (box.getText() != param->choices[i] || currentModel() != i) {
+                hostToMenu = false; detail << "host " << i << " shows " << box.getText() << "; ";
+            }
+        }
+        for (int i = 0; i < param->choices.size(); ++i) {
+            box.setSelectedId(i + 1, juce::sendNotificationSync);
+            if (param->getIndex() != i || currentModel() != i) {
+                menuToHost = false; detail << "menu " << box.getText() << " sets " << param->getIndex() << "; ";
+            }
+        }
+        reportResult(juce::String(id).toStdString() + ": every index shows its own name and every menu entry sets its own index",
+                     hostToMenu && menuToHost, detail.toStdString());
+    };
+    check("rig_preset", *ampBox, [&] { return int(e->getCurrentRigPreset()); });
+    check("pedal_type", *pedalBox, [&] { return int(e->getCurrentPedalType()); });
+
+    // A saved project with any amp / pedal index loads that model and shows its name.
+    bool restored = true;
+    juce::String detail;
+    for (int amp = 0; amp < plugin_amp::kNumAmps; ++amp) {
+        const int pedal = amp % (int(dsp::circuits::PedalType::SustainFuzz) + 1);
+        juce::XmlElement xml("Parameters");
+        auto add = [&xml](const char* id, float v) { auto* x = xml.createNewChildElement("PARAM"); x->setAttribute("id", id); x->setAttribute("value", v); };
+        add("rig_preset", float(amp));
+        add("pedal_type", float(pedal));
+        juce::MemoryBlock saved;
+        juce::AudioProcessor::copyXmlToBinary(xml, saved);
+        auto q = std::make_unique<VintampedAudioProcessor>();
+        q->setStateInformation(saved.getData(), int(saved.getSize()));
+        auto qe = std::make_unique<VintampedAudioProcessorEditor>(*q);
+        auto* qa = dynamic_cast<juce::AudioParameterChoice*>(q->getAPVTS().getParameter("rig_preset"));
+        auto* qp = dynamic_cast<juce::AudioParameterChoice*>(q->getAPVTS().getParameter("pedal_type"));
+        if (qa->getIndex() != amp || qp->getIndex() != pedal || int(qe->getCurrentRigPreset()) != amp ||
+            int(qe->getCurrentPedalType()) != pedal) {
+            restored = false; detail << "amp " << amp << " pedal " << pedal << "; ";
+        }
+    }
+    reportResult("Saved projects load the same amp and pedal with the grouped menus", restored, detail.toStdString());
+}
+
 // Issue #78: the plugin shows licence, trademark disclaimer and third-party notices.
 void testLegalNoticeVisible() {
     std::cout << "\n--- Test 2d: Licence and Trademark Notice in the Plugin ---\n";
@@ -1252,6 +1335,7 @@ int main() {
         testLegacyStateMigration();
         testNeutralNamesKeepSavedState();
         testLegalNoticeVisible();
+        testGroupedMenusKeepIndices();
         std::cout << "testAmpSelectionWithoutCustom() done." << std::endl;
 
         std::cout << "Running testAPVTSStateSaveRestore()..." << std::endl;

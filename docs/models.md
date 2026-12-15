@@ -47,6 +47,13 @@ buttons return only the active amp or pedal to its factory settings. Factory val
 on the message thread; until then the audio thread uses the target values lock-free, so
 automated switches render like menu switches.
 
+The amp menu groups the amps by family (USA Tweed, USA Blackface, USA Solid State, UK Class-A,
+UK Brit; small to large within a family), the pedal menu groups the pedals by type (Boost,
+Overdrive, Distortion, Fuzz; by year of the original within a type). The order lives in
+`src/plugin/MenuOrder.h` and is display only: the `rig_preset` / `pedal_type` parameters keep
+their index order, so projects, model memory and automation always select the same model, and
+new models are appended at the end of the parameter lists.
+
 The plugin header shows `v<version> | <commit>` (`*` = built with local changes); the footer
 shows product, version, branch, commit and build time. A footer button opens the licence and
 trademark notice.

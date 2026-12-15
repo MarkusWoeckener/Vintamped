@@ -868,10 +868,9 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     // Setup Model and Preset Selectors
     // Amp selection: each entry is one original amp with its own preamp and power amp
     // (issue #39). Amps with several factory models switch them on their own panel.
-    setupComboBox(rigPresetBox_, "rig_preset", "RIG PRESET",
-                  { "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10", "Blackface '65 2x12", "Solid State '85 1x10" });
-    setupComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE",
-                  { "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII", "Sustain Fuzz" });
+    // Both menus are grouped (issue #141); names come from the parameters' choices.
+    setupGroupedComboBox(rigPresetBox_, "rig_preset", "RIG PRESET", plugin_menu::kAmpMenu);
+    setupGroupedComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE", plugin_menu::kPedalMenu);
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
                   { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12" });
 
@@ -1114,8 +1113,23 @@ void VintampedAudioProcessorEditor::setupComboBox(ComboBoxControl& combo,
     combo.label.setColour(juce::Label::textColourId, juce::Colour(0xffb8bac0));
     addAndMakeVisible(combo.label);
 
-    combo.attachment = std::make_unique<ComboBoxAttachment>(
-        processor_.getAPVTS(), paramId, combo.comboBox);
+    if (paramId.isNotEmpty()) {
+        combo.attachment = std::make_unique<ComboBoxAttachment>(
+            processor_.getAPVTS(), paramId, combo.comboBox);
+    }
+}
+
+template <std::size_t N>
+void VintampedAudioProcessorEditor::setupGroupedComboBox(ComboBoxControl& combo,
+                                                         const juce::String& paramId,
+                                                         const juce::String& labelText,
+                                                         const std::array<plugin_menu::Entry, N>& menu)
+{
+    auto* param = dynamic_cast<juce::AudioParameterChoice*>(processor_.getAPVTS().getParameter(paramId));
+    jassert(param != nullptr);
+    plugin_menu::fill(combo.comboBox, *param, menu);
+    setupComboBox(combo, {}, labelText, {}); // look and label only; bound by item ID below
+    combo.idAttachment = std::make_unique<plugin_menu::ChoiceIdAttachment>(*param, combo.comboBox);
 }
 
 void VintampedAudioProcessorEditor::setupKnob(KnobControl& knob,
@@ -2331,7 +2345,7 @@ void VintampedAudioProcessorEditor::resized()
 // =============================================================================
 
 dsp::circuits::PedalType VintampedAudioProcessorEditor::getCurrentPedalType() const noexcept {
-    const int idx = pedalTypeBox_.comboBox.getSelectedItemIndex();
+    const int idx = pedalTypeBox_.comboBox.getSelectedId() - 1; // item ID = parameter index + 1
     if (idx >= 0 && idx <= static_cast<int>(dsp::circuits::PedalType::SustainFuzz)) {
         return static_cast<dsp::circuits::PedalType>(idx);
     }
@@ -2910,7 +2924,7 @@ juce::Colour VintampedAudioProcessorEditor::getPowerampBorderColour() const noex
 // =============================================================================
 
 dsp::circuits::RigPreset VintampedAudioProcessorEditor::getCurrentRigPreset() const noexcept {
-    const int idx = rigPresetBox_.comboBox.getSelectedItemIndex();
+    const int idx = rigPresetBox_.comboBox.getSelectedId() - 1; // item ID = parameter index + 1
     if (idx >= 0 && idx < plugin_amp::kNumAmps) {
         return static_cast<dsp::circuits::RigPreset>(idx);
     }
