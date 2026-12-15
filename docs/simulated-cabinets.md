@@ -65,8 +65,8 @@ and 1/N of the thermal resistances.
 The speaker model (`KlippelModel`, RK4 at the host rate; `TweedSpeakerLoad`, trapezoidal at the
 Tweed '59 solver rate with Bl, Le and the spring tangent held over one step) includes the
 reluctance force 1/2 i^2 dLe/dx and the flux-motion EMF i v dLe/dx. The amplifier solves
-its own fixed Re/Le voice coil and receives, in addition to Bl(x) v, the flux-motion EMF and the
-drop across the coil's resistance rise. The cabinet IR belongs to the linear driver, so it is
+its own fixed Re/Le voice coil and receives, in addition to Bl(x) v, the flux-motion EMF, the
+drop across the coil's resistance rise and the inductance difference (Le(x) - Le0) di/dt. The cabinet IR belongs to the linear driver, so it is
 driven with the linear-equivalent voltage: the terminal voltage at which the linear driver would
 make the same cone motion as the nonlinear one (equal to the terminal voltage at small signal and
 rest temperature). The frequency dependence of Le is not part of the load.

@@ -122,7 +122,7 @@ public:
 
     /**
      * @brief Voltage the amplifier sees beyond its own fixed Re0/Le0 voice-coil model [V]:
-     * Bl(x) v + i v dLe/dx + (Re(T) - Re0) i. Equals getBackEMF() without curves.
+     * Bl(x) v + i v dLe/dx + (Re(T) - Re0) i + (Le(x) - Le0) di/dt. Equals getBackEMF() without curves.
      */
     [[nodiscard]] inline float getCouplingEMF() const noexcept {
         return params_.curves != nullptr ? couplingEMF_ : backEMF_;
@@ -258,7 +258,9 @@ private:
         a_ = e.dv;
         const auto c = curveState(x_);
         backEMF_ = c.bl * v_;
-        couplingEMF_ = backEMF_ + i_ * v_ * c.dle + (re - params_.Re0) * i_;
+        // Everything beyond the amplifier's own Re0 + Le0 di/dt: Bl(x) v, flux motion, the resistance
+        // rise and the inductance difference (Le(x) - Le0) di/dt.
+        couplingEMF_ = backEMF_ + i_ * v_ * c.dle + (re - params_.Re0) * i_ + (c.le - params_.Le0) * e.di;
 
         // Linear-equivalent drive: the force on the moving mass beyond the linear driver's is mapped
         // back through the linear motor. F = Bl i + 1/2 i^2 Le' - (Ksusp(x) - Ksusp0) x,
