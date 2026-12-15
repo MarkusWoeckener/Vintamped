@@ -246,8 +246,9 @@ public:
             simCabLength_[c][std::size_t(m)]=convolver::SimCabinet::generate(static_cast<CabType>(c),m,sampleRate_,simIR(c,std::size_t(m)));
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
-        cabConvolverL_.prepare(maxBlockSize_, 8192);
-        cabConvolverR_.prepare(maxBlockSize_, 8192);
+        // Room for the simulated IRs at the highest host rate; user IRs stay limited to kUserIrMaxLength.
+        cabConvolverL_.prepare(maxBlockSize_, convolver::SimCabinet::capacity);
+        cabConvolverR_.prepare(maxBlockSize_, convolver::SimCabinet::capacity);
 
         oversampler_.prepare(sampleRate_, maxBlockSize_);
         ampBuffer1x_.resize(maxBlockSize_);
@@ -1528,13 +1529,16 @@ public:
     [[nodiscard]] inline convolver::PartitionedConvolver& getCabConvolverR() noexcept { return cabConvolverR_; }
     [[nodiscard]] inline const convolver::PartitionedConvolver& getCabConvolverR() const noexcept { return cabConvolverR_; }
 
+    static constexpr size_t kUserIrMaxLength = 8192;
     inline void loadCabinetIR(const float* irData, size_t irLength) noexcept {
+        irLength = std::min(irLength, kUserIrMaxLength);
         builtinCab_ = false;
         cabConvolverL_.loadImpulseResponse(irData, irLength);
         cabConvolverR_.loadImpulseResponse(irData, irLength);
     }
 
     inline void loadStereoCabinetIR(const float* irL, const float* irR, size_t irLength) noexcept {
+        irLength = std::min(irLength, kUserIrMaxLength);
         builtinCab_ = false;
         if (irL != nullptr) cabConvolverL_.loadImpulseResponse(irL, irLength);
         if (irR != nullptr) cabConvolverR_.loadImpulseResponse(irR, irLength);
@@ -1544,8 +1548,8 @@ public:
         auto wavData = convolver::WavLoader::loadWav(wavFilePath);
         if (!wavData) return false;
         builtinCab_ = false;
-        cabConvolverL_.loadImpulseResponse(wavData->samplesLeft.data(), wavData->samplesLeft.size());
-        cabConvolverR_.loadImpulseResponse(wavData->samplesRight.data(), wavData->samplesRight.size());
+        cabConvolverL_.loadImpulseResponse(wavData->samplesLeft.data(), std::min(wavData->samplesLeft.size(), kUserIrMaxLength));
+        cabConvolverR_.loadImpulseResponse(wavData->samplesRight.data(), std::min(wavData->samplesRight.size(), kUserIrMaxLength));
         return true;
     }
 

@@ -47,7 +47,7 @@ int main() {
         report(SimCabinet::available(cab), "table entry valid", double(c));
         for (int mic = 0; mic < SimCabinet::kMics; ++mic) {
             std::vector<std::vector<double>> curves;
-            for (double rate : {44100., 48000., 96000.}) {
+            for (double rate : {44100., 48000., 96000., 384000.}) {
                 auto rig = std::make_unique<dsp::circuits::RigManager>();
                 rig->prepare(rate, 128);
                 rig->setCabMic(mic);
@@ -76,10 +76,10 @@ int main() {
             }
             double spread = 0;
             for (std::size_t i = 0; i < freqs.size(); ++i) {
-                const auto [lo, hi] = std::minmax({curves[0][i], curves[1][i], curves[2][i]});
+                const auto [lo, hi] = std::minmax({curves[0][i], curves[1][i], curves[2][i], curves[3][i]});
                 spread = std::max(spread, hi - lo);
             }
-            report(spread <= 0.5, "cross-rate spread 80 Hz-8 kHz <= 0.5 dB", spread);
+            report(spread <= 0.5, "cross-rate spread 44.1-384 kHz, 80 Hz-8 kHz <= 0.5 dB", spread);
         }
         // The speaker load is the same simulation's T/S equivalent.
         auto rig = std::make_unique<dsp::circuits::RigManager>();

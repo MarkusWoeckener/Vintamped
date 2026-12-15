@@ -20,7 +20,7 @@
 #include <vector>
 namespace dsp::convolver {
 struct SimCabinet {
-    static constexpr std::size_t capacity = 8192;
+    static constexpr std::size_t capacity = 16384; // 40 ms at the highest accepted rate (384 kHz)
     /// Microphone positions, in table order: 0 = close (2.5 cm in front, 4 cm off axis at the dust cap
     /// edge), 1 = close on axis (dust cap centre), 2 = room (1 m in front, on the cabinet axis).
     static constexpr int kMics = 3;

@@ -67,5 +67,5 @@ mass and Alnico motor internals are estimates; their sources are in `research/sp
 
 `tests/test_sim_cabinet.cpp`: every cabinet and mic position plays through the rig's convolvers
 (finite, L = R, ends within the IR), equals the table times its level gain at 48 kHz, stays
-within 0.5 dB between 44.1, 48 and 96 kHz (80 Hz-8 kHz), and the speaker load (including the
+within 0.5 dB between 44.1, 48, 96 and 384 kHz (80 Hz-8 kHz), and the speaker load (including the
 Tweed '59's own four-driver load) equals the simulated one.
