@@ -21,7 +21,7 @@ to identify the source circuit.
 | Tweed '57 1x12 | Fender Deluxe 5E3 | Tweed 1x12 (Jensen P12R) |
 | Blackface '65 1x10 | Fender Princeton Reverb AA1164 | Blackface 1x10 (Jensen C10R) |
 | Blackface '65 2x12 | Fender Twin Reverb AB763 | Blackface 2x12 (2x Jensen C12N) |
-| Solid State '85 1x10 | Fender Sidekick Reverb 25 (drawing JUN 1985) | Blackface 1x10 (Jensen C10R, proxy) |
+| Solid State '85 1x10 | Fender Sidekick Reverb 25 (drawing JUN 1985) | Blackface 1x10 (Jensen C10R) |
 | Brit Blues OD | Marshall Bluesbreaker pedal (BB-1) | - |
 | Green OD 9 | Ibanez Tube Screamer TS9 | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
@@ -93,8 +93,7 @@ selection. Tremolo on the Normal channel with speed, intensity and footswitch (6
 Phase inverter: 12AX7 long-tailed pair with dynamic coupling into the KT66 grids, see
 [brit-kt66-power-amp.md](brit-kt66-power-amp.md). The output transformer has flux-dependent
 core saturation (Drake 784-103, 8 k; core data of the drop-in replacement Hammond 1750Q):
-about 31 W into 8 ohm. Open-back alnico 2x12 with a Celestion Blue curve proxy and a dipole
-high-pass. Tremolo values and cabinet: `reference-data/bluesbreaker-source-audit.md`.
+about 31 W into 8 ohm. Simulated open-back alnico 2x12 with two Celestion Blues (15 ohm). Tremolo values and cabinet: `reference-data/bluesbreaker-source-audit.md`.
 
 ## Class-A 30 Treble '63 (after the AC30 Top Boost drawings)
 
@@ -142,7 +141,7 @@ current, B+ 460 V / screen rail 455 V, supply with ~60 V sag at full drive. MODE
 four EL34, 1.75 k, supply after the manufacturer drawing (bridge, 2x 100 uF, 5 H choke, X and V1
 nodes): 477 V idle, 116 W at full drive against 115 W specified. Preamp, phase inverter and
 NFB/presence are the same for both, as in the original drawings. Both output transformers
-saturate with flux (Hammond 1750U / 1750N data). Cabinet: Celestion Vintage 30 proxy.
+saturate with flux (Hammond 1750U / 1750N data). Cabinet: closed 4x12 with Celestion Vintage 30.
 
 Preamp after the 1981 master volume drawing, every position checked against it. INPUT on the
 panel: High (default) through the first stage, or Low, which goes straight onto the 470k/470p
@@ -165,7 +164,7 @@ follows from the transformer's 5 W / 50 mA rating. Supply: 5Y3GT, 16 uF, 10k, 8 
 8 uF; B+1 360 V (fitted), B+2 312 V and B+3 270 V against 325 V and 250 V on the schematic,
 6V6 cathode 19.2 V. The whole circuit including the speaker's voice coil is one nodal Newton
 solve per sample. Clean output up to about 4 W; the 2nd harmonic dominates at moderate level.
-Cabinet: Jensen P8R proxy, 4 ohm. Sources and values:
+Cabinet: Jensen P8R, 4 ohm. Sources and values:
 [tweed-1x8-reference.md](tweed-1x8-reference.md).
 
 ## Tweed '57 1x12 (after the 5E3 schematic)
@@ -179,7 +178,7 @@ The unused channel's volume changes the played channel's level and tone, as in t
 Output transformer Hammond 1750E data (8500 CT : 8 ohm, 24 H, flux core with the knee from its
 15 W rating); 13 W at 5 % THD. Supply: 5Y3GT, 16 uF, 5k, 16 uF, 22k, 16 uF, Hammond 290BBX data
 at 110 V mains: B+1 364 V, 6V6 cathode 19.8 V. Preamp to the 6V6 grids is one nodal Newton
-solve per sample. Controls: NORMAL VOLUME, BRIGHT VOLUME, TONE, INPUT. Cabinet: Jensen P12R proxy,
+solve per sample. Controls: NORMAL VOLUME, BRIGHT VOLUME, TONE, INPUT. Cabinet: Jensen P12R,
 8 ohm. Sources and values: [tweed-5e3-reference.md](tweed-5e3-reference.md).
 
 ## Blackface '65 1x10 (after the AA1164 schematic)
@@ -194,7 +193,7 @@ cathode, solved together with the preamp, the output stage and the speaker curre
 delay). Output transformer Hammond 1750E data (the 125A10B replacement); 21 W at 5 % THD.
 Supply: 5U4GB, 20 uF, 1k, 20 uF, 18k, 20 uF, 18k, 20 uF; transformer EMF and winding
 resistance fitted to the printed bias (-34 V) and A node (420 V). Controls: VOLUME, TREBLE,
-BASS, REVERB, SPEED, INTENSITY, INPUT, REVERB and VIBRATO pedals. Cabinet: Jensen C10R proxy,
+BASS, REVERB, SPEED, INTENSITY, INPUT, REVERB and VIBRATO pedals. Cabinet: Jensen C10R,
 8 ohm. Sources and values: [blackface-1x10-reference.md](blackface-1x10-reference.md).
 
 ## Blackface '65 2x12 (after the AB763 2x12 schematic)
@@ -211,7 +210,7 @@ current (no unit delay). Output transformer Hammond 1750W data (the 125A29A repl
 about 90 W below 10 % THD. Supply: silicon rectifier, 35 uF, choke (Hammond 194B data), 20 uF,
 1k, 20 uF, 4.7k, 20 uF, transformer Hammond 290FX data; nothing fitted. Controls: per channel
 BRIGHT, VOLUME, TREBLE, MIDDLE, BASS; REVERB, SPEED, INTENSITY, INPUT, REVERB and VIBRATO
-pedals. Cabinet: two Jensen C12N in parallel (4 ohm), proxy from the C12N curve. Sources and
+pedals. Cabinet: two Jensen C12N in parallel (4 ohm), simulated like the 1x12. Sources and
 values: [blackface-2x12-reference.md](blackface-2x12-reference.md).
 
 ## Solid State '85 1x10 (after the June 1985 Sidekick Reverb 25 drawing)
@@ -230,7 +229,7 @@ resistors), Zobel network, solved together with the speaker current. Supply: bri
 rectifier, 2x 3300 uF; transformer source resistance fitted to 25 W at 5 % THD into 8 ohm.
 Op-amp networks are solved by nodal analysis with the op-amps as ideal amplifiers that clamp
 at their swing and slew rate. Controls: VOLUME, GAIN, TREBLE, MIDDLE, BASS, PRESENCE, REVERB,
-MASTER, INPUT 1 / 2, REVERB pedal. Cabinet: Jensen C10R proxy (the original speaker is not
+MASTER, INPUT 1 / 2, REVERB pedal. Cabinet: Jensen C10R (the original speaker is not
 documented), 8 ohm. Sources and values:
 [solid-state-25-reference.md](solid-state-25-reference.md).
 
@@ -450,14 +449,14 @@ as a latency-free one-pole low-pass before the first tube stage.
 
 ## Cabinets
 
-All factory cabinets are proxies from manufacturer frequency curves, not measured or licensed
-IRs: Jensen P10Q (Tweed 4x10), Jensen P8R (Tweed 1x8), Jensen P12R (Tweed 1x12), Celestion Blue (Brit Alnico 2x12, Brit Alnico 1x12, open-back 2x12 Alnico),
-Jensen C12N (Blackface 1x12), Celestion G12M Greenback (Brit 25W 4x12) and Vintage 30 (Brit 60W
-4x12). 8 ohm frequency curve, minimum phase, mono, generated at the host rate in `prepare`. No
-microphone, enclosure or room; only the 2x12 Alnico open back adds a dipole high-pass for the
-open back. Sources: `reference-data/*-cabinet/`. The Celestion chart images stay outside the
-repository for licence reasons; URL and SHA-256 are in `source.json`
-(`reference-data/celestion-charts.md`).
+All factory cabinets are physical simulations of driver, cabinet and air, not measured or
+licensed IRs (`docs/simulated-cabinets.md`): Jensen P10Q (Tweed 4x10), P8R (Tweed 1x8), P12R
+(Tweed 1x12), C10R (Blackface 1x10), C12N (Blackface 1x12, Blackface 2x12), Celestion Blue 15 ohm
+(Brit Alnico 2x12, Brit Alnico 1x12, 2x12 Alnico open back), G12M Greenback (Brit 25W 4x12, closed)
+and Vintage 30 (Brit 60W 4x12, closed). Each cabinet has three microphone positions (MIC POSITION):
+Close (2.5 cm in front, 4 cm off axis at the dust cap edge, default), Close Axis (dust cap centre)
+and Room 1 m (on axis). The IRs are mono, 48 kHz, resampled to the host rate in `prepare`. The
+output stage sees the speaker load of the same simulation (the drivers as wired, linear T/S).
 
 Output level: the line output follows the radiated power, not the speaker voltage:
 level ~ U / sqrt(Z_load) * 10^((S_1kHz + 10 lg N) / 20) with the 1 kHz sensitivity of the
@@ -467,8 +466,8 @@ sound pressure (`tests/test_output_calibration.cpp`).
 
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
-0.1 full scale = 35 mV peak per note, factory controls and cabinet): Blackface '65 +11.5 dB, Tweed '59 +2.2,
-Brit KT66 +6.6, Class-A 30 +3.7, Brit Lead 0, Tweed '58 1x8 +26.8, Class-A 15 +11.4, Brit EL34 +1.3, Tweed '57 1x12 +15.2, Blackface '65 1x10 +16.9, Blackface '65 2x12 +12.6, Solid State '85 1x10 +11.7 (`RigManager::levelMatchDb`).
+0.1 full scale = 35 mV peak per note, factory controls and cabinet, Close mic): Blackface '65 +14.1 dB, Tweed '59 +1.9,
+Brit KT66 +8.4, Class-A 30 +6.3, Brit Lead 0, Tweed '58 1x8 +32.9, Class-A 15 +14.8, Brit EL34 -0.3, Tweed '57 1x12 +13.8, Blackface '65 1x10 +19.2, Blackface '65 2x12 +13.4, Solid State '85 1x10 +12.3 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated

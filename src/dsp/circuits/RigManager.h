@@ -1,7 +1,4 @@
 #pragma once
-#include "dsp/convolver/OpenBackAlnicoCabinet.h"
-#include "dsp/convolver/Tweed4x10Cabinet.h"
-#include "dsp/convolver/DriverProxyCabinet.h"
 #include "dsp/convolver/SimCabinet.h"
 #include <vector>
 
@@ -42,7 +39,6 @@
 #include "dsp/speaker/KlippelModel.h"
 #include "dsp/speaker/ConeBreakup.h"
 #include "dsp/convolver/PartitionedConvolver.h"
-#include "dsp/convolver/EmbeddedCabinetIRs.h"
 #include "dsp/convolver/WavLoader.h"
 #include "dsp/wdf/Oversampler4x.h"
 #include "dsp/utils/SmoothedValue.h"
@@ -245,12 +241,8 @@ public:
         subBlockPhase_ = 0;
 
         // 4. Speaker, Breakup, Cabinet Convolver (Stereo L & R)
-        openBackAlnicoCabLength_=convolver::OpenBackAlnicoCabinet::generate(sampleRate_,openBackAlnicoCabIR_.data());
-        tweed4x10CabLength_=convolver::Tweed4x10Cabinet::generate(sampleRate_,tweed4x10CabIR_.data());
-        for(std::size_t i=0;i<kDriverProxyCabs.size();++i)
-            driverProxyCabLength_[i]=convolver::DriverProxyCabinet::generate(kDriverProxyCabs[i],sampleRate_,driverProxyCabIR_[i].data());
-        simCabIR_.assign(11 * 3 * convolver::SimCabinet::capacity, 0.f); // #116 test build
-        for(std::size_t c=0;c<11;++c) for(int m=0;m<convolver::SimCabinet::kMics;++m)
+        simCabIR_.assign(kSimCabs * convolver::SimCabinet::kMics * convolver::SimCabinet::capacity, 0.f);
+        for(std::size_t c=0;c<kSimCabs;++c) for(int m=0;m<convolver::SimCabinet::kMics;++m)
             simCabLength_[c][std::size_t(m)]=convolver::SimCabinet::generate(static_cast<CabType>(c),m,sampleRate_,simIR(c,std::size_t(m)));
         speaker_.prepare(sampleRate_);
         coneBreakup_.prepare(sampleRate_);
@@ -512,114 +504,16 @@ public:
         cabType_ = cab;
         isCabPrepared_ = true;
 
-        switch (cab) {
-            case CabType::OpenBackAlnico2x12: {
-                // Two matched 15-ohm Alnico drivers in parallel. Re=11.8/2;
-                // aggregate moving mass/damping/stiffness doubled, Fs=75Hz.
-                // Modern Blue Re/Fs proxy; other parameters remain nominal.
-                speaker_.setParameters({5.9f,.0004f,14.1421356f,.044f,2.6f,9770.9084f,
-                    14500.f,21000.f,3.2e10f,105.f,2.f,.85f,.00393f});
-                // Linear cone resonances already belong to the response curve.
-                // Do not add the old arbitrary high-Q modal peaks a second time.
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::Brit25W4x12: {
-                speaker_.setParameters({ 6.5f, 0.00045f, 11.0f, 0.025f, 1.4f, 5500.0f, 15000.0f, 20000.0f, 3.0e10f, 100.0f, 2.0f, 1.8f, 0.00393f });
-                // Manufacturer driver curve already holds the cone resonances/breakup
-                // region; the former arbitrary modal peaks would count them twice.
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::Tweed4x10: {
-                // Modern P10Q manufacturer proxy. Full Bassman uses four drivers
-                // inside its electrical solve; this load serves hybrid rigs only.
-                speaker_.setParameters({5.57f,.00052f,6.07f,.0197f,1.117239927f,6289.308176f,
-                    0.f,0.f,0.f,0.f,1.f,0.f,0.f});
-                // Published SPL already contains the driver's broad resonances.
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::Blackface1x12: {
-                speaker_.setParameters({ 7.0f, 0.00050f, 10.5f, 0.028f, 1.6f, 5200.0f, 14000.0f, 19000.0f, 2.8e10f, 95.0f, 2.0f, 1.9f, 0.00393f });
-                // Manufacturer driver curve already holds the cone resonances/breakup
-                // region; the former arbitrary modal peaks would count them twice.
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::Brit60W4x12: {
-                speaker_.setParameters({ 6.5f, 0.00055f, 12.5f, 0.030f, 1.8f, 6200.0f, 15000.0f, 20000.0f, 3.0e10f, 100.0f, 2.0f, 1.8f, 0.00393f });
-                // Manufacturer driver curve already holds the cone resonances/breakup
-                // region; the former arbitrary modal peaks would count them twice.
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::Tweed1x8: {
-                // Jensen P8R 4 ohm T/S (docs/tweed-1x8-reference.md): Re 3.0, Le 0.21 mH,
-                // Bl 3.72, Mms 9.3 g, Rms = 2 pi Fs Mms / Qms, Kms = 1 / Cms (164 um/N).
-                speaker_.setParameters({3.0f,.00021f,3.72f,.0093f,.8694f,6097.561f,
-                    0.f,0.f,0.f,0.f,1.f,0.f,0.f});
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::Tweed1x12: {
-                // Jensen P12R 8 ohm T/S (docs/reference-data/tweed-1x12-cabinet): Re 6.05,
-                // Le 0.5 mH, Bl 5.53, Mms 25.2 g, Rms = 2 pi Fs Mms / Qms (80 Hz, 13.07),
-                // Kms = 1 / Cms (157 um/N).
-                speaker_.setParameters({6.05f,.0005f,5.53f,.0252f,.96915f,6369.4268f,
-                    0.f,0.f,0.f,0.f,1.f,0.f,0.f});
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::Blackface1x10: {
-                // Jensen C10R 8 ohm T/S (docs/reference-data/blackface-1x10-cabinet): Re 6.7,
-                // Le 0.53 mH, Bl 6.42, Mms 17.6 g, Rms = 2 pi Fs Mms / Qms (96.6 Hz, 9.0),
-                // Kms = 1 / Cms (154 um/N).
-                speaker_.setParameters({6.7f,.00053f,6.42f,.0176f,1.18691f,6493.5065f,
-                    0.f,0.f,0.f,0.f,1.f,0.f,0.f});
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::Blackface2x12: {
-                // Two Jensen C12N 8 ohm in parallel (4 ohm), as one equivalent driver: the
-                // T/S table of docs/reference-data/deluxe-cabinet/thiele-small.json with Re and
-                // Le halved and Mms, Rms, Kms doubled (each cone carries half the current):
-                // Re 3.025, Le 0.45 mH, Bl 10.46, Mms 2 x 29.9 g,
-                // Rms = 2 x 2 pi Fs Mms / Qms (113 Hz, 7.52), Kms = 2 / Cms (66 um/N).
-                speaker_.setParameters({3.025f,.00045f,10.46f,.0598f,5.64626f,30303.0303f,
-                    0.f,0.f,0.f,0.f,1.f,0.f,0.f});
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::BlueAlnico1x12: {
-                // One 15-ohm Alnico driver: the single-driver values behind the
-                // OpenBackAlnico2x12 pair (Re 11.8, Le 0.8 mH, Bl 10, mass/damping/
-                // stiffness not doubled). It sits on the 15 R output tap.
-                speaker_.setParameters({11.8f,.0008f,10.0f,.022f,1.3f,4885.4542f,
-                    14500.f,21000.f,3.2e10f,105.f,2.f,.85f,.00393f});
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-            case CabType::BlueAlnico2x12: {
-                speaker_.setParameters({ 6.2f, 0.00040f, 10.0f, 0.022f, 1.3f, 5800.0f, 14500.0f, 21000.0f, 3.2e10f, 105.0f, 2.0f, 1.7f, 0.00393f });
-                // Manufacturer driver curve already holds the cone resonances/breakup
-                // region; the former arbitrary modal peaks would count them twice.
-                coneBreakup_.setAmount(0.f);
-                break;
-            }
-        }
-        // #116 test build: simulated cabinet -> load of the same driver/cabinet model
-        // (linear T/S equivalent of the N drivers as wired; no Bl(x)/Kms(x)/thermal terms).
-        if (simActive(cab)) {
-            const auto& l = convolver::SimCabinet::load(cab);
-            speaker_.setParameters({l.Re,l.Le,l.Bl,l.Mms,l.Rms,l.Kms,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
-            coneBreakup_.setAmount(0.f);
-            // The complete Bassman solves its own four-driver load: give it the same model per driver.
-            if (cab == CabType::Tweed4x10)
-                tweedAmplifier_.setSpeakerDriver({l.Re*4.f,l.Le*4.f,l.Bl,l.Mms/4.f,l.Rms/4.f,l.Kms/4.f,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
-        } else if (cab == CabType::Tweed4x10) {
-            tweedAmplifier_.setSpeakerDriver({5.57f,.00052f,6.07f,.0197f,1.117239927f,6289.308176f,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
-        }
+        // Speaker load from the same driver/cabinet simulation as the IR: linear T/S equivalent
+        // of the cabinet's drivers as wired (closed backs include the box air spring).
+        const auto& l = convolver::SimCabinet::load(cab);
+        speaker_.setParameters({l.Re,l.Le,l.Bl,l.Mms,l.Rms,l.Kms,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
+        // The simulated IR already holds the cone resonances and breakup.
+        coneBreakup_.setAmount(0.f);
+        // The complete Bassman solves its own four-driver load (always the 4x10 drivers): one driver
+        // of the same simulated cabinet.
+        const auto& p10 = convolver::SimCabinet::load(CabType::Tweed4x10);
+        tweedAmplifier_.setSpeakerDriver({p10.Re*4.f,p10.Le*4.f,p10.Bl,p10.Mms/4.f,p10.Rms/4.f,p10.Kms/4.f,0.f,0.f,0.f,0.f,1.f,0.f,0.f});
         // AC30 output stage solves its own secondary current into this voice coil.
         powerampEL84_.setSpeakerLoad(static_cast<double>(speaker_.getParameters().Re0),
                                      static_cast<double>(speaker_.getParameters().Le0));
@@ -638,37 +532,21 @@ public:
         generateAndLoadCabinetIR(cab);
     }
 
-    /// #116 test build: 0 = proxy (old), 1..3 = simulated cabinet, mic close r4cm / close axis / 1 m.
-    void setCabSource(int source) noexcept {
-        source = std::clamp(source, 0, convolver::SimCabinet::kMics);
-        if (source == cabSource_) return;
-        cabSource_ = source; isCabPrepared_ = false; setCabType(cabType_);
+    /// Microphone position of the simulated cabinet (SimCabinet::kMics): 0 close, 1 close on axis, 2 room 1 m.
+    void setCabMic(int mic) noexcept {
+        mic = std::clamp(mic, 0, convolver::SimCabinet::kMics - 1);
+        if (mic == cabMic_) return;
+        cabMic_ = mic;
+        if (isCabPrepared_) generateAndLoadCabinetIR(cabType_);
     }
-    [[nodiscard]] bool simActive(CabType cab) const noexcept { return cabSource_ > 0 && !simCabIR_.empty() && convolver::SimCabinet::available(cab); }
+    [[nodiscard]] int getCabMic() const noexcept { return cabMic_; }
 
     void generateAndLoadCabinetIR(CabType cab) noexcept {
-        builtinCab_=true; // every factory cabinet is one mono proxy response
-        if(simActive(cab)) {
-            const auto c=static_cast<std::size_t>(cab); const auto m=static_cast<std::size_t>(cabSource_-1);
-            cabConvolverL_.loadImpulseResponse(simIR(c,m),simCabLength_[c][m],false);
-            cabConvolverR_.loadImpulseResponse(simIR(c,m),simCabLength_[c][m],false);
-            return;
-        }
-        if(cab==CabType::Tweed4x10) {
-            cabConvolverL_.loadImpulseResponse(tweed4x10CabIR_.data(),tweed4x10CabLength_,false);
-            cabConvolverR_.loadImpulseResponse(tweed4x10CabIR_.data(),tweed4x10CabLength_,false);
-            return;
-        }
-        if(cab==CabType::OpenBackAlnico2x12) {
-            cabConvolverL_.loadImpulseResponse(openBackAlnicoCabIR_.data(),openBackAlnicoCabLength_,false);
-            cabConvolverR_.loadImpulseResponse(openBackAlnicoCabIR_.data(),openBackAlnicoCabLength_,false);
-            return; // one mono combo; no invented dual-microphone delay
-        }
-        for(std::size_t i=0;i<kDriverProxyCabs.size();++i) if(kDriverProxyCabs[i]==cab) {
-            cabConvolverL_.loadImpulseResponse(driverProxyCabIR_[i].data(),driverProxyCabLength_[i],false);
-            cabConvolverR_.loadImpulseResponse(driverProxyCabIR_[i].data(),driverProxyCabLength_[i],false);
-            return;
-        }
+        builtinCab_=true; // every factory cabinet is one mono simulated response
+        const auto c=static_cast<std::size_t>(cab); const auto m=static_cast<std::size_t>(cabMic_);
+        if(simCabIR_.empty() || c>=kSimCabs) return;
+        cabConvolverL_.loadImpulseResponse(simIR(c,m),simCabLength_[c][m],false);
+        cabConvolverR_.loadImpulseResponse(simIR(c,m),simCabLength_[c][m],false);
     }
 
     // Acoustic output calibration (issues #56/#57). The line output follows what
@@ -677,8 +555,7 @@ public:
     // (N identical drivers in phase sharing the power P). The gain applied to the
     // speaker voltage is therefore 10^((S1k + 10 log10 N - kAcousticReferenceDb)/20)
     // * sqrt(8 / Zload): one 100 dB/1 W/1 m driver on an 8-ohm load keeps the former
-    // line scale. S1k = 1 kHz level of the manufacturer curve the cabinet proxy is
-    // built from (docs/reference-data/*-cabinet/), N = drivers in the original box.
+    // line scale. S1k = 1 kHz level of the published curve of the cabinet's driver (docs/reference-data/*-cabinet/), N = drivers in the original box.
     // Zload = nominal load of the active output stage (6L6/5881: Bassman 4x 8-ohm P10Q
     // in parallel = 2 ohm; all other stages drive their 8-ohm tap). User IRs carry no
     // sensitivity: they count as one 100 dB driver. Relative levels only, no
@@ -693,10 +570,10 @@ public:
             case CabType::BlueAlnico2x12:         return {99.094033130592209, 2}; // Celestion Blue (AC30)
             case CabType::Brit60W4x12:         return {100.85271680406393, 4}; // Celestion V30
             case CabType::OpenBackAlnico2x12: return {99.094033130592209, 2}; // Celestion Blue
-            case CabType::Tweed1x8:              return {convolver::driver_data::tweed1x8P8RReferenceDb, 1}; // Jensen P8R
+            case CabType::Tweed1x8:              return {96.213501523790043, 1}; // Jensen P8R
             case CabType::BlueAlnico1x12:     return {99.094033130592209, 1}; // Celestion Blue (AC15)
-            case CabType::Tweed1x12:          return {convolver::driver_data::tweed1x12P12RReferenceDb, 1}; // Jensen P12R
-            case CabType::Blackface1x10:      return {convolver::driver_data::blackface1x10C10RReferenceDb, 1}; // Jensen C10R
+            case CabType::Tweed1x12:          return {95.687667730015377, 1}; // Jensen P12R
+            case CabType::Blackface1x10:      return {95.595187419042304, 1}; // Jensen C10R
             case CabType::Blackface2x12:      return {101.34900579220958, 2}; // two Jensen C12N
         }
         return {kAcousticReferenceDb, 1};
@@ -890,18 +767,18 @@ public:
     // not changed; turned up further, a clean amp gets louder as the original does.
     [[nodiscard]] static constexpr float levelMatchDb(RigPreset amp) noexcept {
         switch (amp) {
-            case RigPreset::Blackface65:      return 11.5f;
-            case RigPreset::Tweed59:          return 2.2f;
-            case RigPreset::BritKT66_62:      return 6.6f;
-            case RigPreset::ClassA30Chime:    return 3.7f;
+            case RigPreset::Blackface65:      return 14.1f;
+            case RigPreset::Tweed59:          return 1.9f;
+            case RigPreset::BritKT66_62:      return 8.4f;
+            case RigPreset::ClassA30Chime:    return 6.3f;
             case RigPreset::BritLeadHighGain: return 0.0f;
-            case RigPreset::Tweed58_1x8:      return 26.8f;
-            case RigPreset::ClassA15EF86:     return 11.4f;
-            case RigPreset::BritEL34_69:      return 1.3f;
-            case RigPreset::Tweed57_1x12:     return 15.2f;
-            case RigPreset::Blackface65_1x10: return 16.9f;
-            case RigPreset::Blackface65_2x12: return 12.6f;
-            case RigPreset::SolidState85_1x10: return 11.7f;
+            case RigPreset::Tweed58_1x8:      return 32.9f;
+            case RigPreset::ClassA15EF86:     return 14.8f;
+            case RigPreset::BritEL34_69:      return -0.3f;
+            case RigPreset::Tweed57_1x12:     return 13.8f;
+            case RigPreset::Blackface65_1x10: return 19.2f;
+            case RigPreset::Blackface65_2x12: return 13.4f;
+            case RigPreset::SolidState85_1x10: return 12.3f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;
@@ -1734,18 +1611,12 @@ private:
     preamps::BritEL34Preamp britEL34Preamp_;
 
     // Speaker, Breakup, Dual Convolvers (Stereo L & R)
-    std::array<float,convolver::OpenBackAlnicoCabinet::capacity> openBackAlnicoCabIR_{};
-    size_t openBackAlnicoCabLength_=0;
-    std::array<float,convolver::Tweed4x10Cabinet::capacity> tweed4x10CabIR_{};
-    size_t tweed4x10CabLength_=0;
-    static constexpr std::array<CabType,9> kDriverProxyCabs{CabType::Blackface1x12,CabType::Brit25W4x12,CabType::BlueAlnico2x12,CabType::Brit60W4x12,CabType::Tweed1x8,CabType::BlueAlnico1x12,CabType::Tweed1x12,CabType::Blackface1x10,CabType::Blackface2x12};
-    std::array<std::array<float,convolver::DriverProxyCabinet::capacity>,9> driverProxyCabIR_{};
-    std::array<size_t,9> driverProxyCabLength_{};
-    // #116 test build: simulated IRs per CabType and mic position
+    // Simulated IRs per CabType and microphone position, resampled in prepare.
+    static constexpr std::size_t kSimCabs = 11;
     std::vector<float> simCabIR_; // [cab][mic][capacity], heap (allocated in prepare)
-    float* simIR(std::size_t c, std::size_t m) noexcept { return simCabIR_.data() + (c * 3 + m) * convolver::SimCabinet::capacity; }
-    std::array<std::array<size_t,3>,11> simCabLength_{};
-    int cabSource_=0;
+    float* simIR(std::size_t c, std::size_t m) noexcept { return simCabIR_.data() + (c * convolver::SimCabinet::kMics + m) * convolver::SimCabinet::capacity; }
+    std::array<std::array<size_t,convolver::SimCabinet::kMics>,kSimCabs> simCabLength_{};
+    int cabMic_=0;
     bool builtinCab_=false;
     // cabAcousticGain per CabType, evaluated once (std::pow is not constexpr).
     inline static const std::array<float, 11> cabGain_ = [] {

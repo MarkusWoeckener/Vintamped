@@ -183,7 +183,7 @@ target_include_directories(smoothing_tests PRIVATE
 )
 target_compile_features(smoothing_tests PRIVATE cxx_std_20)
 
-# 13. Embedded Reference IRs & Stereo Convolution Test Suite
+# 13. Stereo Convolution, Cab Bypass & WAV Loader Test Suite
 add_executable(embedded_irs_tests
     tests/test_embedded_irs.cpp
 )
@@ -773,14 +773,9 @@ add_executable(sustain_fuzz_tests tests/test_sustain_fuzz.cpp)
 
 add_executable(brit_kt66_tremolo_tests tests/test_brit_kt66_tremolo.cpp)
 
-add_executable(open_back_alnico_cabinet_tests tests/test_open_back_alnico_cabinet.cpp)
-target_include_directories(open_back_alnico_cabinet_tests PRIVATE src src/dsp)
-target_compile_features(open_back_alnico_cabinet_tests PRIVATE cxx_std_20)
-
-add_executable(driver_proxy_cabinet_tests tests/test_driver_proxy_cabinets.cpp)
-target_include_directories(driver_proxy_cabinet_tests PRIVATE src src/dsp)
-target_compile_features(driver_proxy_cabinet_tests PRIVATE cxx_std_20)
-target_compile_definitions(driver_proxy_cabinet_tests PRIVATE WDF_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/reference-data")
+add_executable(sim_cabinet_tests tests/test_sim_cabinet.cpp)
+target_include_directories(sim_cabinet_tests PRIVATE src src/dsp)
+target_compile_features(sim_cabinet_tests PRIVATE cxx_std_20)
 
 add_executable(output_calibration_tests tests/test_output_calibration.cpp)
 target_include_directories(output_calibration_tests PRIVATE src src/dsp)

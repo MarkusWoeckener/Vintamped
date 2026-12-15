@@ -875,7 +875,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
                   { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12" });
 
-    setupComboBox(cabSimBox_, "cab_sim", "CAB SOURCE (TEST)", { "Proxy (old)", "Sim Close", "Sim Axis", "Sim Room 1m" });
+    setupComboBox(cabMicBox_, "cab_mic", "MIC POSITION", { "Close", "Close Axis", "Room 1 m" });
 
     // Setup Rotary Knobs
     setupKnob(pedalDriveKnob_, "pedal_drive", "DRIVE");
@@ -1897,13 +1897,13 @@ void VintampedAudioProcessorEditor::resized()
     const float elemY = labelY + labelH + 2.0f * scale;
     const float elemH = 26.0f * scale;
 
-    const float boxW = (topCardW - 325.0f * scale) / 4.0f; // 4th box: #116 test cab source
+    const float boxW = (topCardW - 325.0f * scale) / 4.0f; // 4th box: cabinet mic position
 
     const auto comboLabelFont = juce::Font(std::clamp(9.5f * scale, 8.0f, 12.0f), juce::Font::bold);
     rigPresetBox_.label.setFont(comboLabelFont);
     pedalTypeBox_.label.setFont(comboLabelFont);
     cabTypeBox_.label.setFont(comboLabelFont);
-    cabSimBox_.label.setFont(comboLabelFont);
+    cabMicBox_.label.setFont(comboLabelFont);
 
     rigPresetBox_.label.setBounds(static_cast<int>(topCardX + 15.0f * scale), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
     rigPresetBox_.comboBox.setBounds(static_cast<int>(topCardX + 15.0f * scale), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
@@ -1913,8 +1913,8 @@ void VintampedAudioProcessorEditor::resized()
 
     cabTypeBox_.label.setBounds(static_cast<int>(topCardX + 25.0f * scale + boxW * 2.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
     cabTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 25.0f * scale + boxW * 2.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
-    cabSimBox_.label.setBounds(static_cast<int>(topCardX + 30.0f * scale + boxW * 3.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
-    cabSimBox_.comboBox.setBounds(static_cast<int>(topCardX + 30.0f * scale + boxW * 3.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
+    cabMicBox_.label.setBounds(static_cast<int>(topCardX + 30.0f * scale + boxW * 3.0f), static_cast<int>(labelY), static_cast<int>(boxW), static_cast<int>(labelH));
+    cabMicBox_.comboBox.setBounds(static_cast<int>(topCardX + 30.0f * scale + boxW * 3.0f), static_cast<int>(elemY), static_cast<int>(boxW), static_cast<int>(elemH));
 
     // Toggle Switches (Generous width to prevent any text clipping)
     cabBypassButton_.setBounds(static_cast<int>(topCardX + topCardW - 275.0f * scale), static_cast<int>(elemY), static_cast<int>(115.0f * scale), static_cast<int>(elemH));

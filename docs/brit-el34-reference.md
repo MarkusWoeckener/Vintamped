@@ -72,8 +72,8 @@ Idle voltages in the model: 1959 B+ 479 V, screens 475 V, phase inverter node 33
 
 ## Cabinet
 
-Factory cabinet "Brit 25W 4x12": four Celestion G12M "Greenback", the existing manufacturer
-curve proxy (`reference-data/greenback-cabinet/`).
+Factory cabinet "Brit 25W 4x12": four Celestion G12M "Greenback" in the simulated closed 4x12,
+wired series-parallel (see `simulated-cabinets.md`).
 
 ## Tests
 
