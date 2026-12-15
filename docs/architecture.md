@@ -17,6 +17,49 @@ line out  <- level match + OUTPUT <- cabinet convolver <- cone breakup <- speake
 power-amp path; pedal and cabinet are chosen independently. The speaker's back-EMF feeds back
 into the output stage and its negative-feedback loop.
 
+### Three plugins
+
+The same sources build three plugins (`VINTAMPED_EDITION`, `src/plugin/Edition.h`):
+
+| Plugin | Contents | VST3 / standalone |
+|---|---|---|
+| Vintamped | pedal, amp, reverb, cabinet | `Vintamped.vst3`, `Vintamped.exe` |
+| Vintamped Pedals | the pedal | `Vintamped Pedals.vst3`, `Vintamped Pedals.exe` |
+| Vintamped Amp | amp, its reverb, cabinet, LEVEL MATCH, OUTPUT | `Vintamped Amp.vst3`, `Vintamped Amp.exe` |
+
+With the two separate plugins other effects can sit between pedal and amp. Each plugin has
+only its own controls, with the same parameter IDs, ranges and defaults as Vintamped, and
+the same per-pedal / per-amp memory. Their saved states carry their own root tag
+(`VintampedPedals`, `VintampedAmp`), so a state is never applied to another plugin type.
+The pedal circuits live in `PedalBoard` (`src/dsp/circuits/PedalBoard.h`), used by
+`RigManager` and by `PedalRig` (`src/dsp/circuits/PedalRig.h`, the pedal plugin).
+
+Interface between Vintamped Pedals and Vintamped Amp:
+
+- **Level:** 1.0 full scale is 0.35 V at the pedal input, between the plugins and at the amp
+  input, as in Vintamped. The pedal plugin writes unclipped floating point: a fuzz or boost
+  can exceed 0 dBFS between the plugins, and effects in between must pass that level through
+  for the amp to see the pedal's real output voltage.
+- **Pedal load:** in Vintamped the pedal drives the input network of the selected amp and
+  jack. The pedal plugin cannot know the amp, so it drives a fixed reference input: 1 MΩ to
+  ground, without grid stopper or input capacitance (the amp plugin adds its own behind its
+  jack). Pedals that model their load (`PedalBoard::loadsItsOutput`) use this load; for the
+  others the plugin applies the divider of their output resistance into 1 MΩ.
+- **Amp source:** the amp plugin sees a passive guitar (6.5 kΩ) at its jack, as Vintamped
+  does without a pedal, also when a pedal plugin feeds it.
+- **Pedal off or "None":** the pedal plugin passes its input through unchanged, delayed by
+  its reported latency.
+- **Gate:** the output gate of the amp plugin follows the amp plugin's input, that is the
+  pedal output when a pedal plugin feeds it; in Vintamped it follows the guitar.
+- **Oversampling:** each plugin oversamples its own part (pedal plugin latency 3 samples at
+  44.1/48 kHz, 2 at 88.2/96 kHz). The signal between the plugins is band-limited to the host
+  rate, and the pedal's output passes one more resampler pair than in Vintamped.
+
+Consequences: Vintamped Amp alone is bit-identical to Vintamped with no pedal. Pedal plugin
+into amp plugin matches Vintamped closely on the amps' first input (the reference load);
+on other input jacks (for example Input 2, 136 kΩ) the pedal does not see the amp's real
+input. `split_plugins_tests` measures both.
+
 ### Mono in, stereo out
 
 The amp DSP runs once, in mono: the guitar input is the left channel, or L+R if the channels
@@ -70,7 +113,8 @@ switch.
 
 ## User interface
 
-One view: pedal, amp front panel, cabinet and output. Each amp panel shows only the controls of
+One view: pedal, amp front panel, cabinet and output (Vintamped Pedals: the pedal only, in a
+narrower window; Vintamped Amp: amp, cabinet and output). Each amp panel shows only the controls of
 its original circuit (plus the variant switch where the original existed in several versions).
 Everything is drawn as vectors with `juce::Graphics` (`juce::Path`, gradients): no bitmaps,
 sharp at every display scaling, in the plugin's own neutral look without manufacturer logos.

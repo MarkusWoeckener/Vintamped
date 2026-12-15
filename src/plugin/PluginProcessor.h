@@ -5,6 +5,8 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "dsp/circuits/RigManager.h"
+#include "dsp/circuits/PedalRig.h"
+#include "Edition.h"
 #include "ModelMemory.h"
 
 #include <array>
@@ -14,7 +16,8 @@ class VintampedAudioProcessor : public juce::AudioProcessor,
                                    private juce::AudioProcessorValueTreeState::Listener,
                                    private juce::AsyncUpdater {
 public:
-    VintampedAudioProcessor();
+    /// The edition comes from the build (VINTAMPED_EDITION); tests may pick one.
+    explicit VintampedAudioProcessor(plugin_edition::Edition edition = plugin_edition::kBuildEdition);
     ~VintampedAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
@@ -27,7 +30,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Vintamped"; }
+    const juce::String getName() const override { return plugin_edition::pluginName(edition_); }
 
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
@@ -56,7 +59,10 @@ public:
 
     [[nodiscard]] juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts_; }
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    [[nodiscard]] plugin_edition::Edition getEdition() const noexcept { return edition_; }
+    /// Parameters of one edition: the matching subset of the full plugin's parameters.
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(
+        plugin_edition::Edition edition = plugin_edition::Edition::Full);
 
 private:
     static void migrateLegacyAmpSelection(juce::ValueTree& state);
@@ -67,6 +73,7 @@ private:
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     void handleAsyncUpdate() override;
 
+    const plugin_edition::Edition edition_;
     juce::AudioProcessorValueTreeState apvts_;
 
     // Cached atomic parameter pointers for real-time safe audio thread access
@@ -127,6 +134,9 @@ private:
     // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
     static constexpr size_t kMaxChannels = 2;
     std::array<dsp::circuits::RigManager, kMaxChannels> rigManagers_;
+    /// The pedal on its own (Vintamped Pedals edition only).
+    dsp::circuits::PedalRig pedalRig_;
+    void processPedalsEdition(juce::AudioBuffer<float>& buffer);
     /// Mono guitar input for a stereo track (allocated in prepareToPlay, used in chunks).
     std::vector<float> monoInput_;
 

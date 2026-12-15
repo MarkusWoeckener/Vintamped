@@ -817,13 +817,14 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     outputLevelLabel_.setText("OUTPUT", juce::dontSendNotification);
     outputLevelLabel_.setColour(juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible(outputLevelSlider_);addAndMakeVisible(outputLevelLabel_);
-    outputLevelAttachment_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "output_db", outputLevelSlider_);
+    if (processor_.getAPVTS().getParameter("output_db") != nullptr)
+        outputLevelAttachment_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "output_db", outputLevelSlider_);
     levelMatchButton_.setButtonText("LEVEL MATCH");
     levelMatchButton_.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6e8eb));
     levelMatchButton_.setTooltip("On: every amp about as loud as the others at full drive. "
                                  "Off: the real loudness differences between the original amps.");
     addAndMakeVisible(levelMatchButton_);
-    levelMatchAttachment_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "level_match", levelMatchButton_);
+    levelMatchAttachment_ = attachButton("level_match", levelMatchButton_);
 
     releaseLabel_.setText(getReleaseIdentity(), juce::dontSendNotification);
     releaseLabel_.setMinimumHorizontalScale(0.6f);  // long branch names must stay fully readable
@@ -858,6 +859,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
         auto& state = processor_.getAPVTS();
         auto* drive = state.getParameter("pedal_drive");
         auto* level = state.getParameter("pedal_level");
+        if (drive == nullptr || level == nullptr) return;
         drive->beginChangeGesture(); level->beginChangeGesture();
         drive->setValueNotifyingHost(drive->convertTo0to1(value));
         level->setValueNotifyingHost(1.0f);
@@ -888,7 +890,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     tremoloButton_.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
     tremoloButton_.setTooltip("Original tremolo on channel II (Normal); speed and intensity on the front panel.");
     addAndMakeVisible(tremoloButton_);
-    tremoloAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"tremolo_enabled",tremoloButton_);
+    tremoloAttachment_=attachButton("tremolo_enabled", tremoloButton_);
     setupKnob(normalVolumeKnob_, "volume_normal", "NORMAL VOLUME");
     setupKnob(normalTrebleKnob_, "treble_normal", "NORMAL TREBLE");
     setupKnob(normalBassKnob_, "bass_normal", "NORMAL BASS");
@@ -901,18 +903,18 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     brightButton_.setTooltip("Original BRIGHT switch of the Vibrato channel: 120 pF across the VOLUME pot.");
     normalBrightButton_.setButtonText("NORMAL BRIGHT");
     normalBrightButton_.setTooltip("Original BRIGHT switch of the Normal channel: 120 pF across the VOLUME pot.");
-    brightAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bright",brightButton_);
-    normalBrightAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bright_normal",normalBrightButton_);
+    brightAttachment_=attachButton("bright", brightButton_);
+    normalBrightAttachment_=attachButton("bright_normal", normalBrightButton_);
     reverbPedalButton_.setButtonText("REVERB / FOOTSWITCH");
     reverbPedalButton_.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
     reverbPedalButton_.setTooltip("Original reverb footswitch of the AB763 reverb combo: off = V4a grid to ground, the tank keeps decaying.");
     addAndMakeVisible(reverbPedalButton_);
-    reverbPedalAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"reverb_footswitch",reverbPedalButton_);
+    reverbPedalAttachment_=attachButton("reverb_footswitch", reverbPedalButton_);
     brillianceButton_.setButtonText("BRILLIANCE");
     brillianceButton_.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
     brillianceButton_.setTooltip("Original brilliance switch of the Class-A 15 Normal channel: off shorts the 250 pF coupling capacitor.");
     addAndMakeVisible(brillianceButton_);
-    brillianceAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"brilliance",brillianceButton_);
+    brillianceAttachment_=attachButton("brilliance", brillianceButton_);
     setupComboBox(inputChannelBox_, "amp_input", "INPUT / CABLE", {"Bright High", "Normal High", "High I + II (Y)", "Bright Low", "Normal Low"});
     setupComboBox(britLeadModelBox_, "jcm800_model", "MODEL",
                   {"2204 (50W, 2x EL34)", "2203 (100W, 4x EL34)"});
@@ -955,8 +957,8 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     tweedStandbyButton_.setName("Tweed Standby");
     tweedPowerButton_.setTooltip("Original AC SWITCH: switches the primary supply of the Tweed 4x10 (5F6-A).");
     tweedStandbyButton_.setTooltip("Original STANDBY: PLAY connects rectifier and reservoir; STANDBY disconnects them. Heaters and bias stay supplied while POWER is ON.");
-    tweedPowerAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bassman_power",tweedPowerButton_);
-    tweedStandbyAttachment_=std::make_unique<ButtonAttachment>(processor_.getAPVTS(),"bassman_standby_play",tweedStandbyButton_);
+    tweedPowerAttachment_=attachButton("bassman_power", tweedPowerButton_);
+    tweedStandbyAttachment_=attachButton("bassman_standby_play", tweedStandbyButton_);
     setupComboBox(tweedGroundBox_,"bassman_ground","GROUND",{"AC SWITCH SIDE","FUSE SIDE"});
     tweedGroundBox_.comboBox.setName("Tweed Ground");
     tweedGroundBox_.comboBox.setTooltip("Original GROUND: 0.05 uF to the upper mains lead before the AC SWITCH (default) or to the lower mains lead before the fuse. No extra centre position.");
@@ -980,25 +982,21 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     cabBypassButton_.setButtonText("CAB BYPASS");
     cabBypassButton_.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6e8eb));
     addAndMakeVisible(cabBypassButton_);
-    cabBypassAttachment_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "cab_bypass", cabBypassButton_);
+    cabBypassAttachment_ = attachButton("cab_bypass", cabBypassButton_);
 
     // Setup Oversampling Toggle Button (4x at 44.1/48k, 2x at 88.2/96k)
     oversamplingButton_.setButtonText("OVERSAMPLING");
     oversamplingButton_.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6e8eb));
     addAndMakeVisible(oversamplingButton_);
-    oversamplingAttachment_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "oversampling_enabled", oversamplingButton_);
+    oversamplingAttachment_ = attachButton("oversampling_enabled", oversamplingButton_);
 
     // Setup Stompbox Pedal Bypass Footswitch & Jewel LED Button
     addAndMakeVisible(pedalBypassButton_);
-    pedalBypassAttachment_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "pedal_bypass", pedalBypassButton_);
+    pedalBypassAttachment_ = attachButton("pedal_bypass", pedalBypassButton_);
 
     // Setup TS-9 Clean Mod Mini Toggle Switch
     addChildComponent(greenOD9ModToggle_);
-    greenOD9ModAttachment_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "pedal_ts9_mod", greenOD9ModToggle_);
+    greenOD9ModAttachment_ = attachButton("pedal_ts9_mod", greenOD9ModToggle_);
 
     // Bluesbreaker factory version switch (issue #61), same mini toggle on the pedal.
     bbVersionToggle_.setButtonText("BB VERSION");
@@ -1006,8 +1004,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     bbVersionToggle_.setLabels("PROD", "FIRST");
     bbVersionToggle_.setTooltip("Pedal version: production (ground leg 4k7/3k3, 47 pF) or very first run (27k/33k, 10 pF)");
     addChildComponent(bbVersionToggle_);
-    bbVersionAttachment_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "pedal_bb_version", bbVersionToggle_);
+    bbVersionAttachment_ = attachButton("pedal_bb_version", bbVersionToggle_);
 
     // Round Fuzz factory version switch (issue #115): germanium or silicon.
     fuzzVersionToggle_.setButtonText("FUZZ VERSION");
@@ -1015,16 +1012,14 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     fuzzVersionToggle_.setLabels("GE", "SI");
     fuzzVersionToggle_.setTooltip("Factory version: germanium (PNP, 470R) or silicon (BC108C NPN, 330R)");
     addChildComponent(fuzzVersionToggle_);
-    fuzzVersionAttachment_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "pedal_fuzz_version", fuzzVersionToggle_);
+    fuzzVersionAttachment_ = attachButton("pedal_fuzz_version", fuzzVersionToggle_);
 
     sustainVersionToggle_.setButtonText("SUSTAIN VERSION");
     sustainVersionToggle_.setName("Sustain Fuzz Version");
     sustainVersionToggle_.setLabels("'77", "'73");
     sustainVersionToggle_.setTooltip("Factory version: '77 (1u coupling caps, 10k/150R stages) or '73 (100n caps, 12k/100R stages)");
     addChildComponent(sustainVersionToggle_);
-    sustainVersionAttachment_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "pedal_sustain_version", sustainVersionToggle_);
+    sustainVersionAttachment_ = attachButton("pedal_sustain_version", sustainVersionToggle_);
 
     // Register APVTS listener for bypass state updates and contextual styling
     processor_.getAPVTS().addParameterListener("pedal_bypass", this);
@@ -1049,9 +1044,11 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
 
     // Enable Resizability and constrain aspect ratio (980 x 520 base canvas, high-accessibility default 1350 x 716)
     setResizable(true, true);
-    setResizeLimits(900, 538, 2800, 1674);
-    getConstrainer()->setFixedAspectRatio(980.0 / 586.0);
-    setSize(1350, 807);
+    // Same scale steps for every edition; the pedal plugin's canvas is narrower.
+    const float widthRatio = editionBaseWidth() / 980.0f;
+    setResizeLimits(juce::roundToInt(900 * widthRatio), 538, juce::roundToInt(2800 * widthRatio), 1674);
+    getConstrainer()->setFixedAspectRatio(editionBaseWidth() / 586.0);
+    setSize(juce::roundToInt(1350 * widthRatio), 807);
 }
 
 VintampedAudioProcessorEditor::~VintampedAudioProcessorEditor() {
@@ -1113,7 +1110,7 @@ void VintampedAudioProcessorEditor::setupComboBox(ComboBoxControl& combo,
     combo.label.setColour(juce::Label::textColourId, juce::Colour(0xffb8bac0));
     addAndMakeVisible(combo.label);
 
-    if (paramId.isNotEmpty()) {
+    if (paramId.isNotEmpty() && processor_.getAPVTS().getParameter(paramId) != nullptr) {
         combo.attachment = std::make_unique<ComboBoxAttachment>(
             processor_.getAPVTS(), paramId, combo.comboBox);
     }
@@ -1126,7 +1123,10 @@ void VintampedAudioProcessorEditor::setupGroupedComboBox(ComboBoxControl& combo,
                                                          const std::array<plugin_menu::Entry, N>& menu)
 {
     auto* param = dynamic_cast<juce::AudioParameterChoice*>(processor_.getAPVTS().getParameter(paramId));
-    jassert(param != nullptr);
+    if (param == nullptr) { // not part of this edition (issue #139)
+        setupComboBox(combo, {}, labelText, {});
+        return;
+    }
     plugin_menu::fill(combo.comboBox, *param, menu);
     setupComboBox(combo, {}, labelText, {}); // look and label only; bound by item ID below
     combo.idAttachment = std::make_unique<plugin_menu::ChoiceIdAttachment>(*param, combo.comboBox);
@@ -1152,15 +1152,17 @@ void VintampedAudioProcessorEditor::setupKnob(KnobControl& knob,
     knob.label.setColour(juce::Label::textColourId, juce::Colour(0xffd4af37));
     addAndMakeVisible(knob.label);
 
-    knob.attachment = std::make_unique<SliderAttachment>(
-        processor_.getAPVTS(), paramId, knob.slider);
+    if (processor_.getAPVTS().getParameter(paramId) != nullptr)
+        knob.attachment = std::make_unique<SliderAttachment>(processor_.getAPVTS(), paramId, knob.slider);
 }
 
 void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
 {
     const float w = static_cast<float>(getWidth());
     const float h = static_cast<float>(getHeight());
-    const float scale = w / 980.0f;
+    const float scale = w / editionBaseWidth();
+    const bool showPedal = plugin_edition::hasPedal(processor_.getEdition());
+    const bool showAmp = plugin_edition::hasAmp(processor_.getEdition());
 
     // Background metal chassis
     g.fillAll(juce::Colour(0xff121316));
@@ -1199,7 +1201,9 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
     // Header Title & Version Label
     g.setColour(juce::Colour(0xffd4af37));
     g.setFont(juce::Font(std::clamp(18.0f * scale, 14.0f, 26.0f), juce::Font::bold));
-    g.drawText("VINTAMPED", static_cast<int>(50.0f * scale), 0, static_cast<int>(350.0f * scale), static_cast<int>(headerH), juce::Justification::centredLeft);
+    g.drawFittedText(juce::String(plugin_edition::pluginName(processor_.getEdition())).toUpperCase(),
+                     static_cast<int>(50.0f * scale), 0, static_cast<int>(std::min(350.0f * scale, w - 210.0f * scale)),
+                     static_cast<int>(headerH), juce::Justification::centredLeft, 1, 0.7f);
 
     g.setFont(juce::Font(std::clamp(11.0f * scale, 9.0f, 15.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xff8a8f99));
@@ -1332,22 +1336,25 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
     g.fillRoundedRectangle(topCardX + 10.0f * scale, topCardY + 5.0f * scale, 4.0f * scale, topTabH - 10.0f * scale, 2.0f * scale);
     g.setFont(juce::Font(std::clamp(10.5f * scale, 9.0f, 14.0f), juce::Font::bold));
     g.setColour(juce::Colour(0xffe2e6ed));
-    g.drawText("AMP, PEDAL & CABINET", static_cast<int>(topCardX + 20.0f * scale), static_cast<int>(topCardY), static_cast<int>(topCardW - 30.0f * scale), static_cast<int>(topTabH), juce::Justification::centredLeft);
+    g.drawText(!showAmp ? "PEDAL" : !showPedal ? "AMP & CABINET" : "AMP, PEDAL & CABINET", static_cast<int>(topCardX + 20.0f * scale), static_cast<int>(topCardY), static_cast<int>(topCardW - 30.0f * scale), static_cast<int>(topTabH), juce::Justification::centredLeft);
 
     // 2. Lower 2 Sections: Stompbox Pedal (left) + Photorealistic Headunit (right)
     const float lowerCardY = 140.0f * scale;
-    const float lowerCardH = h - lowerCardY - 80.0f * scale;
+    // The narrow pedal plugin needs a taller footer for its build line.
+    const float lowerCardH = h - lowerCardY - (showAmp ? 80.0f : 120.0f) * scale;
 
-    const float cardPedalW = std::clamp((topCardW - 14.0f * scale) * 0.25f, 210.0f * scale, 310.0f * scale);
-    const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
+    // The pedal and amp plugins (issue #139) show only their own card, full width.
+    const float cardPedalW = !showPedal ? 0.0f : !showAmp ? topCardW
+                           : std::clamp((topCardW - 14.0f * scale) * 0.25f, 210.0f * scale, 310.0f * scale);
+    const float cardAmpW = !showAmp ? 0.0f : !showPedal ? topCardW : topCardW - cardPedalW - 14.0f * scale;
 
     const float cardPedalX = topCardX;
-    const float cardAmpX = cardPedalX + cardPedalW + 14.0f * scale;
+    const float cardAmpX = showPedal ? cardPedalX + cardPedalW + 14.0f * scale : topCardX;
 
     // =========================================================================
     // SECTION A: Authentically Modeled Stompbox Pedal (Die-Cast Enclosure)
     // =========================================================================
-    {
+    if (showPedal) {
         // 1. Die-Cast Metal Chassis Outer Enclosure
         g.setGradientFill(juce::ColourGradient(getPedalBgTop(), cardPedalX, lowerCardY, getPedalBgBottom(), cardPedalX, lowerCardY + lowerCardH, false));
         g.fillRoundedRectangle(cardPedalX, lowerCardY, cardPedalW, lowerCardH, 8.0f * scale);
@@ -1370,7 +1377,7 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
         // Pedal Title (Full width of header pill, prevents truncation and overlap)
         g.setFont(juce::Font(std::clamp(10.0f * scale, 8.5f, 13.0f), juce::Font::bold));
         g.setColour(juce::Colour(0xffe8edf5));
-        g.drawText(getPedalSectionTitle(), static_cast<int>(cardPedalX + 18.0f * scale), static_cast<int>(lowerCardY), static_cast<int>(cardPedalW - 24.0f * scale), static_cast<int>(pTabH), juce::Justification::centredLeft);
+        g.drawText(showAmp ? getPedalSectionTitle() : getPedalSectionTitle().fromFirstOccurrenceOf(". ", false, false), static_cast<int>(cardPedalX + 18.0f * scale), static_cast<int>(lowerCardY), static_cast<int>(cardPedalW - 24.0f * scale), static_cast<int>(pTabH), juce::Justification::centredLeft);
 
         // 3. Faceted "ON" Status LED Indicator (Faceted chrome bezel + glowing ruby jewel lens)
         const bool isPedalBypassed = pedalBypassButton_.getToggleState();
@@ -1465,7 +1472,7 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
     // =========================================================================
     // SECTION B: Photorealistic Amplifier Headunit (Tolex Frame + Recessed Faceplate)
     // =========================================================================
-    {
+    if (showAmp) {
         // ---------------------------------------------------------------------
         // 1. Heavy Wooden Cabinet Outer Shell (Tolex / Tweed Covered Housing)
         // ---------------------------------------------------------------------
@@ -1835,7 +1842,7 @@ void VintampedAudioProcessorEditor::paint(juce::Graphics& g)
         // Faceplate Model Title
         g.setFont(juce::Font(std::clamp(10.5f * scale, 8.5f, 14.0f), juce::Font::bold));
         g.setColour(juce::Colour(0xffe8edf5));
-        g.drawText(getAmpSectionTitle(), static_cast<int>(faceX + 18.0f * scale), static_cast<int>(faceY), static_cast<int>(faceW * 0.52f), static_cast<int>(fTabH), juce::Justification::centredLeft);
+        g.drawText(showPedal ? getAmpSectionTitle() : getAmpSectionTitle().fromFirstOccurrenceOf(". ", false, false), static_cast<int>(faceX + 18.0f * scale), static_cast<int>(faceY), static_cast<int>(faceW * 0.52f), static_cast<int>(fTabH), juce::Justification::centredLeft);
 
         g.setFont(juce::Font(std::clamp(9.0f * scale, 7.5f, 12.0f), juce::Font::bold));
         g.setColour(getAmpChassisAccent().withAlpha(0.90f));
@@ -1889,12 +1896,14 @@ void VintampedAudioProcessorEditor::resized()
 {
     const float w = static_cast<float>(getWidth());
     const float h = static_cast<float>(getHeight());
-    const float scale = w / 980.0f;
+    const float scale = w / editionBaseWidth();
+    const bool showPedal = plugin_edition::hasPedal(processor_.getEdition());
+    const bool showAmp = plugin_edition::hasAmp(processor_.getEdition());
 
-    const int footerY = int(h - 67.0f * scale);
-    legalInfoButton_.setBounds(int(846*scale), footerY, int(120*scale), int(29*scale));
-    releaseLabel_.setFont(juce::Font(16.0f * scale, juce::Font::bold));
-    releaseLabel_.setBounds(int(14*scale), footerY + int(33*scale), int(w - 28*scale), int(28*scale));
+    const int footerY = int(h - (showAmp ? 67.0f : 107.0f) * scale);
+    legalInfoButton_.setBounds(int(w - 134*scale), footerY, int(120*scale), int(29*scale));
+    releaseLabel_.setFont(juce::Font((showAmp ? 16.0f : 13.0f) * scale, juce::Font::bold));
+    releaseLabel_.setBounds(int(14*scale), footerY + int(33*scale), int(w - 28*scale), int((showAmp ? 28.0f : 68.0f) * scale));
 
     outputLevelLabel_.setFont(juce::Font(16.0f * scale, juce::Font::bold));
     levelMatchButton_.setBounds(int(240*scale), int(8*scale), int(150*scale), int(32*scale));
@@ -1933,12 +1942,32 @@ void VintampedAudioProcessorEditor::resized()
     // Toggle Switches (Generous width to prevent any text clipping)
     cabBypassButton_.setBounds(static_cast<int>(topCardX + topCardW - 275.0f * scale), static_cast<int>(elemY), static_cast<int>(115.0f * scale), static_cast<int>(elemH));
     oversamplingButton_.setBounds(static_cast<int>(topCardX + topCardW - 155.0f * scale), static_cast<int>(elemY), static_cast<int>(150.0f * scale), static_cast<int>(elemH));
+    if (!showAmp) {
+        // Pedal plugin: the pedal menu spans the card; OVERSAMPLING sits in the footer.
+        const float pedalBoxW = topCardW - 30.0f * scale;
+        pedalTypeBox_.label.setBounds(static_cast<int>(topCardX + 15.0f * scale), static_cast<int>(labelY), static_cast<int>(pedalBoxW), static_cast<int>(labelH));
+        pedalTypeBox_.comboBox.setBounds(static_cast<int>(topCardX + 15.0f * scale), static_cast<int>(elemY), static_cast<int>(pedalBoxW), static_cast<int>(elemH));
+        oversamplingButton_.setBounds(int(14*scale), footerY, int(150*scale), int(29*scale));
+    } else if (!showPedal) {
+        // Amp plugin: amp, cabinet and mic menus share the space of the four.
+        const float ampBoxW = (topCardW - 325.0f * scale) / 3.0f;
+        int i = 0;
+        for (auto* box : {&rigPresetBox_, &cabTypeBox_, &cabMicBox_}) {
+            const float x = topCardX + (15.0f + 5.0f * static_cast<float>(i)) * scale + ampBoxW * static_cast<float>(i);
+            box->label.setBounds(static_cast<int>(x), static_cast<int>(labelY), static_cast<int>(ampBoxW), static_cast<int>(labelH));
+            box->comboBox.setBounds(static_cast<int>(x), static_cast<int>(elemY), static_cast<int>(ampBoxW), static_cast<int>(elemH));
+            ++i;
+        }
+    }
 
     // 2. Lower 2 Sections: Stompbox Pedal (left) + Unified Amplifier Chassis (right) (Issue 28)
     const float lowerCardY = 140.0f * scale;
-    const float lowerCardH = h - lowerCardY - 80.0f * scale;
+    // The narrow pedal plugin needs a taller footer for its build line.
+    const float lowerCardH = h - lowerCardY - (showAmp ? 80.0f : 120.0f) * scale;
 
-    const float cardPedalW = std::clamp((topCardW - 14.0f * scale) * 0.25f, 210.0f * scale, 310.0f * scale);
+    // The pedal and amp plugins (issue #139) show only their own card, full width.
+    const float cardPedalW = !showPedal ? 0.0f : !showAmp ? topCardW
+                           : std::clamp((topCardW - 14.0f * scale) * 0.25f, 210.0f * scale, 310.0f * scale);
     const float cardPedalX = topCardX;
 
     // Section 1: Stompbox Pedal (Drive, Tone, Level Knobs + Heavy-Duty Footswitch)
@@ -2041,8 +2070,8 @@ void VintampedAudioProcessorEditor::resized()
     }
 
     // Section 2: Unified Amplifier Chassis (Proportional vintage chassis with focused control strip)
-    const float cardAmpW = topCardW - cardPedalW - 14.0f * scale;
-    const float cardAmpX = cardPedalX + cardPedalW + 14.0f * scale;
+    const float cardAmpW = !showAmp ? 0.0f : !showPedal ? topCardW : topCardW - cardPedalW - 14.0f * scale;
+    const float cardAmpX = showPedal ? cardPedalX + cardPedalW + 14.0f * scale : topCardX;
 
     const float frameTop = 46.0f * scale;
     const float faceH = std::clamp(172.0f * scale, 140.0f, 205.0f);
@@ -2338,6 +2367,7 @@ void VintampedAudioProcessorEditor::resized()
             showAndLayoutKnob(masterKnob_, startX + (colW + colSpacing) * 5.0f, colW);
         }
     }
+    applyEditionVisibility();
 }
 
 // =============================================================================
@@ -2457,6 +2487,7 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
 
     resized();
     repaint();
+    applyEditionVisibility();
 }
 
 juce::String VintampedAudioProcessorEditor::getDriveKnobLabel() const {
@@ -3379,7 +3410,7 @@ juce::String VintampedAudioProcessorEditor::getBuildBadge() const {
         + (wdf::build::gitDirty() ? "*" : "");
 }
 juce::String VintampedAudioProcessorEditor::getReleaseIdentity() const {
-    return juce::String("Loaded: ") + kLegalProductName + " " WDF_RELEASE_VERSION " | Source: "
+    return juce::String("Loaded: ") + plugin_edition::pluginName(processor_.getEdition()) + " " WDF_RELEASE_VERSION " | Source: "
         + juce::String::fromUTF8(wdf::build::gitBranch()) + " @ " + juce::String::fromUTF8(wdf::build::gitCommit())
         + (wdf::build::gitDirty() ? " + local changes" : "")
         + " | Build: " + juce::String::fromUTF8(wdf::build::buildTime());
@@ -3387,7 +3418,10 @@ juce::String VintampedAudioProcessorEditor::getReleaseIdentity() const {
 void VintampedAudioProcessorEditor::syncTrebleBoosterControl() {
     if(!trebleBoosterKnob_.slider.isMouseButtonDown()) {
         auto& a = processor_.getAPVTS();
-        const double wiper = a.getRawParameterValue("pedal_drive")->load() * a.getRawParameterValue("pedal_level")->load();
+        const auto* drive = a.getRawParameterValue("pedal_drive");
+        const auto* level = a.getRawParameterValue("pedal_level");
+        if (drive == nullptr || level == nullptr) return;
+        const double wiper = drive->load() * level->load();
         trebleBoosterKnob_.slider.setValue(wiper, juce::dontSendNotification);
     }
 }
@@ -3396,6 +3430,41 @@ void VintampedAudioProcessorEditor::syncTweedSwitchLabels() {
     tweedStandbyButton_.setButtonText(tweedStandbyButton_.getToggleState()?"STANDBY: PLAY":"STANDBY: STANDBY");
 }
 void VintampedAudioProcessorEditor::timerCallback() { syncTrebleBoosterControl(); syncTweedSwitchLabels(); }
+
+float VintampedAudioProcessorEditor::editionBaseWidth() const noexcept {
+    // Design canvas width; every layout coordinate is in these units (height 586).
+    return plugin_edition::hasAmp(processor_.getEdition()) ? 980.0f : kPedalsBaseWidth;
+}
+
+bool VintampedAudioProcessorEditor::isPedalComponent(const juce::Component* c) const noexcept {
+    return c == &pedalTypeBox_.comboBox || c == &pedalTypeBox_.label ||
+           c == &pedalDriveKnob_.slider || c == &pedalDriveKnob_.label ||
+           c == &pedalToneKnob_.slider || c == &pedalToneKnob_.label ||
+           c == &pedalLevelKnob_.slider || c == &pedalLevelKnob_.label ||
+           c == &trebleBoosterKnob_.slider || c == &trebleBoosterKnob_.label ||
+           c == &pedalBypassButton_ || c == &pedalResetButton_ || c == &greenOD9ModToggle_ ||
+           c == &bbVersionToggle_ || c == &fuzzVersionToggle_ || c == &sustainVersionToggle_;
+}
+
+void VintampedAudioProcessorEditor::applyEditionVisibility() {
+    // The pedal and amp plugins (issue #139) hide the other part's controls; their
+    // parameters do not exist there.
+    const auto edition = processor_.getEdition();
+    if (edition == plugin_edition::Edition::Full) return;
+    for (auto* c : getChildren()) {
+        const bool shared = c == &legalInfoButton_ || c == &releaseLabel_ || c == &oversamplingButton_;
+        if (shared) continue;
+        const bool pedal = isPedalComponent(c);
+        if (edition == plugin_edition::Edition::Amp && pedal) c->setVisible(false);
+        if (edition == plugin_edition::Edition::Pedals && !pedal) c->setVisible(false);
+    }
+}
+
+std::unique_ptr<VintampedAudioProcessorEditor::ButtonAttachment>
+VintampedAudioProcessorEditor::attachButton(const juce::String& paramId, juce::Button& button) {
+    if (processor_.getAPVTS().getParameter(paramId) == nullptr) return {};
+    return std::make_unique<ButtonAttachment>(processor_.getAPVTS(), paramId, button);
+}
 juce::String VintampedAudioProcessorEditor::getLegalNotice() {
     return juce::String(kLegalProductName) + " " WDF_RELEASE_VERSION " - Vintage Amp & Pedal Simulation\n"
         "Copyright (C) 2026 Markus Woeckener\n\n"
