@@ -559,6 +559,11 @@ if(BUILD_PLUGIN)
         # removing the splash screen. A JUCE Personal licence would require it.
         JUCE_DISPLAY_SPLASH_SCREEN=0
     )
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # JACK (and PipeWire's JACK interface) next to ALSA in the Linux standalone.
+        # JUCE loads libjack at run time, so the binary does not depend on it.
+        target_compile_definitions(Vintamped PRIVATE JUCE_JACK=1)
+    endif()
 
     # 14. UI & Smart Presets Test Suite
     add_executable(ui_presets_tests

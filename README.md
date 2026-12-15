@@ -180,7 +180,7 @@ cmake --build build --config Release --target Vintamped_All
 powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1
 ```
 
-On Linux the plugin targets need the GTK, WebKit and ALSA development packages and
+On Linux the plugin targets need the GTK, WebKit, ALSA and JACK development packages and
 `-DCMAKE_CXX_FLAGS="-DJUCE_WEB_BROWSER=0 -DJUCE_USE_CURL=0"`. Copying the built plugin to
 your plugin folders after a build is optional; see `AGENTS.md` (`VINTAMPED_DEPLOY_*`).
 
