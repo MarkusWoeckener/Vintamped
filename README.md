@@ -1,6 +1,7 @@
 # Vintamped
 
-*Vintage Amp & Pedal Simulation* (VST3 `Vintamped.vst3`, standalone `Vintamped.exe`)
+*Vintage Amp & Pedal Simulation* (VST3 `Vintamped.vst3`, standalone `Vintamped.exe`; pedal and
+amp also as separate plugins `Vintamped Pedals` and `Vintamped Amp`)
 
 **Real-time physical circuit simulation of vintage guitar amps, pedals and speakers**  
 *C++20 with AVX2/FMA SIMD, zero-latency convolution and a JUCE 7 plugin.*
@@ -49,6 +50,9 @@ schematic of an original circuit; the sources and every assumption are documente
   negative feedback loop.
 - **JUCE 7 APVTS:** VST3 and standalone; settings remembered per amp and per pedal; the plugin
   shows version, commit and build time of the loaded build.
+- **Three plugins:** Vintamped (pedal, amp and cabinet in one), and the pedal and the amp as
+  separate plugins (Vintamped Pedals, Vintamped Amp) so other effects can go between them
+  ([docs/architecture.md](docs/architecture.md#three-plugins)).
 
 ---
 
@@ -190,7 +194,7 @@ python tools/ci/run_tests.py --suite accuracy --build-dir build --log-dir ci-log
 ```powershell
 # Windows plugin build with clang-cl (run from PowerShell)
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBUILD_PLUGIN=ON -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2"
-cmake --build build --config Release --target Vintamped_All
+cmake --build build --config Release --target Vintamped_All   # all three plugins
 # or the profile-guided build used for releases
 powershell -ExecutionPolicy Bypass -File tools/pgo/build_pgo.ps1
 ```

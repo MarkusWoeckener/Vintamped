@@ -16,6 +16,9 @@
 //          treble and master at maximum, alone and behind each pedal with
 //          drive and level at maximum; reports p99/max and the number of
 //          blocks over the deadline
+//   split  the separate plugins (#139, not in the default kinds): the pedal
+//          plugin alone with each pedal, and the amp plugin alone with each amp;
+//          their sum compares with the "chain" runs of the full plugin
 //
 // This is NOT a realtime qualification: CI runners have no ASIO driver, share
 // CPUs with other jobs and run at unknown clocks. The output is meant for
@@ -217,6 +220,7 @@ struct Scenario {
     size_t model = 0;
     int pedal = -1;     // index into kPedals, -1 = none
     double sampleRate = 48000.0;
+    plugin_edition::Edition edition = plugin_edition::Edition::Full;
 };
 
 struct RunStats {
@@ -229,7 +233,7 @@ struct RunStats {
 
 RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
     const double sr = sc.sampleRate;
-    auto proc = std::make_unique<VintampedAudioProcessor>();
+    auto proc = std::make_unique<VintampedAudioProcessor>(sc.edition);
     proc->setPlayConfigDetails(1, 2, sr, kBlock);
     proc->prepareToPlay(sr, kBlock);
     setParam(*proc, "rig_preset", static_cast<float>(static_cast<int>(kModels[sc.model].preset)));
@@ -354,6 +358,7 @@ int main(int argc, char* argv[]) {
             if (!item.empty()) kinds.push_back(item);
     }
     const auto wanted = [&](const char* kind) { return std::find(kinds.begin(), kinds.end(), kind) != kinds.end(); };
+    using plugin_edition::Edition;
 
     const juce::ScopedJuceInitialiser_GUI juceInit;
     juce::MessageManager::getInstance()->setCurrentThreadAsMessageThread();
@@ -372,6 +377,14 @@ int main(int argc, char* argv[]) {
         if (wanted("events"))
             for (size_t i = 0; i < kModels.size(); ++i)
                 scenarios.push_back({tag + "/events/" + kModels[i].id, kModels[i].name, "events", i, -1, sr});
+        if (wanted("split")) {
+            for (size_t p = 0; p < kPedals.size(); ++p)
+                scenarios.push_back({tag + "/pedal_plugin/" + kPedals[p].id, std::string(kPedals[p].name) + " (pedal plugin)",
+                                     "split", 0, static_cast<int>(p), sr, Edition::Pedals});
+            for (size_t i = 0; i < kModels.size(); ++i)
+                scenarios.push_back({tag + "/amp_plugin/" + kModels[i].id, kModels[i].name + std::string(" (amp plugin)"),
+                                     "split", i, -1, sr, Edition::Amp});
+        }
         if (wanted("hot"))
             for (size_t i : kHotAmps)
                 for (int p = -1; p < static_cast<int>(kPedals.size()); ++p) {

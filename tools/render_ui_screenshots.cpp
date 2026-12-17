@@ -57,7 +57,8 @@ int main(int argc, char** argv) {
 
     using dsp::circuits::PedalType;
     using dsp::circuits::RigPreset;
-    struct Shot { const char* name; RigPreset rig; PedalType pedal; };
+    using plugin_edition::Edition;
+    struct Shot { const char* name; RigPreset rig; PedalType pedal; Edition edition = Edition::Full; };
     // Every amp once and every pedal once.
     const Shot shots[] = {
         {"amp-blackface_pedal-green_od9", RigPreset::Blackface65, PedalType::GreenOD9},
@@ -78,15 +79,28 @@ int main(int argc, char** argv) {
         {"amp-blackface_1x10_pedal-none", RigPreset::Blackface65_1x10, PedalType::None},
         {"amp-blackface_2x12_pedal-none", RigPreset::Blackface65_2x12, PedalType::None},
         {"amp-solid_state_1x10_pedal-none", RigPreset::SolidState85_1x10, PedalType::None},
+        // The separate pedal and amp plugins (issue #139).
+        {"pedals-plugin_green_od9", RigPreset::Blackface65, PedalType::GreenOD9, Edition::Pedals},
+        {"pedals-plugin_brit_blues_od", RigPreset::Blackface65, PedalType::BritBluesOD, Edition::Pedals},
+        {"pedals-plugin_treble_booster", RigPreset::Blackface65, PedalType::TrebleBooster, Edition::Pedals},
+        {"pedals-plugin_round_fuzz_ge", RigPreset::Blackface65, PedalType::RoundFuzzGe, Edition::Pedals},
+        {"pedals-plugin_gold_od", RigPreset::Blackface65, PedalType::GoldTransparentOD, Edition::Pedals},
+        {"pedals-plugin_sustain_fuzz", RigPreset::Blackface65, PedalType::SustainFuzz, Edition::Pedals},
+        {"pedals-plugin_none", RigPreset::Blackface65, PedalType::None, Edition::Pedals},
+        {"amp-plugin_blackface", RigPreset::Blackface65, PedalType::None, Edition::Amp},
+        {"amp-plugin_tweed", RigPreset::Tweed59, PedalType::None, Edition::Amp},
+        {"amp-plugin_class_a30", RigPreset::ClassA30Chime, PedalType::None, Edition::Amp},
+        {"amp-plugin_brit_lead", RigPreset::BritLeadHighGain, PedalType::None, Edition::Amp},
+        {"amp-plugin_blackface_2x12", RigPreset::Blackface65_2x12, PedalType::None, Edition::Amp},
+        {"amp-plugin_class_a15", RigPreset::ClassA15EF86, PedalType::None, Edition::Amp},
     };
 
     int clipped = 0;
     for (const auto& s : shots) {
-        VintampedAudioProcessor processor;
+        VintampedAudioProcessor processor(s.edition);
         auto& apvts = processor.getAPVTS();
         auto set = [&](const char* id, float v) {
-            auto* p = apvts.getParameter(id);
-            p->setValueNotifyingHost(p->convertTo0to1(v));
+            if (auto* p = apvts.getParameter(id)) p->setValueNotifyingHost(p->convertTo0to1(v));
         };
         auto editor = std::make_unique<VintampedAudioProcessorEditor>(processor);
         set("rig_preset", static_cast<float>(s.rig));
@@ -107,7 +121,9 @@ int main(int argc, char** argv) {
         std::cout << file.getFullPathName() << "\n";
         clipped += reportClippedLabels(*editor, s.name);
         // The window is resizable: labels must also fit at the smallest and largest size.
-        for (const auto size : {juce::Point<int>(900, 538), juce::Point<int>(2800, 1674)}) {
+        const auto* limits = editor->getConstrainer();
+        for (const auto size : {juce::Point<int>(limits->getMinimumWidth(), limits->getMinimumHeight()),
+                                juce::Point<int>(limits->getMaximumWidth(), limits->getMaximumHeight())}) {
             editor->setSize(size.x, size.y);
             const auto tag = juce::String(s.name) + " @ " + juce::String(size.x) + "x" + juce::String(size.y);
             clipped += reportClippedLabels(*editor, tag.toRawUTF8());

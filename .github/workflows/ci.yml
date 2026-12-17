@@ -74,7 +74,7 @@ jobs:
 
       - name: Build plugin-level test executables
         id: build
-        run: cmake --build build --config Release --parallel --target ui_presets_tests buffer_stress_tests denormal_rt_tests bench_cpu_models
+        run: cmake --build build --config Release --parallel --target ui_presets_tests buffer_stress_tests denormal_rt_tests split_plugins_tests split_plugins_matrix_tests bench_cpu_models
 
       - name: Run plugin suite
         run: python tools/ci/run_tests.py --suite plugin --build-dir build/Release --log-dir ci-logs/plugin
