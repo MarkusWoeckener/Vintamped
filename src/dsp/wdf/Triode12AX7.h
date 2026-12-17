@@ -355,6 +355,7 @@ public:
         vgk_ = -vk_;
         vpk_ = vp_ - vk_;
         vg_ = 0.0f;
+        gcValid_ = false;
         ig_ = 0.0f;
 
         // Pre-charge cathode and AC coupling states to exact DC operating point equilibrium
@@ -488,7 +489,9 @@ public:
         const double ak = cathodeAdaptor_.reflected();
         const double Rk = cathodeAdaptor_.getR();
         const double Rg0 = std::max(double(params_.Rg0), 10.0);
-        double Vgk = vgk_, Vpk = vpk_;
+        // Start from the last solution of this law: the outer Newton calls it with nearby
+        // grid voltages, so it is closer than the committed (float) operating point.
+        double Vgk = gcValid_ ? gcVgk_ : vgk_, Vpk = gcValid_ ? gcVpk_ : vpk_;
         for (int iter = 0; iter < 30; ++iter) {
             double Ia = 0.0, gm = 0.0, gp = 0.0;
             lut_.lookupIaAndDerivativesDouble(Vgk, Vpk, Ia, gm, gp);
@@ -515,6 +518,7 @@ public:
         const double J21 = (Ra + Rk) * gm + Rk * dIg, J22 = 1.0 + (Ra + Rk) * gp;
         ig = Vgk > 0.0 ? Vgk * Vgk / Rg0 : 0.0;
         dig = dIg * J22 / (J11 * J22 - J12 * J21);
+        gcVgk_ = Vgk; gcVpk_ = Vpk; gcValid_ = std::isfinite(Vgk) && std::isfinite(Vpk);
     }
 
     /**
@@ -758,6 +762,8 @@ private:
 
     // Dynamic operating state
     float vgk_ = -1.5f;
+    double gcVgk_ = 0.0, gcVpk_ = 0.0;   // last gridCurrentDouble solution (start point)
+    bool gcValid_ = false;
     float vpk_ = 150.0f;
     float vk_ = 1.5f;
     float vp_ = 151.5f;
