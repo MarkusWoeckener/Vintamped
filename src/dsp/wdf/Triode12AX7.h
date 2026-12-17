@@ -492,7 +492,8 @@ public:
         // Start from the last solution of this law: the outer Newton calls it with nearby
         // grid voltages, so it is closer than the committed (float) operating point.
         double Vgk = gcValid_ ? gcVgk_ : vgk_, Vpk = gcValid_ ? gcVpk_ : vpk_;
-        for (int iter = 0; iter < 30; ++iter) {
+        bool converged = false;
+        for (int iter = 0; iter < kGridNewtonIterations; ++iter) {
             double Ia = 0.0, gm = 0.0, gp = 0.0;
             lut_.lookupIaAndDerivativesDouble(Vgk, Vpk, Ia, gm, gp);
             const double Ig = Vgk > 0.0 ? Vgk * Vgk / Rg0 : 0.0;
@@ -508,9 +509,11 @@ public:
             Vpk += std::clamp(dVpk, -20.0, 20.0);
             if (std::abs(dVgk) <= 1.0e-13 * std::max(1.0, std::abs(Vgk)) &&
                 std::abs(dVpk) <= 1.0e-12 * std::max(1.0, std::abs(Vpk))) {
+                converged = true;
                 break;
             }
         }
+        if (!converged) gridSolveBracketed(vin, ap, Ra, ak, Rk, Rg0, Vgk, Vpk);
         double Ia = 0.0, gm = 0.0, gp = 0.0;
         lut_.lookupIaAndDerivativesDouble(Vgk, Vpk, Ia, gm, gp);
         const double dIg = Vgk > 0.0 ? 2.0 * Vgk / Rg0 : 0.0;
@@ -519,6 +522,53 @@ public:
         ig = Vgk > 0.0 ? Vgk * Vgk / Rg0 : 0.0;
         dig = dIg * J22 / (J11 * J22 - J12 * J21);
         gcVgk_ = Vgk; gcVpk_ = Vpk; gcValid_ = std::isfinite(Vgk) && std::isfinite(Vpk);
+    }
+
+    /// Newton iterations of gridCurrentDouble() before it falls back to gridSolveBracketed().
+    static constexpr int kGridNewtonIterations = 8;
+
+    /**
+     * Fallback of gridCurrentDouble(): the plate equation solved for Vpk at each grid voltage
+     * inside its bracket, the cathode equation by Newton on Vgk with the total derivative.
+     * The joint Newton fails where the plate is driven into cut-off (Vpk <= 0, no current and no
+     * slope): its next step jumps across the root, and with the 20 V step limit it walks back
+     * and forth between cut-off and a far-off plate voltage.
+     */
+    void gridSolveBracketed(double vin, double ap, double Ra, double ak, double Rk, double Rg0,
+                            double& Vgk, double& Vpk) const noexcept {
+        double Ia = 0.0, gm = 0.0, gp = 0.0;
+        // Plate: f(p) = p + (Ra + Rk) Ia(g, p) + Rk Ig - (ap - ak), increasing in p; Ia = 0 for p <= 0.
+        auto solvePlate = [&](double g) {
+            const double Ig = g > 0.0 ? g * g / Rg0 : 0.0;
+            const double B = (ap - ak) - Rk * Ig;
+            if (!(B > 0.0)) { Vpk = B; lut_.lookupIaAndDerivativesDouble(g, Vpk, Ia, gm, gp); return; }
+            double lo = 0.0, hi = B;                  // f(0) = -B < 0, f(B) = (Ra + Rk) Ia >= 0
+            double p = (Vpk > lo && Vpk < hi) ? Vpk : 0.5 * B;
+            for (int it = 0; it < 100; ++it) {
+                lut_.lookupIaAndDerivativesDouble(g, p, Ia, gm, gp);
+                const double f = p + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
+                if (f < 0.0) lo = p; else hi = p;
+                double pn = p - f / (1.0 + (Ra + Rk) * gp);
+                if (!(pn > lo && pn < hi)) pn = 0.5 * (lo + hi);
+                const double dp = pn - p;
+                p = pn;
+                if (std::abs(dp) <= 1.0e-12 * std::max(1.0, std::abs(p)) || hi - lo <= 1.0e-12 * std::max(1.0, std::abs(p))) break;
+            }
+            Vpk = p;
+            lut_.lookupIaAndDerivativesDouble(g, Vpk, Ia, gm, gp);
+        };
+        for (int it = 0; it < 60; ++it) {
+            solvePlate(Vgk);
+            const double Ig = Vgk > 0.0 ? Vgk * Vgk / Rg0 : 0.0;
+            const double dIg = Vgk > 0.0 ? 2.0 * Vgk / Rg0 : 0.0;
+            const double F1 = Vgk + Rk * Ig + Rk * Ia - (vin - ak);
+            const double J22 = 1.0 + (Ra + Rk) * gp, J21 = (Ra + Rk) * gm + Rk * dIg;
+            const double dF1 = 1.0 + Rk * dIg + Rk * gm - Rk * gp * J21 / J22;
+            const double d = std::clamp(F1 / dF1, -5.0, 5.0);
+            Vgk -= d;
+            if (std::abs(d) <= 1.0e-13 * std::max(1.0, std::abs(Vgk))) break;
+        }
+        solvePlate(Vgk);
     }
 
     /**
