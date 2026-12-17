@@ -52,6 +52,9 @@ namespace dsp::circuits {
  * unit delay. The supply rails use the stage currents of the previous sample (fastest
  * supply time constant 1k x 20u = 20 ms), the tremolo oscillator its last output node
  * voltage (1M coupling), the bias rectifier the last bias-node voltage (100k x 25u = 2.5 s).
+ *
+ * Capacitors, primary capacitance and core flux use BDF2 (issue #117, as the 2x12): the
+ * trapezoidal rule left a ringing at Nyquist after every switching edge on full drive.
  */
 class Blackface1x10Amplifier {
 public:
@@ -145,7 +148,7 @@ public:
         idleBias_ = vbn;
         rails_ = supply_.getRails();
         solveDc(rails_, vbn);
-        vaa_ = vaaPrev_ = lam_ = iCw_ = is_ = secondary_ = 0.0;
+        vaa_ = vaaPrev_ = lam_ = lamPrev_ = is_ = secondary_ = 0.0;
         quiescentPlate_ = 0.5 * (ia1_ + ia2_);
         quiescentScreen_ = 0.5 * (ig21_ + ig22_);
         lastLoads_ = {ia1_ + ia2_, ig21_ + ig22_ + reverb_.supplyCurrent() + trem_.supplyCurrent(), preampCurrent(rails_.preamp)};
@@ -170,14 +173,15 @@ public:
         std::array<double, N> b{};
         addSources(b, static_cast<double>(input), rails_.preamp, vOsc, biasDiodeCurrent(v_[BN]));
         for (int c = 0; c < NC; ++c) {
-            const double J = gc_[c] * capV_[c] + capI_[c];
+            // BDF2 history: i = C fs (1.5 v - 2 v[n-1] + 0.5 v[n-2]) = gc v - J.
+            const double J = capC_[c] * rate_ * (2.0 * capV_[c] - 0.5 * capV2_[c]);
             if (capA_[c] >= 0) b[capA_[c]] += J;
             if (capB_[c] >= 0) b[capB_[c]] -= J;
         }
         solveSample(b, vTank, static_cast<double>(backEMF));
         for (int c = 0; c < NC; ++c) {
             const double vc = nodeV(v_, capA_[c]) - nodeV(v_, capB_[c]);
-            capI_[c] = gc_[c] * (vc - capV_[c]) - capI_[c];
+            capV2_[c] = capV_[c];
             capV_[c] = vc;
         }
         reverb_.commit(v_[SG]);
@@ -334,7 +338,8 @@ private:
                               1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, kCk};
         for (int c = 0; c < NC; ++c) {
             capA_[c] = ca[c]; capB_[c] = cb[c];
-            gc_[c] = dc ? 0.0 : 2.0 * C[c] * rate_;
+            capC_[c] = C[c];
+            gc_[c] = dc ? 0.0 : 1.5 * C[c] * rate_;
             stamp(ca[c], cb[c], dc ? 1.0e-12 : gc_[c]);
         }
         // Inverse (Gauss-Jordan, partial pivot).
@@ -397,8 +402,10 @@ private:
     void solveSample(const std::array<double, N>& b, double vTank, double emf) noexcept {
         const double fs = rate_;
         const double B1 = rails_.plate, B2 = rails_.screen;
-        const double gL = 2.0 * fs, hL = lam_ + vaa_ / gL;
-        const double gCw = 2.0 * fs * kPrimaryCapacitance, jCw = gCw * vaa_ + iCw_;
+        // BDF2 for the primary flux and capacitance, as for the network capacitors:
+        // lam = (2 lam[n-1] - 0.5 lam[n-2] + T vaa) / 1.5, iCw = C fs (1.5 vaa - 2 vaa[n-1] + 0.5 vaa[n-2]).
+        const double gL = 1.5 * fs, hL = (2.0 * lam_ - 0.5 * lamPrev_) / 1.5;
+        const double gCw = 1.5 * fs * kPrimaryCapacitance, jCw = fs * kPrimaryCapacitance * (2.0 * vaa_ - 0.5 * vaaPrev_);
         const double gCore = 1.0 / kCoreLoss;
         const double lks = kLeakagePrimary / (n_ * n_);
         const double zl = kSecondaryDCR + re_ + (lks + le_) * fs, hl = (lks + le_) * fs * is_;
@@ -545,8 +552,8 @@ private:
         }
         portsPrev_ = ports_;
         for (int p = 0; p < P; ++p) ports_[p] = x[p];
+        lamPrev_ = lam_;
         lam_ = hL + vaa / gL;
-        iCw_ = gCw * vaa - jCw;
         secondary_ = vsec;
         vaaPrev_ = vaa_;
         vaa_ = vaa; is_ = is;
@@ -597,7 +604,7 @@ private:
         const Valve bb = valve(v_[U2], rails.screen, rails.plate, 0.03);
         ia1_ = a.ia; ia2_ = bb.ia; ig21_ = a.ig2; ig22_ = bb.ig2; va1_ = a.va; va2_ = bb.va;
         build(false);
-        for (int c = 0; c < NC; ++c) { capV_[c] = nodeV(v_, capA_[c]) - nodeV(v_, capB_[c]); capI_[c] = 0.0; }
+        for (int c = 0; c < NC; ++c) { capV_[c] = capV2_[c] = nodeV(v_, capA_[c]) - nodeV(v_, capB_[c]); }
         trem_.setOutputNodeVoltage(v_[S]);
     }
 
@@ -640,12 +647,12 @@ private:
     double Kc_[Q][P] = {};
     double kfb_[Q] = {};
     int capA_[NC] = {}, capB_[NC] = {};
-    double gc_[NC] = {}, capV_[NC] = {}, capI_[NC] = {};
+    double gc_[NC] = {}, capC_[NC] = {}, capV_[NC] = {}, capV2_[NC] = {};
     std::array<double, N> v_{};
     std::array<double, P> ports_{}, portsPrev_{};
 
     double re_ = 6.7, le_ = 0.53e-3;
-    double vaa_ = 0.0, vaaPrev_ = 0.0, lam_ = 0.0, iCw_ = 0.0, is_ = 0.0, secondary_ = 0.0;
+    double vaa_ = 0.0, vaaPrev_ = 0.0, lam_ = 0.0, lamPrev_ = 0.0, is_ = 0.0, secondary_ = 0.0;
     double ia1_ = 0.03, ia2_ = 0.03, ig21_ = 0.003, ig22_ = 0.003, va1_ = 410.0, va2_ = 410.0;
     double quiescentPlate_ = 0.0, quiescentScreen_ = 0.0;
     unsigned failures_ = 0;
