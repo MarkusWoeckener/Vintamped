@@ -103,7 +103,7 @@ public:
         std::array<double, N> v{};
         solve(b, vk6v6, i, v, 200);
         v_ = v; ports_ = i; portsPrev_ = i;
-        for (int c = 0; c < NC; ++c) { capV_[c] = nodeV(v, capA_[c]) - nodeV(v, capB_[c]); capI_[c] = 0.0; }
+        for (int c = 0; c < NC; ++c) { capV_[c] = capV2_[c] = nodeV(v, capA_[c]) - nodeV(v, capB_[c]); }
         buildMatrix(false);
         last_ = makeOutput(v, i, vB3, vk6v6);
     }
@@ -113,7 +113,8 @@ public:
         std::array<double, N> b{};
         addSources(b, vIn, vB3);
         for (int c = 0; c < NC; ++c) {
-            const double Jc = gc_[c] * capV_[c] + capI_[c];
+            // BDF2: i = C fs (1.5 v - 2 v[n-1] + 0.5 v[n-2]).
+            const double Jc = capC_[c] * rate_ * (2.0 * capV_[c] - 0.5 * capV2_[c]);
             if (capA_[c] >= 0) b[capA_[c]] += Jc;
             if (capB_[c] >= 0) b[capB_[c]] -= Jc;
         }
@@ -124,7 +125,7 @@ public:
         solve(b, vk6v6, i, v, kMaxIterations);
         for (int c = 0; c < NC; ++c) {
             const double vc = nodeV(v, capA_[c]) - nodeV(v, capB_[c]);
-            capI_[c] = gc_[c] * (vc - capV_[c]) - capI_[c];
+            capV2_[c] = capV_[c];
             capV_[c] = vc;
         }
         v_ = v; ports_ = i;
@@ -212,7 +213,8 @@ private:
                               1.3e-12, 1.3e-12, 1.3e-12, 1.3e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12};
         for (int c = 0; c < NC; ++c) {
             capA_[c] = a[c]; capB_[c] = bn[c];
-            gc_[c] = dc ? 0.0 : 2.0 * C[c] * rate_;
+            capC_[c] = C[c];
+            gc_[c] = dc ? 0.0 : 1.5 * C[c] * rate_;
             stamp(a[c], bn[c], dc ? 1.0e-12 : gc_[c]);
         }
         // invert G (Gauss-Jordan, partial pivot)
@@ -269,6 +271,7 @@ private:
         for (int q = 0; q < P; ++q) c0[q] = v0[kCtrlA[q]] - (kCtrlB[q] >= 0 ? v0[kCtrlB[q]] : 0.0);
         iterations_ = 0;
         converged_ = false;
+        double prevStep = 0.0;
         for (int it = 0; it < maxIt; ++it) {
             ++iterations_;
             double c[P];
@@ -316,6 +319,12 @@ private:
             double step = 0.0;
             for (int r = 0; r < P; ++r) { i[r] -= dx[r]; step = std::max(step, std::abs(dx[r])); }
             if (step < 1.0e-10) { converged_ = true; break; }
+            // Contracting full step: the remaining error is bounded by step r / (1 - r).
+            if (it > 0 && step < 0.5 * prevStep) {
+                const double r = step / prevStep;
+                if (step * r / (1.0 - r) < 1.0e-10) { converged_ = true; break; }
+            }
+            prevStep = step;
         }
         for (int r = 0; r < N; ++r) { double s = v0[r]; for (int k = 0; k < P; ++k) s += Rn_[r][k] * i[k]; v[r] = s; }
     }
@@ -353,7 +362,7 @@ private:
     double Rn_[N][P] = {};
     double Kc_[P][P] = {};
     int capA_[NC] = {}, capB_[NC] = {};
-    double gc_[NC] = {}, capV_[NC] = {}, capI_[NC] = {};
+    double gc_[NC] = {}, capC_[NC] = {}, capV_[NC] = {}, capV2_[NC] = {};
     std::array<double, N> v_{};
     std::array<double, P> ports_{};
     std::array<double, P> portsPrev_{};
