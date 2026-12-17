@@ -67,7 +67,8 @@ public:
     static constexpr double kGridK = 1.0e-3;                       // 6V6 grid law, A/V^2
     static constexpr double kRg0 = 1000.0;                         // 12AX7 grid law v^2 / Rg0
     static constexpr double kRfb = 2700.0;
-    static constexpr double kMaxPrimaryStep = 60.0;  // V per Newton step
+    static constexpr double kMaxPrimaryStep = 60.0;  // V per Newton step (first trial step)
+    static constexpr int kMaxBacktracks = 8;         // step halvings per Newton step
     static constexpr double kBiasFeed = 100.0e3, kBiasDiode = 0.7;
 
     static double coreKneeFluxLinkage() noexcept {
@@ -422,32 +423,44 @@ private:
         // First attempt from the extrapolated point; if that does not converge (only seen
         // at absurd drive with both output valves swinging through cut-off), start again
         // from the previous sample's solution.
+        double xBest[NV] = {}, bestNorm = 1.0e300;   // best point, used if no attempt converges
         for (int attempt = 0; attempt < 2 && !ok; ++attempt) {
             const double ext = attempt == 0 ? 1.0 : 0.0;
             for (int p = 0; p < P; ++p) x[p] = ports_[p] + ext * (ports_[p] - portsPrev_[p]);
             x[P] = vaa_ + ext * (vaa_ - vaaPrev_);
             ga = ia1_; gb = ia2_;
-            for (it = 0; it < kMaxIterations; ++it, ++total) {
-                const double vaa = x[P];
+            // Residual F(x) (all entries are currents, A) with the port laws and the valves
+            // evaluated at x; d keeps the port slopes for the Jacobian.
+            double f[P], d[P][2], F[NV];
+            auto evaluate = [&](const double* xs, double* Fs, double (&fs)[P], double (&ds)[P][2],
+                                Valve& vas, Valve& vbs) {
+                const double vaa = xs[P];
                 double c[Q];
                 for (int q = 0; q < Q; ++q) {
                     double s = c0[q] + kfb_[q] * tA * vaa;
-                    for (int k = 0; k < P; ++k) s += Kc_[q][k] * x[k];
+                    for (int k = 0; k < P; ++k) s += Kc_[q][k] * xs[k];
                     c[q] = s;
                 }
-                double f[P], d[P][2];
-                portCurrents(c, f, d);
-                va = valve(c[11], B2, B1 - 0.5 * vaa, ga);
-                vb = valve(c[12], B2, B1 + 0.5 * vaa, gb);
-                ga = va.ia; gb = vb.ia;
+                portCurrents(c, fs, ds);
+                vas = valve(c[11], B2, B1 - 0.5 * vaa, ga);
+                vbs = valve(c[12], B2, B1 + 0.5 * vaa, gb);
+                ga = vas.ia; gb = vbs.ia;
                 const double lam = hL + vaa / gL;
                 const double x8 = poweramps::OutputTransformerFluxCore::pow8(lam / knee_);
                 const double iM = lam * (1.0 + x8) / kPrimaryInductance;
+                for (int p = 0; p < P; ++p) Fs[p] = xs[p] - fs[p];
+                Fs[P] = 0.5 * (vas.ia - vbs.ia) - iM - (gCw * vaa - jCw) - gCore * vaa - (sA * vaa + sB) / n_;
+                double n2 = 0.0;
+                for (int r = 0; r < NV; ++r) n2 += Fs[r] * Fs[r];
+                return n2;
+            };
+            double norm2 = evaluate(x, F, f, d, va, vb);
+            if (norm2 < bestNorm) { bestNorm = norm2; for (int r = 0; r < NV; ++r) xBest[r] = x[r]; }
+            for (it = 0; it < kMaxIterations; ++it, ++total) {
+                const double vaa = x[P];
+                const double lam = hL + vaa / gL;
+                const double x8 = poweramps::OutputTransformerFluxCore::pow8(lam / knee_);
                 const double diM = (1.0 + 9.0 * x8) / kPrimaryInductance / gL;
-
-                double F[NV];
-                for (int p = 0; p < P; ++p) F[p] = x[p] - f[p];
-                F[P] = 0.5 * (va.ia - vb.ia) - iM - (gCw * vaa - jCw) - gCore * vaa - (sA * vaa + sB) / n_;
 
                 // Active set: a grid port that does not conduct (f = 0, slope 0) has the row
                 // dx = F; its column is folded into the right-hand side.
@@ -484,19 +497,42 @@ private:
                 double dx[NV];
                 for (int r = 0; r < NV; ++r) dx[r] = F[r];
                 for (int a = 0; a < m; ++a) dx[idx[a]] = xa[a];
-                // Limit the primary-voltage step and scale the whole step with it, so that the
-                // port currents stay consistent with the primary voltage (clamping vaa alone
-                // makes the iteration hop between the two cut-off states of the pair).
-                const double scale = std::abs(dx[P]) > kMaxPrimaryStep ? kMaxPrimaryStep / std::abs(dx[P]) : 1.0;
                 double step = 0.0;
-                for (int p = 0; p < P; ++p) { x[p] -= scale * dx[p]; step = std::max(step, std::abs(dx[p])); }
-                x[P] -= scale * dx[P];
-                // Accept the updated point once the step is below the noise floor of the float
-                // driver solve and the valve's inner solve: Newton converges quadratically, so
-                // the error left after a 1 nA / 0.1 mV step is far below it.
-                if (step < 1.0e-9 && std::abs(dx[P]) < 1.0e-4) { ok = true; break; }
+                for (int p = 0; p < P; ++p) step = std::max(step, std::abs(dx[p]));
+                // Converged once the Newton step is below the noise floor of the float driver
+                // solve and the valve's inner solve: Newton converges quadratically, so the
+                // error left after a 1 nA / 0.1 mV step is far below it.
+                if (step < 1.0e-9 && std::abs(dx[P]) < 1.0e-4) {
+                    for (int r = 0; r < NV; ++r) x[r] -= dx[r];
+                    ok = true;
+                    break;
+                }
+                // Globalisation: limit the primary-voltage step (the whole step is scaled
+                // with it, so that the port currents stay consistent with the primary
+                // voltage), then backtrack until the residual norm decreases. Without the
+                // line search a valve swinging through cut-off made the iteration cycle
+                // between two far-apart points at full drive.
+                double t = std::abs(dx[P]) > kMaxPrimaryStep ? kMaxPrimaryStep / std::abs(dx[P]) : 1.0;
+                double xt[NV], Ft[NV], ft[P], dt[P][2];
+                Valve vat{}, vbt{};
+                double n2t = 0.0;
+                for (int ls = 0; ; ++ls) {
+                    for (int r = 0; r < NV; ++r) xt[r] = x[r] - t * dx[r];
+                    n2t = evaluate(xt, Ft, ft, dt, vat, vbt);
+                    if (n2t <= (1.0 - 1.0e-4 * t) * norm2 || ls >= kMaxBacktracks) break;
+                    t *= 0.5;
+                    ++total;
+                }
+                for (int r = 0; r < NV; ++r) { x[r] = xt[r]; F[r] = Ft[r]; }
+                for (int p = 0; p < P; ++p) { f[p] = ft[p]; d[p][0] = dt[p][0]; d[p][1] = dt[p][1]; }
+                va = vat; vb = vbt;
+                norm2 = n2t;
+                if (norm2 < bestNorm) { bestNorm = norm2; for (int r = 0; r < NV; ++r) xBest[r] = x[r]; }
             }
         }
+        // Unconverged (rare, extreme drive): continue from the point with the smallest
+        // residual instead of wherever the last iteration ended.
+        if (!ok) for (int r = 0; r < NV; ++r) x[r] = xBest[r];
         iterations_ = total + 1;
         if (!ok) ++failures_;
 
