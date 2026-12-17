@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#if defined(__AVX2__)
+#include <immintrin.h>
+#endif
 
 namespace dsp::circuits {
 
@@ -418,9 +421,16 @@ private:
                 Rn_[r][p] = (kPortB[p] >= 0 ? R_[r][kPortB[p]] : 0.0) - R_[r][kPortA[p]];
             rfb_[r] = R_[r][NT] / kRfb;
         }
+        for (int r = 0; r < N; ++r) {
+            for (int c = 0; c < N; ++c) RT_[c][r] = R_[r][c];
+            for (int p = 0; p < P; ++p) RnT_[p][r] = Rn_[r][p];
+            rfbP_[r] = rfb_[r];
+        }
         for (int q = 0; q < Q; ++q) {
-            for (int p = 0; p < P; ++p)
+            for (int p = 0; p < P; ++p) {
                 Kc_[q][p] = (kCtrlA[q] >= 0 ? Rn_[kCtrlA[q]][p] : 0.0) - (kCtrlB[q] >= 0 ? Rn_[kCtrlB[q]][p] : 0.0);
+                KcT_[p][q] = Kc_[q][p];
+            }
             kfb_[q] = (kCtrlA[q] >= 0 ? rfb_[kCtrlA[q]] : 0.0) - (kCtrlB[q] >= 0 ? rfb_[kCtrlB[q]] : 0.0);
         }
     }
@@ -479,7 +489,23 @@ private:
         const double tA = zsp * sA, tB = zsp * sB + hsp;
 
         std::array<double, N> v0{};
-        for (int r = 0; r < N; ++r) { double s = 0; for (int c = 0; c < N; ++c) s += R_[r][c] * b[c]; v0[r] = s; }
+        alignas(32) double v0p[NP] = {};
+#if defined(__AVX2__)
+        {
+            // Four nodes per AVX2 register, each summed in the order of the scalar row
+            // product (0 + R[r][0] b[0] + ...), so the result is the same to the bit.
+            __m256d acc[NP / 4];
+            for (int g = 0; g < NP / 4; ++g) acc[g] = _mm256_setzero_pd();
+            for (int c = 0; c < N; ++c) {
+                const __m256d bv = _mm256_set1_pd(b[c]);
+                for (int g = 0; g < NP / 4; ++g) acc[g] = _mm256_add_pd(acc[g], _mm256_mul_pd(_mm256_load_pd(&RT_[c][4 * g]), bv));
+            }
+            for (int g = 0; g < NP / 4; ++g) _mm256_store_pd(v0p + 4 * g, acc[g]);
+        }
+#else
+        for (int r = 0; r < N; ++r) { double s = 0; for (int c = 0; c < N; ++c) s += R_[r][c] * b[c]; v0p[r] = s; }
+#endif
+        for (int r = 0; r < N; ++r) v0[r] = v0p[r];
         double c0[Q];
         for (int q = 0; q < Q; ++q) c0[q] = nodeV(v0, kCtrlA[q]) - nodeV(v0, kCtrlB[q]) + kfb_[q] * tB;
         c0[8] += vTank;
@@ -584,11 +610,28 @@ private:
                 // Limit the primary-voltage step and scale the whole step with it.
                 double scale = std::abs(dx[P]) > kMaxPrimaryStep ? kMaxPrimaryStep / std::abs(dx[P]) : 1.0;
                 // Same for the controlling voltages (tube grids and anodes).
-                double dc[Q];
+                alignas(32) double dc[Q];
+#if defined(__AVX2__)
+                {
+                    // Four controls per AVX2 register, in the summation order of the scalar loop.
+                    const __m256d tav = _mm256_set1_pd(tA), dpv = _mm256_set1_pd(dx[P]);
+                    __m256d acc[Q / 4];
+                    for (int g = 0; g < Q / 4; ++g) acc[g] = _mm256_mul_pd(_mm256_mul_pd(_mm256_loadu_pd(kfb_ + 4 * g), tav), dpv);
+                    for (int k = 0; k < P; ++k) {
+                        const __m256d xv = _mm256_set1_pd(dx[k]);
+                        for (int g = 0; g < Q / 4; ++g) acc[g] = _mm256_add_pd(acc[g], _mm256_mul_pd(_mm256_load_pd(&KcT_[k][4 * g]), xv));
+                    }
+                    for (int g = 0; g < Q / 4; ++g) _mm256_store_pd(dc + 4 * g, acc[g]);
+                }
+#else
                 for (int q = 0; q < Q; ++q) {
                     double s = kfb_[q] * tA * dx[P];
                     for (int k = 0; k < P; ++k) s += Kc_[q][k] * dx[k];
                     dc[q] = s;
+                }
+#endif
+                for (int q = 0; q < Q; ++q) {
+                    const double s = dc[q];
                     if (std::abs(s) * scale > kMaxControlStep) scale = kMaxControlStep / std::abs(s);
                 }
                 for (int q = 0; q < Q; ++q) c[q] -= scale * dc[q];
@@ -628,11 +671,27 @@ private:
 
         const double vaa = x[P], is = sA * vaa + sB;
         const double vsec = zsp * is + hsp;
+#if defined(__AVX2__)
+        {
+            const __m256d sv = _mm256_set1_pd(vsec);
+            __m256d acc[NP / 4];
+            for (int g = 0; g < NP / 4; ++g)
+                acc[g] = _mm256_add_pd(_mm256_load_pd(v0p + 4 * g), _mm256_mul_pd(_mm256_load_pd(rfbP_ + 4 * g), sv));
+            for (int k = 0; k < P; ++k) {
+                const __m256d xv = _mm256_set1_pd(x[k]);
+                for (int g = 0; g < NP / 4; ++g) acc[g] = _mm256_add_pd(acc[g], _mm256_mul_pd(_mm256_load_pd(&RnT_[k][4 * g]), xv));
+            }
+            alignas(32) double vp[NP];
+            for (int g = 0; g < NP / 4; ++g) _mm256_store_pd(vp + 4 * g, acc[g]);
+            for (int r = 0; r < N; ++r) v_[r] = vp[r];
+        }
+#else
         for (int r = 0; r < N; ++r) {
             double s = v0[r] + rfb_[r] * vsec;
             for (int k = 0; k < P; ++k) s += Rn_[r][k] * x[k];
             v_[r] = s;
         }
+#endif
         portsPrev_ = ports_;
         for (int p = 0; p < P; ++p) ports_[p] = x[p];
         lamPrev_ = lam_;
@@ -766,7 +825,13 @@ private:
     double R_[N][N] = {};
     double Rn_[N][P] = {};
     double rfb_[N] = {};
+    // Transposed copies padded to whole AVX2 lane groups for the per-sample products.
+    static constexpr int NP = (N + 3) / 4 * 4;
+    alignas(32) double RT_[N][NP] = {};
+    alignas(32) double RnT_[P][NP] = {};
+    alignas(32) double rfbP_[NP] = {};
     double Kc_[Q][P] = {};
+    alignas(32) double KcT_[P][Q] = {};
     double kfb_[Q] = {};
     int capA_[NC] = {}, capB_[NC] = {};
     double gc_[NC] = {}, capC_[NC] = {}, capV_[NC] = {}, capV2_[NC] = {};
