@@ -596,6 +596,13 @@ private:
                 for (int p = 0; p < P; ++p) { x[p] -= scale * dx[p]; step = std::max(step, std::abs(dx[p])); }
                 x[P] -= scale * dx[P];
                 if (step < 1.0e-9 && std::abs(dx[P]) < 1.0e-3) return true;
+                // A full step that contracts by r against the previous one leaves an error of
+                // at most step r / (1 - r) for a contracting iteration: accept when that bound is
+                // inside the tolerances, which saves the iteration that would only confirm it.
+                if (scale == 1.0 && it > 0 && step < 0.5 * prevStep && std::abs(dx[P]) < 0.5 * prevStepP) {
+                    const double r = step / prevStep, rP = std::abs(dx[P]) / prevStepP;
+                    if (step * r / (1.0 - r) < 1.0e-9 && std::abs(dx[P]) * rP / (1.0 - rP) < 1.0e-3) return true;
+                }
                 // Refactor when the step was limited or the chord contracts slowly.
                 if (scale < 1.0 || (it > 0 && (step > kChordContraction * prevStep
                                                || std::abs(dx[P]) > kChordContraction * prevStepP)))
