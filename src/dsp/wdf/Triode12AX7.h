@@ -474,6 +474,50 @@ public:
     };
 
     /**
+     * @brief Grid current and its slope dIg/dVin of solveOperatingPointForGridVoltage(vin, 0),
+     * in double precision and converged to double resolution; no change of state.
+     *
+     * For an outer Newton solve that contains this stage's grid as a port (reverb driver of
+     * the Blackface 1x10 / 2x12, issue #117): the float operating point has a noise floor of
+     * about 1e-9 A in Ig, which is the outer solve's step tolerance, so the outer solve
+     * chattered on it instead of converging.
+     */
+    inline void gridCurrentDouble(double vin, double& ig, double& dig) noexcept {
+        const double ap = (Rdc_val_ > 0.0f) ? double(ap_) : double(Vb_);
+        const double Ra = Ra_val_;
+        const double ak = cathodeAdaptor_.reflected();
+        const double Rk = cathodeAdaptor_.getR();
+        const double Rg0 = std::max(double(params_.Rg0), 10.0);
+        double Vgk = vgk_, Vpk = vpk_;
+        for (int iter = 0; iter < 30; ++iter) {
+            double Ia = 0.0, gm = 0.0, gp = 0.0;
+            lut_.lookupIaAndDerivativesDouble(Vgk, Vpk, Ia, gm, gp);
+            const double Ig = Vgk > 0.0 ? Vgk * Vgk / Rg0 : 0.0;
+            const double dIg = Vgk > 0.0 ? 2.0 * Vgk / Rg0 : 0.0;
+            const double F1 = Vgk + Rk * Ig + Rk * Ia - (vin - ak);
+            const double F2 = Vpk + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
+            const double J11 = 1.0 + Rk * dIg + Rk * gm, J12 = Rk * gp;
+            const double J21 = (Ra + Rk) * gm + Rk * dIg, J22 = 1.0 + (Ra + Rk) * gp;
+            const double invDet = 1.0 / (J11 * J22 - J12 * J21);
+            const double dVgk = -(J22 * F1 - J12 * F2) * invDet;
+            const double dVpk = -(-J21 * F1 + J11 * F2) * invDet;
+            Vgk += std::clamp(dVgk, -5.0, 5.0);
+            Vpk += std::clamp(dVpk, -20.0, 20.0);
+            if (std::abs(dVgk) <= 1.0e-13 * std::max(1.0, std::abs(Vgk)) &&
+                std::abs(dVpk) <= 1.0e-12 * std::max(1.0, std::abs(Vpk))) {
+                break;
+            }
+        }
+        double Ia = 0.0, gm = 0.0, gp = 0.0;
+        lut_.lookupIaAndDerivativesDouble(Vgk, Vpk, Ia, gm, gp);
+        const double dIg = Vgk > 0.0 ? 2.0 * Vgk / Rg0 : 0.0;
+        const double J11 = 1.0 + Rk * dIg + Rk * gm, J12 = Rk * gp;
+        const double J21 = (Ra + Rk) * gm + Rk * dIg, J22 = 1.0 + (Ra + Rk) * gp;
+        ig = Vgk > 0.0 ? Vgk * Vgk / Rg0 : 0.0;
+        dig = dIg * J22 / (J11 * J22 - J12 * J21);
+    }
+
+    /**
      * @brief Solves non-linear triode port response for a candidate grid voltage without advancing state.
      * Evaluates exact simultaneous cathode & plate equilibrium for Newton-Raphson outer loop.
      */

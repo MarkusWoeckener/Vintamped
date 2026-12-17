@@ -74,13 +74,12 @@ public:
         return v;
     }
 
-    /// Driver grid current and its slope at grid voltage @p vs (no change of state).
+    /// Driver grid current and its slope at grid voltage @p vs (no change of state). Double
+    /// precision: the callers' Newton solves resolve 1e-9 A, the float operating point does not.
     void gridCurrent(double vs, double& ig, double& dig) noexcept {
         ig = 0.0; dig = 0.0;
-        if (vs > static_cast<double>(driver_.getCathodeVoltage()) - 1.0) {
-            const auto op = driver_.solveOperatingPointForGridVoltage(static_cast<float>(vs), 0.0f);
-            ig = op.Ig; dig = op.dIg_dVs;
-        }
+        if (vs > static_cast<double>(driver_.getCathodeVoltage()) - 1.0)
+            driver_.gridCurrentDouble(vs, ig, dig);
     }
 
     /// Commits the driver at the converged grid voltage, steps the transformer and the tank.
