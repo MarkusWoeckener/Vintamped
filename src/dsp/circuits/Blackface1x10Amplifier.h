@@ -431,6 +431,7 @@ private:
         // at absurd drive with both output valves swinging through cut-off), start again
         // from the previous sample's solution.
         double xBest[NV] = {}, bestNorm = 1.0e300;   // best point, used if no attempt converges
+        Valve vaBest{}, vbBest{};                   // the valves evaluated at that point
         for (int attempt = 0; attempt < 2 && !ok; ++attempt) {
             const double ext = attempt == 0 ? 1.0 : 0.0;
             for (int p = 0; p < P; ++p) x[p] = ports_[p] + ext * (ports_[p] - portsPrev_[p]);
@@ -462,7 +463,7 @@ private:
                 return n2;
             };
             double norm2 = evaluate(x, F, f, d, va, vb);
-            if (norm2 < bestNorm) { bestNorm = norm2; for (int r = 0; r < NV; ++r) xBest[r] = x[r]; }
+            if (norm2 < bestNorm) { bestNorm = norm2; for (int r = 0; r < NV; ++r) xBest[r] = x[r]; vaBest = va; vbBest = vb; }
             for (it = 0; it < kMaxIterations; ++it, ++total) {
                 const double vaa = x[P];
                 const double lam = hL + vaa / gL;
@@ -534,12 +535,13 @@ private:
                 for (int p = 0; p < P; ++p) { f[p] = ft[p]; d[p][0] = dt[p][0]; d[p][1] = dt[p][1]; }
                 va = vat; vb = vbt;
                 norm2 = n2t;
-                if (norm2 < bestNorm) { bestNorm = norm2; for (int r = 0; r < NV; ++r) xBest[r] = x[r]; }
+                if (norm2 < bestNorm) { bestNorm = norm2; for (int r = 0; r < NV; ++r) xBest[r] = x[r]; vaBest = va; vbBest = vb; }
             }
         }
         // Unconverged (rare, extreme drive): continue from the point with the smallest
-        // residual instead of wherever the last iteration ended.
-        if (!ok) for (int r = 0; r < NV; ++r) x[r] = xBest[r];
+        // residual instead of wherever the last iteration ended, with the valve state of
+        // that point (the supply loads of the next sample use it).
+        if (!ok) { for (int r = 0; r < NV; ++r) x[r] = xBest[r]; va = vaBest; vb = vbBest; }
         iterations_ = total + 1;
         if (!ok) ++failures_;
 
