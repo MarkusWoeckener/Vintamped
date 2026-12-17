@@ -6,6 +6,9 @@
 #include <memory>
 #include <mutex>
 #include <vector>
+#if defined(__AVX2__)
+#include <immintrin.h>
+#endif
 
 namespace dsp::wdf {
 
@@ -100,6 +103,92 @@ public:
         gm = fu * kUg;
         gp = fv * kUp;
         gmp = fuv * kUg * kUp;
+    }
+
+    /// eval() for four operating points at once. Each AVX2 lane performs the operations of
+    /// evalCross() in the same order, so every result is bit-identical to eval(); points below,
+    /// outside or at the upper edges of the table go through the scalar path.
+    inline void eval4(const double vg[4], const double vp[4], double ia[4], double gm[4], double gp[4]) const noexcept {
+#if defined(__AVX2__)
+        alignas(32) double tt[4], ss[4];
+        const Node* c00[4];
+        bool scalar[4];
+        bool any = false;
+        for (int l = 0; l < 4; ++l) {
+            scalar[l] = !(vp[l] > 0.0) || !(vg[l] >= kVgMin);
+            int i = 0, j = 0;
+            double t = 0.0, s = 0.0;
+            if (!scalar[l]) {
+                const double u = (vg[l] - kVgMin) * kUg, v = (vp[l] - kVpMin) * kUp;
+                const double uc = std::min(u, double(N - 1)), vc = std::min(v, double(N - 1));
+                i = static_cast<int>(uc); j = static_cast<int>(vc);
+                if (i > N - 2) i = N - 2;
+                if (j > N - 2) j = N - 2;
+                t = uc - i; s = vc - j;
+                scalar[l] = u - uc > 0.0 || v - vc > 0.0;
+            }
+            if (scalar[l]) { any = true; i = 0; j = 0; t = 0.0; s = 0.0; }
+            tt[l] = t; ss[l] = s;
+            c00[l] = &node(i, j);
+        }
+        const __m256d t = _mm256_load_pd(tt), s = _mm256_load_pd(ss);
+        const __m256d one = _mm256_set1_pd(1.0), two = _mm256_set1_pd(2.0), three = _mm256_set1_pd(3.0);
+        const __m256d four = _mm256_set1_pd(4.0), six = _mm256_set1_pd(6.0), zero = _mm256_setzero_pd();
+        const __m256d sign = _mm256_set1_pd(-0.0);   // exact negation, as unary minus
+        auto mul = [](__m256d a, __m256d b) { return _mm256_mul_pd(a, b); };
+        auto add = [](__m256d a, __m256d b) { return _mm256_add_pd(a, b); };
+        auto sub = [](__m256d a, __m256d b) { return _mm256_sub_pd(a, b); };
+        const __m256d t2 = mul(t, t), t3 = mul(t2, t), s2 = mul(s, s), s3 = mul(s2, s);
+        const __m256d a0t = add(sub(mul(two, t3), mul(three, t2)), one), a1t = sub(mul(three, t2), mul(two, t3));
+        const __m256d b0t = add(sub(t3, mul(two, t2)), t), b1t = sub(t3, t2);
+        const __m256d da0t = sub(mul(six, t2), mul(six, t)), da1t = _mm256_xor_pd(da0t, sign);
+        const __m256d db0t = add(sub(mul(three, t2), mul(four, t)), one), db1t = sub(mul(three, t2), mul(two, t));
+        const __m256d a0s = add(sub(mul(two, s3), mul(three, s2)), one), a1s = sub(mul(three, s2), mul(two, s3));
+        const __m256d b0s = add(sub(s3, mul(two, s2)), s), b1s = sub(s3, s2);
+        const __m256d da0s = sub(mul(six, s2), mul(six, s)), da1s = _mm256_xor_pd(da0s, sign);
+        const __m256d db0s = add(sub(mul(three, s2), mul(four, s)), one), db1s = sub(mul(three, s2), mul(two, s));
+        // Corner nodes of the four lanes, transposed to (f, fu, fv, fuv) vectors.
+        auto corner = [&](int di, int dj, __m256d& f, __m256d& fu, __m256d& fv, __m256d& fuv) {
+            const size_t off = static_cast<size_t>(di) * N + dj;
+            const __m256d r0 = _mm256_loadu_pd(&(c00[0] + off)->f), r1 = _mm256_loadu_pd(&(c00[1] + off)->f);
+            const __m256d r2 = _mm256_loadu_pd(&(c00[2] + off)->f), r3 = _mm256_loadu_pd(&(c00[3] + off)->f);
+            const __m256d lo01 = _mm256_unpacklo_pd(r0, r1), hi01 = _mm256_unpackhi_pd(r0, r1);
+            const __m256d lo23 = _mm256_unpacklo_pd(r2, r3), hi23 = _mm256_unpackhi_pd(r2, r3);
+            f = _mm256_permute2f128_pd(lo01, lo23, 0x20);
+            fu = _mm256_permute2f128_pd(hi01, hi23, 0x20);
+            fv = _mm256_permute2f128_pd(lo01, lo23, 0x31);
+            fuv = _mm256_permute2f128_pd(hi01, hi23, 0x31);
+        };
+        __m256d f00, fu00, fv00, fuv00, f10, fu10, fv10, fuv10, f01, fu01, fv01, fuv01, f11, fu11, fv11, fuv11;
+        corner(0, 0, f00, fu00, fv00, fuv00);
+        corner(1, 0, f10, fu10, fv10, fuv10);
+        corner(0, 1, f01, fu01, fv01, fuv01);
+        corner(1, 1, f11, fu11, fv11, fuv11);
+        auto h = [&](__m256d w0, __m256d x0, __m256d w1, __m256d x1, __m256d w2, __m256d x2, __m256d w3, __m256d x3) {
+            return add(add(add(mul(w0, x0), mul(w1, x1)), mul(w2, x2)), mul(w3, x3));
+        };
+        const __m256d P0 = h(a0t, f00, a1t, f10, b0t, fu00, b1t, fu10);
+        const __m256d P1 = h(a0t, f01, a1t, f11, b0t, fu01, b1t, fu11);
+        const __m256d Q0 = h(a0t, fv00, a1t, fv10, b0t, fuv00, b1t, fuv10);
+        const __m256d Q1 = h(a0t, fv01, a1t, fv11, b0t, fuv01, b1t, fuv11);
+        const __m256d dP0 = h(da0t, f00, da1t, f10, db0t, fu00, db1t, fu10);
+        const __m256d dP1 = h(da0t, f01, da1t, f11, db0t, fu01, db1t, fu11);
+        const __m256d dQ0 = h(da0t, fv00, da1t, fv10, db0t, fuv00, db1t, fuv10);
+        const __m256d dQ1 = h(da0t, fv01, da1t, fv11, db0t, fuv01, db1t, fuv11);
+        const __m256d f = h(a0s, P0, a1s, P1, b0s, Q0, b1s, Q1);
+        const __m256d fu = h(a0s, dP0, a1s, dP1, b0s, dQ0, b1s, dQ1);
+        const __m256d fv = h(da0s, P0, da1s, P1, db0s, Q0, db1s, Q1);
+        // Zero where !(f > 0), as the scalar path.
+        const __m256d pos = _mm256_cmp_pd(f, zero, _CMP_GT_OQ);
+        _mm256_storeu_pd(ia, _mm256_and_pd(pos, f));
+        _mm256_storeu_pd(gm, _mm256_and_pd(pos, mul(fu, _mm256_set1_pd(kUg))));
+        _mm256_storeu_pd(gp, _mm256_and_pd(pos, mul(fv, _mm256_set1_pd(kUp))));
+        if (any)
+            for (int l = 0; l < 4; ++l)
+                if (scalar[l]) eval(vg[l], vp[l], ia[l], gm[l], gp[l]);
+#else
+        for (int l = 0; l < 4; ++l) eval(vg[l], vp[l], ia[l], gm[l], gp[l]);
+#endif
     }
 
     /// Ia only. Same operations, in the same order, as the value path of evalCross(), so the

@@ -441,12 +441,20 @@ private:
         // {anode port, grid port or -1, g-k control, p-k control, 12AT7?}
         static constexpr int stage[8][5] = {{0, 1, 0, 1, 0}, {2, 3, 2, 3, 0}, {4, 5, 4, 5, 0}, {6, 7, 6, 7, 0},
                                             {8, -1, 8, 9, 0}, {9, 10, 10, 11, 0}, {11, 12, 12, 13, 1}, {13, 14, 14, 15, 1}};
+        // The six 12AX7 stages in two groups of four table lanes (the last two lanes repeat stage 5).
+        double ia6[8], gm6[8], gp6[8];
+        {
+            double vg[8], vp[8];
+            for (int i = 0; i < 8; ++i) { const int k = i < 6 ? i : 5; vg[i] = c[stage[k][2]]; vp[i] = c[stage[k][3]]; }
+            tube_->eval4(vg, vp, ia6, gm6, gp6);
+            tube_->eval4(vg + 4, vp + 4, ia6 + 4, gm6 + 4, gp6 + 4);
+        }
         for (int i = 0; i < 8; ++i) {
             const auto& s = stage[i];
             const int p = s[0], gp = s[1], g = s[2], a = s[3];
             double ia, gm, gpl;
             if (s[4]) pi_.eval(c[g], c[a], ia, gm, gpl);
-            else tube_->eval(c[g], c[a], ia, gm, gpl);
+            else { ia = ia6[i]; gm = gm6[i]; gpl = gp6[i]; }
             f[p] = ia; d[p][0] = gm; d[p][1] = gpl;
             if (gp >= 0) {
                 const double vgk = c[g];
