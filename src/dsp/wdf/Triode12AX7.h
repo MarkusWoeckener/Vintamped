@@ -524,6 +524,29 @@ public:
         gcVgk_ = Vgk; gcVpk_ = Vpk; gcValid_ = std::isfinite(Vgk) && std::isfinite(Vpk);
     }
 
+    /**
+     * Commits the stage at grid voltage @p vin from the solution of gridCurrentDouble().
+     *
+     * The float solveOperatingPointForGridVoltage() is limited to 10 steps of 20 V. A driver on
+     * a transformer moves its plate by kilovolts in one sample at full drive; committing the
+     * unfinished solve put the cathode at kilovolts below ground and cut the stage off for good.
+     */
+    inline void commitGridVoltageDouble(double vin) noexcept {
+        double ig = 0.0, dig = 0.0;
+        gridCurrentDouble(vin, ig, dig);
+        const double ia = lut_.lookupIaDouble(gcVgk_, gcVpk_);
+        const double vk = cathodeAdaptor_.reflected() + double(cathodeAdaptor_.getR()) * (ia + ig);
+        OperatingPoint op;
+        op.Vgk = static_cast<float>(gcVgk_);
+        op.Vpk = static_cast<float>(gcVpk_);
+        op.vk = static_cast<float>(vk);
+        op.vp = static_cast<float>(vk + gcVpk_);
+        op.Ia = static_cast<float>(ia);
+        op.Ig = static_cast<float>(ig);
+        op.dIg_dVs = static_cast<float>(dig);
+        commitOperatingPoint(op, static_cast<float>(vin), 0.0f);
+    }
+
     /// Newton iterations of gridCurrentDouble() before it falls back to gridSolveBracketed().
     static constexpr int kGridNewtonIterations = 8;
 

@@ -84,8 +84,7 @@ public:
 
     /// Commits the driver at the converged grid voltage, steps the transformer and the tank.
     void commit(double vs) noexcept {
-        const auto op = driver_.solveOperatingPointForGridVoltage(static_cast<float>(vs), 0.0f);
-        driver_.commitOperatingPoint(op, static_cast<float>(vs), 0.0f);
+        driver_.commitGridVoltageDouble(vs);
         const float vp = driver_.getPlateVoltage();
         const float ia = driver_.getAnodeCurrent();
         const double vL = (vb_ - kRdc * ia) - vp;

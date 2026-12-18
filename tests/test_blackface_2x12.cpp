@@ -17,6 +17,7 @@
 //  4. Jacks: Input 2 is 6 dB below Input 1; a Normal jack does not reach the Vibrato channel.
 //  5. Reverb: with the REVERB pot up, a tone burst leaves a tail after the input stops;
 //     a closed REVERB pedal or the pot at zero removes it.
+//     Full drive leaves the driver cathode above ground and the next tail unchanged.
 //  6. Tremolo: the oscillator runs between 2 and 12 Hz over the SPEED range; at full
 //     INTENSITY the LDR swing at node X must show up in the level (more than 6 dB, the
 //     opto vibrato of the period is deep); INTENSITY zero and a closed VIBRATO pedal stop it.
@@ -278,6 +279,47 @@ void testReverb() {
     report("REVERB at zero removes the tail", dry < 0.05 * wet, fmt("%.4f V (%.1f dB)", dry, 20.0 * std::log10(dry / wet)));
 }
 
+// A fuzz in front of the fully opened amp drives the 12AT7 from cut-off into saturation within
+// one sample. Its cathode (2.2k || 25u to ground) is only ever charged positive, and the tail
+// of a quiet burst afterwards must be the one of a freshly started amp.
+void testReverbDriverFullDrive() {
+    auto a = makeAmp();
+    a->setInputChannel(0);
+    a->setReverb(0.6);
+    a->setVibratoVolume(0.3);
+    const auto burstTail = [&] {
+        double s = 0.0;
+        const int burst = static_cast<int>(kRate * 0.3), skip = static_cast<int>(kRate * 0.32), end = static_cast<int>(kRate * 0.62);
+        for (int i = 0; i < end; ++i) {
+            const double x = i < burst ? 0.05 * std::sin(2.0 * std::numbers::pi * 500.0 * i / kRate) : 0.0;
+            const double y = a->processSample(static_cast<float>(x), 0.0f);
+            if (i >= skip) s += y * y;
+        }
+        return std::sqrt(s / (end - skip));
+    };
+    a->setVibratoTreble(0.5);
+    const double fresh = burstTail();
+    a->setVibratoVolume(1.0);
+    a->setVibratoTreble(1.0);
+    a->setVibratoBright(true);
+    double vkMin = 1.0e9;
+    for (int i = 0; i < static_cast<int>(kRate * 3.0); ++i) {
+        const double t = i / kRate;
+        const double f = 110.0 * (1.0 + std::floor(std::fmod(t, 2.0) / 0.25));   // 110 .. 880 Hz
+        const double x = 4.0 * std::exp(-4.0 * std::fmod(t, 0.25)) * std::tanh(20.0 * std::sin(2.0 * std::numbers::pi * f * t));
+        (void)a->processSample(static_cast<float>(x), 0.0f);
+        vkMin = std::min(vkMin, a->getReverbPath().cathodeVoltage());
+    }
+    a->setVibratoVolume(0.3);
+    a->setVibratoTreble(0.5);
+    a->setVibratoBright(false);
+    for (int i = 0; i < static_cast<int>(kRate * 6.0); ++i) (void)a->processSample(0.0f, 0.0f);
+    const double after = burstTail();
+    report("reverb driver cathode stays above ground at full drive", vkMin > 0.0, fmt("min %.2f V", vkMin));
+    const double dB = 20.0 * std::log10(after / fresh);
+    report("reverb tail is back after full drive", std::abs(dB) < 1.0, fmt("%.4f V rms (%.2f dB)", after, dB));
+}
+
 // --- 6. tremolo -------------------------------------------------------------------
 double oscillatorHz(Amp& a) {
     a.reset();
@@ -420,6 +462,7 @@ int main() {
     testToneStack();
     testJacks();
     testReverb();
+    testReverbDriverFullDrive();
     testTremolo();
     testOutputPower();
     testFeedback();
