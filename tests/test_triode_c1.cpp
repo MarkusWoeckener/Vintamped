@@ -242,6 +242,31 @@ void testManufacturerTable(const std::string& name, const dsp::wdf::TriodeKorenP
         check(mismatches == 0, name + ": current-only evaluation bit-identical to full evaluation",
               std::to_string(mismatches) + " of " + std::to_string(n) + " points differ");
     }
+    // 5. The four-lane evaluation (Blackface 2x12, #117) is bit-identical to eval() per lane,
+    //    with lanes inside the table, beyond the upper edges, at Vpk <= 0 and below Vgk min mixed.
+    {
+        const auto& c1 = TriodeTableC1::shared(table);
+        long mismatches = 0, n = 0;
+        double vg[4], vp[4];
+        int l = 0;
+        for (double g = -31.0; g <= 9.0; g += 0.0173)
+            for (double a = -3.0; a <= 620.0; a += 0.731) {
+                vg[l] = g; vp[l] = a + 37.0 * l;
+                if (++l < 4) continue;
+                l = 0;
+                double ia4[4], gm4[4], gp4[4];
+                c1.eval4(vg, vp, ia4, gm4, gp4);
+                for (int k = 0; k < 4; ++k) {
+                    double ia, gm, gp;
+                    c1.eval(vg[k], vp[k], ia, gm, gp);
+                    ++n;
+                    if (std::memcmp(&ia, &ia4[k], sizeof(double)) != 0 || std::memcmp(&gm, &gm4[k], sizeof(double)) != 0
+                        || std::memcmp(&gp, &gp4[k], sizeof(double)) != 0) ++mismatches;
+                }
+            }
+        check(mismatches == 0, name + ": four-lane evaluation bit-identical to eval()",
+              std::to_string(mismatches) + " of " + std::to_string(n) + " points differ");
+    }
 }
 #endif
 
