@@ -176,7 +176,7 @@ public:
         constexpr float invRth = 1.0f / Rth;
 
         const float vThev = R10 * iIn;
-        const float vDiode = clipper_.solveVoltage(vThev);
+        const float vDiode = static_cast<float>(clipper_.solveNext(vThev));
         const float vf = (R10 * vDiode + R11 * vThev) * invRth;
 
         // Inverting op-amp output with 9V rail saturation (+/- 3.0V headroom for TL072)

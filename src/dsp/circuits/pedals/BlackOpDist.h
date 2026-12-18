@@ -68,6 +68,7 @@ public:
     }
 
     void reset() noexcept {
+        clipper_.reset();
         hpS_ = lpS_ = 0.0;
         j4_ = sA_ = sB_ = 0.0;
         s7_ = j8_ = s9_ = 0.0;
@@ -138,7 +139,7 @@ public:
         // 3. Clip node D with the FILTER branch into node T (C8 || C9 + R8).
         const double vT0 = (j8_ + s9_ * g9_) * rT_;
         const double iD = (vOut - s7_) * g67_ + vT0 * gF_;
-        const double vD = static_cast<double>(clipper_.solveVoltage(static_cast<float>(iD * rD_)));
+        const double vD = clipper_.solveNext(iD * rD_);
         s7_ += 2.0 * rc7_ * (vOut - vD - s7_) * g67_;
         const double iF = (vD - vT0) * gF_;
         const double vT = vT0 + rT_ * iF;
