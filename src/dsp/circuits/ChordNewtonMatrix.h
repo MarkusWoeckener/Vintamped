@@ -1,5 +1,7 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
+#include <type_traits>
 #include <utility>
 #if defined(__AVX2__)
 #include <immintrin.h>
@@ -83,6 +85,10 @@ public:
     /// their slopes (d[p][1] = 0 for one-control ports). False if the matrix is singular.
     bool solve(const double (&F)[M], const double (&f)[P], const double (&d)[P][2], const bool (&alwaysActive)[P],
                const PrimaryRow& primary, double tA, double (&dx)[M]) noexcept {
+#if defined(__AVX2__)
+        if constexpr (sizeof(Real) == sizeof(float) && W == 24)
+            return solveLanes(F, f, d, alwaysActive, primary, tA, dx);
+#endif
         unsigned active = 1u << P, folded = 0;
         for (int p = 0; p < P; ++p) {
             dx[p] = F[p];
@@ -120,7 +126,7 @@ public:
                 a[c][c] += k < P ? Real(1) : Real(primary.diagonal);
             }
             if (!factor(a, m)) return false;
-            for (int i = 0; i < m; ++i) source_[i] = idx[order_[i]];
+            for (int i = 0; i < m; ++i) sourceRow_[i] = idx[order_[i]];
             m_ = m;
             active_ = active;
             valid_ = true;
@@ -128,7 +134,7 @@ public:
 
         const int m = m_;
         alignas(32) Real b[W] = {};
-        for (int i = 0; i < m; ++i) b[i] = row[source_[i]];
+        for (int i = 0; i < m; ++i) b[i] = row[sourceRow_[i]];
         for (int c = 0; c < m; ++c) axpy(b, l_[c], -b[c], (c + 1) / G * G, m);
         for (int c = m - 1; c >= 0; --c) {
             const Real x = b[c] * inv_[c];
@@ -139,6 +145,215 @@ public:
     }
 
 private:
+#if defined(__AVX2__)
+    // Single precision, 17 to 24 unknowns: the same operations as the generic path with the
+    // vectors kept in registers. Nothing written element by element is read back as a vector.
+    struct Lane3 { __m256 v[3]; };
+
+    /// Picks entry from[i] of a Lane3 for each i < m, zero beyond.
+    struct Pick {
+        __m256i index[3];
+        __m256 second[3], third[3], used[3];
+        void set(const int* from, int m) noexcept {
+            alignas(32) int at[W] = {}, s2[W] = {}, s3[W] = {}, on[W] = {};
+            for (int i = 0; i < m; ++i) { at[i] = from[i] & 7; s2[i] = -(from[i] >> 3 == 1); s3[i] = -(from[i] >> 3 == 2); on[i] = -1; }
+            for (int g = 0; g < 3; ++g) {
+                index[g] = _mm256_load_si256(reinterpret_cast<const __m256i*>(at + 8 * g));
+                second[g] = L::mask(s2 + 8 * g); third[g] = L::mask(s3 + 8 * g); used[g] = L::mask(on + 8 * g);
+            }
+        }
+        __m256 operator()(const Lane3& x, int g) const noexcept {
+            const __m256 a = _mm256_permutevar8x32_ps(x.v[0], index[g]), b = _mm256_permutevar8x32_ps(x.v[1], index[g]);
+            const __m256 c = _mm256_permutevar8x32_ps(x.v[2], index[g]);
+            return _mm256_and_ps(used[g], _mm256_blendv_ps(_mm256_blendv_ps(a, b, second[g]), c, third[g]));
+        }
+    };
+
+    /// Eight doubles, stride apart, as one float register.
+    template <int Stride>
+    static __m256 pack(const double* x) noexcept {
+        auto four = [](const double* y) {
+            const __m128d lo = _mm_loadh_pd(_mm_load_sd(y), y + Stride), hi = _mm_loadh_pd(_mm_load_sd(y + 2 * Stride), y + 3 * Stride);
+            return _mm256_cvtpd_ps(_mm256_set_m128d(hi, lo));
+        };
+        return _mm256_set_m128(four(x + 4 * Stride), four(x));
+    }
+    template <int Stride>
+    static Lane3 packPorts(const double* x) noexcept {
+        static_assert(P == 19);
+        const __m128d lo = _mm_loadh_pd(_mm_load_sd(x + 16 * Stride), x + 17 * Stride), hi = _mm_load_sd(x + 18 * Stride);
+        return {{pack<Stride>(x), pack<Stride>(x + 8 * Stride), _mm256_zextps128_ps256(_mm256_cvtpd_ps(_mm256_set_m128d(hi, lo)))}};
+    }
+    /// v in lane i % 8, zero elsewhere.
+    static __m256 unit(int i, float v) noexcept { return _mm256_and_ps(laneMask(i), _mm256_set1_ps(v)); }
+    static __m256 laneMask(int i) noexcept {
+        static constexpr int one[16] = {0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0};
+        return L::mask(one + 8 - (i & 7));
+    }
+
+    bool solveLanes(const double (&F)[M], const double (&f)[P], const double (&d)[P][2], const bool (&alwaysActive)[P],
+                    const PrimaryRow& primary, double tA, double (&dx)[M]) noexcept {
+        unsigned active = 1u << P, folded = 0;
+        for (int p = 0; p < P; ++p) {
+            dx[p] = F[p];
+            active |= static_cast<unsigned>(alwaysActive[p] | (d[p][0] != 0.0) | (f[p] != 0.0)) << p;
+            folded |= static_cast<unsigned>(F[p] != 0.0) << p;
+        }
+        folded &= ~active;
+        const Lane3 d0 = packPorts<2>(&d[0][0]), d1 = packPorts<2>(&d[0][1]);
+        Lane3 row = packPorts<1>(F);
+        double rowP = F[P];
+        if (folded != 0) {
+            Lane3 t0{}, t1{};
+            for (int k = 0; k < P; ++k) {
+                if ((folded >> k & 1u) == 0) continue;
+                const __m256 x = _mm256_set1_ps(static_cast<float>(F[k]));
+                for (int g = 0; g < 3; ++g) {
+                    t0.v[g] = L::fma(L::load(k0_[k] + 8 * g), x, t0.v[g]);
+                    t1.v[g] = L::fma(L::load(k1_[k] + 8 * g), x, t1.v[g]);
+                }
+                rowP -= (primary.gA * kA_[k] - primary.gB * kB_[k]) * F[k];
+            }
+            for (int g = 0; g < 3; ++g)
+                row.v[g] = _mm256_add_ps(row.v[g], _mm256_add_ps(L::mul(d0.v[g], t0.v[g]), L::mul(d1.v[g], t1.v[g])));
+        }
+        row.v[2] = _mm256_or_ps(row.v[2], unit(P, static_cast<float>(rowP)));
+
+        if (!valid_ || active_ != active) {
+            valid_ = false;
+            if (active_ != active || m_ == 0) {
+                int m = 0;
+                for (int p = 0; p < M; ++p) if (active >> p & 1u) idx_[m++] = p;
+                m_ = m;
+                active_ = active;
+                columns_.set(idx_, m);
+                sourceIsColumns_ = false;
+            }
+            const bool ok = m_ <= 8 ? assemble<1>(d0, d1, primary, tA) : m_ <= 16 ? assemble<2>(d0, d1, primary, tA) : assemble<3>(d0, d1, primary, tA);
+            if (!ok) return false;
+            valid_ = true;
+        }
+        if (m_ <= 8) substitute<1>(row, dx); else if (m_ <= 16) substitute<2>(row, dx); else substitute<3>(row, dx);
+        return true;
+    }
+
+    /// Matrix of the active unknowns in R registers per column, and its factors.
+    template <int R>
+    bool assemble(const Lane3& d0, const Lane3& d1, const PrimaryRow& primary, double tA) noexcept {
+        const int m = m_, last = (m - 1) / 8;
+        alignas(32) float a[M][W];
+        const __m256 lastRow = laneMask(m - 1);
+        for (int c = 0; c < m; ++c) {
+            const int k = idx_[c];
+            const float s = k < P ? -1.0f : static_cast<float>(-tA);
+            const __m256 sv = _mm256_set1_ps(s);
+            Lane3 col;
+            for (int g = 0; g < 3; ++g)
+                col.v[g] = L::mul(sv, L::fma(d0.v[g], L::load(k0_[k] + 8 * g), L::mul(d1.v[g], L::load(k1_[k] + 8 * g))));
+            const __m256 prim = _mm256_set1_ps(static_cast<float>(-s * (primary.gA * kA_[k] - primary.gB * kB_[k])));
+            const __m256 diagonal = unit(c, k < P ? 1.0f : static_cast<float>(primary.diagonal));
+            for (int g = 0; g < R; ++g) {
+                __m256 v = columns_(col, g);
+                if (g == last) v = _mm256_blendv_ps(v, prim, lastRow);
+                if (g == c / 8) v = _mm256_add_ps(v, diagonal);
+                L::store(a[c] + 8 * g, v);
+            }
+        }
+        for (int i = 0; i < m; ++i) order_[i] = i;
+        bool swapped = false;
+        if (!eliminate<R, 0>(a, m, swapped)) return false;
+        if (swapped || !sourceIsColumns_) {
+            int from[M];
+            for (int i = 0; i < m; ++i) from[i] = idx_[order_[i]];
+            source_.set(from, m);
+            sourceIsColumns_ = !swapped;
+        }
+        return true;
+    }
+
+    /// Columns 8 B to 8 B + 7 of the elimination, then the rest. Rows above 8 B are finished.
+    template <int R, int B>
+    bool eliminate(float (&a)[M][W], int m, bool& swapped) noexcept {
+        for (int c = 8 * B; c < std::min(m, 8 * B + 8); ++c) {
+            float* ac = a[c];
+            int p = c;
+            float best = std::abs(ac[c]);
+            if (!(best > 0.05f))
+                for (int r = c + 1; r < m; ++r) { const float v = std::abs(ac[r]); if (v > best) { best = v; p = r; } }
+            if (!(best > 1.0e-30f)) return false;
+            if (p != c) {
+                swapped = true;
+                std::swap(order_[c], order_[p]);
+                for (int k = 0; k < c; ++k) std::swap(l_[k][c], l_[k][p]);
+                for (int k = c; k < m; ++k) std::swap(a[k][c], a[k][p]);
+            }
+            const float inv = 1.0f / ac[c];
+            inv_[c] = inv;
+            splitColumn(ac, c, inv, l_[c], u_[c]);
+            __m256 l0 = L::load(l_[c] + 8 * B), l1 = l0, l2 = l0;
+            if constexpr (B + 1 < R) l1 = L::load(l_[c] + 8 * (B + 1));
+            if constexpr (B + 2 < R) l2 = L::load(l_[c] + 8 * (B + 2));
+            for (int k = c + 1; k < m; ++k) {
+                float* ak = a[k];
+                const __m256 x = _mm256_set1_ps(-ak[c]);
+                L::store(ak + 8 * B, L::fma(l0, x, L::load(ak + 8 * B)));
+                if constexpr (B + 1 < R) L::store(ak + 8 * (B + 1), L::fma(l1, x, L::load(ak + 8 * (B + 1))));
+                if constexpr (B + 2 < R) L::store(ak + 8 * (B + 2), L::fma(l2, x, L::load(ak + 8 * (B + 2))));
+            }
+        }
+        if constexpr (B + 1 < R) return eliminate<R, B + 1>(a, m, swapped);
+        else return true;
+    }
+
+    static __m256 broadcastLane(__m256 v, int i) noexcept { return _mm256_permutevar8x32_ps(v, _mm256_set1_epi32(i & 7)); }
+
+    template <int R>
+    void substitute(const Lane3& row, double (&dx)[M]) const noexcept {
+        const int m = m_;
+        const __m256 sign = _mm256_set1_ps(-0.0f);
+        __m256 b0 = source_(row, 0), b1 = b0, b2 = b0;
+        if constexpr (R > 1) b1 = source_(row, 1);
+        if constexpr (R > 2) b2 = source_(row, 2);
+        int c = 0;
+        for (; c < std::min(m, 8); ++c) {
+            const __m256 x = _mm256_xor_ps(sign, broadcastLane(b0, c));
+            b0 = L::fma(L::load(l_[c]), x, b0);
+            if constexpr (R > 1) b1 = L::fma(L::load(l_[c] + 8), x, b1);
+            if constexpr (R > 2) b2 = L::fma(L::load(l_[c] + 16), x, b2);
+        }
+        if constexpr (R > 1)
+            for (; c < std::min(m, 16); ++c) {
+                const __m256 x = _mm256_xor_ps(sign, broadcastLane(b1, c));
+                b1 = L::fma(L::load(l_[c] + 8), x, b1);
+                if constexpr (R > 2) b2 = L::fma(L::load(l_[c] + 16), x, b2);
+            }
+        if constexpr (R > 2)
+            for (; c < m; ++c) b2 = L::fma(L::load(l_[c] + 16), _mm256_xor_ps(sign, broadcastLane(b2, c)), b2);
+        // Entry c of b stays as it is after column c: the solution is b * inv.
+        --c;
+        auto minusX = [&](__m256 b) { return _mm256_xor_ps(sign, L::mul(broadcastLane(b, c), _mm256_set1_ps(inv_[c]))); };
+        if constexpr (R > 2)
+            for (; c >= 16; --c) {
+                const __m256 x = minusX(b2);
+                b0 = L::fma(L::load(u_[c]), x, b0);
+                b1 = L::fma(L::load(u_[c] + 8), x, b1);
+                b2 = L::fma(L::load(u_[c] + 16), x, b2);
+            }
+        if constexpr (R > 1)
+            for (; c >= 8; --c) {
+                const __m256 x = minusX(b1);
+                b0 = L::fma(L::load(u_[c]), x, b0);
+                b1 = L::fma(L::load(u_[c] + 8), x, b1);
+            }
+        for (; c > 0; --c) b0 = L::fma(L::load(u_[c]), minusX(b0), b0);
+        alignas(32) float b[W];
+        L::store(b, b0);
+        if constexpr (R > 1) L::store(b + 8, b1);
+        if constexpr (R > 2) L::store(b + 16, b2);
+        for (int i = 0; i < m; ++i) dx[idx_[i]] = b[i] * inv_[i];
+    }
+#endif
+
     /// y += s x over the lane groups that cover [from, to); from is a multiple of the lane count.
     static void axpy(Real* y, const Real* x, Real s, int from, int to) noexcept {
 #if defined(__AVX2__)
@@ -213,7 +428,12 @@ private:
     Real inv_[M] = {};
     int idx_[M] = {}, m_ = 0;   // active unknowns
     unsigned active_ = 0;       // the same as bits
-    int order_[M] = {}, source_[M] = {};   // row order of the pivoting: active row, port
+    int order_[M] = {};         // row order of the pivoting
+    int sourceRow_[M] = {};     // the same as ports
+#if defined(__AVX2__)
+    std::conditional_t<sizeof(Real) == sizeof(float), Pick, char> columns_{}, source_{};   // idx_ and sourceRow_ as lane permutations
+    bool sourceIsColumns_ = false;
+#endif
     bool valid_ = false;
 };
 
