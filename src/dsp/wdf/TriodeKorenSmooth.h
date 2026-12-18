@@ -24,9 +24,9 @@ namespace dsp::wdf {
  * small-signal k2/k3 that oscillated with the supply voltage (up to 5 % k2 at the PI input).
  *
  * No libm call in the normal operating range (MSVC /fp:strict exp/log1p/pow are expensive
- * inside Newton loops); one sqrt and one division per call. Outside the tables (deep cutoff x < -40,
- * Vpk < 1 V or Vpk > 640 V, x > 512) the exact law is evaluated, which joins the tables
- * C1 because the tables hold exact values and slopes at their end nodes.
+ * inside Newton loops); one sqrt and one division per call. Outside the tables (Vpk < 1 V or
+ * Vpk > 640 V, x > 512; deep cutoff x < -40 with its exponential limit) the exact law is
+ * evaluated, which joins the tables C1 because they hold exact values and slopes at their end nodes.
  * Relative error against the exact law: Ia below 1e-7, gm and gp below 1e-6 (gated in ab763_tests).
  */
 class TriodeKorenSmooth {
@@ -39,7 +39,7 @@ public:
     /// Ia, gm = dIa/dVgk, gp = dIa/dVpk. Vpk <= 0 gives zero current and slopes.
     inline void eval(double vgk, double vpk, double& ia, double& gm, double& gp) const noexcept {
         if (!(vpk > 0.0)) { ia = gm = gp = 0.0; return; }
-        const double h = 1.0 / std::sqrt(kvb_ + vpk * vpk);   // sqrtsd: exact and inline under /fp:strict
+        const double h = 1.0 / std::sqrt(kvb_ + vpk * vpk);
         const double x = kp_ * (invMu_ + vgk * h);
         double f, df, g, dg;
         t_->evalF(x, ex_, f, df);
@@ -181,11 +181,13 @@ private:
         inline void evalF(double x, double e, double& y, double& dy) const noexcept {
             if (x >= kXLo && x < kXMid) [[likely]] { fFine.eval(x, y, dy); return; }
             if (x >= kXMid && x < kXHi) { fCoarse.eval(x, y, dy); return; }
+            if (x < kXLo) { y = std::exp(e * x); dy = e * y; return; }   // ln(1 + exp x) = exp x to double precision
             softplusPow(x, e, y, dy);
         }
         inline void evalF2(double x, double e, double& y, double& dy, double& d2y) const noexcept {
             if (x >= kXLo && x < kXMid) [[likely]] { fFine.eval2(x, y, dy, d2y); return; }
             if (x >= kXMid && x < kXHi) { fCoarse.eval2(x, y, dy, d2y); return; }
+            if (x < kXLo) { y = std::exp(e * x); dy = e * y; d2y = e * dy; return; }
             softplusPow2(x, e, y, dy, d2y);
         }
         inline void evalG(double v, double e, double& y, double& dy) const noexcept {

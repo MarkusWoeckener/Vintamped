@@ -1,7 +1,9 @@
 #pragma once
+#include "dsp/circuits/ChordNewtonMatrix.h"
 #include "dsp/circuits/pedals/PotTaper.h"
 #include "dsp/circuits/poweramps/Blackface2x12PowerSupply.h"
 #include "dsp/circuits/poweramps/OutputTransformerFluxCore.h"
+#include "dsp/circuits/poweramps/PushPullValves.h"
 #include "dsp/circuits/poweramps/PhaseInverterAB763.h"
 #include "dsp/circuits/poweramps/Tube6L6GC.h"
 #include "dsp/circuits/preamps/AB763Tremolo.h"
@@ -84,7 +86,8 @@ public:
     static constexpr double kRg0 = 1000.0;                         // triode grid law v^2 / Rg0
     static constexpr double kRfb = 820.0, kRfbShunt = 100.0;
     static constexpr double kBias = -52.0;
-    static constexpr double kMaxPrimaryStep = 60.0;               // V per Newton step
+    static constexpr double kMaxPrimaryStep = 400.0;               // V per Newton step
+    static constexpr double kPrimarySolveStep = 60.0;             // V: larger steps solve the primary alone
     static constexpr double kMaxControlStep = 20.0;               // V per Newton step
 
     static double coreKneeFluxLinkage() noexcept {
@@ -165,7 +168,6 @@ public:
         quiescentScreen_ = 0.5 * (ig21_ + ig22_);
         lastLoads_ = currentLoads(rails_);
         failures_ = 0;
-        lu_.valid = false;
     }
 
     /**
@@ -258,31 +260,12 @@ private:
                                               true, true, false, true, false, true, false,
                                               false, false, false, true};
 
-    struct Valve { double ia = 0, ig2 = 0, va = 0, dIaE = 0, dIaB = 0; };
+    using Valve = poweramps::LoadedValve;
 
     /// One 6L6GC behind its share of the primary copper (two valves per half: va = vBase -
     /// Rcu * 2 ia), cathode grounded, screen at vs.
     static Valve valve(double vg, double vs, double vBase, double guess) noexcept {
-        Valve r;
-        double ik, dik;
-        T6::SpaceTable::instance().eval(vg + vs / T6::kMu, ik, dik);
-        if (!(ik > 0.0)) { r.va = vBase; return r; }
-        constexpr double rc = 2.0 * kCopperHalf;
-        double ia = std::max(guess, 0.0), a = 0.0, da = 0.0, den = 1.0;
-        for (int it = 0; it < 30; ++it) {
-            T6::anodeFactor(vBase - rc * ia, vs, a, da);
-            den = 1.0 + rc * ik * da;
-            const double step = (ia - ik * a) / den;
-            ia -= step;
-            if (ia < 0.0) ia = 0.0;
-            if (std::abs(step) < 1.0e-10) break;
-        }
-        r.ia = ia;
-        r.va = vBase - rc * ia;
-        r.ig2 = ik - ia / (1.0 + r.va / (T6::kKl * vs));
-        r.dIaE = dik * a / den;
-        r.dIaB = ik * da / den;
-        return r;
+        return poweramps::solveLoadedValve<T6>({vg, vs, vBase, guess}, 2.0 * kCopperHalf);
     }
 
     /// Internal grid voltage behind the 1500 R stopper for node voltage u (grid law k g^2):
@@ -329,7 +312,6 @@ private:
     }
 
     void build(bool dc) noexcept {
-        lu_.valid = false;
         for (auto& row : G_) row.fill(0.0);
         auto stamp = [&](int a, int bn, double g) {
             if (a >= 0) G_[a][a] += g;
@@ -433,6 +415,7 @@ private:
             }
             kfb_[q] = (kCtrlA[q] >= 0 ? rfb_[kCtrlA[q]] : 0.0) - (kCtrlB[q] >= 0 ? rfb_[kCtrlB[q]] : 0.0);
         }
+        matrix_.setGains(Kc_, kfb_, kPortCtrl, 17, 18);
     }
 
     /// Port currents and their nonzero derivatives d[p][0..1] with respect to the port's
@@ -528,26 +511,70 @@ private:
         // block Gauss-Seidel (input triodes V1A/V2A, then the rest) oscillated on full drive:
         // with V2B in grid conduction the loading of the tone stack moved V1A/V2A every pass.
         double c[Q];
-        auto newton = [&]() -> bool {
+        auto newton = [&](double maxPrimaryStep, double maxControlStep, int maxIterations) -> bool {
+#if defined(__AVX2__)
+            {
+                // Four controls per AVX2 register, in the summation order of the scalar loop.
+                const __m256d tav = _mm256_set1_pd(tA), xpv = _mm256_set1_pd(x[P]);
+                __m256d acc[Q / 4];
+                for (int g = 0; g < Q / 4; ++g)
+                    acc[g] = _mm256_add_pd(_mm256_loadu_pd(c0 + 4 * g), _mm256_mul_pd(_mm256_mul_pd(_mm256_loadu_pd(kfb_ + 4 * g), tav), xpv));
+                for (int k = 0; k < P; ++k) {
+                    const __m256d xv = _mm256_set1_pd(x[k]);
+                    for (int g = 0; g < Q / 4; ++g) acc[g] = _mm256_add_pd(acc[g], _mm256_mul_pd(_mm256_load_pd(&KcT_[k][4 * g]), xv));
+                }
+                for (int g = 0; g < Q / 4; ++g) _mm256_storeu_pd(c + 4 * g, acc[g]);
+            }
+#else
             for (int q = 0; q < Q; ++q) {
                 double s = c0[q] + kfb_[q] * tA * x[P];
                 for (int k = 0; k < P; ++k) s += Kc_[q][k] * x[k];
                 c[q] = s;
             }
+#endif
             double prevStep = 0.0, prevStepP = 0.0;
-            for (int it = 0; it < kMaxIterations; ++it) {
+            for (int it = 0; it < maxIterations; ++it) {
                 ++total;
+                double gAi, gBi, dgA, dgB;
+                stopperGrid(c[17], gAi, dgA);
+                stopperGrid(c[18], gBi, dgB);
+                auto valves = [&](double vaa) {
+                    poweramps::solveLoadedPair<T6>({gAi, sA_, B1 - 0.5 * vaa, ga}, {gBi, sB_, B1 + 0.5 * vaa, gb}, 2.0 * kCopperHalf, va, vb);
+                    ga = va.ia; gb = vb.ia;
+                };
+                valves(x[P]);
+                // At fixed grid voltages the primary equation falls strictly with vaa. Far from its
+                // root (valve knee, cut-off) it is solved on its own, inside a bracket: the joint
+                // step would cross the knee and back, or creep along in limited steps.
+                {
+                    auto eq = [&](double u, double& dF) {
+                        const double l = hL + u / gL, y = poweramps::OutputTransformerFluxCore::pow8(l / knee_);
+                        dF = -0.5 * (va.dIaB + vb.dIaB) - (1.0 + 9.0 * y) / kPrimaryInductance / gL - gCw - gCore - sA / n_;
+                        return (va.ia - vb.ia) - l * (1.0 + y) / kPrimaryInductance - (gCw * u - jCw) - gCore * u - (sA * u + sB) / n_;
+                    };
+                    double u = x[P], dF, Fp = eq(u, dF);
+                    if (std::abs(Fp / dF) > kPrimarySolveStep) {
+                        double lo = -1.0e30, hi = 1.0e30;
+                        for (int k = 0; k < 40; ++k) {
+                            if (Fp > 0.0) lo = u; else hi = u;
+                            double un = u - Fp / dF;
+                            if (!(un >= lo && un <= hi)) un = 0.5 * (lo + hi);
+                            const double du = un - u; u = un;
+                            valves(u);
+                            Fp = eq(u, dF);
+                            if (std::abs(du) < 1.0) break;
+                        }
+                        const double dv = u - x[P]; x[P] = u;
+                        for (int q = 0; q < Q; ++q) c[q] += kfb_[q] * tA * dv;
+                        stopperGrid(c[17], gAi, dgA); stopperGrid(c[18], gBi, dgB);
+                        valves(u);
+                    }
+                }
                 const double vaa = x[P];
                 double f[P], d[P][2];
                 portCurrents(c, f, d);
                 double F[NV];
                 for (int p = 0; p < P; ++p) F[p] = x[p] - f[p];
-                double gAi, gBi, dgA, dgB;
-                stopperGrid(c[17], gAi, dgA);
-                stopperGrid(c[18], gBi, dgB);
-                va = valve(gAi, sA_, B1 - 0.5 * vaa, ga);
-                vb = valve(gBi, sB_, B1 + 0.5 * vaa, gb);
-                ga = va.ia; gb = vb.ia;
                 const double lam = hL + vaa / gL;
                 const double x8 = poweramps::OutputTransformerFluxCore::pow8(lam / knee_);
                 const double iM = lam * (1.0 + x8) / kPrimaryInductance;
@@ -555,68 +582,12 @@ private:
                 // Side currents are two valves each.
                 F[P] = (va.ia - vb.ia) - iM - (gCw * vaa - jCw) - gCore * vaa - (sA * vaa + sB) / n_;
 
-                // Active set: a grid port that does not conduct (f = 0, slope 0) has the row
-                // dx = F; its column is folded into the right-hand side.
-                int idx[NV], m = 0;
-                bool act[NV] = {};
-                for (int p = 0; p < P; ++p) {
-                    act[p] = kAlwaysActive[p] || d[p][0] != 0.0 || f[p] != 0.0;
-                    if (act[p]) idx[m++] = p;
-                }
-                act[P] = true; idx[m++] = P;
-                // Inactive ports with a nonzero step (their columns go to the right-hand side).
-                int fold[NV], nf = 0;
-                for (int p = 0; p < P; ++p) if (!act[p] && F[p] != 0.0) fold[nf++] = p;
-                const double eA = va.dIaE * dgA, eB = vb.dIaE * dgB;
-                // Chord Newton: the factored Jacobian is kept across iterations and samples
-                // while the active set is unchanged and the steps contract well; otherwise it
-                // is assembled and factored afresh.
-                bool reuse = lu_.valid && lu_.m == m;
-                for (int a = 0; reuse && a < m; ++a) reuse = lu_.idx[a] == idx[a];
-                double (&Am)[NV][NV] = lu_.a;
-                double rhs[NV];
-                for (int a = 0; a < m; ++a) {
-                    const int r = idx[a];
-                    double s = F[r];
-                    if (r < P) {
-                        const int q0 = kPortCtrl[r][0], q1 = kPortCtrl[r][1];
-                        const double d0 = d[r][0], d1 = q1 >= 0 ? d[r][1] : 0.0;
-                        const double* k0 = Kc_[q0];
-                        const double* k1 = Kc_[q1 >= 0 ? q1 : q0];
-                        if (!reuse) {
-                            for (int cc = 0; cc < m; ++cc) {
-                                const int k = idx[cc];
-                                Am[a][cc] = k < P ? -(d0 * k0[k] + d1 * k1[k]) : 0.0;
-                            }
-                            Am[a][a] += 1.0;
-                            Am[a][m - 1] = -(d0 * kfb_[q0] + d1 * kfb_[q1 >= 0 ? q1 : q0]) * tA;
-                        }
-                        for (int j = 0; j < nf; ++j) s += (d0 * k0[fold[j]] + d1 * k1[fold[j]]) * F[fold[j]];
-                    } else {
-                        const double* kA = Kc_[17];
-                        const double* kB = Kc_[18];
-                        if (!reuse) {
-                            for (int cc = 0; cc < m - 1; ++cc) { const int k = idx[cc]; Am[a][cc] = eA * kA[k] - eB * kB[k]; }
-                            Am[a][m - 1] = -0.5 * (va.dIaB + vb.dIaB) - diM - gCw - gCore - sA / n_
-                                         + (eA * kfb_[17] - eB * kfb_[18]) * tA;
-                        }
-                        for (int j = 0; j < nf; ++j) s -= (eA * kA[fold[j]] - eB * kB[fold[j]]) * F[fold[j]];
-                    }
-                    rhs[a] = s;
-                }
-                if (!reuse) {
-                    lu_.valid = false;
-                    if (!factorDense(Am, lu_.piv, m)) return false;
-                    lu_.valid = true; lu_.m = m;
-                    for (int a = 0; a < m; ++a) lu_.idx[a] = idx[a];
-                }
-                double xa[NV];
-                solveFactored(Am, lu_.piv, rhs, xa, m);
-                double dx[NV] = {};
-                for (int r = 0; r < P; ++r) dx[r] = F[r];
-                for (int a = 0; a < m; ++a) dx[idx[a]] = xa[a];
+                double dx[NV];
+                if (!matrix_.solve(F, f, d, kAlwaysActive,
+                                   {va.dIaE * dgA, vb.dIaE * dgB, -0.5 * (va.dIaB + vb.dIaB) - diM - gCw - gCore - sA / n_}, tA, dx))
+                    return false;
                 // Limit the primary-voltage step and scale the whole step with it.
-                double scale = std::abs(dx[P]) > kMaxPrimaryStep ? kMaxPrimaryStep / std::abs(dx[P]) : 1.0;
+                double scale = std::abs(dx[P]) > maxPrimaryStep ? maxPrimaryStep / std::abs(dx[P]) : 1.0;
                 // Same for the controlling voltages (tube grids and anodes).
                 alignas(32) double dc[Q];
 #if defined(__AVX2__)
@@ -638,10 +609,20 @@ private:
                     dc[q] = s;
                 }
 #endif
-                for (int q = 0; q < Q; ++q) {
-                    const double s = dc[q];
-                    if (std::abs(s) * scale > kMaxControlStep) scale = kMaxControlStep / std::abs(s);
+                double dcMax = 0.0;
+#if defined(__AVX2__)
+                {
+                    const __m256d sgn = _mm256_set1_pd(-0.0);
+                    __m256d mx = _mm256_setzero_pd();
+                    for (int g = 0; g < Q / 4; ++g) mx = _mm256_max_pd(mx, _mm256_andnot_pd(sgn, _mm256_load_pd(dc + 4 * g)));
+                    alignas(32) double t[4];
+                    _mm256_store_pd(t, mx);
+                    dcMax = std::max(std::max(t[0], t[1]), std::max(t[2], t[3]));
                 }
+#else
+                for (int q = 0; q < Q; ++q) dcMax = std::max(dcMax, std::abs(dc[q]));
+#endif
+                if (dcMax * scale > maxControlStep) scale = maxControlStep / dcMax;
                 for (int q = 0; q < Q; ++q) c[q] -= scale * dc[q];
                 double step = 0.0;
                 for (int p = 0; p < P; ++p) { x[p] -= scale * dx[p]; step = std::max(step, std::abs(dx[p])); }
@@ -657,22 +638,23 @@ private:
                 // Refactor when the step was limited or the chord contracts slowly.
                 if (scale < 1.0 || (it > 0 && (step > kChordContraction * prevStep
                                                || std::abs(dx[P]) > kChordContraction * prevStepP)))
-                    lu_.valid = false;
+                    matrix_.invalidate();
                 prevStep = step; prevStepP = std::abs(dx[P]);
             }
-            lu_.valid = false;
+            matrix_.invalidate();
             return false;
         };
 
         bool ok = false;
         // First attempt from the extrapolated point; if that does not converge, start again
-        // from the previous sample's solution.
+        // from the previous sample's solution with small steps, which then always arrive.
         for (int attempt = 0; attempt < 2 && !ok; ++attempt) {
             const double ext = attempt == 0 ? 1.0 : 0.0;
             for (int p = 0; p < P; ++p) x[p] = ports_[p] + ext * (ports_[p] - portsPrev_[p]);
             x[P] = vaa_ + ext * (vaa_ - vaaPrev_);
             ga = ia1_; gb = ia2_;
-            ok = newton();
+            ok = attempt == 0 ? newton(kMaxPrimaryStep, kMaxControlStep, kMaxIterations)
+                              : newton(kRetryPrimaryStep, kRetryControlStep, kRetryIterations);
         }
         iterations_ = total;
         if (!ok) ++failures_;
@@ -766,34 +748,6 @@ private:
 
     /// In-place LU with partial pivoting; the multipliers stay below the diagonal.
     template <int M>
-    static bool factorDense(double (&Am)[M][M], int* piv, int m) noexcept {
-        for (int c = 0; c < m; ++c) {
-            int p = c; for (int r = c + 1; r < m; ++r) if (std::abs(Am[r][c]) > std::abs(Am[p][c])) p = r;
-            if (!(std::abs(Am[p][c]) > 1.0e-300)) return false;
-            piv[c] = p;
-            if (p != c) for (int k = 0; k < m; ++k) std::swap(Am[c][k], Am[p][k]);
-            const double inv = 1.0 / Am[c][c];
-            for (int r = c + 1; r < m; ++r) {
-                const double f = Am[r][c] * inv;
-                Am[r][c] = f;
-                if (f == 0.0) continue;
-                for (int k = c + 1; k < m; ++k) Am[r][k] -= f * Am[c][k];
-            }
-        }
-        return true;
-    }
-
-    template <int M>
-    static void solveFactored(const double (&Am)[M][M], const int* piv, double (&b)[M], double (&x)[M], int m) noexcept {
-        for (int c = 0; c < m; ++c) if (piv[c] != c) std::swap(b[c], b[piv[c]]);
-        for (int c = 0; c < m; ++c) {
-            const double bc = b[c];
-            if (bc != 0.0) for (int r = c + 1; r < m; ++r) b[r] -= Am[r][c] * bc;
-        }
-        for (int r = m - 1; r >= 0; --r) { double s = b[r]; for (int k = r + 1; k < m; ++k) s -= Am[r][k] * x[k]; x[r] = s / Am[r][r]; }
-    }
-
-    template <int M>
     static bool solveDense(double (&Am)[M][M], double (&b)[M], double (&x)[M], int m) noexcept {
         for (int c = 0; c < m; ++c) {
             int p = c; for (int r = c + 1; r < m; ++r) if (std::abs(Am[r][c]) > std::abs(Am[p][c])) p = r;
@@ -811,6 +765,9 @@ private:
     }
 
     static constexpr int kMaxIterations = 40;
+    // Second attempt (about one sample in a thousand at full drive): V, V, iterations.
+    static constexpr double kRetryPrimaryStep = 60.0, kRetryControlStep = 5.0;
+    static constexpr int kRetryIterations = 400;
     static constexpr double kChordContraction = 0.25;
 
     const wdf::TriodeTableC1* tube_;
@@ -852,13 +809,7 @@ private:
     double quiescentPlate_ = 0.0, quiescentScreen_ = 0.0;
     unsigned failures_ = 0;
     int iterations_ = 0;
-    struct FactoredJacobian {
-        double a[P + 1][P + 1];
-        int piv[P + 1];
-        int idx[P + 1];
-        int m = 0;
-        bool valid = false;
-    } lu_{};
+    ChordNewtonMatrix<P> matrix_;
 };
 
 } // namespace dsp::circuits
