@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Double4.h"
 #include "WDFNode.h"
 #include <algorithm>
 #include <cmath>
@@ -197,6 +198,7 @@ public:
     void reset() noexcept override {
         WDFNode::reset();
         v_ = 0.0f;
+        lastA_ = lastV_ = lastSlope_ = 0.0;
     }
 
     void incident(float aVal) noexcept override {
@@ -220,20 +222,7 @@ public:
             return 0.0f;
         }
 
-        // Asymptotic initial estimate
-        float v = 0.0f;
-        if (aVal >= 0.0f) {
-            const float g0 = Is_ * invNfEtaVt_;
-            const float v0_small = aVal / (1.0f + R * g0);
-            const float v0_large = (static_cast<float>(numForward_) * eta_ * Vt_) * std::asinh(aVal / (R * Is_ + 1.0e-12f));
-            v = std::min(v0_small, v0_large);
-        } else {
-            const float absA = -aVal;
-            const float g0 = Is_ * invNrEtaVt_;
-            const float v0_small = absA / (1.0f + R * g0);
-            const float v0_large = (static_cast<float>(numReverse_) * eta_ * Vt_) * std::asinh(absA / (R * Is_ + 1.0e-12f));
-            v = -std::min(v0_small, v0_large);
-        }
+        float v = startEstimate(aVal);
 
         // 4-5 Newton-Raphson iterations
         for (int iter = 0; iter < 5; ++iter) {
@@ -259,7 +248,46 @@ public:
         return v;
     }
 
+    /// Port voltage for the incident value a, in double precision. Starts from the tangent at
+    /// the previous solution, so it is meant for one port followed from sample to sample.
+    [[nodiscard]] inline double solveNext(double aVal) noexcept {
+        const double kF = invNfEtaVt_, kR = invNrEtaVt_;
+        const double rIs = static_cast<double>(R) * static_cast<double>(Is_);
+        if (std::abs(aVal) < 1.0e-9) { // silence: the pair is its small-signal conductance
+            lastSlope_ = 1.0 / (1.0 + rIs * (kF + kR));
+            lastA_ = aVal;
+            return lastV_ = aVal * lastSlope_;
+        }
+        double v = lastV_ + (aVal - lastA_) * lastSlope_;
+        // Far from the previous solution: closed-form estimate of solveVoltage().
+        if (std::abs(v - lastV_) * std::max(kF, kR) > 1.0 || lastSlope_ == 0.0) v = startEstimate(static_cast<float>(aVal));
+        double slope = 1.0;
+        for (int iter = 0; iter < 20; ++iter) {
+            const double eF = expInline(std::clamp(v * kF, -40.0, 40.0));
+            const double eR = numForward_ == numReverse_ ? 1.0 / eF : expInline(std::clamp(-v * kR, -40.0, 40.0));
+            slope = 1.0 / (1.0 + rIs * (kF * eF + kR * eR));
+            const double step = (v + rIs * (eF - eR) - aVal) * slope;
+            v -= step;
+            // Quadratic convergence: the error left after a step below 1 uV is under 1e-10 V.
+            if (std::abs(step) < 1.0e-6) break;
+        }
+        lastA_ = aVal;
+        lastV_ = v;
+        lastSlope_ = slope;
+        return v;
+    }
+
 private:
+    /// Upper bound of |v|: the smaller of the linear and the exponential asymptote.
+    [[nodiscard]] inline float startEstimate(float aVal) const noexcept {
+        const bool forward = aVal >= 0.0f;
+        const float absA = std::abs(aVal);
+        const float k = forward ? invNfEtaVt_ : invNrEtaVt_;
+        const float small = absA / (1.0f + R * Is_ * k);
+        const float large = std::asinh(absA / (R * Is_ + 1.0e-12f)) / k;
+        return forward ? std::min(small, large) : -std::min(small, large);
+    }
+
     inline void updateConstants() noexcept {
         invNfEtaVt_ = 1.0f / (static_cast<float>(numForward_) * eta_ * Vt_);
         invNrEtaVt_ = 1.0f / (static_cast<float>(numReverse_) * eta_ * Vt_);
@@ -273,6 +301,7 @@ private:
     float invNfEtaVt_ = 1.0f / (1.752f * 0.02585f);
     float invNrEtaVt_ = 1.0f / (1.752f * 0.02585f);
     float v_ = 0.0f;
+    double lastA_ = 0.0, lastV_ = 0.0, lastSlope_ = 0.0; // previous solveNext() solution
 };
 
 } // namespace dsp::wdf

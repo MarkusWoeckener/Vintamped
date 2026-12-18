@@ -50,6 +50,7 @@ public:
     }
 
     void reset() noexcept {
+        clipper_.reset();
         inS_ = 0.0;
         sC3_ = 0.0;
         sC4_ = 0.0;
@@ -110,7 +111,7 @@ public:
         const double eCin = jCin_ * rCin_;                      // C_in companion voltage source
         const double vW0 = eCin * gStop_ * rW_;
         const double iSrc = (vOut - sC4_) * g45_ + hC5_ * gc5_ + vW0 * gDW_;
-        const double vD = static_cast<double>(clipper_.solveVoltage(static_cast<float>(iSrc * rth_)));
+        const double vD = clipper_.solveNext(iSrc * rth_);
         const double i45 = (vOut - vD - sC4_) * g45_;
         sC4_ += 2.0 * rc4_ * i45;
         hC5_ = 2.0 * vD - hC5_;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dsp/wdf/Double4.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -77,18 +79,22 @@ public:
         double x = (c + tTheta * wt_ * (vPlus - gamma)) / (d + tTheta * wt_ * alpha);
         x = std::clamp(x, lo, hi);
         double th = 0.0;
-        for (int it = 0; it < 12; ++it) {
-            th = std::tanh(k * (vPlus - alpha * x - gamma));
+        for (int it = 0; it < 40; ++it) {
+            th = tanhInline(k * (vPlus - alpha * x - gamma));
             const double f = x * d - c - tTheta * sr_ * th;
             if (f > 0.0) hi = x; else lo = x;
-            const double fp = d + tTheta * wt_ * alpha * (1.0 - th * th);
-            double xn = x - f / fp;
+            const double slope = 1.0 - th * th;
+            double xn = x - f / (d + tTheta * wt_ * alpha * slope);
             if (!(xn >= lo && xn <= hi)) xn = 0.5 * (lo + hi);
-            const double step = std::abs(xn - x);
+            const double step = xn - x;
             x = xn;
-            if (step < 1.0e-12) break;
+            // Quadratic convergence: the error left after a step below 0.1 uV is under 1e-12 V;
+            // tanh follows the last step with its own slope.
+            if (std::abs(step) < 1.0e-7) {
+                th -= slope * k * alpha * step;
+                break;
+            }
         }
-        th = std::tanh(k * (vPlus - alpha * x - gamma));
         g_ = sr_ * th - wp_ * x;
         if (x > spec_.vPos || x < spec_.vNeg) {
             x = std::clamp(x, spec_.vNeg, spec_.vPos);
@@ -99,6 +105,13 @@ public:
     }
 
 private:
+    /// tanh(z): Taylor series below 0.05 (relative error under 1e-12), else from exp(2 z).
+    [[nodiscard]] static double tanhInline(double z) noexcept {
+        const double z2 = z * z;
+        if (z2 < 0.0025) return z * (1.0 + z2 * (-1.0 / 3 + z2 * (2.0 / 15 - z2 * (17.0 / 315))));
+        return 1.0 - 2.0 / (wdf::expInline(2.0 * std::clamp(z, -20.0, 20.0)) + 1.0);
+    }
+
     OpAmpSpec spec_{};
     double T_ = 1.0 / 48000.0;
     double wt_ = 2.0 * 3.14159265358979323846 * 1.0e6;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dsp/wdf/Double4.h"
+
 #include "dsp/circuits/pedals/PotTaper.h"
 #include <algorithm>
 #include <array>
@@ -31,7 +33,7 @@ namespace dsp::circuits::pedals {
  * Model:
  *  - All six transistor nodes (B1, C1, B2, C2 = B3, E3, C3) are solved together each sample
  *    by Newton in double precision (Ebers-Moll with collector-base leakage, analytic
- *    Jacobian, 6x6 elimination with pivoting). Capacitors are trapezoidal companions; the
+ *    Jacobian, 6x6 elimination along the circuit structure). Capacitors are trapezoidal companions; the
  *    jack node and the ATTACK wiper are eliminated in closed form.
  *  - Transistors: OC81D at the drawing's hFE 70 / 70 / 100. Saturation current and the
  *    0.2 reverse alpha are the germanium values of the Round Fuzz. Leakage ICBO = 2 uA in all
@@ -58,6 +60,7 @@ public:
 
     void reset() noexcept {
         x_ = dc_;
+        xPrev_ = dc_;
         // Capacitor histories at the DC point (no capacitor current).
         hJack_ = 0.0;                                    // jack 0.01 uF at 0 V
         hIn_ = gIn_ * dc_[kB1];                          // 5 uF: v(J - B1) = -B1
@@ -118,7 +121,10 @@ public:
         const double n = vIn * kGSrc - hJack_ - hIn_;
         const double iIn0 = gIn_ * n * invDJack_ + hIn_;
 
-        auto x = x_;
+        // Start from the linear extrapolation of the last two samples.
+        std::array<double, 6> x;
+        for (int i = 0; i < 6; ++i) x[i] = 2.0 * x_[i] - xPrev_[i];
+        xPrev_ = x_;
         if (!newton(x, iIn0, false, 20, 0.1)) {
             ++retries_;
             x = dc_;
@@ -171,9 +177,8 @@ private:
         double ieE, ieC, icE, icC, ibE, ibC;
     };
 
-    static Currents ebersMoll(const Transistor& t, double vE, double vB, double vC) noexcept {
-        const double eF = std::exp(std::min((vE - vB) * kInvVt, 40.0));
-        const double eR = std::exp(std::min((vC - vB) * kInvVt, 40.0));
+    /// eF, eR: exponentials of the emitter-base and collector-base voltages.
+    static Currents ebersMoll(const Transistor& t, double eF, double eR) noexcept {
         const double idf = t.is * (eF - 1.0), gf = t.is * kInvVt * eF;
         const double idr = t.is * (eR - 1.0), gr = t.is * kInvVt * eR;
         Currents c{};
@@ -195,9 +200,14 @@ private:
         const double gE = dc ? 1.0e-3 : invReTot_;
         const double sP = dc ? 0.0 : sP_;
         for (int it = 0; it < maxIter; ++it) {
-            const Currents q1 = ebersMoll(kQ1, 0.0, x[kB1], x[kC1]);
-            const Currents q2 = ebersMoll(kQ2, 0.0, x[kB2], x[kC2]);
-            const Currents q3 = ebersMoll(kQ3, x[kE3], x[kC2], x[kC3]);
+            using wdf::Double4;
+            alignas(32) double e[8] = {-x[kB1], x[kC1] - x[kB1], -x[kB2], x[kC2] - x[kB2],
+                                       x[kE3] - x[kC2], x[kC3] - x[kC2], 0.0, 0.0};
+            for (int b = 0; b < 8; b += 4)
+                exp(max(min(Double4::load(e + b) * Double4::all(kInvVt), Double4::all(40.0)), Double4::all(-690.0))).store(e + b);
+            const Currents q1 = ebersMoll(kQ1, e[0], e[1]);
+            const Currents q2 = ebersMoll(kQ2, e[2], e[3]);
+            const Currents q3 = ebersMoll(kQ3, e[4], e[5]);
             const double iCpl = gCpl * (x[kC1] - x[kB2]) + hCpl;
             const double iFb = (x[kE3] - x[kB2]) * kGFb;
 
@@ -258,26 +268,39 @@ private:
         return false;
     }
 
-    static bool solve6(double (&a)[6][7], std::array<double, 6>& out) noexcept {
-        for (int c = 0; c < 6; ++c) {
-            int p = c;
-            for (int r = c + 1; r < 6; ++r)
-                if (std::abs(a[r][c]) > std::abs(a[p][c])) p = r;
-            if (std::abs(a[p][c]) < 1.0e-300) return false;
-            if (p != c)
-                for (int k = c; k < 7; ++k) std::swap(a[c][k], a[p][k]);
-            const double inv = 1.0 / a[c][c];
-            for (int r = c + 1; r < 6; ++r) {
-                const double m = a[r][c] * inv;
-                if (m == 0.0) continue;
-                for (int k = c + 1; k < 7; ++k) a[r][k] -= m * a[c][k];
-            }
-        }
-        for (int r = 5; r >= 0; --r) {
-            double acc = a[r][6];
-            for (int k = r + 1; k < 6; ++k) acc -= a[r][k] * out[k];
-            out[r] = acc / a[r][r];
-        }
+    /// Solves J dx = rhs (column 6) along the circuit's structure: B1 couples to C1 only and C3
+    /// to C2 and E3 only, so both are eliminated first, then C1, then the 3x3 rest (B2, C2, E3).
+    static bool solve6(const double (&a)[6][7], std::array<double, 6>& out) noexcept {
+        if (a[kB1][kB1] == 0.0 || a[kC3][kC3] == 0.0) return false;
+        const double invB1 = 1.0 / a[kB1][kB1], invC3 = 1.0 / a[kC3][kC3];
+        // C1 without B1; B2 without C1.
+        const double mC1 = a[kC1][kB1] * invB1;
+        const double c1c1 = a[kC1][kC1] - mC1 * a[kB1][kC1], c1r = a[kC1][6] - mC1 * a[kB1][6];
+        if (c1c1 == 0.0) return false;
+        const double invC1 = 1.0 / c1c1;
+        const double mB2 = a[kB2][kC1] * invC1;
+        const double m00 = a[kB2][kB2] - mB2 * a[kC1][kB2], m01 = a[kB2][kC2], m02 = a[kB2][kE3];
+        const double r0 = a[kB2][6] - mB2 * c1r;
+        // C2 and E3 without C3.
+        const double mC2 = a[kC2][kC3] * invC3, mE3 = a[kE3][kC3] * invC3;
+        const double m10 = a[kC2][kB2], m11 = a[kC2][kC2] - mC2 * a[kC3][kC2], m12 = a[kC2][kE3] - mC2 * a[kC3][kE3];
+        const double r1 = a[kC2][6] - mC2 * a[kC3][6];
+        const double m20 = a[kE3][kB2], m21 = a[kE3][kC2] - mE3 * a[kC3][kC2], m22 = a[kE3][kE3] - mE3 * a[kC3][kE3];
+        const double r2 = a[kE3][6] - mE3 * a[kC3][6];
+        // 3x3 by cofactors.
+        const double k00 = m11 * m22 - m12 * m21, k10 = m12 * m20 - m10 * m22, k20 = m10 * m21 - m11 * m20;
+        const double det = m00 * k00 + m01 * k10 + m02 * k20;
+        if (std::abs(det) < 1.0e-300) return false;
+        const double invDet = 1.0 / det;
+        const double b2 = (r0 * k00 + r1 * (m02 * m21 - m01 * m22) + r2 * (m01 * m12 - m02 * m11)) * invDet;
+        const double c2 = (r0 * k10 + r1 * (m00 * m22 - m02 * m20) + r2 * (m02 * m10 - m00 * m12)) * invDet;
+        const double e3 = (r0 * k20 + r1 * (m01 * m20 - m00 * m21) + r2 * (m00 * m11 - m01 * m10)) * invDet;
+        out[kB2] = b2;
+        out[kC2] = c2;
+        out[kE3] = e3;
+        out[kC3] = (a[kC3][6] - a[kC3][kC2] * c2 - a[kC3][kE3] * e3) * invC3;
+        out[kC1] = (c1r - a[kC1][kB2] * b2) * invC1;
+        out[kB1] = (a[kB1][6] - a[kB1][kC1] * out[kC1]) * invB1;
         return true;
     }
 
@@ -286,6 +309,7 @@ private:
         (void)newton(x, 0.0, true, 400, 0.02);
         dc_ = x;
         x_ = x;
+        xPrev_ = x;
     }
 
     void updateParameters() noexcept {
@@ -378,7 +402,7 @@ private:
     double rLeak_ = 1.0e6, rStopper_ = 34000.0, cIn_ = 200.0e-12;
 
     std::array<double, 6> dc_{};
-    std::array<double, 6> x_{};
+    std::array<double, 6> x_{}, xPrev_{};
     double gJack_ = 0.0, gIn_ = 0.0, gCpl_ = 0.0, invDJack_ = 0.0, gInEq_ = 0.0;
     double hJack_ = 0.0, hIn_ = 0.0, hCpl_ = 0.0;
     bool hasAttackCap_ = true;

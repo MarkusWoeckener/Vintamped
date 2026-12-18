@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dsp/wdf/Double4.h"
+
 #include "dsp/wdf/WDFNode.h"
 #include "dsp/circuits/pedals/PotTaper.h"
 #include <algorithm>
@@ -105,6 +107,7 @@ public:
         x2_ = dc_[1];
         x3_ = dc_[2];
         x4_ = dc_[3];
+        xPrev_ = {x1_, x2_, x3_, x4_};
         s_cin_ = -dc_[0];
         
         const float R_pot_p = fuzz_ * 1000.0f;
@@ -159,7 +162,7 @@ public:
 
     [[nodiscard]] inline float getFuzz() const noexcept { return fuzz_; }
     [[nodiscard]] inline float getVolume() const noexcept { return volume_; }
-    [[nodiscard]] inline DCState getDCState() const noexcept { return { x1_, x2_, x3_, x4_, vTap_ }; }
+    [[nodiscard]] inline DCState getDCState() const noexcept { return { static_cast<float>(x1_), static_cast<float>(x2_), static_cast<float>(x3_), static_cast<float>(x4_), vTap_ }; }
 
     /**
      * @brief Output impedance seen looking into the 500k volume potentiometer wiper (Ohms).
@@ -192,207 +195,202 @@ public:
     }
 
 private:
-    /// Newton solve of the coupled Q1/Q2 nodes. T = float keeps the germanium version
-    /// bit-identical to its established output; the silicon pair (gm ~ 20x higher) runs
-    /// in double, because float rounding of the junction exponent alone moves vc2 by ~1 mV.
-    template <typename T>
-    inline void solveNodes(T vIn, T& x1, T& x2, T& x3, T& x4) noexcept {
-        const T Vee_ = static_cast<T>(RoundFuzzGe::Vee_);
-        const T invVt_ = static_cast<T>(RoundFuzzGe::invVt_);
-        const T Vt_ = static_cast<T>(RoundFuzzGe::Vt_);
-        const T invRf_ = static_cast<T>(RoundFuzzGe::invRf_);
-        const T invRc1_ = static_cast<T>(RoundFuzzGe::invRc1_);
-        const T invRc2Tot_ = static_cast<T>(this->invRc2Tot_);
-        const T Is1_ = static_cast<T>(this->Is1_), Is2_ = static_cast<T>(this->Is2_);
-        const T alpha1_ = static_cast<T>(this->alpha1_), alpha2_ = static_cast<T>(this->alpha2_);
-        const T alphaR1_ = static_cast<T>(this->alphaR1_), alphaR2_ = static_cast<T>(this->alphaR2_);
-        const T Icbo1_ = static_cast<T>(this->Icbo1_), Icbo2_ = static_cast<T>(this->Icbo2_);
-        const T invReqIn_ = static_cast<T>(this->invReqIn_), invReTot_ = static_cast<T>(this->invReTot_);
-        const T s_cin_ = static_cast<T>(this->s_cin_), s_p_ = static_cast<T>(this->s_p_);
-        const T vcrit = static_cast<T>(vcrit_), vjMax = static_cast<T>(vjMax_), x2Max = static_cast<T>(x2Max_);
+    /// Newton solve of the coupled Q1/Q2 nodes, in double; true on convergence: the rounding of a float junction
+    /// exponent alone moves the silicon collector by about 1 mV.
+    inline bool solveNodes(double vIn, double& x1, double& x2, double& x3, double& x4) noexcept {
+        const double Vee_ = static_cast<double>(RoundFuzzGe::Vee_);
+        const double invVt_ = static_cast<double>(RoundFuzzGe::invVt_);
+        const double Vt_ = static_cast<double>(RoundFuzzGe::Vt_);
+        const double invRf_ = static_cast<double>(RoundFuzzGe::invRf_);
+        const double invRc1_ = static_cast<double>(RoundFuzzGe::invRc1_);
+        const double invRc2Tot_ = static_cast<double>(this->invRc2Tot_);
+        const double Is1_ = static_cast<double>(this->Is1_), Is2_ = static_cast<double>(this->Is2_);
+        const double alpha1_ = static_cast<double>(this->alpha1_), alpha2_ = static_cast<double>(this->alpha2_);
+        const double alphaR1_ = static_cast<double>(this->alphaR1_), alphaR2_ = static_cast<double>(this->alphaR2_);
+        const double Icbo1_ = static_cast<double>(this->Icbo1_), Icbo2_ = static_cast<double>(this->Icbo2_);
+        const double invReqIn_ = static_cast<double>(this->invReqIn_), invReTot_ = static_cast<double>(this->invReTot_);
+        const double s_cin_ = static_cast<double>(this->s_cin_), s_p_ = static_cast<double>(this->s_p_);
+        const double vcrit = static_cast<double>(vcrit_), vjMax = static_cast<double>(vjMax_), x2Max = static_cast<double>(x2Max_);
         
-        for (int iter = 0; iter < 8; ++iter) {
+        for (int iter = 0; iter < 60; ++iter) {
             // Q1 (Germanium PNP, E1 = 0V Ground, B1 = x1, C1 = x2)
-            const T e1 = std::exp(std::clamp(-x1 * invVt_, -T(30.0), T(30.0)));
-            const T ied1 = Is1_ * (e1 - T(1.0));
-            const T ged1 = Is1_ * invVt_ * e1;
+            using wdf::Double4;
+            alignas(32) double e[4] = {-x1, x2 - x1, x3 - x2, x4 - x2};
+            exp(max(min(Double4::load(e) * Double4::all(invVt_), Double4::all(30.0)), Double4::all(-30.0))).store(e);
+            const double e1 = e[0];
+            const double ied1 = Is1_ * (e1 - 1.0);
+            const double ged1 = Is1_ * invVt_ * e1;
 
-            const T ecb1 = std::exp(std::clamp((x2 - x1) * invVt_, -T(30.0), T(30.0)));
-            const T icd1 = Is1_ * (ecb1 - T(1.0));
-            const T gcd1 = Is1_ * invVt_ * ecb1;
+            const double ecb1 = e[1];
+            const double icd1 = Is1_ * (ecb1 - 1.0);
+            const double gcd1 = Is1_ * invVt_ * ecb1;
 
-            const T ic1 = alpha1_ * ied1 - icd1 + Icbo1_;
-            const T ib1 = (T(1.0) - alpha1_) * ied1 + (T(1.0) - alphaR1_) * icd1 - Icbo1_;
+            const double ic1 = alpha1_ * ied1 - icd1 + Icbo1_;
+            const double ib1 = (1.0 - alpha1_) * ied1 + (1.0 - alphaR1_) * icd1 - Icbo1_;
 
-            const T dib1_dx1 = - (T(1.0) - alpha1_) * ged1 - (T(1.0) - alphaR1_) * gcd1;
-            const T dib1_dx2 = (T(1.0) - alphaR1_) * gcd1;
-            const T dic1_dx1 = - alpha1_ * ged1 + gcd1;
-            const T dic1_dx2 = - gcd1;
+            const double dib1_dx1 = - (1.0 - alpha1_) * ged1 - (1.0 - alphaR1_) * gcd1;
+            const double dib1_dx2 = (1.0 - alphaR1_) * gcd1;
+            const double dic1_dx1 = - alpha1_ * ged1 + gcd1;
+            const double dic1_dx2 = - gcd1;
 
             // Q2 (Germanium PNP, Base = x2, Emitter = x3, Collector = x4)
-            const T e2 = std::exp(std::clamp((x3 - x2) * invVt_, -T(30.0), T(30.0)));
-            const T ied2 = Is2_ * (e2 - T(1.0));
-            const T ged2 = Is2_ * invVt_ * e2;
+            const double e2 = e[2];
+            const double ied2 = Is2_ * (e2 - 1.0);
+            const double ged2 = Is2_ * invVt_ * e2;
 
-            const T ecb2 = std::exp(std::clamp((x4 - x2) * invVt_, -T(30.0), T(30.0)));
-            const T icd2 = Is2_ * (ecb2 - T(1.0));
-            const T gcd2 = Is2_ * invVt_ * ecb2;
+            const double ecb2 = e[3];
+            const double icd2 = Is2_ * (ecb2 - 1.0);
+            const double gcd2 = Is2_ * invVt_ * ecb2;
 
-            const T ie2 = ied2 - alphaR2_ * icd2;
-            const T ic2 = alpha2_ * ied2 - icd2 + Icbo2_;
-            const T ib2 = (T(1.0) - alpha2_) * ied2 + (T(1.0) - alphaR2_) * icd2 - Icbo2_;
+            const double ie2 = ied2 - alphaR2_ * icd2;
+            const double ic2 = alpha2_ * ied2 - icd2 + Icbo2_;
+            const double ib2 = (1.0 - alpha2_) * ied2 + (1.0 - alphaR2_) * icd2 - Icbo2_;
 
-            const T die2_dx2 = - ged2 + alphaR2_ * gcd2;
-            const T die2_dx3 = ged2;
-            const T die2_dx4 = - alphaR2_ * gcd2;
+            const double die2_dx2 = - ged2 + alphaR2_ * gcd2;
+            const double die2_dx3 = ged2;
+            const double die2_dx4 = - alphaR2_ * gcd2;
 
-            const T dic2_dx2 = - alpha2_ * ged2 + gcd2;
-            const T dic2_dx3 = alpha2_ * ged2;
-            const T dic2_dx4 = - gcd2;
+            const double dic2_dx2 = - alpha2_ * ged2 + gcd2;
+            const double dic2_dx3 = alpha2_ * ged2;
+            const double dic2_dx4 = - gcd2;
 
-            const T dib2_dx2 = - (T(1.0) - alpha2_) * ged2 - (T(1.0) - alphaR2_) * gcd2;
-            const T dib2_dx3 = (T(1.0) - alpha2_) * ged2;
-            const T dib2_dx4 = (T(1.0) - alphaR2_) * gcd2;
+            const double dib2_dx2 = - (1.0 - alpha2_) * ged2 - (1.0 - alphaR2_) * gcd2;
+            const double dib2_dx3 = (1.0 - alpha2_) * ged2;
+            const double dib2_dx4 = (1.0 - alphaR2_) * gcd2;
 
             // Branch currents
-            const T i_in = (vIn - s_cin_ - x1) * invReqIn_;
-            const T i_e_branch = (- s_p_ - x3) * invReTot_;
+            const double i_in = (vIn - s_cin_ - x1) * invReqIn_;
+            const double i_e_branch = (- s_p_ - x3) * invReTot_;
 
             // Residuals
-            const T f1 = i_in + ib1 - (x1 - x3) * invRf_;
-            const T f2 = ic1 + ib2 - (x2 - Vee_) * invRc1_;
-            const T f3 = (x1 - x3) * invRf_ + i_e_branch - ie2;
-            const T f4 = ic2 - (x4 - Vee_) * invRc2Tot_;
+            const double f1 = i_in + ib1 - (x1 - x3) * invRf_;
+            const double f2 = ic1 + ib2 - (x2 - Vee_) * invRc1_;
+            const double f3 = (x1 - x3) * invRf_ + i_e_branch - ie2;
+            const double f4 = ic2 - (x4 - Vee_) * invRc2Tot_;
 
             // Jacobian elements
-            const T j11 = - invReqIn_ + dib1_dx1 - invRf_;
-            const T j12 = dib1_dx2;
-            const T j13 = invRf_;
+            const double j11 = - invReqIn_ + dib1_dx1 - invRf_;
+            const double j12 = dib1_dx2;
+            const double j13 = invRf_;
 
-            const T j21 = dic1_dx1;
-            const T j22 = dic1_dx2 + dib2_dx2 - invRc1_;
-            const T j23 = dib2_dx3;
-            const T j24 = dib2_dx4;
+            const double j21 = dic1_dx1;
+            const double j22 = dic1_dx2 + dib2_dx2 - invRc1_;
+            const double j23 = dib2_dx3;
+            const double j24 = dib2_dx4;
 
-            const T j31 = invRf_;
-            const T j32 = - die2_dx2;
-            const T j33 = - invRf_ - invReTot_ - die2_dx3;
-            const T j34 = - die2_dx4;
+            const double j31 = invRf_;
+            const double j32 = - die2_dx2;
+            const double j33 = - invRf_ - invReTot_ - die2_dx3;
+            const double j34 = - die2_dx4;
 
-            const T j42 = dic2_dx2;
-            const T j43 = dic2_dx3;
-            const T j44 = dic2_dx4 - invRc2Tot_;
+            const double j42 = dic2_dx2;
+            const double j43 = dic2_dx3;
+            const double j44 = dic2_dx4 - invRc2Tot_;
 
             // Schur complement reduction on row 4 to eliminate dx4:
-            const T invJ44 = T(1.0) / j44;
-            const T c2 = j24 * invJ44;
-            const T c3 = j34 * invJ44;
+            const double invJ44 = 1.0 / j44;
+            const double c2 = j24 * invJ44;
+            const double c3 = j34 * invJ44;
 
-            const T j22_p = j22 - c2 * j42;
-            const T j23_p = j23 - c2 * j43;
-            const T f2_p = f2 - c2 * f4;
+            const double j22_p = j22 - c2 * j42;
+            const double j23_p = j23 - c2 * j43;
+            const double f2_p = f2 - c2 * f4;
 
-            const T j32_p = j32 - c3 * j42;
-            const T j33_p = j33 - c3 * j43;
-            const T f3_p = f3 - c3 * f4;
+            const double j32_p = j32 - c3 * j42;
+            const double j33_p = j33 - c3 * j43;
+            const double f3_p = f3 - c3 * f4;
 
             // Solve reduced 3x3 system via Cramer's rule
-            const T det = j11 * (j22_p * j33_p - j23_p * j32_p)
+            const double det = j11 * (j22_p * j33_p - j23_p * j32_p)
                             - j12 * (j21 * j33_p - j23_p * j31)
                             + j13 * (j21 * j32_p - j22_p * j31);
 
-            if (std::abs(det) < T(1.0e-15)) [[unlikely]] {
+            if (std::abs(det) < 1.0e-15) [[unlikely]] {
                 break;
             }
 
-            const T invDet = T(1.0) / det;
+            const double invDet = 1.0 / det;
 
-            const T dx1 = (f1 * (j22_p * j33_p - j23_p * j32_p)
+            const double dx1 = (f1 * (j22_p * j33_p - j23_p * j32_p)
                              - j12 * (f2_p * j33_p - j23_p * f3_p)
                              + j13 * (f2_p * j32_p - j22_p * f3_p)) * invDet;
 
-            const T dx2 = (j11 * (f2_p * j33_p - j23_p * f3_p)
+            const double dx2 = (j11 * (f2_p * j33_p - j23_p * f3_p)
                              - f1 * (j21 * j33_p - j23_p * j31)
                              + j13 * (j21 * f3_p - f2_p * j31)) * invDet;
 
-            const T dx3 = (j11 * (j22_p * f3_p - f2_p * j32_p)
+            const double dx3 = (j11 * (j22_p * f3_p - f2_p * j32_p)
                              - j12 * (j21 * f3_p - f2_p * j31)
                              + f1 * (j21 * j32_p - j22_p * j31)) * invDet;
 
-            const T dx4 = (f4 - j42 * dx2 - j43 * dx3) * invJ44;
+            const double dx4 = (f4 - j42 * dx2 - j43 * dx3) * invJ44;
 
-            T x1_new = x1 - dx1;
-            T x2_new = x2 - dx2;
-            T x3_new = x3 - dx3;
-            T x4_new = x4 - dx4;
+            double x1_new = x1 - dx1;
+            double x2_new = x2 - dx2;
+            double x3_new = x3 - dx3;
+            double x4_new = x4 - dx4;
 
-            const T veb1_lim = pnjlimT<T>(-x1_new, -x1, Vt_, vcrit, vjMax);
+            const double veb1_lim = pnjlimT<double>(-x1_new, -x1, Vt_, vcrit, vjMax);
             x1_new = -veb1_lim;
 
-            const T veb2_lim = pnjlimT<T>(x3_new - x2_new, x3 - x2, Vt_, vcrit, vjMax);
+            const double veb2_lim = pnjlimT<double>(x3_new - x2_new, x3 - x2, Vt_, vcrit, vjMax);
             x3_new = x2_new + veb2_lim;
 
-            const T vcb2_lim = pnjlimT<T>(x4_new - x2_new, x4 - x2, Vt_, vcrit, vjMax);
+            const double vcb2_lim = pnjlimT<double>(x4_new - x2_new, x4 - x2, Vt_, vcrit, vjMax);
             x4_new = x2_new + vcb2_lim;
 
-            x1 = std::clamp(x1_new, -vjMax, T(0.5));
-            x2 = std::clamp(x2_new, -T(8.95), x2Max);
-            x3 = std::clamp(x3_new, -T(8.5), T(0.0));
-            x4 = std::clamp(x4_new, -T(9.0), T(0.0));
+            x1 = std::clamp(x1_new, -vjMax, 0.5);
+            x2 = std::clamp(x2_new, -8.95, x2Max);
+            x3 = std::clamp(x3_new, -8.5, 0.0);
+            x4 = std::clamp(x4_new, -9.0, 0.0);
 
-            if (std::max({ std::abs(dx1), std::abs(dx2), std::abs(dx3), std::abs(dx4) }) < T(1.0e-5)) {
-                break;
+            if (std::max({ std::abs(dx1), std::abs(dx2), std::abs(dx3), std::abs(dx4) }) < 1.0e-5) {
+                return true;
             }
         }
-
+        return false;
     }
 
     [[nodiscard]] inline float processCore(float vIn) noexcept {
         // 1. Solve coupled 4-node system (x1 = vb1, x2 = vc1, x3 = ve2, x4 = vc2)
         // using Newton-Raphson with exact analytical Jacobian and Schur complement reduction on x4
-        float x1 = x1_;
-        float x2 = x2_;
-        float x3 = x3_;
-        float x4 = x4_;
-        if (silicon_) {
-            double d1 = x1, d2 = x2, d3 = x3, d4 = x4;
-            solveNodes<double>(static_cast<double>(vIn), d1, d2, d3, d4);
-            x1 = static_cast<float>(d1);
-            x2 = static_cast<float>(d2);
-            x3 = static_cast<float>(d3);
-            x4 = static_cast<float>(d4);
-        } else {
-            solveNodes<float>(vIn, x1, x2, x3, x4);
+        // Start from the linear extrapolation of the last two samples.
+        double x1 = 2.0 * x1_ - xPrev_[0], x2 = 2.0 * x2_ - xPrev_[1];
+        double x3 = 2.0 * x3_ - xPrev_[2], x4 = 2.0 * x4_ - xPrev_[3];
+        xPrev_ = {x1_, x2_, x3_, x4_};
+        if (!solveNodes(static_cast<double>(vIn), x1, x2, x3, x4)) [[unlikely]] {
+            // A jump the extrapolation missed: once more from the previous sample.
+            x1 = x1_; x2 = x2_; x3 = x3_; x4 = x4_;
+            (void)solveNodes(static_cast<double>(vIn), x1, x2, x3, x4);
         }
-
         x1_ = x1;
         x2_ = x2;
         x3_ = x3;
         x4_ = x4;
 
         // 2. Collector voltage divider tap between Rc2_top (470R) and Rc2_bot (8.2k)
-        const float vTap = Vee_ + (x4 - Vee_) * tapRatio_;
-        vTap_ = vTap;
+        const double vTap = Vee_ + (x4 - Vee_) * tapRatio_;
+        vTap_ = static_cast<float>(vTap);
 
         // 3. Companion state updates
-        const float i_in = (vIn - s_cin_ - x1) * invReqIn_;
+        const double i_in = (vIn - s_cin_ - x1) * invReqIn_;
         s_cin_ += twoRcin_ * i_in;
 
         if (hasFuzzCap_) {
-            const float i_e_branch = (- s_p_ - x3) * invReTot_;
-            const float vp = b0_p_ * i_e_branch + s_p_;
+            const double i_e_branch = (- s_p_ - x3) * invReTot_;
+            const double vp = b0_p_ * i_e_branch + s_p_;
             s_p_ = b0_p_ * i_e_branch + a1_p_ * vp;
         }
 
         // 4. Output HF lowpass (collector capacitance & Miller effect fc ~ 15 kHz)
-        const float outputAC = vTap - outputReference_;
-        const float vLp = lp_b0_ * outputAC + lp_s1_;
+        const double outputAC = vTap - outputReference_;
+        const double vLp = lp_b0_ * outputAC + lp_s1_;
         lp_s1_ = lp_b1_ * outputAC - lp_a1_ * vLp;
 
         // The output network's numerator is b0 (1 - z^-2) = b0 (1 + z^-1)(1 - z^-1).
         // Differencing first keeps any DC residue of the tap out of the volume-dependent
         // states, so turning the Volume pot in silence does not click (Cout blocks the DC).
-        const float du = vLp - outPrev_;
+        const double du = vLp - outPrev_;
         outPrev_ = vLp;
 
         // Clean mute shortcut: zero output immediately if volume is muted
@@ -401,10 +399,10 @@ private:
         }
 
         // 5. Output AC coupling & Volume Potentiometer loaded by amplifier input (Direct Form II Transposed)
-        const float vOut = out_b0_ * du + out_s1_;
+        const double vOut = out_b0_ * du + out_s1_;
         out_s1_ = out_b0_ * du - out_a1_ * vOut + out_s2_;
         out_s2_ = -out_a2_ * vOut;
-        return vOut;
+        return static_cast<float>(vOut);
     }
 
     void updateParameters() noexcept {
@@ -418,14 +416,14 @@ private:
         if (hasFuzzCap_) {
             const double dt = 1.0 / sampleRate_;
             const double tauP = static_cast<double>(rPotP) * 20.0e-6;
-            b0_p_ = static_cast<float>((static_cast<double>(rPotP) * dt) / (dt + 2.0 * tauP));
-            a1_p_ = static_cast<float>((2.0 * tauP - dt) / (2.0 * tauP + dt));
+            b0_p_ = (static_cast<double>(rPotP) * dt) / (dt + 2.0 * tauP);
+            a1_p_ = (2.0 * tauP - dt) / (2.0 * tauP + dt);
         } else {
             b0_p_ = 0.0f;
             a1_p_ = 0.0f;
         }
 
-        const float reTot = std::max(rPotS + b0_p_, 0.5f);
+        const double reTot = std::max(rPotS + b0_p_, 0.5);
         invReTot_ = 1.0f / reTot;
 
         // Input coupling branch: Cin = 2.2 uF.
@@ -434,8 +432,8 @@ private:
         constexpr double Cin = 2.2e-6;
         constexpr double Rin = 8200.0;
         const double Rcin = 1.0 / (2.0 * Cin * sampleRate_);
-        twoRcin_ = static_cast<float>(2.0 * Rcin);
-        invReqIn_ = static_cast<float>(1.0 / (Rin + Rcin));
+        twoRcin_ = 2.0 * Rcin;
+        invReqIn_ = 1.0 / (Rin + Rcin);
 
         // Post-clipping lowpass filter: fc = 15000 Hz
         {
@@ -445,9 +443,9 @@ private:
             const double a0 = K + omega;
             const double invA0 = 1.0 / a0;
 
-            lp_b0_ = static_cast<float>(omega * invA0);
-            lp_b1_ = static_cast<float>(omega * invA0);
-            lp_a1_ = static_cast<float>((omega - K) * invA0);
+            lp_b0_ = omega * invA0;
+            lp_b1_ = omega * invA0;
+            lp_a1_ = (omega - K) * invA0;
         }
 
         updateOutputNetwork();
@@ -485,15 +483,15 @@ private:
         const double A0 = alpha0 + K * alpha1 + K2 * alpha2;
         const double invA0 = (A0 > 1.0e-12) ? (1.0 / A0) : 1.0;
 
-        out_b0_ = static_cast<float>((K * beta1) * invA0);
+        out_b0_ = (K * beta1) * invA0;
         out_b1_ = 0.0f;
-        out_b2_ = static_cast<float>((-K * beta1) * invA0);
-        out_a1_ = static_cast<float>((2.0 * alpha0 - 2.0 * K2 * alpha2) * invA0);
-        out_a2_ = static_cast<float>((alpha0 - K * alpha1 + K2 * alpha2) * invA0);
+        out_b2_ = (-K * beta1) * invA0;
+        out_a1_ = (2.0 * alpha0 - 2.0 * K2 * alpha2) * invA0;
+        out_a2_ = (alpha0 - K * alpha1 + K2 * alpha2) * invA0;
     }
 
     double sampleRate_ = 48000.0;
-    float outPrev_ = 0.0f;
+    double outPrev_ = 0.0;
     float fuzz_ = 0.7f;
     float volume_ = 0.5f;
 
@@ -508,8 +506,8 @@ private:
     static constexpr float invRc1_ = 1.0f / 33000.0f;
     static constexpr float Rc2_bot_ = 8200.0f; // 8.2k connected to Q2 collector
     float Rc2_top_ = 470.0f;  // 470 Ohm (germanium) / 330 Ohm (silicon) connected to Vee rail
-    float invRc2Tot_ = 1.0f / (470.0f + Rc2_bot_);
-    float tapRatio_ = 470.0f / (470.0f + Rc2_bot_);
+    double invRc2Tot_ = 1.0f / (470.0f + Rc2_bot_);
+    double tapRatio_ = 470.0f / (470.0f + Rc2_bot_);
 
     // Transistor constants: germanium AC128 / NKT275 by default, BC108C for the silicon version.
     static constexpr float Vt_ = 0.026f * 1.05f;
@@ -639,36 +637,37 @@ private:
     std::array<float, 4> dc_ = kDcGermanium;
 
     // Dynamic state
-    float x1_ = -0.1939947f;
-    float x2_ = -0.9353632f;
-    float x3_ = -0.7225757f;
-    float x4_ = -2.7411655f;
+    double x1_ = -0.1939947;
+    double x2_ = -0.9353632;
+    double x3_ = -0.7225757;
+    double x4_ = -2.7411655;
+    std::array<double, 4> xPrev_{}; // the same nodes one sample earlier
     float vTap_ = -8.660709f;
-    float outputReference_ = -8.660709f;
-    float s_cin_ = 0.1939947f;
-    float s_p_ = 0.0f;
+    double outputReference_ = -8.660709;
+    double s_cin_ = 0.1939947;
+    double s_p_ = 0.0;
     bool hasFuzzCap_ = true;
 
-    float invReqIn_ = 1.0f / 8205.0f;
-    float twoRcin_ = 9.46f;
-    float invReTot_ = 1.0f / 1330.0f;
-    float b0_p_ = 0.0f;
-    float a1_p_ = 0.0f;
+    double invReqIn_ = 1.0f / 8205.0;
+    double twoRcin_ = 9.46;
+    double invReTot_ = 1.0f / 1330.0;
+    double b0_p_ = 0.0;
+    double a1_p_ = 0.0;
 
     // Lowpass filter states
-    float lp_b0_ = 1.0f;
-    float lp_b1_ = 0.0f;
-    float lp_a1_ = 0.0f;
-    float lp_s1_ = 0.0f;
+    double lp_b0_ = 1.0;
+    double lp_b1_ = 0.0;
+    double lp_a1_ = 0.0;
+    double lp_s1_ = 0.0;
 
     // Exact output network biquad states (Direct Form II Transposed)
-    float out_b0_ = 1.0f;
-    float out_b1_ = 0.0f;
-    float out_b2_ = 0.0f;
-    float out_a1_ = 0.0f;
-    float out_a2_ = 0.0f;
-    float out_s1_ = 0.0f;
-    float out_s2_ = 0.0f;
+    double out_b0_ = 1.0;
+    double out_b1_ = 0.0;
+    double out_b2_ = 0.0;
+    double out_a1_ = 0.0;
+    double out_a2_ = 0.0;
+    double out_s1_ = 0.0;
+    double out_s2_ = 0.0;
 };
 
 } // namespace dsp::circuits::pedals

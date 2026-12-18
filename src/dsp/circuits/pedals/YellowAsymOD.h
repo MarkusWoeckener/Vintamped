@@ -163,10 +163,10 @@ public:
         const double vThev = rFeedback_ * iz;
 
         // Solve non-linear asymmetric diode feedback voltage vFeedback = vOut - vIn
-        const float vFeedback = clipper_.solveVoltage(static_cast<float>(vThev));
+        const double vFeedback = clipper_.solveNext(vThev);
 
         // Op-amp output with 9V rail saturation (+/- 3.0V headroom for JRC4558)
-        const double vOpAmp = std::clamp(static_cast<double>(vInClip) + static_cast<double>(vFeedback), -3.0, 3.0);
+        const double vOpAmp = std::clamp(static_cast<double>(vInClip) + vFeedback, -3.0, 3.0);
 
         // Update companion state for C3 ground leg (trapezoidal integration)
         sCz_ += twoRCz_ * iz;

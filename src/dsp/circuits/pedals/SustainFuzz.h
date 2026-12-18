@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dsp/wdf/Double4.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -145,52 +147,40 @@ public:
         const double u = static_cast<double>(vIn);
 
         // Port voltages without the nonlinear currents.
-        // (Matrices are stored column-major so these products vectorise without reductions.)
-        std::array<double, kP> p0{};
-        for (int i = 0; i < kP; ++i) p0[static_cast<size_t>(i)] = pIn_[i] * u + pCc_[i];
-        for (int k = 0; k < kC; ++k) {
-            const double hk = h_[static_cast<size_t>(k)];
-            const double* col = &ph_[static_cast<size_t>(k * kP)];
-            for (int i = 0; i < kP; ++i) p0[static_cast<size_t>(i)] += col[i] * hk;
-        }
+        alignas(32) double p0[kW];
+        mapInput(pIn_, pCc_, ph_, u, p0);
 
         // Warm start: linear extrapolation from the last two solutions.
-        std::array<double, kP> guess;
-        for (int i = 0; i < kP; ++i)
-            guess[static_cast<size_t>(i)] = 2.0 * x_[static_cast<size_t>(i)] - xPrev_[static_cast<size_t>(i)];
-        xPrev_ = x_;
-        x_ = guess;
+        alignas(32) double guess[kW];
+        for (int i = 0; i < kW; i += 4) (D4::all(2.0) * D4::load(x_ + i) - D4::load(xPrev_ + i)).store(guess + i);
+        std::copy(x_, x_ + kW, xPrev_);
+        std::copy(guess, guess + kW, x_);
         if (!solvePorts(p0, x_, 60)) [[unlikely]] {
-            x_ = xPrev_;
+            std::copy(xPrev_, xPrev_ + kW, x_);
             if (!solvePorts(p0, x_, 200)) {
                 ++failedSolves_;
-                std::array<double, kP * 2> unused{};
-                evalDevices(x_, cSol_, unused, false);
+                alignas(32) double unused[kW];
+                evalJunctions(x_, cSol_, unused);
             }
         }
-        // Device currents at the solution: the last Newton evaluation, carried over the final
-        // (sub-microvolt) step with its own derivatives.
-        const std::array<double, kP>& c = cSol_;
+        // Junction currents at the solution: the last Newton evaluation, carried over the final
+        // (sub-microvolt) step with its own slopes.
 
         // Output and capacitor updates with the old histories.
         double out = oIn_ * u + oCc_;
-        for (int k = 0; k < kC; ++k) out += oh_[static_cast<size_t>(k)] * h_[static_cast<size_t>(k)];
-        for (int j = 0; j < kP; ++j) out += oc_[static_cast<size_t>(j)] * c[static_cast<size_t>(j)];
-
-        std::array<double, kC> vc{};
-        for (int k = 0; k < kC; ++k) vc[static_cast<size_t>(k)] = cIn_v_[k] * u + cCc_[k];
-        for (int m = 0; m < kC; ++m) {
-            const double hm = h_[static_cast<size_t>(m)];
-            const double* col = &ch_[static_cast<size_t>(m * kC)];
-            for (int k = 0; k < kC; ++k) vc[static_cast<size_t>(k)] += col[k] * hm;
+        {
+            D4 sum = D4::all(0.0);
+            for (int k = 0; k < kH; k += 4) sum = sum + D4::load(oh_ + k) * D4::load(h_ + k);
+            for (int j = 0; j < kW; j += 4) sum = sum + D4::load(oc_ + j) * D4::load(cSol_ + j);
+            alignas(32) double t[4];
+            sum.store(t);
+            out += (t[0] + t[1]) + (t[2] + t[3]);
         }
-        for (int j = 0; j < kP; ++j) {
-            const double cj = c[static_cast<size_t>(j)];
-            const double* col = &cc_[static_cast<size_t>(j * kC)];
-            for (int k = 0; k < kC; ++k) vc[static_cast<size_t>(k)] += col[k] * cj;
-        }
-        for (int k = 0; k < kC; ++k)
-            h_[static_cast<size_t>(k)] = 2.0 * gc_[static_cast<size_t>(k)] * vc[static_cast<size_t>(k)] - h_[static_cast<size_t>(k)];
+        alignas(32) double vc[kH];
+        mapInput(cIn_v_, cCc_, ch_, u, vc);
+        addColumns(cc_, cSol_, vc);
+        for (int k = 0; k < kH; k += 4)
+            (D4::all(2.0) * D4::load(gc_ + k) * D4::load(vc + k) - D4::load(h_ + k)).store(h_ + k);
 
         if (volume_ <= 1.0e-6f) [[unlikely]] return 0.0f;
         return static_cast<float>(out);
@@ -204,9 +194,30 @@ public:
     static constexpr int kGnd = -1, kVccNode = -2;
     static constexpr int kC = 14; // capacitors (13 in the pedal + the amp's C_in)
     static constexpr int kP = 10; // nonlinear ports
-    static constexpr int kW = 12; // padded row length of the Newton system
+    static constexpr int kW = 12; // ports, padded to whole groups of four
+    static constexpr int kH = 16; // capacitors, padded
 
 private:
+    using D4 = wdf::Double4;
+
+    /// y += sum over j of x[j] times column j.
+    template <int C, int R>
+    static void addColumns(const double (&columns)[C][R], const double* x, double (&y)[R]) noexcept {
+        D4 acc[R / 4];
+        for (int g = 0; g < R / 4; ++g) acc[g] = D4::load(y + 4 * g);
+        for (int j = 0; j < C; ++j) {
+            const D4 xj = D4::all(x[j]);
+            for (int g = 0; g < R / 4; ++g) acc[g] = acc[g] + D4::load(columns[j] + 4 * g) * xj;
+        }
+        for (int g = 0; g < R / 4; ++g) acc[g].store(y + 4 * g);
+    }
+    /// y = in u + cc + H h: response to the input, the supply and the capacitor histories.
+    template <int R>
+    void mapInput(const double (&in)[R], const double (&cc)[R], const double (&H)[kC][R], double u, double (&y)[R]) const noexcept {
+        for (int i = 0; i < R; i += 4) (D4::load(in + i) * D4::all(u) + D4::load(cc + i)).store(y + i);
+        addColumns(H, h_, y);
+    }
+
     static void setPotValue(float& target, float v, bool& dirty) noexcept {
         const float c = std::clamp(v, 0.0f, 1.0f);
         if (c == target) return;
@@ -360,13 +371,13 @@ private:
         }
     }
 
-    /// Reduced maps of one network: node responses to input, Vcc, histories and port currents.
+    /// Reduced maps of one network: node responses to input, Vcc, histories and junction currents.
     struct Reduced {
         std::array<double, kN> zIn{}, zCc{};
         std::array<double, kN * kC> zH{};
         std::array<double, kN * kP> zQ{};
     };
-    static void reduce(const Net& n, Reduced& out) noexcept {
+    static void reduce(const Net& n, double betaF, Reduced& out) noexcept {
         std::array<double, kN * kN> z{};
         invert<kN>(n.g, z);
         auto Z = [&](int r, int c) { return z[static_cast<size_t>(r * kN + c)]; };
@@ -389,6 +400,15 @@ private:
                 for (int c = 0; c < kN; ++c) s += Z(r, c) * col[static_cast<size_t>(c)];
                 out.zQ[static_cast<size_t>(r * kP + j)] = s;
             }
+            // From port currents I_B, I_C to junction currents iF, iR (Ebers-Moll):
+            // I_B = iF / betaF + iR / betaR, I_C = iF - iR (1 + 1 / betaR).
+            for (int q = 0; q < 4; ++q) {
+                double& zB = out.zQ[static_cast<size_t>(r * kP + 2 * q)];
+                double& zC = out.zQ[static_cast<size_t>(r * kP + 2 * q + 1)];
+                const double zF = zB / betaF + zC, zR = zB / kBetaR - zC * (1.0 + 1.0 / kBetaR);
+                zB = zF;
+                zC = zR;
+            }
         }
     }
 
@@ -398,9 +418,9 @@ private:
         Net net;
         buildNet(net, false);
         Reduced red;
-        reduce(net, red);
+        reduce(net, values().betaF, red);
         std::array<double, kN> col{};
-        for (int k = 0; k < kC; ++k) gc_[static_cast<size_t>(k)] = net.gc[static_cast<size_t>(k)];
+        for (int k = 0; k < kC; ++k) gc_[k] = net.gc[static_cast<size_t>(k)];
         // Port maps.
         for (int i = 0; i < kP; ++i) {
             double vIn[kN], vCc[kN];
@@ -410,11 +430,11 @@ private:
             double tmp[kN];
             for (int k = 0; k < kC; ++k) {
                 for (int r = 0; r < kN; ++r) tmp[r] = red.zH[static_cast<size_t>(r * kC + k)];
-                ph_[static_cast<size_t>(k * kP + i)] = portOf(i, tmp);
+                ph_[k][i] = portOf(i, tmp);
             }
             for (int j = 0; j < kP; ++j) {
                 for (int r = 0; r < kN; ++r) tmp[r] = red.zQ[static_cast<size_t>(r * kP + j)];
-                kk_[static_cast<size_t>(j * kP + i)] = portOf(i, tmp);
+                kk_[j][i] = portOf(i, tmp);
             }
         }
         // Capacitor voltage maps.
@@ -424,16 +444,16 @@ private:
             cIn_v_[k] = diff(a, b, [&](int r) { return red.zIn[static_cast<size_t>(r)]; });
             cCc_[k] = diff(a, b, [&](int r) { return red.zCc[static_cast<size_t>(r)]; });
             for (int m = 0; m < kC; ++m)
-                ch_[static_cast<size_t>(m * kC + k)] = diff(a, b, [&](int r) { return red.zH[static_cast<size_t>(r * kC + m)]; });
+                ch_[m][k] = diff(a, b, [&](int r) { return red.zH[static_cast<size_t>(r * kC + m)]; });
             for (int j = 0; j < kP; ++j)
-                cc_[static_cast<size_t>(j * kC + k)] = diff(a, b, [&](int r) { return red.zQ[static_cast<size_t>(r * kP + j)]; });
+                cc_[j][k] = diff(a, b, [&](int r) { return red.zQ[static_cast<size_t>(r * kP + j)]; });
         }
         // Output: grid node when the amp has an input capacitance, else the jack.
         const int o = cIn_ >= 1.0e-13 ? nG : nJ;
         oIn_ = red.zIn[static_cast<size_t>(o)];
         oCc_ = red.zCc[static_cast<size_t>(o)];
-        for (int k = 0; k < kC; ++k) oh_[static_cast<size_t>(k)] = red.zH[static_cast<size_t>(o * kC + k)];
-        for (int j = 0; j < kP; ++j) oc_[static_cast<size_t>(j)] = red.zQ[static_cast<size_t>(o * kP + j)];
+        for (int k = 0; k < kC; ++k) oh_[k] = red.zH[static_cast<size_t>(o * kC + k)];
+        for (int j = 0; j < kP; ++j) oc_[j] = red.zQ[static_cast<size_t>(o * kP + j)];
         (void)col;
         if (resolveDc) resetToDc();
     }
@@ -443,31 +463,29 @@ private:
         Net net;
         buildNet(net, true);
         Reduced red;
-        reduce(net, red);
-        std::array<double, kP> p0{};
-        std::array<double, kP * kP> k0{};
+        reduce(net, values().betaF, red);
+        alignas(32) double p0[kW] = {};
+        alignas(32) double k0[kP][kW] = {};
         for (int i = 0; i < kP; ++i) {
             double vCc[kN], tmp[kN];
             for (int r = 0; r < kN; ++r) vCc[r] = red.zCc[static_cast<size_t>(r)];
-            p0[static_cast<size_t>(i)] = portOf(i, vCc);
+            p0[i] = portOf(i, vCc);
             for (int j = 0; j < kP; ++j) {
                 for (int r = 0; r < kN; ++r) tmp[r] = red.zQ[static_cast<size_t>(r * kP + j)];
-                k0[static_cast<size_t>(j * kP + i)] = portOf(i, tmp);
+                k0[j][i] = portOf(i, tmp);
             }
         }
-        std::array<double, kP> x{};
-        for (int q = 0; q < 4; ++q) { x[static_cast<size_t>(2 * q)] = 0.6; x[static_cast<size_t>(2 * q + 1)] = -3.0; }
-        const auto saved = kk_;
-        kk_ = k0;
+        alignas(32) double x[kW] = {};
+        for (int q = 0; q < 4; ++q) { x[2 * q] = 0.6; x[2 * q + 1] = -3.0; }
+        std::swap(kk_, k0);
         (void)solvePorts(p0, x, 400);
-        kk_ = saved;
-        std::array<double, kP> c{};
-        std::array<double, kP * 2> dummy{};
-        evalDevices(x, c, dummy, false);
+        std::swap(kk_, k0);
+        alignas(32) double c[kW], unused[kW];
+        evalJunctions(x, c, unused);
         std::array<double, kN> v{};
         for (int r = 0; r < kN; ++r) {
             double s = red.zCc[static_cast<size_t>(r)];
-            for (int j = 0; j < kP; ++j) s += red.zQ[static_cast<size_t>(r * kP + j)] * c[static_cast<size_t>(j)];
+            for (int j = 0; j < kP; ++j) s += red.zQ[static_cast<size_t>(r * kP + j)] * c[j];
             v[static_cast<size_t>(r)] = s;
         }
         // Transient histories: i = gc * v - h = 0.
@@ -476,48 +494,37 @@ private:
         for (int k = 0; k < kC; ++k) {
             const int a = tnet.ca[static_cast<size_t>(k)], b = tnet.cb[static_cast<size_t>(k)];
             const double vk = (a >= 0 ? v[static_cast<size_t>(a)] : 0.0) - (b >= 0 ? v[static_cast<size_t>(b)] : 0.0);
-            h_[static_cast<size_t>(k)] = tnet.gc[static_cast<size_t>(k)] * vk;
+            h_[k] = tnet.gc[static_cast<size_t>(k)] * vk;
         }
-        x_ = x;
-        cSol_ = c;
-        xPrev_ = x;
+        std::copy(x, x + kW, x_);
+        std::copy(x, x + kW, xPrev_);
+        std::copy(c, c + kW, cSol_);
         for (int q = 0; q < 4; ++q)
             for (int t = 0; t < 3; ++t)
                 dcPoint_[static_cast<size_t>(q * 3 + t)] = v[static_cast<size_t>(kBjt[static_cast<size_t>(q)][static_cast<size_t>(t)])];
     }
 
-    /// Device currents (and their 2x2 / 1x1 derivative blocks) at the port voltages x.
-    void evalDevices(const std::array<double, kP>& x, std::array<double, kP>& c,
-                     std::array<double, kP * 2>& d, bool withDerivs) const noexcept {
-        const double betaF = values().betaF;
-        const double kr = 1.0 + 1.0 / kBetaR;
+    /// Junction currents and slopes at the port voltages x. Ports 2q and 2q+1 are the two
+    /// junctions of transistor q (Is (exp(v / Vt) - 1)), ports 8 and 9 the diode pairs.
+    static void evalJunctions(const double* x, double* c, double* g) noexcept {
         // Junction exponentials below -0.4 V (BJT) / -0.6 V (diode) are under 2e-7 / 2e-6 and
         // are taken as zero (current error below 1e-20 A / 5e-15 A).
-        constexpr double invVt = 1.0 / kVt;
-        for (int q = 0; q < 4; ++q) {
-            const double vbe = std::min(x[static_cast<size_t>(2 * q)], 1.5);
-            const double vbc = std::min(x[static_cast<size_t>(2 * q + 1)], 1.5);
-            const double eF = vbe > -0.4 ? std::exp(vbe * invVt) : 0.0;
-            const double eR = vbc > -0.4 ? std::exp(vbc * invVt) : 0.0;
-            const double iF = kIsQ * (eF - 1.0), iR = kIsQ * (eR - 1.0);
-            c[static_cast<size_t>(2 * q)] = iF / betaF + iR / kBetaR;   // I_B
-            c[static_cast<size_t>(2 * q + 1)] = iF - iR * kr;           // I_C
-            if (withDerivs) {
-                const double gF = kIsQ * eF * invVt, gR = kIsQ * eR * invVt;
-                // d[2*row + col]: rows I_B, I_C; cols V_BE, V_BC
-                d[static_cast<size_t>(4 * q + 0)] = gF / betaF;
-                d[static_cast<size_t>(4 * q + 1)] = gR / kBetaR;
-                d[static_cast<size_t>(4 * q + 2)] = gF;
-                d[static_cast<size_t>(4 * q + 3)] = -gR * kr;
-            }
+        const D4 invVt = D4::all(1.0 / kVt), is = D4::all(kIsQ), vMax = D4::all(1.5), vMin = D4::all(-0.4);
+        for (int i = 0; i < 8; i += 4) {
+            const D4 v = min(D4::load(x + i), vMax);
+            const D4 e = is * whereGreater(v, vMin, exp(max(v, vMin) * invVt));
+            (e - is).store(c + i);
+            (e * invVt).store(g + i);
         }
         constexpr double invNvt = 1.0 / (kNd * kVt);
+        const double v0 = std::clamp(x[8], -1.5, 1.5), v1 = std::clamp(x[9], -1.5, 1.5);
+        alignas(32) double d[4] = {v0, v1, -v0, -v1};
+        const D4 v = D4::load(d), dMin = D4::all(-0.6);
+        (D4::all(kIsD) * whereGreater(v, dMin, exp(max(v, dMin) * D4::all(invNvt)))).store(d);
         for (int k = 0; k < 2; ++k) {
-            const double vd = std::clamp(x[static_cast<size_t>(8 + k)], -1.5, 1.5);
-            const double ep = vd > -0.6 ? std::exp(vd * invNvt) : 0.0;
-            const double em = vd < 0.6 ? std::exp(-vd * invNvt) : 0.0;
-            c[static_cast<size_t>(8 + k)] = kIsD * (ep - em);
-            if (withDerivs) d[static_cast<size_t>(16 + k)] = kIsD * (ep + em) * invNvt;
+            c[8 + k] = d[k] - d[2 + k];
+            g[8 + k] = (d[k] + d[2 + k]) * invNvt;
+            c[10 + k] = g[10 + k] = 0.0;
         }
     }
 
@@ -533,130 +540,115 @@ private:
         return vNew;
     }
 
-    /// Newton on x = p0 + K c(x) with SPICE junction limiting; true on convergence.
-    bool solvePorts(const std::array<double, kP>& p0, std::array<double, kP>& x, int maxIt) noexcept {
-        const double vCritQ = kVt * std::log(kVt / (std::sqrt(2.0) * kIsQ));
-        const double nvt = kNd * kVt;
-        const double vCritD = nvt * std::log(nvt / (std::sqrt(2.0) * kIsD));
-        std::array<double, kP> c{};
-        std::array<double, kP * 2> d{};
-        alignas(32) double kd[kP][kP]; // kd[a][i]: column act[a] of K dc/dx
-        double m[kP][kP];              // LU of the reduced Jacobian
-        std::array<int, kP> luAct{};
-        int luNa = -1;
-        bool haveLu = false;
+    /// Newton on x = p0 + K c(x) with SPICE junction limiting; true on convergence. K maps the
+    /// junction currents to the port voltages, each current depends on its own port only.
+    bool solvePorts(const double (&p0)[kW], double (&x)[kW], int maxIt) noexcept {
+        static const double vCritQ = kVt * std::log(kVt / (std::sqrt(2.0) * kIsQ));
+        constexpr double nvt = kNd * kVt;
+        static const double vCritD = nvt * std::log(nvt / (std::sqrt(2.0) * kIsD));
+        alignas(32) double c[kW], g[kW];
+        alignas(32) double pivots[kP][kW];   // Gauss-Jordan step of each conducting port
+        int act[kP], na = 0;
+        unsigned factored = 0;
         double lastStep = 1.0e300;
         for (int it = 0; it < maxIt; ++it) {
-            evalDevices(x, c, d, true);
-            // Residual F = x - p0 - K c; K stored column-major: K(i, j) = kk_[j * kP + i].
-            std::array<double, kP> f{};
-            for (int i = 0; i < kP; ++i) f[static_cast<size_t>(i)] = x[static_cast<size_t>(i)] - p0[static_cast<size_t>(i)];
-            for (int j = 0; j < kP; ++j) {
-                const double cj = c[static_cast<size_t>(j)];
-                const double* col = &kk_[static_cast<size_t>(j * kP)];
-                for (int i = 0; i < kP; ++i) f[static_cast<size_t>(i)] -= col[i] * cj;
-            }
-            // dc/dx per port column (block diagonal): rows I_B / I_C of the same transistor.
-            // A blocked junction (exponential taken as zero) has a zero column, so its row of
-            // J = I - K dc/dx is the unit row: the system splits exactly into the conducting
-            // ports (solved by elimination) and the blocked ones (back-substituted).
-            std::array<int, kP> act{};
-            int na = 0;
-            for (int q = 0; q < 4; ++q) {
-                if (d[static_cast<size_t>(4 * q + 0)] != 0.0) act[static_cast<size_t>(na++)] = 2 * q;
-                if (d[static_cast<size_t>(4 * q + 1)] != 0.0) act[static_cast<size_t>(na++)] = 2 * q + 1;
-            }
-            if (d[16] != 0.0) act[static_cast<size_t>(na++)] = 8;
-            if (d[17] != 0.0) act[static_cast<size_t>(na++)] = 9;
-            // (K dc/dx)(i, j) for conducting column j: K(i, row I_B) * d(I_B)/dx_j + K(i, row I_C) * d(I_C)/dx_j.
-            auto kdCol = [&](int j, double* out) noexcept {
-                if (j < 8) {
-                    const int q = j / 2, col = j % 2;
-                    const double db = d[static_cast<size_t>(4 * q + col)], dcc = d[static_cast<size_t>(4 * q + 2 + col)];
-                    const double* kb = &kk_[static_cast<size_t>((2 * q) * kP)];
-                    const double* kc = &kk_[static_cast<size_t>((2 * q + 1) * kP)];
-                    for (int i = 0; i < kP; ++i) out[i] = kb[i] * db + kc[i] * dcc;
-                } else {
-                    const double dd = d[static_cast<size_t>(8 + j)];
-                    const double* kj = &kk_[static_cast<size_t>(j * kP)];
-                    for (int i = 0; i < kP; ++i) out[i] = kj[i] * dd;
+            evalJunctions(x, c, g);
+            // Residual F = x - p0 - K c.
+            alignas(32) double dx[kW];
+            {
+                D4 f[kW / 4];
+                for (int b = 0; b < kW / 4; ++b) f[b] = D4::load(x + 4 * b) - D4::load(p0 + 4 * b);
+                for (int j = 0; j < kP; ++j) {
+                    const D4 cj = D4::all(c[j]);
+                    for (int b = 0; b < kW / 4; ++b) f[b] = f[b] - D4::load(kk_[j] + 4 * b) * cj;
                 }
-            };
+                for (int b = 0; b < kW / 4; ++b) f[b].store(dx + 4 * b);
+            }
+            // J = I - K diag(g). A blocked junction (exponential taken as zero) has a unit column,
+            // so only the conducting ports are eliminated; Gauss-Jordan steps over the whole
+            // columns give the blocked ports along the way.
+            unsigned conducting = 0;
+            for (int b = 0; b < kW; b += 4)
+                conducting |= static_cast<unsigned>(greaterMask(D4::load(g + b), D4::all(0.0))) << b;
             // Once the steps are small (below 0.1 mV), the factored Jacobian of the previous
             // iteration is reused (chord step): it changes by O(step) only, so the iteration
             // still contracts by about four orders of magnitude per step.
-            const bool reuse = haveLu && na == luNa && act == luAct && lastStep < 1.0e-4;
-            if (!reuse) {
-                for (int a = 0; a < na; ++a) kdCol(act[static_cast<size_t>(a)], kd[a]);
-                for (int r = 0; r < na; ++r) {
-                    const int i = act[static_cast<size_t>(r)];
-                    for (int a = 0; a < na; ++a) m[r][a] = (r == a ? 1.0 : 0.0) - kd[a][i];
+            if (conducting != factored || lastStep >= 1.0e-4) {
+                factored = conducting;
+                na = 0;
+                for (int j = 0; j < kP; ++j) {
+                    if ((conducting >> j & 1u) == 0) continue;
+                    double* col = pivots[na];
+                    const D4 gj = D4::all(-g[j]);
+                    for (int b = 0; b < kW; b += 4) (D4::load(kk_[j] + b) * gj).store(col + b);
+                    col[j] += 1.0;
+                    act[na++] = j;
                 }
-                // Elimination without pivoting: J has a dominant diagonal (each port's own
-                // device current lowers its own voltage), so no row swaps are needed. The
-                // multipliers are kept below the diagonal for the chord steps.
-                for (int col = 0; col < na; ++col) {
-                    const double inv = 1.0 / m[col][col];
-                    for (int r = col + 1; r < na; ++r) {
-                        const double fct = m[r][col] * inv;
-                        for (int k = col + 1; k < na; ++k) m[r][k] -= fct * m[col][k];
-                        m[r][col] = fct;
-                    }
+                // No pivoting: J has a dominant diagonal (each port's own device current lowers
+                // its own voltage).
+                for (int a = 0; a < na; ++a) {
+                    double* col = pivots[a];
+                    const double inv = 1.0 / col[act[a]];
+                    for (int b = 0; b < kW; b += 4) (D4::load(col + b) * D4::all(inv)).store(col + b);
+                    col[act[a]] = -inv;
+                    for (int k = a + 1; k < na; ++k) eliminate(col, act[a], pivots[k]);
                 }
-                haveLu = true;
-                luNa = na;
-                luAct = act;
             }
-            // Reduced system on the conducting ports: J_aa dx_a = F_a.
-            double dxa[kP];
-            for (int r = 0; r < na; ++r) {
-                double sum = f[static_cast<size_t>(act[static_cast<size_t>(r)])];
-                for (int k = 0; k < r; ++k) sum -= m[r][k] * dxa[k];
-                dxa[r] = sum;
-            }
-            for (int r = na - 1; r >= 0; --r) {
-                double sum = dxa[r];
-                for (int k = r + 1; k < na; ++k) sum -= m[r][k] * dxa[k];
-                dxa[r] = sum / m[r][r];
-            }
-            // Blocked ports: dx_i = F_i + sum_a (K dc/dx)(i, a) dx_a.
-            std::array<double, kP> dx = f;
-            for (int a = 0; a < na; ++a) {
-                const double da = dxa[a];
-                for (int i = 0; i < kP; ++i) dx[static_cast<size_t>(i)] += kd[a][i] * da;
-            }
-            for (int a = 0; a < na; ++a) dx[static_cast<size_t>(act[static_cast<size_t>(a)])] = dxa[a];
+            for (int a = 0; a < na; ++a) eliminate(pivots[a], act[a], dx);
 
-            double step = 0.0;
-            std::array<double, kP> moved{};
-            for (int i = 0; i < kP; ++i) {
-                const double old = x[static_cast<size_t>(i)];
-                double nw = old - dx[static_cast<size_t>(i)];
-                if (i < 8) {
-                    nw = limitJunction(nw, old, kVt, vCritQ);
-                } else { // symmetric pair: limit both polarities
-                    nw = nw >= 0.0 ? limitJunction(nw, old, nvt, vCritD) : -limitJunction(-nw, -old, nvt, vCritD);
-                }
-                step = std::max(step, std::abs(nw - old));
-                moved[static_cast<size_t>(i)] = nw - old;
-                x[static_cast<size_t>(i)] = nw;
+            alignas(32) double moved[kW];
+            D4 largest = D4::all(0.0);
+            int limited = 0;
+            for (int b = 0; b < kW; b += 4) {
+                const D4 old = D4::load(x + b), step = D4::load(dx + b), nw = old - step;
+                const D4 crit = D4::all(b < 8 ? vCritQ : vCritD), vt2 = D4::all(2.0 * (b < 8 ? kVt : nvt));
+                limited |= (greaterMask(b < 8 ? nw : abs(nw), crit) & greaterMask(abs(nw - old), vt2)) << b;
+                nw.store(dx + b);
+                (nw - old).store(moved + b);
+                largest = max(largest, abs(nw - old));
             }
+            alignas(32) double t[4];
+            largest.store(t);
+            double step = std::max(std::max(t[0], t[1]), std::max(t[2], t[3]));
+            if (limited != 0) {
+                step = 0.0;
+                for (int i = 0; i < kP; ++i) {
+                    const double old = x[i];
+                    double nw = dx[i];
+                    if (i < 8) nw = limitJunction(nw, old, kVt, vCritQ);
+                    else // symmetric pair: limit both polarities
+                        nw = nw >= 0.0 ? limitJunction(nw, old, nvt, vCritD) : -limitJunction(-nw, -old, nvt, vCritD);
+                    dx[i] = nw;
+                    moved[i] = nw - old;
+                    step = std::max(step, std::abs(nw - old));
+                }
+            }
+            std::copy(dx, dx + kW, x);
             lastIterations_ = it + 1;
             lastStep = step;
             // Converged when the step is below 1 uV: Newton converges quadratically, so the
             // error left after that step is of order 1e-10 V.
             if (step < 1.0e-6) {
-                for (int q = 0; q < 4; ++q) {
-                    const double mb = moved[static_cast<size_t>(2 * q)], mc = moved[static_cast<size_t>(2 * q + 1)];
-                    cSol_[static_cast<size_t>(2 * q)] = c[static_cast<size_t>(2 * q)] + d[static_cast<size_t>(4 * q)] * mb + d[static_cast<size_t>(4 * q + 1)] * mc;
-                    cSol_[static_cast<size_t>(2 * q + 1)] = c[static_cast<size_t>(2 * q + 1)] + d[static_cast<size_t>(4 * q + 2)] * mb + d[static_cast<size_t>(4 * q + 3)] * mc;
-                }
-                cSol_[8] = c[8] + d[16] * moved[8];
-                cSol_[9] = c[9] + d[17] * moved[9];
+                for (int b = 0; b < kW; b += 4)
+                    (D4::load(c + b) + D4::load(g + b) * D4::load(moved + b)).store(cSol_ + b);
                 return true;
             }
         }
         return false;
+    }
+
+    /// Applies the elimination of port p to the vector y: y[p] becomes y[p] / pivot (col[p]
+    /// holds -1 / pivot, exact for any pivot size), the other rows lose col times y[p].
+    static void eliminate(const double* col, int p, double* y) noexcept {
+        alignas(32) static constexpr auto kKeep = [] {
+            std::array<std::array<double, kW>, kP> k{};
+            for (int r = 0; r < kP; ++r)
+                for (int i = 0; i < kW; ++i) k[r][i] = i == r ? 0.0 : 1.0;
+            return k;
+        }();
+        const double* keep = kKeep[static_cast<size_t>(p)].data();
+        const D4 yp = D4::all(y[p]);
+        for (int b = 0; b < kW; b += 4) (D4::load(y + b) * D4::load(keep + b) - D4::load(col + b) * yp).store(y + b);
     }
 
     double sampleRate_ = 48000.0;
@@ -665,17 +657,18 @@ private:
     double rLeak_ = 1.0e6, rStopper_ = 0.0, cIn_ = 0.0;
     bool dirty_ = true;
 
-    std::array<double, kC> gc_{}, h_{};
-    std::array<double, kP> x_{}, xPrev_{}, cSol_{};
-    double pIn_[kP]{}, pCc_[kP]{};
-    std::array<double, kP * kC> ph_{};
-    std::array<double, kP * kP> kk_{};
-    double cIn_v_[kC]{}, cCc_[kC]{};
-    std::array<double, kC * kC> ch_{};
-    std::array<double, kC * kP> cc_{};
+    // Columns padded to whole groups of four: [source][row].
+    alignas(32) double gc_[kH]{}, h_[kH]{};
+    alignas(32) double x_[kW]{}, xPrev_[kW]{}, cSol_[kW]{};
+    alignas(32) double pIn_[kW]{}, pCc_[kW]{};
+    alignas(32) double ph_[kC][kW]{};
+    alignas(32) double kk_[kP][kW]{};
+    alignas(32) double cIn_v_[kH]{}, cCc_[kH]{};
+    alignas(32) double ch_[kC][kH]{};
+    alignas(32) double cc_[kP][kH]{};
     double oIn_ = 0.0, oCc_ = 0.0;
-    std::array<double, kC> oh_{};
-    std::array<double, kP> oc_{};
+    alignas(32) double oh_[kH]{};
+    alignas(32) double oc_[kW]{};
     std::array<double, 12> dcPoint_{};
     long long failedSolves_ = 0;
     int lastIterations_ = 0;
