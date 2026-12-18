@@ -92,4 +92,97 @@ inline void solveLoadedPair(const ValveDrive& inA, const ValveDrive& inB, double
 #endif
 }
 
+/// Valve with its screen resistor solved along: vs is the voltage at the screen itself.
+struct ScreenLoadedValve : LoadedValve { double vs = 0; };
+
+/**
+ * Both valves of the pair, each behind its anode resistance rc AND its screen resistor rs
+ * (drive.vs = supply side of the screen resistor, vsGuess = start value at the screen):
+ *   ia = Ik(vg + vs / mu) a(vBase - rc ia, vs),   vs = supply - rs ig2,   ig2 = Ik (1 - (1 - r0) kn)
+ * Two-by-two Newton per valve; the slopes dIaE and dIaB include the screen's reaction.
+ */
+template <class Tube>
+inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGuess)[2], double rc, double rs,
+                                  ScreenLoadedValve (&out)[2]) noexcept {
+    const auto& table = Tube::SpaceTable::instance();
+    constexpr double kA = 1.0 - Tube::kR0, kv2 = Tube::kKv * Tube::kKv, invMu = 1.0 / Tube::kMu, invKl = 1.0 / Tube::kKl;
+#if defined(__AVX2__)
+    auto set = [](double v) { return _mm_set1_pd(v); };
+    auto add = [](__m128d a, __m128d b) { return _mm_add_pd(a, b); };
+    auto sub = [](__m128d a, __m128d b) { return _mm_sub_pd(a, b); };
+    auto mul = [](__m128d a, __m128d b) { return _mm_mul_pd(a, b); };
+    const __m128d one = set(1.0), zero = _mm_setzero_pd(), rcv = set(rc), rsv = set(rs), sc = set(kA);
+    const __m128d vg = _mm_set_pd(in[1].vg, in[0].vg), supply = _mm_set_pd(in[1].vs, in[0].vs), base = _mm_set_pd(in[1].vBase, in[0].vBase);
+    __m128d ia = _mm_max_pd(_mm_set_pd(in[1].guess, in[0].guess), zero), vs = _mm_set_pd(vsGuess[1], vsGuess[0]);
+    __m128d dE = zero, dB = zero, ig2 = zero;
+    for (int it = 0; it < 30; ++it) {
+        alignas(16) double e[2], ikv[2], dikv[2];
+        _mm_store_pd(e, add(vg, mul(vs, set(invMu))));
+        for (int k = 0; k < 2; ++k) {
+            table.eval(e[k], ikv[k], dikv[k]);
+            if (!(ikv[k] > 0.0)) ikv[k] = dikv[k] = 0.0;
+        }
+        const __m128d ik = _mm_load_pd(ikv), dik = _mm_load_pd(dikv);
+        const __m128d va = sub(base, mul(rcv, ia));
+        const __m128d r = _mm_sqrt_pd(add(mul(va, va), set(0.25)));
+        const __m128d vp = mul(set(0.5), add(va, r));
+        const __m128d k2 = mul(set(kv2), vs), kvb2 = mul(k2, vs);
+        const __m128d sq = _mm_sqrt_pd(add(mul(vp, vp), kvb2));
+        // 1 / r, 1 / sq and 1 / vs from one division.
+        const __m128d rsq = mul(r, sq), w = _mm_div_pd(one, mul(rsq, vs));
+        const __m128d invVs = mul(w, rsq), wv = mul(w, vs), invSq = mul(wv, r), dvp = mul(vp, mul(wv, sq));
+        const __m128d kn = mul(sc, mul(vp, invSq)), cube = mul(sc, mul(invSq, mul(invSq, invSq)));
+        const __m128d knA = mul(mul(kvb2, cube), dvp), knS = sub(zero, mul(mul(vp, k2), cube));   // d kn / d va, d vs
+        const __m128d invVl = mul(set(invKl), invVs), lin = add(one, mul(va, invVl));
+        const __m128d a = mul(kn, lin), aA = add(mul(knA, lin), mul(kn, invVl));
+        const __m128d aS = sub(mul(knS, lin), mul(kn, mul(mul(va, invVl), invVs)));
+        const __m128d rest = sub(one, kn), dikS = mul(dik, set(invMu));
+        ig2 = mul(ik, rest);
+        const __m128d F1 = sub(ia, mul(ik, a)), F2 = add(sub(vs, supply), mul(rsv, ig2));
+        const __m128d j11 = add(one, mul(rcv, mul(ik, aA))), j12 = sub(zero, add(mul(dikS, a), mul(ik, aS)));
+        const __m128d rsIkA = mul(rsv, mul(ik, knA));
+        const __m128d j21 = mul(rsIkA, rcv), j22 = add(one, mul(rsv, sub(mul(dikS, rest), mul(ik, knS))));
+        const __m128d inv = _mm_div_pd(one, sub(mul(j11, j22), mul(j12, j21)));
+        const __m128d sIa = mul(inv, sub(mul(j22, F1), mul(j12, F2))), sVs = mul(inv, sub(mul(j11, F2), mul(j21, F1)));
+        ia = _mm_max_pd(sub(ia, sIa), zero);
+        // The screen stays between 10 V and its supply.
+        vs = _mm_min_pd(_mm_max_pd(sub(vs, sVs), set(10.0)), supply);
+        dE = mul(inv, add(mul(j22, mul(dik, a)), mul(j12, mul(rsv, mul(dik, rest)))));
+        dB = mul(inv, sub(mul(j22, mul(ik, aA)), mul(j12, rsIkA)));
+        const __m128d size = _mm_max_pd(_mm_andnot_pd(set(-0.0), sIa), mul(set(1.0e-4), _mm_andnot_pd(set(-0.0), sVs)));
+        if (_mm_movemask_pd(_mm_cmpge_pd(size, set(1.0e-9))) == 0) break;
+    }
+    alignas(16) double t[2];
+    auto put = [&](__m128d v, double& x, double& y) { _mm_store_pd(t, v); x = t[0]; y = t[1]; };
+    put(ia, out[0].ia, out[1].ia); put(vs, out[0].vs, out[1].vs); put(ig2, out[0].ig2, out[1].ig2);
+    put(sub(base, mul(rcv, ia)), out[0].va, out[1].va); put(dE, out[0].dIaE, out[1].dIaE); put(dB, out[0].dIaB, out[1].dIaB);
+#else
+    for (int k = 0; k < 2; ++k) {
+        double ia = std::max(in[k].guess, 0.0), vs = vsGuess[k];
+        for (int it = 0; it < 30; ++it) {
+            double ik, dik;
+            table.eval(in[k].vg + vs * invMu, ik, dik);
+            if (!(ik > 0.0)) ik = dik = 0.0;
+            const double va = in[k].vBase - rc * ia, r = std::sqrt(va * va + 0.25), vp = 0.5 * (va + r);
+            const double k2 = kv2 * vs, sq = std::sqrt(vp * vp + k2 * vs), cube = kA / (sq * sq * sq);
+            const double kn = kA * vp / sq, knA = k2 * vs * cube * (vp / r), knS = -vp * k2 * cube;
+            const double invVl = invKl / vs, lin = 1.0 + va * invVl;
+            const double a = kn * lin, aA = knA * lin + kn * invVl, aS = knS * lin - kn * va * invVl / vs;
+            const double rest = 1.0 - kn, ig2 = ik * rest, F1 = ia - ik * a, F2 = vs - in[k].vs + rs * ig2;
+            const double j11 = 1.0 + rc * ik * aA, j12 = -(dik * invMu * a + ik * aS);
+            const double j21 = rs * ik * knA * rc, j22 = 1.0 + rs * (dik * invMu * rest - ik * knS);
+            const double inv = 1.0 / (j11 * j22 - j12 * j21);
+            const double sIa = inv * (j22 * F1 - j12 * F2), sVs = inv * (j11 * F2 - j21 * F1);
+            ia = std::max(ia - sIa, 0.0);
+            vs = std::min(std::max(vs - sVs, 10.0), in[k].vs);
+            out[k].ig2 = ig2;
+            out[k].dIaE = inv * (j22 * dik * a + j12 * rs * dik * rest);
+            out[k].dIaB = inv * (j22 * ik * aA - j12 * rs * ik * knA);
+            if (std::max(std::abs(sIa), 1.0e-4 * std::abs(sVs)) < 1.0e-9) break;
+        }
+        out[k].ia = ia; out[k].vs = vs; out[k].va = in[k].vBase - rc * ia;
+    }
+#endif
+}
+
 } // namespace dsp::circuits::poweramps

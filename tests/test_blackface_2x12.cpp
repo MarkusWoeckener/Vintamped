@@ -27,7 +27,12 @@
 //  8. Negative feedback: a pentode output stage without feedback is close to a current
 //     source (doubling the load gives almost 6 dB). The 820 R loop into the phase-inverter
 //     tail must bring the 4 -> 8 ohm rise below 4 dB; it must stay above 0 dB.
-//  9. Rate independence: idle node A and 6L6GC current at 96 and 192 kHz agree.
+//  9. Rate independence: idle node A and 6L6GC current at 96 and 192 kHz agree. The step
+//     control must not trade away quiet treble: the gain of a 20 mV tone at 5 and 7 kHz agrees
+//     with the amplifier run at 8 times the rate within 0.3 dB.
+// 10. The 6L6GC pair behind its screen resistors satisfies both valve equations, and its
+//     slopes agree with finite differences.
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -454,6 +459,60 @@ void testRateIndependence() {
     report("idle 6L6GC current rate independent", std::abs(a->getPlateCurrent(0) - b->getPlateCurrent(0)) < 2.0e-4,
            fmt("%.3f / %.3f mA", a->getPlateCurrent(0) * 1e3, b->getPlateCurrent(0) * 1e3));
 }
+
+double quietTrebleDb(double rate, double hz) {
+    auto a = makeAmp(rate);
+    a->setSpeakerLoad(3.25, 0.25e-3);
+    a->setInputChannel(0);
+    a->setVibratoVolume(0.3);
+    a->setVibratoTreble(0.7);
+    a->setVibratoBright(true);
+    a->setReverbPedal(false);
+    const long from = std::lround(rate * 0.1), to = std::lround(rate * 0.2);
+    std::complex<double> sum = 0.0;
+    for (long i = 0; i < to; ++i) {
+        const double ph = 2.0 * std::numbers::pi * hz * static_cast<double>(i) / rate;
+        const double y = a->processSample(static_cast<float>(0.02 * std::sin(ph)), 0.0f);
+        if (i >= from) sum += y * std::polar(1.0, -ph);
+    }
+    return 20.0 * std::log10(std::abs(sum) / static_cast<double>(to - from));
+}
+
+void testQuietTreble() {
+    for (const double hz : {5000.0, 7000.0}) {
+        const double dB = quietTrebleDb(kRate, hz) - quietTrebleDb(8.0 * kRate, hz);
+        report("quiet treble rate independent", std::abs(dB) < 0.3, fmt("%.0f Hz: %.2f dB", hz, dB));
+    }
+}
+
+// --- 10. output valves with screen resistors --------------------------------------
+void testScreenLoadedPair() {
+    namespace pa = dsp::circuits::poweramps;
+    using T = pa::Tube6L6GC;
+    constexpr double supply = 440.0, rc = 22.8, rs = 470.0, h = 1.0e-3;
+    auto solve = [&](double vg, double base) {
+        const pa::ValveDrive in[2] = {{vg, supply, base, 0.02}, {vg - 5.0, supply, 900.0 - base, 0.02}};
+        const double guess[2] = {430.0, 430.0};
+        pa::ScreenLoadedValve out[2];
+        pa::solveScreenLoadedPair<T>(in, guess, rc, rs, out);
+        return out[0];
+    };
+    double current = 0.0, screen = 0.0, slope = 0.0;
+    for (double vg = -70.0; vg <= 20.0; vg += 3.7) {
+        for (double base = 0.0; base <= 1200.0; base += 33.0) {
+            const auto v = solve(vg, base);
+            double ik, dik, a, da;
+            T::SpaceTable::instance().eval(vg + v.vs / T::kMu, ik, dik);
+            T::anodeFactor(v.va, v.vs, a, da);
+            current = std::max(current, std::abs(v.ia - ik * a));
+            screen = std::max(screen, std::abs(supply - rs * v.ig2 - v.vs));
+            slope = std::max({slope, std::abs((solve(vg + h, base).ia - v.ia) / h - v.dIaE),
+                              std::abs((solve(vg, base + h).ia - v.ia) / h - v.dIaB)});
+        }
+    }
+    report("6L6GC pair solves anode and screen", current < 1.0e-9 && screen < 1.0e-6, fmt("%.1e A, %.1e V", current, screen));
+    report("6L6GC pair slopes", slope < 1.0e-5, fmt("largest error %.1e A/V", slope));
+}
 } // namespace
 
 int main() {
@@ -467,6 +526,8 @@ int main() {
     testOutputPower();
     testFeedback();
     testRateIndependence();
+    testQuietTreble();
+    testScreenLoadedPair();
     std::printf("%s (%d failures)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

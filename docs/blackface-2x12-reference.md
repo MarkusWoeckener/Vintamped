@@ -31,8 +31,10 @@ Tests: `tests/test_blackface_2x12.cpp`.
 
 ## Preamp, reverb, vibrato and phase inverter
 
-One nodal network with 41 nodes and 19 nonlinear ports (discrete-K, Newton per sample); the
-output stage and the speaker current are part of the same solve.
+One nodal network with 41 nodes and 19 nonlinear ports (discrete-K, Newton per time step);
+the output stage with its screen resistors and the speaker current are part of the same solve.
+The time step follows the signal: 1/96000 s where it is smooth, down to a quarter of that at
+switching edges.
 
 | Schematic position | Value | Model | Source |
 |---|---|---|---|

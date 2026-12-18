@@ -20,9 +20,45 @@ namespace dsp::circuits {
  * as zeros: all loads and stores are aligned, so a vector just written can be read back
  * without a store-forwarding stall.
  */
-template <int P>
+namespace chord_detail {
+#if defined(__AVX2__)
+/// One AVX2 register of the matrix precision.
+template <class Real> struct Lanes;
+template <> struct Lanes<double> {
+    static constexpr int kCount = 4;
+    using V = __m256d; using Mask = long long;
+    static V load(const double* p) noexcept { return _mm256_load_pd(p); }
+    static void store(double* p, V v) noexcept { _mm256_store_pd(p, v); }
+    static V set(double v) noexcept { return _mm256_set1_pd(v); }
+    static V mul(V a, V b) noexcept { return _mm256_mul_pd(a, b); }
+    static V fma(V a, V b, V c) noexcept { return _mm256_fmadd_pd(a, b, c); }
+    static V mask(const Mask* p) noexcept { return _mm256_castsi256_pd(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(p))); }
+    static V andNot(V m, V v) noexcept { return _mm256_andnot_pd(m, v); }
+    static V both(V m, V v) noexcept { return _mm256_and_pd(m, v); }
+};
+template <> struct Lanes<float> {
+    static constexpr int kCount = 8;
+    using V = __m256; using Mask = int;
+    static V load(const float* p) noexcept { return _mm256_load_ps(p); }
+    static void store(float* p, V v) noexcept { _mm256_store_ps(p, v); }
+    static V set(float v) noexcept { return _mm256_set1_ps(v); }
+    static V mul(V a, V b) noexcept { return _mm256_mul_ps(a, b); }
+    static V fma(V a, V b, V c) noexcept { return _mm256_fmadd_ps(a, b, c); }
+    static V mask(const Mask* p) noexcept { return _mm256_castsi256_ps(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(p))); }
+    static V andNot(V m, V v) noexcept { return _mm256_andnot_ps(m, v); }
+    static V both(V m, V v) noexcept { return _mm256_and_ps(m, v); }
+};
+#else
+template <class Real> struct Lanes { static constexpr int kCount = 4; };
+#endif
+} // namespace chord_detail
+
+/// Real is the precision of the matrix and its factors only: residual and step stay double, so
+/// float changes the path of the iteration, not the solution it converges to.
+template <int P, class Real = double>
 class ChordNewtonMatrix {
-    static constexpr int M = P + 1, W = (M + 3) / 4 * 4;
+    using L = chord_detail::Lanes<Real>;
+    static constexpr int M = P + 1, G = L::kCount, W = (M + G - 1) / G * G;
 
 public:
     /// Row of the primary voltage: dF = diagonal dx[P] + gA dc[ctrlA] - gB dc[ctrlB].
@@ -33,8 +69,8 @@ public:
     void setGains(const double (&K)[Q][P], const double (&kfb)[Q], const int (&ctrl)[P][2], int ctrlA, int ctrlB) noexcept {
         for (int p = 0; p < P; ++p) {
             const int q0 = ctrl[p][0], q1 = ctrl[p][1] >= 0 ? ctrl[p][1] : q0;
-            for (int k = 0; k < P; ++k) { k0_[k][p] = K[q0][k]; k1_[k][p] = K[q1][k]; }
-            k0_[P][p] = kfb[q0]; k1_[P][p] = kfb[q1];
+            for (int k = 0; k < P; ++k) { k0_[k][p] = Real(K[q0][k]); k1_[k][p] = Real(K[q1][k]); }
+            k0_[P][p] = Real(kfb[q0]); k1_[P][p] = Real(kfb[q1]);
         }
         for (int k = 0; k < P; ++k) { kA_[k] = K[ctrlA][k]; kB_[k] = K[ctrlB][k]; }
         kA_[P] = kfb[ctrlA]; kB_[P] = kfb[ctrlB];
@@ -54,34 +90,34 @@ public:
         }
         for (int p = 0; p < P; ++p) if ((active >> p & 1u) == 0 && F[p] != 0.0) folded |= 1u << p;
 
-        alignas(32) double d0[W] = {}, d1[W] = {}, row[W] = {};
-        for (int p = 0; p < P; ++p) { d0[p] = d[p][0]; d1[p] = d[p][1]; row[p] = F[p]; }
+        alignas(32) Real d0[W] = {}, d1[W] = {}, row[W] = {};
+        for (int p = 0; p < P; ++p) { d0[p] = Real(d[p][0]); d1[p] = Real(d[p][1]); row[p] = Real(F[p]); }
         double rowP = F[P];
         if (folded != 0) {
-            alignas(32) double t0[W] = {}, t1[W] = {};
+            alignas(32) Real t0[W] = {}, t1[W] = {};
             for (int k = 0; k < P; ++k) {
                 if ((folded >> k & 1u) == 0) continue;
-                axpy(t0, k0_[k], F[k], 0, W);
-                axpy(t1, k1_[k], F[k], 0, W);
+                axpy(t0, k0_[k], Real(F[k]), 0, W);
+                axpy(t1, k1_[k], Real(F[k]), 0, W);
                 rowP -= (primary.gA * kA_[k] - primary.gB * kB_[k]) * F[k];
             }
             for (int p = 0; p < P; ++p) row[p] += d0[p] * t0[p] + d1[p] * t1[p];
         }
-        row[P] = rowP;
+        row[P] = Real(rowP);
 
         if (!valid_ || active_ != active) {
             valid_ = false;
             int* idx = idx_;
             int m = 0;
             for (int p = 0; p < M; ++p) if (active >> p & 1u) idx[m++] = p;
-            alignas(32) double a[M][W] = {}, col[W];
+            alignas(32) Real a[M][W] = {}, col[W];
             for (int c = 0; c < m; ++c) {
                 const int k = idx[c];
-                const double s = k < P ? -1.0 : -tA;
+                const Real s = k < P ? Real(-1) : Real(-tA);
                 portColumn(col, k, s, d0, d1);
                 for (int i = 0; i < m - 1; ++i) a[c][i] = col[idx[i]];
-                a[c][m - 1] = -s * (primary.gA * kA_[k] - primary.gB * kB_[k]);
-                a[c][c] += k < P ? 1.0 : primary.diagonal;
+                a[c][m - 1] = Real(-s * (primary.gA * kA_[k] - primary.gB * kB_[k]));
+                a[c][c] += k < P ? Real(1) : Real(primary.diagonal);
             }
             if (!factor(a, m)) return false;
             for (int i = 0; i < m; ++i) source_[i] = idx[order_[i]];
@@ -91,11 +127,11 @@ public:
         }
 
         const int m = m_;
-        alignas(32) double b[W] = {};
+        alignas(32) Real b[W] = {};
         for (int i = 0; i < m; ++i) b[i] = row[source_[i]];
-        for (int c = 0; c < m; ++c) axpy(b, l_[c], -b[c], (c + 1) & ~3, m);
+        for (int c = 0; c < m; ++c) axpy(b, l_[c], -b[c], (c + 1) / G * G, m);
         for (int c = m - 1; c >= 0; --c) {
-            const double x = b[c] * inv_[c];
+            const Real x = b[c] * inv_[c];
             dx[idx_[c]] = x;
             axpy(b, u_[c], -x, 0, c);
         }
@@ -103,76 +139,78 @@ public:
     }
 
 private:
-    /// y += s x over the lane groups that cover [from, to); from is a multiple of 4.
-    static void axpy(double* y, const double* x, double s, int from, int to) noexcept {
+    /// y += s x over the lane groups that cover [from, to); from is a multiple of the lane count.
+    static void axpy(Real* y, const Real* x, Real s, int from, int to) noexcept {
 #if defined(__AVX2__)
-        const __m256d sv = _mm256_set1_pd(s);
-        for (int i = from; i < to; i += 4)
-            _mm256_store_pd(y + i, _mm256_add_pd(_mm256_load_pd(y + i), _mm256_mul_pd(_mm256_load_pd(x + i), sv)));
+        const auto sv = L::set(s);
+        for (int i = from; i < to; i += G) L::store(y + i, L::fma(L::load(x + i), sv, L::load(y + i)));
 #else
-        for (int i = from; i < (to + 3) / 4 * 4; ++i) y[i] += x[i] * s;
+        for (int i = from; i < (to + G - 1) / G * G; ++i) y[i] += x[i] * s;
 #endif
     }
 
     /// col = s (d0 K0[k] + d1 K1[k]) for all ports.
-    void portColumn(double* col, int k, double s, const double* d0, const double* d1) const noexcept {
+    void portColumn(Real* col, int k, Real s, const Real* d0, const Real* d1) const noexcept {
 #if defined(__AVX2__)
-        const __m256d sv = _mm256_set1_pd(s);
-        for (int i = 0; i < W; i += 4)
-            _mm256_store_pd(col + i, _mm256_mul_pd(sv, _mm256_add_pd(_mm256_mul_pd(_mm256_load_pd(d0 + i), _mm256_load_pd(k0_[k] + i)),
-                                                                     _mm256_mul_pd(_mm256_load_pd(d1 + i), _mm256_load_pd(k1_[k] + i)))));
+        const auto sv = L::set(s);
+        for (int i = 0; i < W; i += G)
+            L::store(col + i, L::mul(sv, L::fma(L::load(d0 + i), L::load(k0_[k] + i), L::mul(L::load(d1 + i), L::load(k1_[k] + i)))));
 #else
         for (int i = 0; i < W; ++i) col[i] = s * (d0[i] * k0_[k][i] + d1[i] * k1_[k][i]);
 #endif
     }
 
     /// Splits column ac at the diagonal c: u = entries above it, l = inv * entries below it.
-    static void splitColumn(const double* ac, int c, double inv, double* l, double* u) noexcept {
+    static void splitColumn(const Real* ac, int c, Real inv, Real* l, Real* u) noexcept {
 #if defined(__AVX2__)
         // A window into W zeros followed by W ones masks the rows above / from a given row.
-        struct Masks { alignas(32) long long v[2 * W] = {}; constexpr Masks() noexcept { for (int i = W; i < 2 * W; ++i) v[i] = -1; } };
+        struct Masks { alignas(32) typename L::Mask v[2 * W] = {}; constexpr Masks() noexcept { for (int i = W; i < 2 * W; ++i) v[i] = -1; } };
         static constexpr Masks masks;
-        const __m256d iv = _mm256_set1_pd(inv);
-        for (int i = 0; i < W; i += 4) {
-            const __m256d v = _mm256_load_pd(ac + i);
-            auto from = [&](int r) { return _mm256_castsi256_pd(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(masks.v + W - r + i))); };
-            _mm256_store_pd(u + i, _mm256_andnot_pd(from(c), v));
-            _mm256_store_pd(l + i, _mm256_and_pd(from(c + 1), _mm256_mul_pd(v, iv)));
+        const auto iv = L::set(inv);
+        for (int i = 0; i < W; i += G) {
+            const auto v = L::load(ac + i);
+            auto from = [&](int r) { return L::mask(masks.v + W - r + i); };
+            L::store(u + i, L::andNot(from(c), v));
+            L::store(l + i, L::both(from(c + 1), L::mul(v, iv)));
         }
 #else
-        for (int r = 0; r < W; ++r) { u[r] = r < c ? ac[r] : 0.0; l[r] = r > c ? ac[r] * inv : 0.0; }
+        for (int r = 0; r < W; ++r) { u[r] = r < c ? ac[r] : Real(0); l[r] = r > c ? ac[r] * inv : Real(0); }
 #endif
     }
 
     /// LU with partial pivoting; a[c][r] is row r of column c (zero beyond row m). Fills l_,
     /// u_, inv_ and the row order.
-    bool factor(double (&a)[M][W], int m) noexcept {
+    bool factor(Real (&a)[M][W], int m) noexcept {
         for (int i = 0; i < m; ++i) order_[i] = i;
         for (int c = 0; c < m; ++c) {
-            double* ac = a[c];
+            Real* ac = a[c];
             int p = c;
-            double best = std::abs(ac[c]);
-            for (int r = c + 1; r < m; ++r) { const double v = std::abs(ac[r]); if (v > best) { best = v; p = r; } }
-            if (!(best > 1.0e-300)) return false;
+            Real best = std::abs(ac[c]);
+            // The rows are 1 + (slope x gain): the float factors (a Newton direction only) keep a
+            // diagonal that is not small and save the search.
+            if (sizeof(Real) == sizeof(double) || !(best > Real(0.05)))
+                for (int r = c + 1; r < m; ++r) { const Real v = std::abs(ac[r]); if (v > best) { best = v; p = r; } }
+            if (!(best > Real(1.0e-30))) return false;
             if (p != c) {
                 std::swap(order_[c], order_[p]);
                 for (int k = 0; k < c; ++k) std::swap(l_[k][c], l_[k][p]);
                 for (int k = c; k < m; ++k) std::swap(a[k][c], a[k][p]);
             }
-            const double inv = 1.0 / ac[c];
+            const Real inv = Real(1) / ac[c];
             inv_[c] = inv;
             splitColumn(ac, c, inv, l_[c], u_[c]);
             for (int k = c + 1; k < m; ++k)
-                if (a[k][c] != 0.0) axpy(a[k], l_[c], -a[k][c], (c + 1) & ~3, m);
+                if (a[k][c] != 0.0) axpy(a[k], l_[c], -a[k][c], (c + 1) / G * G, m);
         }
         return true;
     }
 
-    alignas(32) double k0_[M][W] = {};   // [column][port]: gain of the port's first control
-    alignas(32) double k1_[M][W] = {};   // second control
-    alignas(32) double l_[M][W] = {};
-    alignas(32) double u_[M][W] = {};
-    double kA_[M] = {}, kB_[M] = {}, inv_[M] = {};
+    alignas(32) Real k0_[M][W] = {};   // [column][port]: gain of the port's first control
+    alignas(32) Real k1_[M][W] = {};   // second control
+    alignas(32) Real l_[M][W] = {};
+    alignas(32) Real u_[M][W] = {};
+    double kA_[M] = {}, kB_[M] = {};
+    Real inv_[M] = {};
     int idx_[M] = {}, m_ = 0;   // active unknowns
     unsigned active_ = 0;       // the same as bits
     int order_[M] = {}, source_[M] = {};   // row order of the pivoting: active row, port
