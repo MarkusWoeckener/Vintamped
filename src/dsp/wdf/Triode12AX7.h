@@ -572,7 +572,8 @@ public:
                 const double f = p + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
                 if (f < 0.0) lo = p; else hi = p;
                 double pn = p - f / (1.0 + (Ra + Rk) * gp);
-                if (!(pn > lo && pn < hi)) pn = 0.5 * (lo + hi);
+                // The bound itself is the solution of a cut-off plate (Ia = 0).
+                if (!(pn > lo && pn <= hi)) pn = 0.5 * (lo + hi);
                 const double dp = pn - p;
                 p = pn;
                 if (std::abs(dp) <= 1.0e-12 * std::max(1.0, std::abs(p)) || hi - lo <= 1.0e-12 * std::max(1.0, std::abs(p))) break;

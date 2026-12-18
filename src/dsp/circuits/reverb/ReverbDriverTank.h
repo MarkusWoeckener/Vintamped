@@ -29,9 +29,9 @@ public:
         const double dt = 1.0 / rate_;
         constexpr double Lm = 25.0;
         constexpr double N2 = kTurns * kTurns;
-        gm_ = dt / (2.0 * Lm);
+        gm_ = dt / (1.5 * Lm);
         coilR_ = N2 * kCoilR;
-        coilZL_ = 2.0 * N2 * kCoilL / dt;
+        coilZL_ = 1.5 * N2 * kCoilL / dt;
         coilG_ = 1.0 / (coilR_ + coilZL_);
         rAc_ = 1.0 / (gm_ + coilG_);
         rTh_ = kRdc + rAc_;
@@ -49,8 +49,8 @@ public:
         vb_ = vb;
         driver_.setSupplyVoltage(static_cast<float>(vb_));
         driver_.reset();
-        im_ = hm_ = driver_.getDCAnodeCurrent();
-        coilI_ = coilJ_ = 0.0;
+        im_ = im1_ = hm_ = driver_.getDCAnodeCurrent();
+        coilI_ = coilI1_ = coilJ_ = 0.0;
         updateSource();
         tank_.reset();
         s1_ = s2_ = i1_ = i2_ = 0.0; accum_ = 0.0; count_ = 0;
@@ -88,11 +88,13 @@ public:
         const float vp = driver_.getPlateVoltage();
         const float ia = driver_.getAnodeCurrent();
         const double vL = (vb_ - kRdc * ia) - vp;
-        im_ = gm_ * vL + hm_;
-        hm_ = im_ + gm_ * vL;
-        coilI_ = coilG_ * vL + coilJ_;
-        const double coilVL = vL - coilR_ * coilI_;
-        coilJ_ = coilG_ * (coilZL_ * coilI_ + coilVL);
+        // BDF2: v = L fs (1.5 i - 2 i[n-1] + 0.5 i[n-2]); no ringing at the sample rate when the
+        // driver cuts off, unlike the trapezoidal rule.
+        const double im = gm_ * vL + hm_, coil = coilG_ * vL + coilJ_;
+        im1_ = im_; im_ = im;
+        coilI1_ = coilI_; coilI_ = coil;
+        hm_ = (4.0 * im_ - im1_) / 3.0;
+        coilJ_ = coilG_ * coilZL_ * (4.0 * coilI_ - coilI1_) / 3.0;
         updateSource();
         // TR3 secondary current into the tank input coil, anti-aliased and decimated.
         const double i = coilI_ * kTurns;
@@ -127,7 +129,7 @@ private:
     wdf::TriodeStage driver_{22800.0f, 2200.0f, 25.0e-6f, 1000000.0f, 400.0f, 100.0e-9f, 22800.0f,
                              wdf::make12AT7ParallelParams(), 1500.0f};
     double gm_ = 0.0, coilR_ = 0.0, coilZL_ = 0.0, coilG_ = 0.0, rAc_ = 22700.0, rTh_ = 24200.0;
-    double im_ = 0.0, hm_ = 0.0, coilI_ = 0.0, coilJ_ = 0.0;
+    double im_ = 0.0, im1_ = 0.0, hm_ = 0.0, coilI_ = 0.0, coilI1_ = 0.0, coilJ_ = 0.0;
     SpringTank4AB3C1B tank_;
     int decimation_ = 1, count_ = 0;
     double b0_ = 1.0, a1_ = 0.0, a2_ = 0.0, s1_ = 0.0, s2_ = 0.0, i1_ = 0.0, i2_ = 0.0, accum_ = 0.0, out_ = 0.0;
