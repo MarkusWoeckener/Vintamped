@@ -57,7 +57,8 @@ struct Tube6L6GC {
      */
     class SpaceTable {
     public:
-        static constexpr double kLo = -40.0, kHi = 90.0, kInvStep = 32.0;
+        // Reaches down to E = -40 s: overdriven grids swing far below cutoff.
+        static constexpr double kLo = -210.0, kHi = 90.0, kInvStep = 32.0;
         static constexpr int kN = static_cast<int>((kHi - kLo) * kInvStep) + 1;
         static const SpaceTable& instance() noexcept { static const SpaceTable t; return t; }
         void eval(double e, double& ik, double& dik) const noexcept {

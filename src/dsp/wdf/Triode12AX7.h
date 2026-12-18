@@ -483,7 +483,10 @@ public:
      * about 1e-9 A in Ig, which is the outer solve's step tolerance, so the outer solve
      * chattered on it instead of converging.
      */
-    inline void gridCurrentDouble(double vin, double& ig, double& dig) noexcept {
+    inline void gridCurrentDouble(double vin, double& ig, double& dig, bool solveState = false) noexcept {
+        // Vgk = (vin - ak) - Rk (Ia + Ig) <= vin - ak: no grid current up to there, nothing to solve
+        // unless the caller needs the operating point itself.
+        if (!solveState && vin <= cathodeAdaptor_.reflected()) { ig = dig = 0.0; return; }
         const double ap = (Rdc_val_ > 0.0f) ? double(ap_) : double(Vb_);
         const double Ra = Ra_val_;
         const double ak = cathodeAdaptor_.reflected();
@@ -533,7 +536,7 @@ public:
      */
     inline void commitGridVoltageDouble(double vin) noexcept {
         double ig = 0.0, dig = 0.0;
-        gridCurrentDouble(vin, ig, dig);
+        gridCurrentDouble(vin, ig, dig, true);
         const double ia = lut_.lookupIaDouble(gcVgk_, gcVpk_);
         const double vk = cathodeAdaptor_.reflected() + double(cathodeAdaptor_.getR()) * (ia + ig);
         OperatingPoint op;
@@ -572,7 +575,8 @@ public:
                 const double f = p + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
                 if (f < 0.0) lo = p; else hi = p;
                 double pn = p - f / (1.0 + (Ra + Rk) * gp);
-                if (!(pn > lo && pn < hi)) pn = 0.5 * (lo + hi);
+                // The bound itself is the solution of a cut-off plate (Ia = 0).
+                if (!(pn > lo && pn <= hi)) pn = 0.5 * (lo + hi);
                 const double dp = pn - p;
                 p = pn;
                 if (std::abs(dp) <= 1.0e-12 * std::max(1.0, std::abs(p)) || hi - lo <= 1.0e-12 * std::max(1.0, std::abs(p))) break;
