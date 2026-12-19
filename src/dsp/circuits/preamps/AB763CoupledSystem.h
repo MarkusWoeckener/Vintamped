@@ -36,7 +36,7 @@ namespace dsp::circuits::preamps {
  *  - V3 Reverb Driver grid (Send port) fully coupled with non-linear grid conduction and 1M grid leak.
  *  - Known outer model boundaries: external termination at PI grid (Cpi/Rpi) and spring tank transducer recovery coil.
  *  - AC-formulation around exact DC equilibrium prevents numerical cancellation.
- *  - Newton-Raphson solver capped at 8 iterations; typically converges in 2-4 iterations for small signals and up to 6-8 iterations under heavy grid conduction. Zero-heap in audio path, noexcept.
+ *  - Newton-Raphson solver that runs until it has converged (plateStep() keeps it from cycling at the plate cut-off kink): 2-4 iterations for small signals, up to about 15 with V2b driven into saturation. Samples that still miss the tolerance are counted (getFailures()). Zero-heap in audio path, noexcept.
  */
 class AB763CoupledSystem {
 public:
@@ -222,6 +222,24 @@ public:
         updateDefaultDriverTheveninSource();
     }
 
+    /**
+     * Newton step of a plate-cathode voltage. Below 0 V a triode carries no current and has no
+     * slope, right above it the current rises steeply: a plain step from either side jumps across
+     * the solution, and with a fixed step limit the iteration cycles between cut-off and a far-off
+     * plate voltage. So a plate leaves cut-off at @p entry (a quarter of it at each further
+     * visit) and comes down to the kink by a factor of four per step at most.
+     */
+    [[nodiscard]] static double plateStep(double from, double to, double& entry) noexcept {
+        if (from <= 0.0) {
+            if (to <= entry) return to;
+            const double start = entry;
+            entry *= 0.25;
+            return start;
+        }
+        if (from > 1.0e-3 && to < 0.25 * from) return 0.25 * from;
+        return std::min(to, from + 25.0);
+    }
+
     struct OutputSample {
         float vPI;      // Signal feeding Phase Inverter (Volts)
         float vSend;    // Signal feeding Reverb Driver V3 grid (Volts)
@@ -289,8 +307,9 @@ public:
         // Cathode currents at the last evaluated point; reused below when the
         // loop stops on the residual test (the state did not move after it).
         double evalIkA = 0.0, evalIkE = 0.0;
-        bool evaluatedAtFinal = false;
-        for (int iter = 0; iter < 8; ++iter) {
+        bool evaluatedAtFinal = false, converged = false;
+        double entry[4] = {1.0, 1.0, 1.0, 1.0};   // see plateStep()
+        for (int iter = 0; iter < kMaxIterations; ++iter) {
             ++lastIterations_;
             const double dVp1 = Vp1 - vp0_;
             const double dVp2 = Vp2 - vp0_;
@@ -361,14 +380,12 @@ public:
 
             const double F[9] = { F0, F1, F2, F3, F4, F5, F6, F7, F8 };
 
-            // Residual floor: the V3 driver operating point is solved in float
-            // precision, which leaves ~1e-10 A of noise on F8. Once every KCL
-            // residual is below 1 nA (0.1 mV across a 100k plate resistor) a
-            // further step only chases that noise.
+            // Residual floor: every KCL residual below 1 nA (0.1 mV across a
+            // 100k plate resistor).
             if (iter > 0) {
                 double maxF = 0.0;
                 for (double r : F) maxF = std::max(maxF, std::abs(r));
-                if (maxF < 1.0e-9) { evalIkA = IkA_tot; evalIkE = IkE_tot; evaluatedAtFinal = true; break; }
+                if (maxF < 1.0e-9) { evalIkA = IkA_tot; evalIkE = IkE_tot; evaluatedAtFinal = converged = true; break; }
             }
 
             // Jacobian J[9][9]:
@@ -444,23 +461,25 @@ public:
             }
             }
 
-            Vp1 += std::clamp(dX[0], -25.0, 25.0);
-            VkA += std::clamp(dX[1], -5.0,  5.0);
-            Vp2 += std::clamp(dX[2], -25.0, 25.0);
-            Vpa += std::clamp(dX[3], -25.0, 25.0);
-            Vt  += std::clamp(dX[4], -25.0, 25.0);
-            Vg  += std::clamp(dX[5], -5.0,  5.0);
-            VkE += std::clamp(dX[6], -5.0,  5.0);
-            Vpb += std::clamp(dX[7], -25.0, 25.0);
-            Vs  += std::clamp(dX[8], -25.0, 25.0);
+            const double pk1 = Vp1 - VkA, pk2 = Vp2 - VkA, pka = Vpa - VkE, pkb = Vpb - VkE;
+            VkA += std::clamp(dX[1], -5.0, 5.0);
+            VkE += std::clamp(dX[6], -5.0, 5.0);
+            Vt  += dX[4];
+            Vg  += std::clamp(dX[5], -50.0, 50.0);
+            Vs  += dX[8];
+            Vp1 = VkA + plateStep(pk1, Vp1 + dX[0] - VkA, entry[0]);
+            Vp2 = VkA + plateStep(pk2, Vp2 + dX[2] - VkA, entry[1]);
+            Vpa = VkE + plateStep(pka, Vpa + dX[3] - VkE, entry[2]);
+            Vpb = VkE + plateStep(pkb, Vpb + dX[7] - VkE, entry[3]);
 
             // An unclamped Newton step below 0.3 mV leaves a residual of order
             // f''*dX^2 (< 2e-10 A even with grid conduction, f'' = 2e-3 A/V^2),
             // below the 1 nA floor above: accept without another evaluation.
             double stepMax = 0.0;
             for (double v : dX) stepMax = std::max(stepMax, std::abs(v));
-            if (stepMax < 3.0e-4) break;
+            if (stepMax < 3.0e-4) { converged = true; break; }
         }
+        if (!converged) ++failures_;
 
         // Driver operating point at the final Vs, always solved to the end: an unfinished one puts
         // the cathode far below ground, and the driver then draws amperes from node B.
@@ -657,6 +676,8 @@ public:
     }
     [[nodiscard]] double getVz() const noexcept { return vz_; }
     [[nodiscard]] int getLastIterations() const noexcept { return lastIterations_; }
+    /** Samples whose Newton solve missed its tolerance since construction. */
+    [[nodiscard]] unsigned getFailures() const noexcept { return failures_; }
     [[nodiscard]] double getDefaultDriverSupplyCurrent() const noexcept { return defaultDriverStage_.getAnodeCurrent(); }
 
     [[nodiscard]] double getDCPlateVoltage() const noexcept { return vp0_; }
@@ -893,6 +914,8 @@ private:
     static double gridCurrent(double vgk) noexcept { return vgk > 0.0 ? vgk * vgk / 1000.0 : 0.0; }
     static double gridConductance(double vgk) noexcept { return vgk > 0.0 ? 2.0 * vgk / 1000.0 : 0.0; }
 
+    static constexpr int kMaxIterations = 60;
+    unsigned failures_ = 0;
     double sampleRate_ = 48000.0;
     double dt_ = 1.0 / 48000.0;
     double Vd_ = 270.0;
