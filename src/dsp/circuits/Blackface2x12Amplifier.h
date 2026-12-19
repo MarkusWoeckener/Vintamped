@@ -6,6 +6,7 @@
 #include "dsp/circuits/poweramps/PushPullValves.h"
 #include "dsp/circuits/poweramps/PhaseInverterAB763.h"
 #include "dsp/circuits/poweramps/Tube6L6GC.h"
+#include "dsp/circuits/poweramps/VoiceCoil.h"
 #include "dsp/circuits/preamps/AB763Tremolo.h"
 #include "dsp/circuits/reverb/ReverbDriverTank.h"
 #include "dsp/wdf/DataSheet12AX7Table.h"
@@ -93,26 +94,7 @@ public:
     static constexpr double kPrimarySolveStep = 60.0;             // V: larger steps solve the primary alone
     static constexpr double kMaxControlStep = 20.0;               // V per Newton step
 
-    /// Voice coil: an inductance with eddy currents in the pole piece, whose impedance rises far
-    /// slower with frequency than an ideal Le (published C12N curve: 22 ohm at 5 kHz, 49 ohm at
-    /// 20 kHz; Re + 0.9 mH gives 29 and 113 ohm). L0 in series with three R || L sections, fitted
-    /// to the curve from 400 Hz up (docs/reference-data/deluxe-cabinet). The values belong to one
-    /// 8 ohm C12N with kLe at 1 kHz and scale with the driver's Le.
-    struct VoiceCoil {
-        static constexpr int kSections = 3;
-        static constexpr double kLe = 0.9e-3, kL0 = 0.069e-3;
-        static constexpr double kR[kSections] = {6.68, 26.1, 133.9}, kL[kSections] = {1.17e-3, 0.303e-3, 0.122e-3};
-        static double impedance(double re, double le, double hz) noexcept {
-            const double w = 2.0 * 3.141592653589793 * hz, s = le / kLe;
-            double r = re, x = w * s * kL0;
-            for (int m = 0; m < kSections; ++m) {
-                const double xl = w * kL[m], d = kR[m] * kR[m] + xl * xl;
-                r += s * kR[m] * xl * xl / d;
-                x += s * kR[m] * kR[m] * xl / d;
-            }
-            return std::sqrt(r * r + x * x);
-        }
-    };
+    using VoiceCoil = poweramps::VoiceCoil;
 
     static double coreKneeFluxLinkage() noexcept {
         static const double knee = poweramps::OutputTransformerFluxCore::kneeFromRating(

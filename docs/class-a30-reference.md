@@ -184,8 +184,10 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   Sensitivity: this is the unsourced value that matters most. 25k
   lowers the output peak by about 4 % (null -29 dB), 100k raises it by about 2 %
   (null -35 dB), and it sets the damping of the speaker.
-- Voice-coil load in the output solve: Re/Le of the selected cabinet (backward
-  Euler companion), in series with the speaker back-EMF. The source impedance
+- Voice-coil load in the output solve: Re and Le of the selected cabinet, Le with
+  eddy-current loss (`VoiceCoil.h`: shape of the published Jensen C12N impedance scaled to the
+  driver's Le, the same assumption as in the simulated cabinets; no impedance curve of the
+  Celestion Blue is published), backward Euler, in series with the speaker back-EMF. The source impedance
   at the 8 R tap is about 47 R (valves ~88 R in parallel with the 100 R core
   loss), so 88 % of the back-EMF appears at the terminals.
 - EL84 control-grid current uses the project's generic square law. Mullard 454-1..4, Philips EL84 (1955/57) and Tesla EL84

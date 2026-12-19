@@ -69,7 +69,8 @@ its own fixed Re/Le voice coil and receives, in addition to Bl(x) v, the flux-mo
 drop across the coil's resistance rise and the inductance difference (Le(x) - Le0) di/dt. The cabinet IR belongs to the linear driver, so it is
 driven with the linear-equivalent voltage: the terminal voltage at which the linear driver would
 make the same cone motion as the nonlinear one (equal to the terminal voltage at small signal and
-rest temperature). The frequency dependence of Le is not part of the load.
+rest temperature). The frequency dependence of Le
+is part of the voice coil in the Blackface 2x12 and the Class-A 30 (`poweramps/VoiceCoil.h`).
 
 ## Level
 

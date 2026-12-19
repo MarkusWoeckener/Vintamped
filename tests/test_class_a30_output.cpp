@@ -713,6 +713,30 @@ void testRatedOutput() {
 }
 
 // ---------------------------------------------------------------------------
+// 4b. The stage must see the voice coil with its eddy-current loss (VoiceCoil)
+// ---------------------------------------------------------------------------
+void testVoiceCoilLoad() {
+    std::cout << "\n--- Voice coil as load of the output stage ---\n";
+    using dsp::circuits::poweramps::VoiceCoil;
+    constexpr double rate = 192000.0, re = 3.2, le = 0.325e-3;   // two Celestion Blue in parallel
+    for (const double hz : {1000.0, 5000.0, 10000.0}) {
+        auto pa = std::make_unique<PowerampEL84>();
+        pa->prepare(rate);
+        pa->setSpeakerLoad(re, le);
+        pa->reset();
+        std::complex<double> u = 0.0, i = 0.0;
+        const int from = static_cast<int>(rate * 0.1), to = static_cast<int>(rate * 0.2);
+        for (int k = 0; k < to; ++k) {
+            const double ph = 2.0 * std::numbers::pi * hz * k / rate;
+            const double y = pa->processSample(static_cast<float>(0.5 * std::sin(ph)));
+            if (k >= from) { u += y * std::polar(1.0, -ph); i += pa->getLoadCurrent() * std::polar(1.0, -ph); }
+        }
+        const double z = std::abs(u / i), want = VoiceCoil::impedance(re, le, hz);
+        report("Load impedance of the stage within 2 %", std::abs(z / want - 1.0) < 0.02, fmt(z) + " ohm (" + fmt(want) + ") at " + fmt(hz, 0) + " Hz");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // 5. Solver robustness on hard edges (square drive, both input modes, 4x of 48/96 kHz)
 // ---------------------------------------------------------------------------
 void testHardEdges() {
@@ -785,6 +809,7 @@ int main() {
     testQuiescent();
     testPhaseInverterResponse();
     testRatedOutput();
+    testVoiceCoilLoad();
     testHardEdges();
     test12AU7Law();
     testChannelQuiescent();

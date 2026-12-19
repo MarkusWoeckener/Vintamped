@@ -3,6 +3,7 @@
 #include "ClassA30PhaseInverter.h"
 #include "ClassA30PowerSupply.h"
 #include "EL84DataSheet.h"
+#include "VoiceCoil.h"
 
 #include <algorithm>
 #include <cmath>
@@ -24,8 +25,8 @@ namespace dsp::circuits::poweramps {
  *  - HT supply: ClassA30PowerSupply (GZ34, 16 uF, choke, 16 uF, 22k/8u, 22k/8u, 10k/32u).
  *    Sag, bias shift and rail ripple are produced by these parts; there is no
  *    sag envelope.
- *  - Speaker load: the voice coil Re/Le of the selected cabinet in series with the
- *    speaker back-EMF, solved together with the valves.
+ *  - Speaker load: the voice coil of the selected cabinet (Re, Le with eddy-current loss,
+ *    see VoiceCoil) in series with the speaker back-EMF, solved together with the valves.
  *
  * Inputs: in "Top Boost" mode (AC30 preamp linked) vIn is the AC voltage at the
  * V2b cathode follower and the Top Boost network belongs to this solve. In
@@ -86,7 +87,7 @@ public:
         }
         pi_.resetToOperatingPoint(vPi, vk);
         vk_ = vk; vkCap_ = vk; ikCap_ = 0.0;
-        vs_ = 0.0; iLoad_ = 0.0; vLoadL_ = 0.0; iShunt_ = 0.0;
+        vs_ = 0.0; coil_.reset(); vLoadL_ = 0.0; iShunt_ = 0.0;
         rails_ = supply_.getRails();
         loads_ = loads;
         supply_.prepare(sampleRate_ / supplyDiv_);
@@ -129,7 +130,7 @@ public:
     [[nodiscard]] const ClassA30PowerSupply& getSupply() const noexcept { return supply_; }
     [[nodiscard]] double getPlateCurrent() const noexcept { return plateCurrent_; }
     [[nodiscard]] double getScreenCurrent() const noexcept { return screenCurrent_; }
-    [[nodiscard]] double getLoadCurrent() const noexcept { return iLoad_; }
+    [[nodiscard]] double getLoadCurrent() const noexcept { return coil_.current(); }
     [[nodiscard]] int getLastOutputIterations() const noexcept { return outputIterations_; }
     [[nodiscard]] double getPlateVoltage(int side) const noexcept { return side == 0 ? va1_ : va2_; }
     [[nodiscard]] double getScreenVoltage(int side) const noexcept { return side == 0 ? s1_ : s2_; }
@@ -209,16 +210,12 @@ private:
 
     void solveOutput(const ClassA30PhaseInverter::Output& o, double vct, double vScreen, double emf) noexcept {
         const double T = 1.0 / sampleRate_;
-        // series Re-Le load with back-EMF: i = gq*(vs - emf) + hq.
+        // voice coil (Re, lossy Le) with back-EMF: i = gq*(vs - emf) + hq.
         // Backward Euler: the pentodes are current sources, and a trapezoidal inductor
         // fed by a switching current source rings at Nyquist (anode swings of kV).
         // BE damps that; its in-band impedance error is < 1.5 % at 10 kHz, 192 kHz.
         double gq, hq;
-        if (le_ > 0.0) {
-            const double h = T / le_;
-            gq = h / (1.0 + h * re_);
-            hq = iLoad_ / (1.0 + h * re_);
-        } else { gq = 1.0 / re_; hq = 0.0; }
+        coil_.prepareStep(re_, le_, T, gq, hq);
         const double gC = 2.0 * kCk * sampleRate_;
         const double Jk = gC * vkCap_ + ikCap_;
         // primary shunt capacitance, referred to the secondary (trapezoidal)
@@ -283,7 +280,7 @@ private:
         const double iL = gq * (vs - emf) + hq;
         iShunt_ = gSh * vs - jSh;
         vLoadL_ = vs - emf - re_ * iL;
-        iLoad_ = iL;
+        coil_.commit(iL);
         ikCap_ = gC * (vk - vkCap_) - ikCap_;
         vkCap_ = vk;
         vs_ = vs; vk_ = vk; s1_ = s1; s2_ = s2; va1_ = va1; va2_ = va2;
@@ -325,7 +322,8 @@ private:
 
     double vs_ = 0.0, vk_ = 10.0, s1_ = 320.0, s2_ = 320.0, va1_ = 330.0, va2_ = 330.0;
     double vkCap_ = 10.0, ikCap_ = 0.0;
-    double iLoad_ = 0.0, vLoadL_ = 0.0;
+    VoiceCoilLoad coil_;
+    double vLoadL_ = 0.0;
     int outputIterations_ = 0;
     double shuntC_ = kPrimaryCaa * (kZaa / kTap), iShunt_ = 0.0;
     double plateCurrent_ = 0.0, screenCurrent_ = 0.0;
