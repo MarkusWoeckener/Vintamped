@@ -57,8 +57,8 @@ namespace dsp::circuits {
  * 470 screen resistor (the parallel valves are identical, so one valve law per side carries
  * twice the current), cathodes grounded, output transformer 125A29A with the data of its
  * Hammond drop-in 1750W (2000 CT : 4 ohm, 100 W, DCR 22.8 / 0.41, Lp 2.5 H, leakage 1.31 mH,
- * flux-core saturation), speaker voice coils Re/Le solved here, motional back-EMF from the
- * plugin's speaker model.
+ * flux-core saturation), speaker voice coils solved here as a lossy inductance
+ * (VoiceCoil: the published C12N impedance), motional back-EMF from the plugin's speaker model.
  *
  * The network's port currents, the anode-to-anode primary voltage and the speaker current
  * are ONE Newton solve: the 820 R feedback into the phase-inverter tail has no unit delay, nor
@@ -92,6 +92,27 @@ public:
     static constexpr double kMaxPrimaryStep = 400.0;               // V per Newton step
     static constexpr double kPrimarySolveStep = 60.0;             // V: larger steps solve the primary alone
     static constexpr double kMaxControlStep = 20.0;               // V per Newton step
+
+    /// Voice coil: an inductance with eddy currents in the pole piece, whose impedance rises far
+    /// slower with frequency than an ideal Le (published C12N curve: 22 ohm at 5 kHz, 49 ohm at
+    /// 20 kHz; Re + 0.9 mH gives 29 and 113 ohm). L0 in series with three R || L sections, fitted
+    /// to the curve from 400 Hz up (docs/reference-data/deluxe-cabinet). The values belong to one
+    /// 8 ohm C12N with kLe at 1 kHz and scale with the driver's Le.
+    struct VoiceCoil {
+        static constexpr int kSections = 3;
+        static constexpr double kLe = 0.9e-3, kL0 = 0.069e-3;
+        static constexpr double kR[kSections] = {6.68, 26.1, 133.9}, kL[kSections] = {1.17e-3, 0.303e-3, 0.122e-3};
+        static double impedance(double re, double le, double hz) noexcept {
+            const double w = 2.0 * 3.141592653589793 * hz, s = le / kLe;
+            double r = re, x = w * s * kL0;
+            for (int m = 0; m < kSections; ++m) {
+                const double xl = w * kL[m], d = kR[m] * kR[m] + xl * xl;
+                r += s * kR[m] * xl * xl / d;
+                x += s * kR[m] * kR[m] * xl / d;
+            }
+            return std::sqrt(r * r + x * x);
+        }
+    };
 
     static double coreKneeFluxLinkage() noexcept {
         static const double knee = poweramps::OutputTransformerFluxCore::kneeFromRating(
@@ -293,9 +314,9 @@ private:
         double fs = 0.0, a0 = 1.5;
         bool valid = false;
     };
-    /// One solved time: capacitor voltages, flux, primary voltage, speaker current, speaker
-    /// voltage, port currents, controls.
-    enum { YLam = NC, YVaa, YIs, YSec, YPort = NC + 4, YCtrl = YPort + 20, YCount = YCtrl + Q };
+    /// One solved time: capacitor voltages, flux, primary voltage, speaker current, currents of
+    /// the voice-coil sections, speaker voltage, port currents, controls.
+    enum { YLam = NC, YVaa, YIs, YCoil, YSec = YCoil + VoiceCoil::kSections, YPort = NC + 8, YCtrl = YPort + 20, YCount = YCtrl + Q };
     struct State { alignas(32) double y[YCount] = {}; double t = 0.0; };
 
     /// One 6L6GC behind its share of the primary copper (two valves per half: va = vBase -
@@ -514,11 +535,21 @@ private:
         const double gCore = 1.0 / kCoreLoss;
         const double lks = kLeakagePrimary / (n_ * n_);
         const double hIs = fs * past[YIs];
-        const double zl = kSecondaryDCR + re_ + (lks + le_) * net.a0 * fs, hl = (lks + le_) * hIs;
+        // Voice coil: u = zc is - hc. Each section: i_L = gain is + hist, u = R (is - i_L).
+        const double coilSize = le_ / VoiceCoil::kLe, l0 = VoiceCoil::kL0 * coilSize;
+        double zc = l0 * net.a0 * fs, hc = l0 * hIs, coilGain[VoiceCoil::kSections], coilHist[VoiceCoil::kSections];
+        for (int m = 0; m < VoiceCoil::kSections; ++m) {
+            const double xl = VoiceCoil::kL[m] * fs, d = 1.0 / (VoiceCoil::kR[m] + xl * net.a0);
+            coilGain[m] = VoiceCoil::kR[m] * d;
+            coilHist[m] = xl * past[YCoil + m] * d;
+            zc += coilSize * VoiceCoil::kR[m] * xl * net.a0 * d;
+            hc += coilSize * VoiceCoil::kR[m] * coilHist[m];
+        }
+        const double zl = kSecondaryDCR + re_ + lks * net.a0 * fs + zc, hl = lks * hIs + hc;
         // Secondary loop: vaa / n - zl is + hl - emf = 0  ->  is = sA vaa + sB
         const double sA = 1.0 / (n_ * zl), sB = (hl - emf) / zl;
         // Speaker terminal (feedback source): vsec = zsp is + hsp = tA vaa + tB
-        const double zsp = re_ + le_ * net.a0 * fs, hsp = -le_ * hIs + emf;
+        const double zsp = re_ + zc, hsp = emf - hc;
         const double tA = zsp * sA, tB = zsp * sB + hsp;
 
         std::array<double, N> v0{};
@@ -719,6 +750,7 @@ private:
 #endif
         for (int k = 0; k < NC; ++k) out.y[k] = (capA_[k] >= 0 ? vp[capA_[k]] : 0.0) - (capB_[k] >= 0 ? vp[capB_[k]] : 0.0);
         out.y[YLam] = hL + vaa / gL; out.y[YVaa] = vaa; out.y[YIs] = is; out.y[YSec] = vsec;
+        for (int m = 0; m < VoiceCoil::kSections; ++m) out.y[YCoil + m] = coilGain[m] * is + coilHist[m];
         for (int p = 0; p < P; ++p) out.y[YPort + p] = x[p];
         for (int q = 0; q < Q; ++q) out.y[YCtrl + q] = c[q];
         for (int r = 0; r < N; ++r) vNew_[r] = vp[r];

@@ -513,6 +513,37 @@ void testScreenLoadedPair() {
     report("6L6GC pair solves anode and screen", current < 1.0e-9 && screen < 1.0e-6, fmt("%.1e A, %.1e V", current, screen));
     report("6L6GC pair slopes", slope < 1.0e-5, fmt("largest error %.1e A/V", slope));
 }
+
+// --- 11. voice coil ---------------------------------------------------------------
+// Published free-air impedance of the C12N (docs/reference-data/deluxe-cabinet), from 2 kHz up,
+// where the motional part no longer matters.
+void testVoiceCoilImpedance() {
+    constexpr double curve[][2] = {{3000.0, 17.4}, {5000.0, 22.0}, {8000.0, 28.7}, {12000.0, 36.5}, {16000.0, 43.3}, {20000.0, 48.7}};
+    double worst = 0.0;
+    for (const auto& p : curve) worst = std::max(worst, relErr(Amp::VoiceCoil::impedance(6.05, 0.9e-3, p[0]), p[1]));
+    report("voice coil follows the published C12N impedance", worst < 0.03, fmt("largest deviation %.1f %%", 100.0 * worst));
+}
+
+// The solved stage must show that impedance: speaker terminal voltage over current at a tone.
+void testVoiceCoilInStage() {
+    constexpr double re = 3.025, le = 0.45e-3;
+    for (const double hz : {1000.0, 6000.0}) {
+        auto a = makeAmp();
+        a->setSpeakerLoad(re, le);
+        a->setInputChannel(0);
+        a->setVibratoVolume(0.3);
+        a->setReverbPedal(false);
+        const int from = static_cast<int>(kRate * 0.1), to = static_cast<int>(kRate * 0.2);
+        std::complex<double> u = 0.0, i = 0.0;
+        for (int k = 0; k < to; ++k) {
+            const double ph = 2.0 * std::numbers::pi * hz * k / kRate;
+            (void)a->processSample(static_cast<float>(0.02 * std::sin(ph)), 0.0f);
+            if (k >= from) { u += a->getSecondary() * std::polar(1.0, -ph); i += a->getSpeakerCurrent() * std::polar(1.0, -ph); }
+        }
+        const double z = std::abs(u / i), want = Amp::VoiceCoil::impedance(re, le, hz);
+        report("speaker load of the output stage", relErr(z, want) < 0.01, fmt("%.2f ohm (%.2f)", z, want) + fmt(" at %.0f Hz", hz));
+    }
+}
 } // namespace
 
 int main() {
@@ -528,6 +559,8 @@ int main() {
     testRateIndependence();
     testQuietTreble();
     testScreenLoadedPair();
+    testVoiceCoilImpedance();
+    testVoiceCoilInStage();
     std::printf("%s (%d failures)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

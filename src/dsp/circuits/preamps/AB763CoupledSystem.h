@@ -142,9 +142,9 @@ public:
         constexpr double Lm = 25.0;
         constexpr double N2 = kTR4Turns * kTR4Turns;
         default_R_dc_ = 1500.0;
-        default_gm_ = dt / (2.0 * Lm);
+        default_gm_ = dt / (1.5 * Lm);
         coilR_ = N2 * kCoilR;
-        coilZL_ = 2.0 * N2 * kCoilL / dt;
+        coilZL_ = 1.5 * N2 * kCoilL / dt;
         coilG_ = 1.0 / (coilR_ + coilZL_);
         default_G_ac_ = default_gm_ + coilG_;
         default_R_ac_ = 1.0 / default_G_ac_;
@@ -216,9 +216,9 @@ public:
         defaultDriverStage_.reset();
 
         const float ia0 = defaultDriverStage_.getDCAnodeCurrent();
-        default_im_ = ia0;
+        default_im_ = default_im1_ = ia0;
         default_Ihist_m_ = ia0;
-        coilI_ = 0.0; coilVL_ = 0.0; coilJ_ = 0.0;
+        coilI_ = coilI1_ = coilJ_ = 0.0;
         updateDefaultDriverTheveninSource();
     }
 
@@ -339,9 +339,7 @@ public:
             // slope are exactly zero, and the operating-point solve is skipped.
             double Ig3 = 0.0, dIg3 = 0.0;
             if (Vs > static_cast<double>(driverStage.getCathodeVoltage()) - 1.0) {
-                const auto op3 = driverStage.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
-                Ig3 = op3.Ig;
-                dIg3 = op3.dIg_dVs;
+                driverStage.gridCurrentDouble(Vs, Ig3, dIg3);
             }
 
             const double IkA_tot = Ia1 + Ig1 + Ia2 + Ig2;
@@ -464,9 +462,9 @@ public:
             if (stepMax < 3.0e-4) break;
         }
 
-        // Re-evaluate driver operating point at final converged Vs to eliminate residual Newton delta
-        const auto op3_final = driverStage.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
-        driverStage.commitOperatingPoint(op3_final, static_cast<float>(Vs), 0.0f);
+        // Driver operating point at the final Vs, always solved to the end: an unfinished one puts
+        // the cathode far below ground, and the driver then draws amperes from node B.
+        driverStage.commitGridVoltageDouble(Vs);
 
         // Final AC states:
         const double dVp1 = Vp1 - vp0_;
@@ -565,12 +563,13 @@ public:
         const float vp = defaultDriverStage_.getPlateVoltage();
         const float ia = defaultDriverStage_.getAnodeCurrent();
         const double vL = (default_Vb_ - default_R_dc_ * ia) - vp;
-        default_im_ = default_gm_ * vL + default_Ihist_m_;
-        default_Ihist_m_ = default_im_ + default_gm_ * vL;
-        // Reflected input-coil branch (trapezoidal series R-L).
-        coilI_ = coilG_ * vL + coilJ_;
-        coilVL_ = vL - coilR_ * coilI_;
-        coilJ_ = coilG_ * (coilZL_ * coilI_ + coilVL_);
+        // BDF2 as in ReverbDriverTank: no ringing at the sample rate when the driver cuts off,
+        // unlike the trapezoidal rule.
+        const double im = default_gm_ * vL + default_Ihist_m_, coil = coilG_ * vL + coilJ_;
+        default_im1_ = default_im_; default_im_ = im;
+        coilI1_ = coilI_; coilI_ = coil;
+        default_Ihist_m_ = (4.0 * default_im_ - default_im1_) / 3.0;
+        coilJ_ = coilG_ * coilZL_ * (4.0 * coilI_ - coilI1_) / 3.0;
         updateDefaultDriverTheveninSource();
     }
 
@@ -976,7 +975,7 @@ private:
     static constexpr double kTR4Turns = 53.385;
     static constexpr double kCoilR = 0.81;      // Accutronics type 4 input A, DC resistance
     static constexpr double kCoilL = 1.27e-3;   // Accutronics type 4 input A, inductance
-    double coilR_ = 0.0, coilZL_ = 0.0, coilG_ = 0.0, coilI_ = 0.0, coilVL_ = 0.0, coilJ_ = 0.0;
+    double coilR_ = 0.0, coilZL_ = 0.0, coilG_ = 0.0, coilI_ = 0.0, coilI1_ = 0.0, coilJ_ = 0.0;
     double H0_[4][4]{};
     double nodeXG_ = 0.0;
     double default_Vb_ = 415.0;
@@ -985,7 +984,7 @@ private:
     double default_R_ac_ = 22700.0;
     double default_G_ac_ = 0.0;
     double default_gm_ = 0.0;
-    double default_im_ = 0.003002448;
+    double default_im_ = 0.003002448, default_im1_ = 0.003002448;
     double default_Ihist_m_ = 0.003002448;
 };
 

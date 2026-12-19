@@ -120,3 +120,8 @@ output, in the simulated open-back 2x12 cabinet (see `simulated-cabinets.md`). T
 stage sees the two voice coils as one equivalent driver of the same simulation: Re 3.025 ohm,
 Le 0.45 mH, Bl 10.46 Tm, Mms 2 x 29.9 g, Cms 66 / 2 um/N, Qms 7.52 [J]. The level calibration
 counts two drivers.
+
+The inductance of the voice coil is lossy (eddy currents in the pole piece): 0.069 mH in series
+with three R || L sections, fitted to the published C12N impedance curve
+(`reference-data/deluxe-cabinet/`) and scaled with the driver's Le. It sets the height of the
+voltage spike the output transformer produces when the valves cut the speaker current off.
