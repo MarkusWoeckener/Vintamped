@@ -183,8 +183,8 @@ private:
     double solveDc(double g1, double g2, double ig1, double ig2, double vRaw, double vScreen) noexcept {
         double vk = vk_ > 1.0 ? vk_ : 10.0, s1 = vScreen, s2 = vScreen;
         for (int it = 0; it < 60; ++it) {
-            const auto t1 = EL84DataSheet::evaluate(g1 - vk, s1 - vk, vRaw - vk);
-            const auto t2 = EL84DataSheet::evaluate(g2 - vk, s2 - vk, vRaw - vk);
+            const auto t1 = valve_.evaluate(g1 - vk, s1 - vk, vRaw - vk);
+            const auto t2 = valve_.evaluate(g2 - vk, s2 - vk, vRaw - vk);
             const double ik = 2.0 * (t1.ia + t1.ig2 + t2.ia + t2.ig2) + ig1 + ig2;
             const double F0 = ik - vk / kRk;
             const double F1 = s1 - (vScreen - kRscreen * t1.ig2);
@@ -199,8 +199,8 @@ private:
             vk -= d[0]; s1 -= d[1]; s2 -= d[2];
             if (std::abs(d[0]) + std::abs(d[1]) + std::abs(d[2]) < 1.0e-10) break;
         }
-        const auto t1 = EL84DataSheet::evaluate(g1 - vk, s1 - vk, vRaw - vk);
-        const auto t2 = EL84DataSheet::evaluate(g2 - vk, s2 - vk, vRaw - vk);
+        const auto t1 = valve_.evaluate(g1 - vk, s1 - vk, vRaw - vk);
+        const auto t2 = valve_.evaluate(g2 - vk, s2 - vk, vRaw - vk);
         plateCurrent_ = 2.0 * (t1.ia + t2.ia);
         screenCurrent_ = 2.0 * (t1.ig2 + t2.ig2);
         s1_ = s1; s2_ = s2; va1_ = va2_ = vRaw;
@@ -234,8 +234,8 @@ private:
         // residual and Jacobian at (vs, vk, s1, s2); returns a volt-scaled residual norm
         auto evalAt = [&](double vs, double vk, double s1, double s2) noexcept {
             const double va1 = vct - a_ * vs, va2 = vct + a_ * vs;
-            t1 = EL84DataSheet::evaluate(g1 - vk, s1 - vk, va1 - vk);
-            t2 = EL84DataSheet::evaluate(g2 - vk, s2 - vk, va2 - vk);
+            t1 = valve_.evaluate(g1 - vk, s1 - vk, va1 - vk);
+            t2 = valve_.evaluate(g2 - vk, s2 - vk, va2 - vk);
             F[0] = a_ * 2.0 * (t1.ia - t2.ia) - (gq * (vs - emf) + hq) - (gSh * vs - jSh) - gCore * vs;
             F[1] = 2.0 * (t1.ia + t1.ig2 + t2.ia + t2.ig2) + igSum - (vk / kRk + gC * vk - Jk);
             F[2] = s1 - (vScreen - kRscreen * t1.ig2);
@@ -275,8 +275,8 @@ private:
             }
             vs -= lambda * d[0]; vk -= lambda * d[1]; s1 -= lambda * d[2]; s2 -= lambda * d[3];
             r = rTry;
-            // remaining error after a 1e-7 V full step is ~1e-14 V (quadratic convergence)
-            if (lambda == 1.0 && std::abs(d[0]) + std::abs(d[1]) + std::abs(d[2]) + std::abs(d[3]) < 1.0e-7) break;
+            // remaining error after a 1e-4 V full step is of order 1e-8 V (quadratic convergence)
+            if (lambda == 1.0 && std::abs(d[0]) + std::abs(d[1]) + std::abs(d[2]) + std::abs(d[3]) < 1.0e-4) break;
         }
         const double va1 = vct - a_ * vs, va2 = vct + a_ * vs;
         // commit
@@ -304,6 +304,7 @@ private:
     static void solve3(double A[3][3], double b[3], double x[3]) noexcept { solveN<3>(A, b, x); }
     static void solve4(double A[4][4], double b[4], double x[4]) noexcept { solveN<4>(A, b, x); }
 
+    const EL84DataSheet::Table& valve_ = EL84DataSheet::Table::shared();
     double sampleRate_ = 48000.0;
     float master_ = 1.0f;
     float cut_ = 0.0f;

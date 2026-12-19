@@ -3,6 +3,7 @@
 #include "dsp/wdf/AnodeStep.h"
 #include "dsp/wdf/Triode12AX7.h"
 #include "EL84DataSheet.h"
+#include "dsp/circuits/PortSolver.h"
 
 #include <algorithm>
 #include <array>
@@ -213,87 +214,77 @@ private:
             for (int k = 0; k < 2 * N; ++k) A[c][k] *= inv;
             for (int r = 0; r < N; ++r) if (r != c && A[r][c] != 0.0) { const double f = A[r][c]; for (int k = 0; k < 2 * N; ++k) A[r][k] -= f * A[c][k]; }
         }
-        for (int r = 0; r < N; ++r) for (int c = 0; c < N; ++c) R_[r][c] = A[r][N + c];
+        for (int r = 0; r < N; ++r) for (int c = 0; c < N; ++c) R_(r, c) = A[r][N + c];
         // ports: current from pa to pb
         const int pa[P] = {P1, G1, P2, G2, U1, U2};
         const int pb[P] = {K, K, K, K, -1, -1};
         for (int r = 0; r < N; ++r) for (int p = 0; p < P; ++p) {
-            Rn_[r][p] = (pb[p] >= 0 ? R_[r][pb[p]] : 0.0) - R_[r][pa[p]];
+            Rn_(r, p) = (pb[p] >= 0 ? R_(r, pb[p]) : 0.0) - R_(r, pa[p]);
         }
         // controlling voltages c = Cc v: c0=G1-K, c1=P1-K, c2=G2-K, c3=P2-K, c4=U1, c5=U2
         for (int p = 0; p < P; ++p) {
-            Kc_[0][p] = Rn_[G1][p] - Rn_[K][p];
-            Kc_[1][p] = Rn_[P1][p] - Rn_[K][p];
-            Kc_[2][p] = Rn_[G2][p] - Rn_[K][p];
-            Kc_[3][p] = Rn_[P2][p] - Rn_[K][p];
-            Kc_[4][p] = Rn_[U1][p];
-            Kc_[5][p] = Rn_[U2][p];
+            Kc_[0][p] = Rn_(G1, p) - Rn_(K, p);
+            Kc_[1][p] = Rn_(P1, p) - Rn_(K, p);
+            Kc_[2][p] = Rn_(G2, p) - Rn_(K, p);
+            Kc_[3][p] = Rn_(P2, p) - Rn_(K, p);
+            Kc_[4][p] = Rn_(U1, p);
+            Kc_[5][p] = Rn_(U2, p);
+            for (int r = 0; r < P; ++r) KcT_(r, p) = Kc_[r][p];
         }
     }
 
-    void portCurrents(const double c[P], double vkEl, double i[P], double d[P][P]) const noexcept {
-        for (int r = 0; r < P; ++r) for (int k = 0; k < P; ++k) d[r][k] = 0.0;
+    /// Port currents and their slopes by the port's controls (kFirst and, for the anodes, the next).
+    void portCurrents(const double* c, double vkEl, double i[P], double (&d)[P][2]) const noexcept {
+        double iaP[2], gmP[2], gpP[2];
+        lut_.lookupPair({c[0], c[2]}, {c[1], c[3]}, iaP, gmP, gpP);
         for (int s = 0; s < 2; ++s) {
-            const double vgk = c[2 * s], vpk = c[2 * s + 1];
-            double ia, gm, gp;
-            lut_.lookupIaAndDerivativesDouble(vgk, vpk, ia, gm, gp);
+            const double vgk = c[2 * s];
             const int ip = (s == 0) ? 0 : 2, ig = (s == 0) ? 1 : 3;
-            i[ip] = ia; d[ip][2 * s] = gm; d[ip][2 * s + 1] = gp;
+            i[ip] = iaP[s]; d[ip][0] = gmP[s]; d[ip][1] = gpP[s];
             const double rg0 = 1000.0;
             i[ig] = vgk > 0 ? vgk * vgk / rg0 : 0.0;
-            d[ig][2 * s] = vgk > 0 ? 2.0 * vgk / rg0 : 0.0;
+            d[ig][0] = vgk > 0 ? 2.0 * vgk / rg0 : 0.0; d[ig][1] = 0.0;
         }
         for (int s = 0; s < 2; ++s) {
             const auto g = EL84DataSheet::gridThroughStopper(c[4 + s] - vkEl, kStopper);
             i[4 + s] = 2.0 * g.ig;              // two valves in parallel per side
-            d[4 + s][4 + s] = 2.0 * g.dIg_du;
+            d[4 + s][0] = 2.0 * g.dIg_du; d[4 + s][1] = 0.0;
         }
     }
 
     void solve(const std::array<double, N>& b, double vkEl, std::array<double, P>& i,
                std::array<double, N>& v, int maxIt) noexcept {
-        std::array<double, N> v0{};
-        for (int r = 0; r < N; ++r) { double s = 0; for (int c = 0; c < N; ++c) s += R_[r][c] * b[c]; v0[r] = s; }
-        double c0[P] = {v0[G1] - v0[K], v0[P1] - v0[K], v0[G2] - v0[K], v0[P2] - v0[K], v0[U1], v0[U2]};
+        alignas(32) double v0[NP] = {};
+        R_.multiplyAdd(v0, b.data(), v0);
+        alignas(32) const double c0[PP] = {v0[G1] - v0[K], v0[P1] - v0[K], v0[G2] - v0[K], v0[P2] - v0[K], v0[U1], v0[U2]};
         // unknown: port currents i;  F(i) = i - f(c0 + Kc i) = 0
         iterations_ = 0;
         converged_ = false;
-        double lin[P], c[P];      // port voltages the currents i give; voltages the valves are evaluated at
+        alignas(32) double lin[PP]; double c[P];      // port voltages the currents i give; voltages the valves are evaluated at
         double entry[2] = {wdf::kAnodeEntry, wdf::kAnodeEntry};
         auto portVoltages = [&]() noexcept {
-            for (int r = 0; r < P; ++r) { double s = c0[r]; for (int k = 0; k < P; ++k) s += Kc_[r][k] * i[k]; lin[r] = s; }
+            KcT_.multiplyAdd(c0, i.data(), lin);
         };
         portVoltages();
         for (int r = 0; r < P; ++r) c[r] = lin[r];
         bool limited = false;
         for (int it = 0; it < maxIt; ++it) {
             ++iterations_;
-            double f[P], df[P][P];
+            double f[P], df[P][2];
             portCurrents(c, vkEl, f, df);
-            double F[P], J[P][P];
+            double F[P];
             double norm = 0.0;
-            for (int r = 0; r < P; ++r) {
-                F[r] = i[r] - f[r]; norm = std::max(norm, std::abs(F[r]));
-                // df is sparse: anode rows depend on (vgk, vpk), grid rows on their own vgk / u.
-                const int m0 = (r < 4) ? (r & 2) : r;
-                const double d0 = df[r][m0];
-                const double d1 = (r == 0 || r == 2) ? df[r][m0 + 1] : 0.0;
-                for (int k = 0; k < P; ++k) {
-                    double s = d0 * Kc_[m0][k];
-                    if (d1 != 0.0) s += d1 * Kc_[m0 + 1][k];
-                    J[r][k] = (r == k ? 1.0 : 0.0) - s;
-                }
-            }
+            for (int r = 0; r < P; ++r) { F[r] = i[r] - f[r]; norm = std::max(norm, std::abs(F[r])); }
             if (norm < 1.0e-12 && !limited) { converged_ = true; break; }
             // Valves linearized at c, not at lin: only the anodes (c1, c3) differ.
-            if (limited) for (int r : {0, 2}) F[r] -= df[r][r + 1] * (lin[r + 1] - c[r + 1]);
+            if (limited) for (int r : {0, 2}) F[r] -= df[r][1] * (lin[r + 1] - c[r + 1]);
             double dx[P];
-            solveP(J, F, dx);
+            PortSolver<P>::solve(Kc_, kFirst, df, F, dx);
             double step = 0.0;
             const double damp = it < kFullSteps || it >= kFullSteps + 10 ? 1.0 : 0.5;   // breaks the rare cycle of a joint step
             for (int r = 0; r < P; ++r) { i[r] -= damp * dx[r]; step = std::max(step, std::abs(dx[r])); }
-            // remaining error after a step of 1e-10 A is ~1e-20 A (quadratic convergence)
-            if (step < 1.0e-10 && !limited) { converged_ = true; break; }
+            // remaining error after a step of 1e-9 A is below 1e-12 A (quadratic convergence)
+            if (step < 1.0e-9 && !limited) { converged_ = true; break; }
             portVoltages();
             for (int r : {0, 2, 4, 5}) c[r] = lin[r];
             c[1] = wdf::limitAnodeStep(c[1], lin[1], entry[0]);
@@ -301,17 +292,9 @@ private:
             limited = c[1] != lin[1] || c[3] != lin[3];
         }
         if (!converged_) ++failures_;
-        for (int r = 0; r < N; ++r) { double s = v0[r]; for (int k = 0; k < P; ++k) s += Rn_[r][k] * i[k]; v[r] = s; }
-    }
-
-    static void solveP(double A[P][P], double b[P], double x[P]) noexcept {
-        for (int c = 0; c < P; ++c) {
-            int p = c; for (int r = c + 1; r < P; ++r) if (std::abs(A[r][c]) > std::abs(A[p][c])) p = r;
-            if (p != c) { for (int k = 0; k < P; ++k) std::swap(A[c][k], A[p][k]); std::swap(b[c], b[p]); }
-            const double inv = 1.0 / A[c][c];
-            for (int r = c + 1; r < P; ++r) { const double f = A[r][c] * inv; if (f == 0.0) continue; for (int k = c; k < P; ++k) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
-        }
-        for (int r = P - 1; r >= 0; --r) { double s = b[r]; for (int k = r + 1; k < P; ++k) s -= A[r][k] * x[k]; x[r] = s / A[r][r]; }
+        alignas(32) double vp[NP];
+        Rn_.multiplyAdd(v0, i.data(), vp);
+        for (int r = 0; r < N; ++r) v[r] = vp[r];
     }
 
     Output makeOutput(const std::array<double, N>& v, const std::array<double, P>& i, double vPi, double vkEl) const noexcept {
@@ -334,9 +317,12 @@ private:
     double normalTop_ = 0.0, vibTop_ = 0.0;
     bool mutateCross_ = false;
     bool hybrid_ = false;
-    double R_[N][N] = {};
-    double Rn_[N][P] = {};
-    double Kc_[P][P] = {};
+    static constexpr int NP = (N + 3) / 4 * 4, PP = PortSolver<P>::W;
+    static constexpr int kFirst[P] = {0, 0, 2, 2, 4, 5};   // first controlling voltage of each port
+    ColumnMatrix<N, N> R_;
+    ColumnMatrix<N, P> Rn_;
+    ColumnMatrix<P, P> KcT_;
+    alignas(32) double Kc_[P][PP] = {};   // the same by rows
     int capA_[NC] = {}, capB_[NC] = {};
     double gc_[NC] = {}, capV_[NC] = {}, capI_[NC] = {};
     std::array<double, N> v_{};

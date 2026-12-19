@@ -158,8 +158,16 @@ public:
     /// VIBRATO pedal: true = tremolo on.
     void setVibratoPedal(bool on) noexcept { trem_.setFootswitch(on); }
     /// 0 Vibrato In 1, 1 Normal In 1, 2 both In 1 (Y cable), 3 Vibrato In 2, 4 Normal In 2.
-    void setInputChannel(int c) noexcept { channel_ = std::clamp(c, 0, 4); }
+    void setInputChannel(int c) noexcept {
+        c = std::clamp(c, 0, 4);
+        if (c == channel_) return;
+        channel_ = c;
+        idleHold_ = static_cast<int>(kIdleHold * baseRate_);
+    }
     void setSpeakerLoad(double re, double le) noexcept { re_ = std::max(re, 0.05); le_ = std::max(le, 0.0); }
+
+    /// Solves both channels jointly even if one has no guitar (reference for tests).
+    void setJointSolveForTest(bool joint) noexcept { jointOnly_ = joint; }
 
     double getNormalVolume() const noexcept { return volume_[0]; }
     double getVibratoVolume() const noexcept { return volume_[1]; }
@@ -205,6 +213,15 @@ public:
         quiescentScreen_ = 0.5 * (ig21_ + ig22_);
         lastLoads_ = currentLoads(rails_);
         failures_ = 0;
+        // Slopes of the first and second 12AX7 stage at idle (the same in both channels).
+        for (int k = 0; k < 2; ++k) {
+            const double* y = state_[0].y + YCtrl + 4 * k;
+            const double vg[4] = {y[0], y[0], y[0], y[0]}, vp[4] = {y[1], y[1], y[1], y[1]};
+            double ia[4], gm[4], gp[4];
+            tube_->eval4(vg, vp, ia, gm, gp);
+            if (gm[0] != idleGm_[k] || gp[0] != idleGp_[k]) { idleGm_[k] = gm[0]; idleGp_[k] = gp[0]; invalidateNets(); }
+        }
+        idleHold_ = 0;
     }
 
     /**
@@ -251,12 +268,25 @@ public:
     double getSecondary() const noexcept { return secondary_; }
     double getNodeXConductance() const noexcept { return gX_; }
     unsigned getFailures() const noexcept { return failures_; }
+    /// True while the channel without a guitar is kept out of the joint solve.
+    bool channelIdle() const noexcept { return idle_ >= 0; }
     int getIterations() const noexcept { return iterations_; }
 
 private:
     static constexpr int P = 19;   // ports
     static constexpr int Q = 20;   // controlling voltages
     static constexpr int NC = 36;  // capacitors
+    // With the guitar in one channel only, the two stages of the other channel idle. They are
+    // linearized at their operating point inside the network; the rest of their current is a
+    // source, checked after every step against the valve law with the Newton tolerance. The
+    // joint solve then has the ports and controls below (the first four belong to the channel
+    // in use), which costs a quarter less.
+    static constexpr int PI = P - 4, QI = Q - 4;
+    static constexpr int kIdleTries = 4;
+    static constexpr double kIdleGrid = -0.3, kIdleHold = 0.25;   // V: no grid current near; s with both channels after a change
+    /// Port / control of the full set for entry i of the set in use (idle < 0: both channels solved).
+    static constexpr int fullIndex(int idle, int i) noexcept { return idle < 0 ? i : i < 4 ? i + (i > 1 ? 2 : 0) + 2 * (1 - idle) : i + 4; }
+    static constexpr int idleIndex(int idle, int i) noexcept { return i + (i > 1 ? 2 : 0) + 2 * idle; }
     static constexpr double kRin = 34000.0, kRa = 100.0e3, kCk = 25.0e-6;
 
     // Ports (current from node A to node B):
@@ -311,6 +341,7 @@ private:
         alignas(32) double Kc[P][Q] = {};     // [port][control]
         alignas(32) double kfb[Q] = {};
         ChordNewtonMatrix<P, float> matrix;
+        ChordNewtonMatrix<PI, float> idleMatrix;
         double fs = 0.0, a0 = 1.5;
         bool valid = false;
     };
@@ -373,6 +404,7 @@ private:
     /// fs = steps per second, 0 for the DC network; a0 = leading coefficient of the BDF formula.
     void build(Net& net, double fs, double a0) noexcept {
         const bool dc = fs == 0.0;
+        const int idle = dc ? -1 : idle_;
         for (auto& row : G_) row.fill(0.0);
         auto stamp = [&](int a, int bn, double g) {
             if (a >= 0) G_[a][a] += g;
@@ -445,6 +477,13 @@ private:
             capC_[c] = C[c];
             stamp(ca[c], cb[c], dc ? 1.0e-12 : a0 * C[c] * fs);
         }
+        if (idle >= 0)
+            for (int k = 0; k < 2; ++k) {
+                const int a = kPortA[idleIndex(idle, 2 * k)], c = kPortB[idleIndex(idle, 2 * k)], g = kCtrlA[idleIndex(idle, 2 * k)];
+                const double gm = idleGm_[k], gp = idleGp_[k];
+                G_[a][g] += gm; G_[a][a] += gp; G_[a][c] -= gm + gp;
+                G_[c][g] -= gm; G_[c][a] -= gp; G_[c][c] += gm + gp;
+            }
         // Inverse (Gauss-Jordan, partial pivot).
         for (int r = 0; r < N; ++r) for (int c = 0; c < N; ++c) { work_[r][c] = G_[r][c]; work_[r][N + c] = (r == c) ? 1.0 : 0.0; }
         for (int c = 0; c < N; ++c) {
@@ -457,50 +496,99 @@ private:
                 for (int k = 0; k < 2 * N; ++k) work_[r][k] -= f * work_[c][k];
             }
         }
-        double Kc[Q][P];
         for (int r = 0; r < N; ++r) {
             for (int c = 0; c < N; ++c) net.R[c][r] = work_[r][N + c];
-            for (int p = 0; p < P; ++p)
-                net.Rn[p][r] = (kPortB[p] >= 0 ? work_[r][N + kPortB[p]] : 0.0) - work_[r][N + kPortA[p]];
             net.rfb[r] = work_[r][N + NT] / kRfb;
         }
-        for (int q = 0; q < Q; ++q) {
-            for (int p = 0; p < P; ++p) {
-                Kc[q][p] = (kCtrlA[q] >= 0 ? net.Rn[p][kCtrlA[q]] : 0.0) - (kCtrlB[q] >= 0 ? net.Rn[p][kCtrlB[q]] : 0.0);
-                net.Kc[p][q] = Kc[q][p];
-            }
-            net.kfb[q] = (kCtrlA[q] >= 0 ? net.rfb[kCtrlA[q]] : 0.0) - (kCtrlB[q] >= 0 ? net.rfb[kCtrlB[q]] : 0.0);
-        }
-        net.matrix.setGains(Kc, net.kfb, kPortCtrl, 17, 18);
+        if (idle < 0) gains<P, Q>(net, net.matrix, idle); else gains<PI, QI>(net, net.idleMatrix, idle);
         net.fs = fs;
         net.a0 = a0;
         net.valid = true;
     }
 
+    /// Port and control gains of the set in use.
+    template <int Pn, int Qn, class Matrix>
+    void gains(Net& net, Matrix& matrix, int idle) noexcept {
+        double Kc[Qn][Pn], kfb[Qn];
+        int ctrl[Pn][2];
+        for (int p = 0; p < Pn; ++p) {
+            const int f = fullIndex(idle, p), a = kPortA[f], b = kPortB[f];
+            for (int r = 0; r < N; ++r) net.Rn[p][r] = (b >= 0 ? work_[r][N + b] : 0.0) - work_[r][N + a];
+            for (int k = 0; k < 2; ++k) {
+                ctrl[p][k] = -1;
+                for (int q = 0; q < Qn; ++q) if (fullIndex(idle, q) == kPortCtrl[f][k]) ctrl[p][k] = q;
+            }
+        }
+        for (int q = 0; q < Qn; ++q) {
+            const int a = kCtrlA[fullIndex(idle, q)], b = kCtrlB[fullIndex(idle, q)];
+            for (int p = 0; p < Pn; ++p) net.Kc[p][q] = Kc[q][p] = (a >= 0 ? net.Rn[p][a] : 0.0) - (b >= 0 ? net.Rn[p][b] : 0.0);
+            net.kfb[q] = kfb[q] = (a >= 0 ? net.rfb[a] : 0.0) - (b >= 0 ? net.rfb[b] : 0.0);
+        }
+        matrix.setGains(Kc, kfb, ctrl, Qn - 3, Qn - 2);
+    }
+
+    /// Currents of the two idle stages at their controls: anode, grid, anode, grid.
+    void idleCurrents(const double (&c)[4], double (&f)[4]) const noexcept {
+        const double vg[4] = {c[0], c[2], c[0], c[2]}, vp[4] = {c[1], c[3], c[1], c[3]};
+        double ia[4], gm[4], gp[4];
+        tube_->eval4(vg, vp, ia, gm, gp);
+        for (int k = 0; k < 2; ++k) { f[2 * k] = ia[k]; f[2 * k + 1] = c[2 * k] > 0.0 ? c[2 * k] * c[2 * k] / kRg0 : 0.0; }
+    }
+    /// Anode current already inside the network.
+    double idleLinear(const double (&c)[4], int k) const noexcept { return idleGm_[k] * c[2 * k] + idleGp_[k] * c[2 * k + 1]; }
+
+    void setIdle(int idle) noexcept {
+        if (idle == idle_) return;
+        idle_ = idle;
+        invalidateNets();
+    }
+    /// The channel without a guitar, -1 while both are in use or its stages are away from idle.
+    void chooseIdle() noexcept {
+        if (idleHold_ > 0) { --idleHold_; setIdle(-1); return; }
+        const int unused = channel_ == 2 || jointOnly_ ? -1 : channel_ == 1 || channel_ == 4 ? 1 : 0;
+        if (unused == idle_) return;
+        if (unused >= 0) {
+            const double* y = state_[head_].y + YCtrl;
+            if (y[idleIndex(unused, 0)] > kIdleGrid || y[idleIndex(unused, 2)] > kIdleGrid) { setIdle(-1); return; }
+        }
+        setIdle(unused);
+    }
+
     /// Port currents and their nonzero derivatives d[p][0..1] with respect to the port's
     /// controls (anode ports: g-k, p-k; grid ports: their one control).
-    void portCurrents(const double c[Q], double f[P], double d[P][2]) noexcept {
-        // {anode port, grid port or -1, g-k control, p-k control, 12AT7?}
-        static constexpr int stage[8][5] = {{0, 1, 0, 1, 0}, {2, 3, 2, 3, 0}, {4, 5, 4, 5, 0}, {6, 7, 6, 7, 0},
-                                            {8, -1, 8, 9, 0}, {9, 10, 10, 11, 0}, {11, 12, 12, 13, 1}, {13, 14, 14, 15, 1}};
-        // The six 12AX7 stages in two groups of four table lanes (the last two lanes repeat stage 5).
+    template <int Pn>
+    void portCurrents(const double* c, double (&f)[Pn], double (&d)[Pn][2]) noexcept {
+        constexpr int o = P - Pn, S = o == 0 ? 8 : 6, S7 = S - 2;   // stages, 12AX7 stages
+        // {anode port, grid port or -1, g-k control, p-k control}
+        static constexpr int full[8][4] = {{0, 1, 0, 1}, {2, 3, 2, 3}, {4, 5, 4, 5}, {6, 7, 6, 7},
+                                           {8, -1, 8, 9}, {9, 10, 10, 11}, {11, 12, 12, 13}, {13, 14, 14, 15}};
+        static constexpr auto stage = [] {
+            std::array<std::array<int, 4>, S> s{};
+            for (int i = 0; i < S; ++i)
+                for (int k = 0; k < 4; ++k) {
+                    const int v = full[i < S - 4 ? i : i + 8 - S][k];
+                    s[i][k] = i < S - 4 || v < 0 ? v : v - o;
+                }
+            return s;
+        }();
+        // The 12AX7 stages in groups of four table lanes (six stages: the last two lanes repeat the last one).
         double ia6[8], gm6[8], gp6[8];
         {
             double vg[8], vp[8];
-            for (int i = 0; i < 8; ++i) { const int k = i < 6 ? i : 5; vg[i] = c[stage[k][2]]; vp[i] = c[stage[k][3]]; }
+            for (int i = 0; i < (S7 + 3) / 4 * 4; ++i) { const int k = i < S7 ? i : S7 - 1; vg[i] = c[stage[k][2]]; vp[i] = c[stage[k][3]]; }
             tube_->eval4(vg, vp, ia6, gm6, gp6);
-            tube_->eval4(vg + 4, vp + 4, ia6 + 4, gm6 + 4, gp6 + 4);
+            if constexpr (S7 > 4) tube_->eval4(vg + 4, vp + 4, ia6 + 4, gm6 + 4, gp6 + 4);
         }
         double iaP[2], gmP[2], gpP[2];
         {
-            const double vg[2] = {c[12], c[14]}, vp[2] = {c[13], c[15]};
+            const double vg[2] = {c[12 - o], c[14 - o]}, vp[2] = {c[13 - o], c[15 - o]};
             pi_.eval2(vg, vp, iaP, gmP, gpP);
         }
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < S; ++i) {
             const auto& s = stage[i];
             const int p = s[0], gp = s[1], g = s[2];
             double ia, gm, gpl;
-            if (s[4]) { ia = iaP[i - 6]; gm = gmP[i - 6]; gpl = gpP[i - 6]; }
+            if (i >= S7) { ia = iaP[i - S7]; gm = gmP[i - S7]; gpl = gpP[i - S7]; }
             else { ia = ia6[i]; gm = gm6[i]; gpl = gp6[i]; }
             f[p] = ia; d[p][0] = gm; d[p][1] = gpl;
             if (gp >= 0) {
@@ -511,27 +599,34 @@ private:
             }
         }
         double ig, dig;
-        reverb_.gridCurrent(c[16], ig, dig);
-        f[15] = ig; d[15][0] = dig; d[15][1] = 0.0;
+        reverb_.gridCurrent(c[16 - o], ig, dig);
+        f[15 - o] = ig; d[15 - o][0] = dig; d[15 - o][1] = 0.0;
         for (int k = 0; k < 2; ++k) {
             double g, dg;
-            stopperGrid(c[17 + k], g, dg);
+            stopperGrid(c[17 - o + k], g, dg);
             // Two valves per side, each kGridK g^2 behind its own stopper.
-            f[16 + k] = g > 0.0 ? 2.0 * kGridK * g * g : 0.0;
-            d[16 + k][0] = g > 0.0 ? 4.0 * kGridK * g * dg : 0.0;
-            d[16 + k][1] = 0.0;
+            f[16 - o + k] = g > 0.0 ? 2.0 * kGridK * g * g : 0.0;
+            d[16 - o + k][0] = g > 0.0 ? 4.0 * kGridK * g * dg : 0.0;
+            d[16 - o + k][1] = 0.0;
         }
-        f[18] = gX_ * c[19]; d[18][0] = gX_; d[18][1] = 0.0;
+        f[18 - o] = gX_ * c[19 - o]; d[18 - o][0] = gX_; d[18 - o][1] = 0.0;
     }
+
+    /// Share of full swing the Newton tolerances are scaled with.
+    double newtonSize() const noexcept { return std::clamp(envelope_ / kFullSwing, kMinSize, 1.0); }
 
     /// Joint Newton: port currents and the anode-to-anode primary voltage. The speaker
     /// current is linear in the primary voltage (secondary loop) and is eliminated.
-    bool solveStep(Net& net, const std::array<double, N>& b, const double* y1, const double* past, const double* guess,
+    template <int Pn, int Qn, class Matrix>
+    bool solveStep(Net& net, Matrix& matrix_, const std::array<double, N>& b, const double* y1, const double* past, const double* guess,
                    double vTank, double emf, bool last, State& out) noexcept {
         const double fs = net.fs;
         const auto& RT_ = net.R; const auto& RnT_ = net.Rn; const auto& rfbP_ = net.rfb;
         const auto& KcT_ = net.Kc; const auto& kfb_ = net.kfb;
-        auto& matrix_ = net.matrix;
+        constexpr int o = P - Pn;
+        // The gains of the set in use, kAlwaysActive of its ports.
+        struct Active { bool v[Pn] = {}; constexpr Active() noexcept { for (int p = 0; p < Pn; ++p) v[p] = kAlwaysActive[p < 4 ? p : p + o]; } };
+        static constexpr Active active;
         const double B1 = rails_.plate;
         // The same BDF formula for flux, primary capacitance and speaker current as for the network
         // capacitors: dy/dt = fs (a0 y - past), past = the weighted earlier values.
@@ -574,15 +669,17 @@ private:
         for (int r = 0; r < N; ++r) { double s = 0; for (int c = 0; c < N; ++c) s += RT_[c][r] * b[c]; v0p[r] = s; }
 #endif
         for (int r = 0; r < N; ++r) v0[r] = v0p[r];
-        double c0[Q];
-        for (int q = 0; q < Q; ++q) c0[q] = nodeV(v0, kCtrlA[q]) - nodeV(v0, kCtrlB[q]) + kfb_[q] * tB;
-        c0[8] += vTank;
+        int full[Qn];
+        for (int q = 0; q < Qn; ++q) full[q] = o == 0 ? q : fullIndex(idle_, q);
+        double c0[Qn];
+        for (int q = 0; q < Qn; ++q) c0[q] = nodeV(v0, kCtrlA[full[q]]) - nodeV(v0, kCtrlB[full[q]]) + kfb_[q] * tB;
+        c0[8 - o] += vTank;
 
-        constexpr int NV = P + 1;    // ports + primary voltage
-        const double size = std::clamp(envelope_ / kFullSwing, kMinSize, 1.0);
+        constexpr int NV = Pn + 1;    // ports + primary voltage
+        const double size = newtonSize();
         const double tolCurrent = kNewtonCurrent * size, tolPrimary = kNewtonPrimary * size;
         double x[NV];
-        poweramps::ScreenLoadedValve pair[2];
+        auto& pair = pair_;
         auto& va = pair[0]; auto& vb = pair[1];
         double ga = ia1_, gb = ia2_, sg[2] = {rails_.screen - kScreenResistor * ig21_, rails_.screen - kScreenResistor * ig22_};
         int total = 0;
@@ -590,25 +687,25 @@ private:
         // One Newton solve over all ports and the primary voltage (issue #117). The former
         // block Gauss-Seidel (input triodes V1A/V2A, then the rest) oscillated on full drive:
         // with V2B in grid conduction the loading of the tone stack moved V1A/V2A every pass.
-        double c[Q];
+        double c[Qn];
         auto newton = [&](double maxPrimaryStep, double maxControlStep, int maxIterations) -> bool {
 #if defined(__AVX2__)
             {
                 // Four controls per AVX2 register, in the summation order of the scalar loop.
-                const __m256d tav = _mm256_set1_pd(tA), xpv = _mm256_set1_pd(x[P]);
-                __m256d acc[Q / 4];
-                for (int g = 0; g < Q / 4; ++g)
+                const __m256d tav = _mm256_set1_pd(tA), xpv = _mm256_set1_pd(x[Pn]);
+                __m256d acc[Qn / 4];
+                for (int g = 0; g < Qn / 4; ++g)
                     acc[g] = _mm256_add_pd(_mm256_loadu_pd(c0 + 4 * g), _mm256_mul_pd(_mm256_mul_pd(_mm256_loadu_pd(kfb_ + 4 * g), tav), xpv));
-                for (int k = 0; k < P; ++k) {
+                for (int k = 0; k < Pn; ++k) {
                     const __m256d xv = _mm256_set1_pd(x[k]);
-                    for (int g = 0; g < Q / 4; ++g) acc[g] = _mm256_fmadd_pd(_mm256_load_pd(&KcT_[k][4 * g]), xv, acc[g]);
+                    for (int g = 0; g < Qn / 4; ++g) acc[g] = _mm256_fmadd_pd(_mm256_load_pd(&KcT_[k][4 * g]), xv, acc[g]);
                 }
-                for (int g = 0; g < Q / 4; ++g) _mm256_storeu_pd(c + 4 * g, acc[g]);
+                for (int g = 0; g < Qn / 4; ++g) _mm256_storeu_pd(c + 4 * g, acc[g]);
             }
 #else
-            for (int q = 0; q < Q; ++q) {
-                double s = c0[q] + kfb_[q] * tA * x[P];
-                for (int k = 0; k < P; ++k) s += KcT_[k][q] * x[k];
+            for (int q = 0; q < Qn; ++q) {
+                double s = c0[q] + kfb_[q] * tA * x[Pn];
+                for (int k = 0; k < Pn; ++k) s += KcT_[k][q] * x[k];
                 c[q] = s;
             }
 #endif
@@ -616,14 +713,22 @@ private:
             for (int it = 0; it < maxIterations; ++it) {
                 ++total;
                 double gAi, gBi, dgA, dgB;
-                stopperGrid(c[17], gAi, dgA);
-                stopperGrid(c[18], gBi, dgB);
+                stopperGrid(c[17 - o], gAi, dgA);
+                stopperGrid(c[18 - o], gBi, dgB);
                 auto valves = [&](double vaa) {
-                    poweramps::solveScreenLoadedPair<T6>({{gAi, rails_.screen, B1 - 0.5 * vaa, ga}, {gBi, rails_.screen, B1 + 0.5 * vaa, gb}},
+                    // Start values: the last solution moved along its slopes.
+                    const double at[4] = {gAi, B1 - 0.5 * vaa, gBi, B1 + 0.5 * vaa};
+                    if (pairKnown_) {
+                        const double e0 = at[0] - pairAt_[0], b0 = at[1] - pairAt_[1], e1 = at[2] - pairAt_[2], b1 = at[3] - pairAt_[3];
+                        ga = std::max(0.0, va.ia + va.dIaE * e0 + va.dIaB * b0); sg[0] = std::clamp(va.vs + va.dVsE * e0 + va.dVsB * b0, 10.0, rails_.screen);
+                        gb = std::max(0.0, vb.ia + vb.dIaE * e1 + vb.dIaB * b1); sg[1] = std::clamp(vb.vs + vb.dVsE * e1 + vb.dVsB * b1, 10.0, rails_.screen);
+                    }
+                    poweramps::solveScreenLoadedPair<T6>({{gAi, rails_.screen, at[1], ga}, {gBi, rails_.screen, at[3], gb}},
                                                           sg, 2.0 * kCopperHalf, kScreenResistor, pair);
-                    ga = va.ia; gb = vb.ia; sg[0] = va.vs; sg[1] = vb.vs;
+                    for (int k = 0; k < 4; ++k) pairAt_[k] = at[k];
+                    pairKnown_ = true;
                 };
-                valves(x[P]);
+                valves(x[Pn]);
                 // At fixed grid voltages the primary equation falls strictly with vaa. Far from its
                 // root (valve knee, cut-off) it is solved on its own, inside a bracket: the joint
                 // step would cross the knee and back, or creep along in limited steps.
@@ -633,7 +738,7 @@ private:
                         dF = -0.5 * (va.dIaB + vb.dIaB) - (1.0 + 9.0 * y) / kPrimaryInductance / gL - gCw - gCore - sA / n_;
                         return (va.ia - vb.ia) - l * (1.0 + y) / kPrimaryInductance - (gCw * u - jCw) - gCore * u - (sA * u + sB) / n_;
                     };
-                    double u = x[P], dF, Fp = eq(u, dF);
+                    double u = x[Pn], dF, Fp = eq(u, dF);
                     if (std::abs(Fp / dF) > kPrimarySolveStep) {
                         double lo = -1.0e30, hi = 1.0e30;
                         for (int k = 0; k < 40; ++k) {
@@ -645,48 +750,48 @@ private:
                             Fp = eq(u, dF);
                             if (std::abs(du) < 1.0) break;
                         }
-                        const double dv = u - x[P]; x[P] = u;
-                        for (int q = 0; q < Q; ++q) c[q] += kfb_[q] * tA * dv;
-                        stopperGrid(c[17], gAi, dgA); stopperGrid(c[18], gBi, dgB);
+                        const double dv = u - x[Pn]; x[Pn] = u;
+                        for (int q = 0; q < Qn; ++q) c[q] += kfb_[q] * tA * dv;
+                        stopperGrid(c[17 - o], gAi, dgA); stopperGrid(c[18 - o], gBi, dgB);
                         valves(u);
                     }
                 }
-                const double vaa = x[P];
-                double f[P], d[P][2];
-                portCurrents(c, f, d);
+                const double vaa = x[Pn];
+                double f[Pn], d[Pn][2];
+                portCurrents<Pn>(c, f, d);
                 double F[NV];
-                for (int p = 0; p < P; ++p) F[p] = x[p] - f[p];
+                for (int p = 0; p < Pn; ++p) F[p] = x[p] - f[p];
                 const double lam = hL + vaa / gL;
                 const double x8 = poweramps::OutputTransformerFluxCore::pow8(lam / knee_);
                 const double iM = lam * (1.0 + x8) / kPrimaryInductance;
                 const double diM = (1.0 + 9.0 * x8) / kPrimaryInductance / gL;
                 // Side currents are two valves each.
-                F[P] = (va.ia - vb.ia) - iM - (gCw * vaa - jCw) - gCore * vaa - (sA * vaa + sB) / n_;
+                F[Pn] = (va.ia - vb.ia) - iM - (gCw * vaa - jCw) - gCore * vaa - (sA * vaa + sB) / n_;
 
                 double dx[NV];
-                if (!matrix_.solve(F, f, d, kAlwaysActive,
+                if (!matrix_.solve(F, f, d, active.v,
                                    {va.dIaE * dgA, vb.dIaE * dgB, -0.5 * (va.dIaB + vb.dIaB) - diM - gCw - gCore - sA / n_}, tA, dx))
                     return false;
                 // Limit the primary-voltage step and scale the whole step with it.
-                double scale = std::abs(dx[P]) > maxPrimaryStep ? maxPrimaryStep / std::abs(dx[P]) : 1.0;
+                double scale = std::abs(dx[Pn]) > maxPrimaryStep ? maxPrimaryStep / std::abs(dx[Pn]) : 1.0;
                 // Same for the controlling voltages (tube grids and anodes).
-                alignas(32) double dc[Q];
+                alignas(32) double dc[Qn];
 #if defined(__AVX2__)
                 {
                     // Four controls per AVX2 register, in the summation order of the scalar loop.
-                    const __m256d tav = _mm256_set1_pd(tA), dpv = _mm256_set1_pd(dx[P]);
-                    __m256d acc[Q / 4];
-                    for (int g = 0; g < Q / 4; ++g) acc[g] = _mm256_mul_pd(_mm256_mul_pd(_mm256_loadu_pd(kfb_ + 4 * g), tav), dpv);
-                    for (int k = 0; k < P; ++k) {
+                    const __m256d tav = _mm256_set1_pd(tA), dpv = _mm256_set1_pd(dx[Pn]);
+                    __m256d acc[Qn / 4];
+                    for (int g = 0; g < Qn / 4; ++g) acc[g] = _mm256_mul_pd(_mm256_mul_pd(_mm256_loadu_pd(kfb_ + 4 * g), tav), dpv);
+                    for (int k = 0; k < Pn; ++k) {
                         const __m256d xv = _mm256_set1_pd(dx[k]);
-                        for (int g = 0; g < Q / 4; ++g) acc[g] = _mm256_fmadd_pd(_mm256_load_pd(&KcT_[k][4 * g]), xv, acc[g]);
+                        for (int g = 0; g < Qn / 4; ++g) acc[g] = _mm256_fmadd_pd(_mm256_load_pd(&KcT_[k][4 * g]), xv, acc[g]);
                     }
-                    for (int g = 0; g < Q / 4; ++g) _mm256_store_pd(dc + 4 * g, acc[g]);
+                    for (int g = 0; g < Qn / 4; ++g) _mm256_store_pd(dc + 4 * g, acc[g]);
                 }
 #else
-                for (int q = 0; q < Q; ++q) {
-                    double s = kfb_[q] * tA * dx[P];
-                    for (int k = 0; k < P; ++k) s += KcT_[k][q] * dx[k];
+                for (int q = 0; q < Qn; ++q) {
+                    double s = kfb_[q] * tA * dx[Pn];
+                    for (int k = 0; k < Pn; ++k) s += KcT_[k][q] * dx[k];
                     dc[q] = s;
                 }
 #endif
@@ -695,69 +800,70 @@ private:
                 {
                     const __m256d sgn = _mm256_set1_pd(-0.0);
                     __m256d mx = _mm256_setzero_pd();
-                    for (int g = 0; g < Q / 4; ++g) mx = _mm256_max_pd(mx, _mm256_andnot_pd(sgn, _mm256_load_pd(dc + 4 * g)));
+                    for (int g = 0; g < Qn / 4; ++g) mx = _mm256_max_pd(mx, _mm256_andnot_pd(sgn, _mm256_load_pd(dc + 4 * g)));
                     alignas(32) double t[4];
                     _mm256_store_pd(t, mx);
                     dcMax = std::max(std::max(t[0], t[1]), std::max(t[2], t[3]));
                 }
 #else
-                for (int q = 0; q < Q; ++q) dcMax = std::max(dcMax, std::abs(dc[q]));
+                for (int q = 0; q < Qn; ++q) dcMax = std::max(dcMax, std::abs(dc[q]));
 #endif
                 if (dcMax * scale > maxControlStep) scale = maxControlStep / dcMax;
-                for (int q = 0; q < Q; ++q) c[q] -= scale * dc[q];
+                for (int q = 0; q < Qn; ++q) c[q] -= scale * dc[q];
                 double step = 0.0;
-                for (int p = 0; p < P; ++p) { x[p] -= scale * dx[p]; step = std::max(step, std::abs(dx[p])); }
-                x[P] -= scale * dx[P];
-                if (step < tolCurrent && std::abs(dx[P]) < tolPrimary) return true;
+                for (int p = 0; p < Pn; ++p) { x[p] -= scale * dx[p]; step = std::max(step, std::abs(dx[p])); }
+                x[Pn] -= scale * dx[Pn];
+                if (step < tolCurrent && std::abs(dx[Pn]) < tolPrimary) return true;
                 // A full step that contracts by r against the previous one leaves an error of
                 // at most step r / (1 - r) for a contracting iteration: accept when that bound is
                 // inside the tolerances, which saves the iteration that would only confirm it.
-                if (scale == 1.0 && it > 0 && step < 0.5 * prevStep && std::abs(dx[P]) < 0.5 * prevStepP) {
-                    const double r = step / prevStep, rP = std::abs(dx[P]) / prevStepP;
-                    if (step * r / (1.0 - r) < tolCurrent && std::abs(dx[P]) * rP / (1.0 - rP) < tolPrimary) return true;
+                if (scale == 1.0 && it > 0 && step < 0.5 * prevStep && std::abs(dx[Pn]) < 0.5 * prevStepP) {
+                    const double r = step / prevStep, rP = std::abs(dx[Pn]) / prevStepP;
+                    if (step * r / (1.0 - r) < tolCurrent && std::abs(dx[Pn]) * rP / (1.0 - rP) < tolPrimary) return true;
                 }
                 // Refactor when the step was limited or the chord contracts slowly.
                 if (scale < 1.0 || (it > 0 && (step > kChordContraction * prevStep
-                                               || std::abs(dx[P]) > kChordContraction * prevStepP)))
+                                               || std::abs(dx[Pn]) > kChordContraction * prevStepP)))
                     matrix_.invalidate();
-                prevStep = step; prevStepP = std::abs(dx[P]);
+                prevStep = step; prevStepP = std::abs(dx[Pn]);
             }
             matrix_.invalidate();
             return false;
         };
 
-        for (int p = 0; p < P; ++p) x[p] = guess[YPort + p];
-        x[P] = guess[YVaa];
+        for (int p = 0; p < Pn; ++p) x[p] = guess[YPort + (o == 0 ? p : full[p])];
+        x[Pn] = guess[YVaa];
         bool ok = newton(kMaxPrimaryStep, kMaxControlStep, level_ < kMaxLevel ? kCoarseIterations : last ? kMaxIterations : kFineIterations);
         if (!ok && last) {
             // Finest step: start again from the previous solution with small steps, which then always arrive.
-            for (int p = 0; p < P; ++p) x[p] = y1[YPort + p];
-            x[P] = y1[YVaa];
+            for (int p = 0; p < Pn; ++p) x[p] = y1[YPort + (o == 0 ? p : full[p])];
+            x[Pn] = y1[YVaa];
             ga = ia1_; gb = ia2_;
+            pairKnown_ = false;
             ok = newton(kRetryPrimaryStep, kRetryControlStep, kRetryIterations);
             if (!ok) ++failures_;
         }
         iterations_ += total;
         if (!ok && !last) return false;
 
-        const double vaa = x[P], is = sA * vaa + sB;
+        const double vaa = x[Pn], is = sA * vaa + sB;
         const double vsec = zsp * is + hsp;
         alignas(32) double vp[NP];
         for (int r = 0; r < NP; ++r) vp[r] = v0p[r] + rfbP_[r] * vsec;
 #if defined(__AVX2__)
         for (int g = 0; g < NP / 4; ++g) {
             __m256d a = _mm256_load_pd(vp + 4 * g);
-            for (int k = 0; k < P; ++k) a = _mm256_fmadd_pd(_mm256_load_pd(&RnT_[k][4 * g]), _mm256_set1_pd(x[k]), a);
+            for (int k = 0; k < Pn; ++k) a = _mm256_fmadd_pd(_mm256_load_pd(&RnT_[k][4 * g]), _mm256_set1_pd(x[k]), a);
             _mm256_store_pd(vp + 4 * g, a);
         }
 #else
-        for (int r = 0; r < N; ++r) for (int k = 0; k < P; ++k) vp[r] += RnT_[k][r] * x[k];
+        for (int r = 0; r < N; ++r) for (int k = 0; k < Pn; ++k) vp[r] += RnT_[k][r] * x[k];
 #endif
         for (int k = 0; k < NC; ++k) out.y[k] = (capA_[k] >= 0 ? vp[capA_[k]] : 0.0) - (capB_[k] >= 0 ? vp[capB_[k]] : 0.0);
         out.y[YLam] = hL + vaa / gL; out.y[YVaa] = vaa; out.y[YIs] = is; out.y[YSec] = vsec;
         for (int m = 0; m < VoiceCoil::kSections; ++m) out.y[YCoil + m] = coilGain[m] * is + coilHist[m];
-        for (int p = 0; p < P; ++p) out.y[YPort + p] = x[p];
-        for (int q = 0; q < Q; ++q) out.y[YCtrl + q] = c[q];
+        for (int p = 0; p < Pn; ++p) out.y[YPort + (o == 0 ? p : full[p])] = x[p];
+        for (int q = 0; q < Qn; ++q) out.y[YCtrl + full[q]] = c[q];
         for (int r = 0; r < N; ++r) vNew_[r] = vp[r];
         vaNew_ = va; vbNew_ = vb;
         return true;
@@ -791,6 +897,7 @@ private:
         if (!reverbOn_) vTank = 0.0;
         vTank_ = vTank;
         iterations_ = 0;
+        chooseIdle();
 
         for (State& st : state_) st.t -= 1.0;   // the new group covers (0, 1]; the last state is at 0
         state_[head_].t = 0.0;
@@ -802,7 +909,7 @@ private:
             // past: dy/dt = fs (a0 y - past). BDF3 in a run of base steps, BDF2 (which damps the
             // ringing after a switching edge) everywhere else.
             const bool third = level_ == 0 && at(s1, t - h) && at(s2, t - 2.0 * h);
-            Net& net = nets_[third ? kLevels : level_];
+            Net& net = nets_[third ? kLevels : level_];   // of the channels in use
             if (!net.valid) build(net, baseRate_ * (1 << level_), third ? 11.0 / 6.0 : 1.5);
             alignas(32) double past[YCount], guess[YCount];
             double w[3];
@@ -825,7 +932,42 @@ private:
             }
             const bool last = level_ == kRescueLevel;
             State& next = state_[3];
-            const bool ok = solveStep(net, b, s0.y, past, guess, vTank, sampleAt(emf_, tn * group_), last, next);
+            const double emf = sampleAt(emf_, tn * group_);
+            bool ok = false;
+            if (idle_ < 0) ok = solveStep<P, Q>(net, net.matrix, b, s0.y, past, guess, vTank, emf, last, next);
+            else {
+                // Rest currents of the idle stages from the extrapolated state, then from the solution.
+                const int i0 = idleIndex(idle_, 0), i2 = idleIndex(idle_, 2);
+                auto controls = [&](const double* y, double (&c)[4]) { c[0] = y[YCtrl + i0]; c[1] = y[YCtrl + i0 + 1]; c[2] = y[YCtrl + i2]; c[3] = y[YCtrl + i2 + 1]; };
+                double c[4], rest[4] = {}, f[4];
+                controls(guess, c);
+                for (int k = 0; k < 4; ++k) f[k] = guess[YPort + idleIndex(idle_, k)];
+                const double tolerance = kNewtonCurrent * newtonSize();
+                bool settled = false;
+                for (int pass = 0; pass < kIdleTries && !settled; ++pass) {
+                    for (int k = 0; k < 4; ++k) {
+                        const double now = f[k] - (k % 2 == 0 ? idleLinear(c, k / 2) : 0.0), step = now - rest[k];
+                        rest[k] = now;
+                        const int p = idleIndex(idle_, k);
+                        b[kPortA[p]] -= step; b[kPortB[p]] += step;
+                    }
+                    ok = solveStep<PI, QI>(net, net.idleMatrix, b, s0.y, past, pass == 0 ? guess : next.y, vTank, emf, last, next);
+                    if (!ok) break;
+                    for (int k = 0; k < 4; ++k) { const int q = idleIndex(idle_, k); c[k] = nodeV(vNew_, kCtrlA[q]) - nodeV(vNew_, kCtrlB[q]); next.y[YCtrl + q] = c[k]; }
+                    idleCurrents(c, f);
+                    settled = true;
+                    for (int k = 0; k < 4; ++k) {
+                        next.y[YPort + idleIndex(idle_, k)] = f[k];
+                        settled = settled && std::abs(f[k] - (k % 2 == 0 ? idleLinear(c, k / 2) : 0.0) - rest[k]) < tolerance;
+                    }
+                }
+                if (ok && !settled) {
+                    // Not idle after all: solve both channels for a while.
+                    idleHold_ = static_cast<int>(kIdleHold * baseRate_);
+                    setIdle(-1);
+                    continue;
+                }
+            }
             double err = 1.0e9;
             if (ok) {
                 // The solution against the parabola through the last three states: h^3 times the
@@ -911,6 +1053,7 @@ private:
             a = valve(v_[U1], rails.screen - kScreenResistor * ig2, rails.plate, ia);
             ig2 = a.ig2; ia = a.ia;
         }
+        pairKnown_ = false;
         ia1_ = ia2_ = a.ia; ig21_ = ig22_ = a.ig2; va1_ = va2_ = a.va;
     }
 
@@ -945,6 +1088,9 @@ private:
     bool bright_[2] = {false, false};
     double reverbPot_ = 0.0, gX_ = 1.0 / 50.0e3, gXStep_ = 0.0;
     int channel_ = 0;
+    int idle_ = -1, idleHold_ = 0;                  // channel kept out of the joint solve, groups until it may be
+    bool jointOnly_ = false;
+    double idleGm_[2] = {}, idleGp_[2] = {};
     bool reverbOn_ = true;
     Supply supply_;
     preamps::AB763Tremolo trem_;
@@ -960,6 +1106,9 @@ private:
     std::array<double, N> v_{}, vNew_{};
     std::array<double, P> ports_{};
     Valve vaNew_{}, vbNew_{};
+    poweramps::ScreenLoadedValve pair_[2];   // last solution of the output valves, at pairAt_ = grid, supply side of each
+    double pairAt_[4] = {};
+    bool pairKnown_ = false;
     // One network per level, [kLevels]: base step with BDF3, [kLevels + 1]: DC. On the heap
     // (about 0.3 MB), allocated once with the amplifier.
     std::unique_ptr<std::array<Net, kLevels + 2>> netStore_ = std::make_unique<std::array<Net, kLevels + 2>>();

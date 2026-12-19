@@ -32,6 +32,8 @@ Tests: `tests/test_blackface_2x12.cpp`.
 ## Preamp, reverb, vibrato and phase inverter
 
 One nodal network with 41 nodes and 19 nonlinear ports (discrete-K, Newton per time step);
+with a guitar in one channel only, the two idle stages of the other channel are linearized at
+their operating point and checked against the valve law after every step (15 ports);
 the output stage with its screen resistors and the speaker current are part of the same solve.
 The time step follows the signal: 1/96000 s where it is smooth, down to a quarter of that at
 switching edges.

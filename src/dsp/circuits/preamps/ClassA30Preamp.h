@@ -408,15 +408,14 @@ private:
         for (int iter = 0; iter < kMaxV2Iterations; ++iter) {
             const double vgk2a = vIn - vk2a;
             const double vpk2a = vp2a - vk2a;
-            double ia2a = 0.0, gm2a = 0.0, gp2a = 0.0;
-            lut_.lookupIaAndDerivativesDouble(vgk2a, vpk2a, ia2a, gm2a, gp2a);
             const double ig2a = (vgk2a > 0.0 ? vgk2a * vgk2a / Rg0 : 0.0);
             const double gg2a = (vgk2a > 0.0 ? 2.0 * vgk2a / Rg0 : 0.0);
 
             const double vgk2b = vp2a - vk2b;
             const double vpk2b = Vb - vk2b;
-            double ia2b = 0.0, gm2b = 0.0, gp2b = 0.0;
-            lut_.lookupIaAndDerivativesDouble(vgk2b, vpk2b, ia2b, gm2b, gp2b);
+            double ia2[2], gm2[2], gp2[2];
+            lut_.lookupPair({vgk2a, vgk2b}, {vpk2a, vpk2b}, ia2, gm2, gp2);
+            const double ia2a = ia2[0], gm2a = gm2[0], gp2a = gp2[0], ia2b = ia2[1], gm2b = gm2[1], gp2b = gp2[1];
             const double ig2b = (vgk2b > 0.0 ? vgk2b * vgk2b / Rg0 : 0.0);
             const double gg2b = (vgk2b > 0.0 ? 2.0 * vgk2b / Rg0 : 0.0);
             ig2bFinal = ig2b;
@@ -461,7 +460,8 @@ private:
             vp2a = std::min(Vb, vk2a + wdf::limitAnodeStep(vpk2a, vp2a + dvp2a - vk2a, entryA));
             vk2b = Vb - wdf::limitAnodeStep(vpk2b, Vb - (vp2a - vgkNext), entryB);
 
-            if (std::abs(dvk2b) < 1.0e-9 && std::abs(dvp2a) < 1.0e-9) { converged = true; break; }
+            // quadratic convergence: the error left after a 1e-5 V step is of order 1e-10 V
+            if (std::abs(dvk2b) < 1.0e-5 && std::abs(dvp2a) < 1.0e-5) { converged = true; break; }
         }
         if (!converged) ++v2Failures_;
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/wdf/Triode12AX7.h"
+#include "dsp/circuits/PortSolver.h"
 
 #include <algorithm>
 #include <array>
@@ -70,13 +71,14 @@ public:
             pa[2 * t + 1] = tubes_[t].g; pb[2 * t + 1] = tubes_[t].k;
         }
         for (int r = 0; r < N; ++r) for (int p = 0; p < P; ++p)
-            Rn_[r][p] = (pb[p] >= 0 ? R_[r][pb[p]] : 0.0) - (pa[p] >= 0 ? R_[r][pa[p]] : 0.0);
+            Rn_(r, p) = (pb[p] >= 0 ? R_(r, pb[p]) : 0.0) - (pa[p] >= 0 ? R_(r, pa[p]) : 0.0);
         for (int t = 0; t < T; ++t) for (int p = 0; p < P; ++p) {
             const auto& tb = tubes_[t];
-            const double vk = tb.k >= 0 ? Rn_[tb.k][p] : 0.0;
-            Kc_[2 * t][p] = (tb.g >= 0 ? Rn_[tb.g][p] : 0.0) - vk;
-            Kc_[2 * t + 1][p] = (tb.a >= 0 ? Rn_[tb.a][p] : 0.0) - vk;
+            const double vk = tb.k >= 0 ? Rn_(tb.k, p) : 0.0;
+            Kc_[2 * t][p] = (tb.g >= 0 ? Rn_(tb.g, p) : 0.0) - vk;
+            Kc_[2 * t + 1][p] = (tb.a >= 0 ? Rn_(tb.a, p) : 0.0) - vk;
         }
+        for (int r = 0; r < P; ++r) for (int p = 0; p < P; ++p) KcT_(r, p) = Kc_[r][p];
     }
 
     /// DC operating point for the given DC sources (call after finalize(rate, true)).
@@ -140,15 +142,24 @@ private:
                 for (int k = 0; k < 2 * N; ++k) A[r][k] -= f * A[c][k];
             }
         }
-        for (int r = 0; r < N; ++r) for (int c = 0; c < N; ++c) R_[r][c] = A[r][N + c];
+        for (int r = 0; r < N; ++r) for (int c = 0; c < N; ++c) R_(r, c) = A[r][N + c];
     }
 
     void portCurrents(const double c[P], double f[P], double d[P][2]) const noexcept {
+        for (int t = 0; t < T; t += 2) {
+            const int u = t + 1 < T ? t + 1 : t;
+            const double vg[2] = {c[2 * t], c[2 * u]}, vp[2] = {c[2 * t + 1], c[2 * u + 1]};
+            double ia[2], gm[2], gp[2];
+            if (tubes_[t].lut == tubes_[u].lut) tubes_[t].lut->lookupPair(vg, vp, ia, gm, gp);
+            else {
+                tubes_[t].lut->lookupIaAndDerivativesDouble(vg[0], vp[0], ia[0], gm[0], gp[0]);
+                tubes_[u].lut->lookupIaAndDerivativesDouble(vg[1], vp[1], ia[1], gm[1], gp[1]);
+            }
+            f[2 * t] = ia[0]; d[2 * t][0] = gm[0]; d[2 * t][1] = gp[0];
+            f[2 * u] = ia[1]; d[2 * u][0] = gm[1]; d[2 * u][1] = gp[1];
+        }
         for (int t = 0; t < T; ++t) {
-            const double vgk = c[2 * t], vpk = c[2 * t + 1];
-            double ia, gm, gp;
-            tubes_[t].lut->lookupIaAndDerivativesDouble(vgk, vpk, ia, gm, gp);
-            f[2 * t] = ia; d[2 * t][0] = gm; d[2 * t][1] = gp;
+            const double vgk = c[2 * t];
             const double rg0 = tubes_[t].rg0;
             f[2 * t + 1] = vgk > 0.0 ? vgk * vgk / rg0 : 0.0;
             d[2 * t + 1][0] = vgk > 0.0 ? 2.0 * vgk / rg0 : 0.0;
@@ -158,59 +169,48 @@ private:
 
     void solve(const std::array<double, N>& b, std::array<double, P>& i, std::array<double, N>& v,
                int maxIt, bool damped) noexcept {
-        std::array<double, N> v0{};
-        for (int r = 0; r < N; ++r) { double s = 0; for (int c = 0; c < N; ++c) s += R_[r][c] * b[c]; v0[r] = s; }
-        double c0[P];
+        alignas(32) double v0[NP] = {};
+        R_.multiplyAdd(v0, b.data(), v0);
+        alignas(32) double c0[PP] = {};
         for (int t = 0; t < T; ++t) {
             const auto& tb = tubes_[t];
-            const double vk = nodeV(v0, tb.k);
-            c0[2 * t] = nodeV(v0, tb.g) - vk;
-            c0[2 * t + 1] = nodeV(v0, tb.a) - vk;
+            const double vk = tb.k < 0 ? 0.0 : v0[tb.k];
+            c0[2 * t] = (tb.g < 0 ? 0.0 : v0[tb.g]) - vk;
+            c0[2 * t + 1] = (tb.a < 0 ? 0.0 : v0[tb.a]) - vk;
         }
         iterations_ = 0; converged_ = false;
         for (int it = 0; it < maxIt; ++it) {
             ++iterations_;
-            double c[P];
-            for (int r = 0; r < P; ++r) { double s = c0[r]; for (int k = 0; k < P; ++k) s += Kc_[r][k] * i[k]; c[r] = s; }
+            alignas(32) double c[PP];
+            KcT_.multiplyAdd(c0, i.data(), c);
             double f[P], d[P][2];
             portCurrents(c, f, d);
-            double F[P], J[P][P], norm = 0.0;
-            for (int r = 0; r < P; ++r) {
-                F[r] = i[r] - f[r]; norm = std::max(norm, std::abs(F[r]));
-                const int m0 = r & ~1; // controlling pair of this port's tube
-                for (int k = 0; k < P; ++k)
-                    J[r][k] = (r == k ? 1.0 : 0.0) - d[r][0] * Kc_[m0][k] - d[r][1] * Kc_[m0 + 1][k];
-            }
+            double F[P], norm = 0.0;
+            for (int r = 0; r < P; ++r) { F[r] = i[r] - f[r]; norm = std::max(norm, std::abs(F[r])); }
             if (norm < 1.0e-13) { converged_ = true; break; }
             double dx[P];
-            solveP(J, F, dx);
+            PortSolver<P>::solve(Kc_, kFirst.control, d, F, dx);
             double stepMax = 0.0;
             for (int r = 0; r < P; ++r) stepMax = std::max(stepMax, std::abs(dx[r]));
             const double scale = (damped && stepMax > 5.0e-4) ? 5.0e-4 / stepMax : 1.0;
             for (int r = 0; r < P; ++r) i[r] -= scale * dx[r];
-            if (scale == 1.0 && stepMax < 1.0e-11) { converged_ = true; break; }
+            // Quadratic convergence: after a step of 1e-10 A the error left is below 1e-13 A.
+            if (scale == 1.0 && stepMax < kStepTolerance) { converged_ = true; break; }
         }
-        for (int r = 0; r < N; ++r) { double s = v0[r]; for (int k = 0; k < P; ++k) s += Rn_[r][k] * i[k]; v[r] = s; }
-    }
-
-    static void solveP(double A[P][P], double b[P], double x[P]) noexcept {
-        for (int c = 0; c < P; ++c) {
-            int p = c; for (int r = c + 1; r < P; ++r) if (std::abs(A[r][c]) > std::abs(A[p][c])) p = r;
-            if (p != c) { for (int k = 0; k < P; ++k) std::swap(A[c][k], A[p][k]); std::swap(b[c], b[p]); }
-            const double inv = 1.0 / A[c][c];
-            for (int r = c + 1; r < P; ++r) {
-                const double f = A[r][c] * inv; if (f == 0.0) continue;
-                for (int k = c; k < P; ++k) A[r][k] -= f * A[c][k];
-                b[r] -= f * b[c];
-            }
-        }
-        for (int r = P - 1; r >= 0; --r) { double s = b[r]; for (int k = r + 1; k < P; ++k) s -= A[r][k] * x[k]; x[r] = s / A[r][r]; }
+        alignas(32) double vp[NP];
+        Rn_.multiplyAdd(v0, i.data(), vp);
+        for (int r = 0; r < N; ++r) v[r] = vp[r];
     }
 
     std::array<std::array<double, N>, N> G_{};
-    double R_[N][N] = {};
-    double Rn_[N][P] = {};
-    double Kc_[P][P] = {};
+    static constexpr int NP = (N + 3) / 4 * 4, PP = PortSolver<P>::W;
+    static constexpr double kStepTolerance = 1.0e-10;
+    struct First { int control[P] = {}; constexpr First() noexcept { for (int p = 0; p < P; ++p) control[p] = p & ~1; } };
+    static constexpr First kFirst;     // controlling pair of each port's tube
+    ColumnMatrix<N, N> R_;
+    ColumnMatrix<N, P> Rn_;
+    ColumnMatrix<P, P> KcT_;
+    alignas(32) double Kc_[P][PP] = {};   // the same by rows
     std::array<Tube, T> tubes_{};
     int nTubes_ = 0, nCaps_ = 0;
     std::array<int, NC> capA_{}, capB_{};

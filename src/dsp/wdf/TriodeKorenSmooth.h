@@ -54,15 +54,16 @@ public:
         gp = c_ * dg * f - cgdf * kp_ * vgk * vpk * (h * h * h);
     }
 
-    /// eval() for two sections at once, the same operations in the same order: bit-identical.
-    /// Points outside the main table cells go through eval().
+    /// eval() for two sections at once, the same operations in the same order: bit-identical
+    /// except in deep cut-off. Points outside the main table cells go through eval().
     inline void eval2(const double (&vgk)[2], const double (&vpk)[2], double (&ia)[2], double (&gm)[2], double (&gp)[2]) const noexcept {
 #if defined(__AVX2__)
         const __m128d vg = _mm_loadu_pd(vgk), vp = _mm_loadu_pd(vpk), one = _mm_set1_pd(1.0), kp = _mm_set1_pd(kp_);
         const __m128d h = _mm_div_pd(one, _mm_sqrt_pd(_mm_add_pd(_mm_set1_pd(kvb_), _mm_mul_pd(vp, vp))));
-        const __m128d x = _mm_mul_pd(kp, _mm_add_pd(_mm_set1_pd(invMu_), _mm_mul_pd(vg, h)));
+        // Deep cut-off ends at the first table node (below 1e-22 A): no exp() there.
+        const __m128d x = _mm_max_pd(_mm_set1_pd(Tables::kXLo), _mm_mul_pd(kp, _mm_add_pd(_mm_set1_pd(invMu_), _mm_mul_pd(vg, h))));
         const int inside = _mm_movemask_pd(_mm_and_pd(
-            _mm_and_pd(_mm_cmpge_pd(x, _mm_set1_pd(Tables::kXLo)), _mm_cmplt_pd(x, _mm_set1_pd(Tables::kXMid))),
+            _mm_cmplt_pd(x, _mm_set1_pd(Tables::kXMid)),
             _mm_and_pd(_mm_cmpge_pd(vp, _mm_set1_pd(Tables::kVMid)), _mm_cmplt_pd(vp, _mm_set1_pd(Tables::kVHi)))));
         if (inside == 3) [[likely]] {
             __m128d f, df, g, dg;

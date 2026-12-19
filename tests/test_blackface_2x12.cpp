@@ -546,9 +546,43 @@ void testVoiceCoilInStage() {
         report("speaker load of the output stage", relErr(z, want) < 0.01, fmt("%.2f ohm (%.2f)", z, want) + fmt(" at %.0f Hz", hz));
     }
 }
+
+// --- 12. channel without a guitar ---------------------------------------------------
+// Kept out of the joint solve it must give what both channels solved jointly give, from a
+// quiet to an overdriving input, also after the guitar changes the channel.
+void testIdleChannel() {
+    for (const double level : {0.001, 0.05, 1.0}) {
+        for (const int channel : {0, 1}) {
+            auto a = makeAmp(), b = makeAmp();
+            b->setJointSolveForTest(true);
+            for (Amp* m : {a.get(), b.get()}) {
+                m->setInputChannel(channel);
+                m->setNormalVolume(0.6); m->setVibratoVolume(0.6);
+            }
+            double diff = 0.0, power = 0.0;
+            bool idle = false;
+            for (int i = 0; i < static_cast<int>(kRate * 0.6); ++i) {
+                if (i == static_cast<int>(kRate * 0.3)) { a->setInputChannel(1 - channel); b->setInputChannel(1 - channel); }
+                const float x = static_cast<float>(level * std::sin(2.0 * std::numbers::pi * 220.0 * i / kRate));
+                const double ya = a->processSample(x, 0.0f), yb = b->processSample(x, 0.0f);
+                diff += (ya - yb) * (ya - yb); power += yb * yb;
+                idle = idle || a->channelIdle();
+            }
+            const double dB = 10.0 * std::log10(diff / power);
+            report("idle channel as in the joint solve", idle && !b->channelIdle() && dB < (level < 0.5 ? -80.0 : -50.0),
+                   fmt("input %.3f V: %.1f dB", level, dB));
+        }
+    }
+    auto a = makeAmp();
+    a->setInputChannel(2);
+    bool idle = false;
+    for (int i = 0; i < static_cast<int>(kRate * 0.6); ++i) { (void)a->processSample(0.0f, 0.0f); idle = idle || a->channelIdle(); }
+    report("Y cable keeps both channels in the joint solve", !idle, "");
+}
 } // namespace
 
 int main() {
+    testIdleChannel();
     testIdleVoltages();
     testSupplyNoLoad();
     testToneStack();

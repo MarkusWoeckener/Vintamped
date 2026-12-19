@@ -92,8 +92,9 @@ inline void solveLoadedPair(const ValveDrive& inA, const ValveDrive& inB, double
 #endif
 }
 
-/// Valve with its screen resistor solved along: vs is the voltage at the screen itself.
-struct ScreenLoadedValve : LoadedValve { double vs = 0; };
+/// Valve with its screen resistor solved along: vs is the voltage at the screen itself,
+/// dVsE and dVsB its slopes.
+struct ScreenLoadedValve : LoadedValve { double vs = 0, dVsE = 0, dVsB = 0; };
 
 /**
  * Both valves of the pair, each behind its anode resistance rc AND its screen resistor rs
@@ -116,7 +117,7 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
     const __m128d one = set(1.0), zero = _mm_setzero_pd(), rcv = set(rc), rsv = set(rs), sc = set(kA);
     const __m128d vg = _mm_set_pd(in[1].vg, in[0].vg), supply = _mm_set_pd(in[1].vs, in[0].vs), base = _mm_set_pd(in[1].vBase, in[0].vBase);
     __m128d ia = _mm_max_pd(_mm_set_pd(in[1].guess, in[0].guess), zero), vs = _mm_set_pd(vsGuess[1], vsGuess[0]);
-    __m128d dE = zero, dB = zero, ig2 = zero;
+    __m128d dE = zero, dB = zero, dVsE = zero, dVsB = zero, ig2 = zero;
     for (int it = 0; it < 30; ++it) {
         __m128d ik, dik;
         table.evalPair(add(vg, mul(vs, set(invMu))), ik, dik);
@@ -148,6 +149,8 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
         vs = _mm_min_pd(_mm_max_pd(sub(vs, sVs), set(10.0)), supply);
         dE = mul(inv, add(mul(j22, mul(dik, a)), mul(j12, mul(rsv, mul(dik, rest)))));
         dB = mul(inv, sub(mul(j22, mul(ik, aA)), mul(j12, rsIkA)));
+        dVsE = sub(zero, mul(inv, add(mul(j21, mul(dik, a)), mul(j11, mul(rsv, mul(dik, rest))))));
+        dVsB = mul(inv, sub(mul(j11, rsIkA), mul(j21, mul(ik, aA))));
         const __m128d size = _mm_max_pd(_mm_andnot_pd(set(-0.0), sIa), mul(set(1.0e-3), _mm_andnot_pd(set(-0.0), sVs)));
         if (_mm_movemask_pd(_mm_cmpge_pd(size, set(1.0e-6))) == 0) break;
     }
@@ -156,6 +159,7 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
     auto put = [&](__m128d v, double& x, double& y) { _mm_store_pd(t, v); x = t[0]; y = t[1]; };
     put(ia, out[0].ia, out[1].ia); put(vs, out[0].vs, out[1].vs); put(ig2, out[0].ig2, out[1].ig2);
     put(sub(base, mul(rcv, ia)), out[0].va, out[1].va); put(dE, out[0].dIaE, out[1].dIaE); put(dB, out[0].dIaB, out[1].dIaB);
+    put(dVsE, out[0].dVsE, out[1].dVsE); put(dVsB, out[0].dVsB, out[1].dVsB);
 #else
     for (int k = 0; k < 2; ++k) {
         double ia = std::max(in[k].guess, 0.0), vs = vsGuess[k];
@@ -177,6 +181,8 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
             vs = std::min(std::max(vs - sVs, 10.0), in[k].vs);
             out[k].dIaE = inv * (j22 * dik * a + j12 * rs * dik * rest);
             out[k].dIaB = inv * (j22 * ik * aA - j12 * rs * ik * knA);
+            out[k].dVsE = -inv * (j21 * dik * a + j11 * rs * dik * rest);
+            out[k].dVsB = inv * (j11 * rs * ik * knA - j21 * ik * aA);
             if (std::max(std::abs(sIa), 1.0e-3 * std::abs(sVs)) < 1.0e-6) break;
         }
         out[k].ig2 = (in[k].vs - vs) / rs;

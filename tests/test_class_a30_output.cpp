@@ -78,6 +78,25 @@ void testEL84Table() {
     report("EL84 ra 38 k within 25 % (sheet value vs curve slope)", std::abs(ra / 38.0 - 1.0) < 0.25, "ra = " + fmt(ra, 1) + " k");
 }
 
+// The tables of the sample loop against the law itself, off the nodes and across the seams.
+void testEL84Interpolation() {
+    const auto& table = EL84DataSheet::Table::shared();
+    double current = 0.0, slope = 0.0;
+    for (double vg = -60.0; vg < 12.0; vg += 0.37)
+        for (double va = -12.0; va < 1100.0; va += va < 40.0 ? 0.0713 : 3.37)
+            for (const double vs : {60.0, 250.0, 331.0}) {
+                const auto e = EL84DataSheet::evaluate(vg, vs, va), t = table.evaluate(vg, vs, va);
+                const double ik = e.ia + e.ig2, gk = e.dIa_dVg + e.dIs_dVg;
+                current = std::max({current, std::abs(t.ia - e.ia) / ik, std::abs(t.ig2 - e.ig2) / ik});
+                // Slopes relative to the cathode slope; per volt of anode relative to Ik per 1 V.
+                slope = std::max({slope, std::abs(t.dIa_dVg - e.dIa_dVg) / gk, std::abs(t.dIs_dVg - e.dIs_dVg) / gk,
+                                  std::abs(t.dIa_dVa - e.dIa_dVa) / ik, std::abs(t.dIs_dVa - e.dIs_dVa) / ik});
+            }
+    std::ostringstream d;
+    d << "current " << current << ", slopes " << slope << " (relative)";
+    report("EL84 tables follow the law", current < 1.0e-6 && slope < 1.0e-5, d.str());
+}
+
 // ---------------------------------------------------------------------------
 // 1b. EL84 law under large signal against the Philips EL84 push-pull tables
 //     (Philips EL84 sheet 4, 3.3.1955, "Operating characteristics class AB /
@@ -761,6 +780,7 @@ void testPedalLevel() {
 int main() {
     std::cout << "=== AC30 output section reference tests ===\n";
     testEL84Table();
+    testEL84Interpolation();
     testEL84PushPullPhilips();
     testQuiescent();
     testPhaseInverterResponse();
