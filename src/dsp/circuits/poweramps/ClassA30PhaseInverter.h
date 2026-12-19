@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/wdf/AnodeStep.h"
 #include "dsp/wdf/Triode12AX7.h"
 #include "EL84DataSheet.h"
 
@@ -138,12 +139,15 @@ public:
     [[nodiscard]] int lastIterations() const noexcept { return iterations_; }
     /// false if the last sample hit the iteration cap (hard edges need up to ~20 steps)
     [[nodiscard]] bool lastConverged() const noexcept { return converged_; }
+    /// Samples whose solve missed its tolerance since construction.
+    [[nodiscard]] unsigned getFailures() const noexcept { return failures_; }
 
     // Mutation hook for tests: swap the two anode loads' connections to the grid lines.
     void setMutateCrossedCouplingForTest(bool m) noexcept { mutateCross_ = m; build(); }
 
 private:
     static constexpr int kMaxIterations = 60;
+    static constexpr int kFullSteps = 20;
     static constexpr double kGa = 1.0 / 100000.0;   // R18, R19
     static constexpr double kStopper = 1500.0;      // R22/R27, R23/R28 (per valve)
     static constexpr double kPot = 500000.0;        // VR1, VR4
@@ -254,10 +258,16 @@ private:
         // unknown: port currents i;  F(i) = i - f(c0 + Kc i) = 0
         iterations_ = 0;
         converged_ = false;
+        double lin[P], c[P];      // port voltages the currents i give; voltages the valves are evaluated at
+        double entry[2] = {wdf::kAnodeEntry, wdf::kAnodeEntry};
+        auto portVoltages = [&]() noexcept {
+            for (int r = 0; r < P; ++r) { double s = c0[r]; for (int k = 0; k < P; ++k) s += Kc_[r][k] * i[k]; lin[r] = s; }
+        };
+        portVoltages();
+        for (int r = 0; r < P; ++r) c[r] = lin[r];
+        bool limited = false;
         for (int it = 0; it < maxIt; ++it) {
             ++iterations_;
-            double c[P];
-            for (int r = 0; r < P; ++r) { double s = c0[r]; for (int k = 0; k < P; ++k) s += Kc_[r][k] * i[k]; c[r] = s; }
             double f[P], df[P][P];
             portCurrents(c, vkEl, f, df);
             double F[P], J[P][P];
@@ -274,14 +284,23 @@ private:
                     J[r][k] = (r == k ? 1.0 : 0.0) - s;
                 }
             }
-            if (norm < 1.0e-12) { converged_ = true; break; }
+            if (norm < 1.0e-12 && !limited) { converged_ = true; break; }
+            // Valves linearized at c, not at lin: only the anodes (c1, c3) differ.
+            if (limited) for (int r : {0, 2}) F[r] -= df[r][r + 1] * (lin[r + 1] - c[r + 1]);
             double dx[P];
             solveP(J, F, dx);
             double step = 0.0;
-            for (int r = 0; r < P; ++r) { i[r] -= dx[r]; step = std::max(step, std::abs(dx[r])); }
+            const double damp = it < kFullSteps || it >= kFullSteps + 10 ? 1.0 : 0.5;   // breaks the rare cycle of a joint step
+            for (int r = 0; r < P; ++r) { i[r] -= damp * dx[r]; step = std::max(step, std::abs(dx[r])); }
             // remaining error after a step of 1e-10 A is ~1e-20 A (quadratic convergence)
-            if (step < 1.0e-10) { converged_ = true; break; }
+            if (step < 1.0e-10 && !limited) { converged_ = true; break; }
+            portVoltages();
+            for (int r : {0, 2, 4, 5}) c[r] = lin[r];
+            c[1] = wdf::limitAnodeStep(c[1], lin[1], entry[0]);
+            c[3] = wdf::limitAnodeStep(c[3], lin[3], entry[1]);
+            limited = c[1] != lin[1] || c[3] != lin[3];
         }
+        if (!converged_) ++failures_;
         for (int r = 0; r < N; ++r) { double s = v0[r]; for (int k = 0; k < P; ++k) s += Rn_[r][k] * i[k]; v[r] = s; }
     }
 
@@ -325,6 +344,7 @@ private:
     std::array<double, P> portsPrev_{};
     Output last_{};
     int iterations_ = 0;
+    unsigned failures_ = 0;
     bool converged_ = true;
 };
 

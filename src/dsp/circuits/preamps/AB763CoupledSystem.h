@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/wdf/AnodeStep.h"
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/wdf/TriodeKorenSmooth.h"
 #include <algorithm>
@@ -36,7 +37,7 @@ namespace dsp::circuits::preamps {
  *  - V3 Reverb Driver grid (Send port) fully coupled with non-linear grid conduction and 1M grid leak.
  *  - Known outer model boundaries: external termination at PI grid (Cpi/Rpi) and spring tank transducer recovery coil.
  *  - AC-formulation around exact DC equilibrium prevents numerical cancellation.
- *  - Newton-Raphson solver that runs until it has converged (plateStep() keeps it from cycling at the plate cut-off kink): 2-4 iterations for small signals, up to about 15 with V2b driven into saturation. Samples that still miss the tolerance are counted (getFailures()). Zero-heap in audio path, noexcept.
+ *  - Newton-Raphson solver that runs until it has converged (limitAnodeStep() keeps it from cycling at the plate cut-off kink): 2-4 iterations for small signals, up to about 15 with V2b driven into saturation. Samples that still miss the tolerance are counted (getFailures()). Zero-heap in audio path, noexcept.
  */
 class AB763CoupledSystem {
 public:
@@ -222,24 +223,6 @@ public:
         updateDefaultDriverTheveninSource();
     }
 
-    /**
-     * Newton step of a plate-cathode voltage. Below 0 V a triode carries no current and has no
-     * slope, right above it the current rises steeply: a plain step from either side jumps across
-     * the solution, and with a fixed step limit the iteration cycles between cut-off and a far-off
-     * plate voltage. So a plate leaves cut-off at @p entry (a quarter of it at each further
-     * visit) and comes down to the kink by a factor of four per step at most.
-     */
-    [[nodiscard]] static double plateStep(double from, double to, double& entry) noexcept {
-        if (from <= 0.0) {
-            if (to <= entry) return to;
-            const double start = entry;
-            entry *= 0.25;
-            return start;
-        }
-        if (from > 1.0e-3 && to < 0.25 * from) return 0.25 * from;
-        return std::min(to, from + 25.0);
-    }
-
     struct OutputSample {
         float vPI;      // Signal feeding Phase Inverter (Volts)
         float vSend;    // Signal feeding Reverb Driver V3 grid (Volts)
@@ -308,7 +291,7 @@ public:
         // loop stops on the residual test (the state did not move after it).
         double evalIkA = 0.0, evalIkE = 0.0;
         bool evaluatedAtFinal = false, converged = false;
-        double entry[4] = {1.0, 1.0, 1.0, 1.0};   // see plateStep()
+        double entry[4] = {wdf::kAnodeEntry, wdf::kAnodeEntry, wdf::kAnodeEntry, wdf::kAnodeEntry};
         for (int iter = 0; iter < kMaxIterations; ++iter) {
             ++lastIterations_;
             const double dVp1 = Vp1 - vp0_;
@@ -467,10 +450,10 @@ public:
             Vt  += dX[4];
             Vg  += std::clamp(dX[5], -50.0, 50.0);
             Vs  += dX[8];
-            Vp1 = VkA + plateStep(pk1, Vp1 + dX[0] - VkA, entry[0]);
-            Vp2 = VkA + plateStep(pk2, Vp2 + dX[2] - VkA, entry[1]);
-            Vpa = VkE + plateStep(pka, Vpa + dX[3] - VkE, entry[2]);
-            Vpb = VkE + plateStep(pkb, Vpb + dX[7] - VkE, entry[3]);
+            Vp1 = VkA + wdf::limitAnodeStep(pk1, Vp1 + dX[0] - VkA, entry[0]);
+            Vp2 = VkA + wdf::limitAnodeStep(pk2, Vp2 + dX[2] - VkA, entry[1]);
+            Vpa = VkE + wdf::limitAnodeStep(pka, Vpa + dX[3] - VkE, entry[2]);
+            Vpb = VkE + wdf::limitAnodeStep(pkb, Vpb + dX[7] - VkE, entry[3]);
 
             // An unclamped Newton step below 0.3 mV leaves a residual of order
             // f''*dX^2 (< 2e-10 A even with grid conduction, f'' = 2e-3 A/V^2),

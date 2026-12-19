@@ -16,6 +16,8 @@
 //  5. Output power (440 Hz at volume 10, 15 R tap): fundamental power at 5 % THD
 //     within 12..20 W of the 15 W rating; at full drive every Newton solve converged.
 //  6. Rate independence: idle HT and EL84 cathode at 96 and 192 kHz agree.
+//  7. Picked notes at pedal level (4 V, clipped): the EF86 anode is slammed into its knee
+//     several times per note; every sample converges, within 40 steps.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -282,6 +284,27 @@ void testRateIndependence() {
            std::abs(a.first - b.first) < 0.5 && std::abs(a.second - b.second) < 0.05,
            fmt("HT %.2f / %.2f V, Vk %.3f / %.3f V", a.first, b.first, a.second, b.second));
 }
+
+// --- 7. Pedal level ---------------------------------------------------------------
+void testPedalLevel() {
+    constexpr double fs = 192000.0;
+    auto amp = std::make_unique<PowerampClassA15>();
+    amp->prepare(fs);
+    amp->setVolume(0.55f);
+    amp->setCut(0.5f);
+    const unsigned f0 = amp->getNetwork().getFailures();
+    int worst = 0;
+    bool finite = true;
+    for (int i = 0; i < int(fs * 2.0); ++i) {
+        const double t = i / fs, tn = std::fmod(t, 0.25);
+        const double x = std::exp(-6.0 * tn) * (std::sin(2 * std::numbers::pi * 196.0 * t) + 0.6 * std::sin(2 * std::numbers::pi * 1244.5 * t));
+        finite = finite && std::isfinite(amp->processSample(static_cast<float>(4.0 * std::tanh(8.0 * x))));
+        worst = std::max(worst, amp->getNetwork().lastIterations());
+    }
+    const unsigned f = amp->getNetwork().getFailures() - f0;
+    report("Pedal level converges on every sample", finite && f == 0 && worst <= 40,
+           fmt("%.0f failures, at most %.0f iterations", double(f), double(worst)));
+}
 } // namespace
 
 int main() {
@@ -293,6 +316,7 @@ int main() {
     testControls();
     testOutputPower();
     testRateIndependence();
+    testPedalLevel();
     std::printf("CLASS-A 15 SUMMARY: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

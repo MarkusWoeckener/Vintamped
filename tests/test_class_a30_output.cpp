@@ -4,6 +4,7 @@
 // Every gate here compares the model with a value printed on the schematic or the
 // valve sheet, or with an independent small-signal calculation of the same netlist.
 
+#include "dsp/circuits/RigManager.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
 #include "dsp/circuits/poweramps/ClassA30PhaseInverter.h"
 #include "dsp/circuits/poweramps/ClassA30PowerSupply.h"
@@ -725,6 +726,36 @@ void testHardEdges() {
            "max PI iterations " + std::to_string(worstPiIt));
 }
 
+// Picked notes through a pedal at full: V2a's anode meets its cathode and V2b's grid conducts
+// amperes for an instant. Both solves must converge on every sample.
+void testPedalLevel() {
+    using namespace dsp::circuits;
+    auto rig = std::make_unique<RigManager>();
+    rig->setOversamplingEnabled(true);
+    rig->prepare(48000.0, 128);
+    rig->setRigPreset(RigPreset::ClassA30Chime);
+    rig->setGain(1.0f); rig->setTreble(1.0f); rig->setBass(0.5f); rig->setMiddle(0.5f);
+    rig->setPedalType(PedalType::GoldTransparentOD);
+    rig->setPedalBypass(false);
+    rig->setPedalDrive(1.0f); rig->setPedalTone(1.0f); rig->setPedalLevel(1.0f);
+    std::vector<float> in(128), l(128), r(128);
+    const unsigned v0 = rig->getClassA30Preamp().getV2Failures();
+    const unsigned p0 = rig->getEL84Poweramp().getPhaseInverter().getFailures();
+    bool finite = true;
+    for (int b = 0; b < 750; ++b) {
+        for (int k = 0; k < 128; ++k) {
+            const double t = (b * 128 + k) / 48000.0, tn = std::fmod(t, 0.25);
+            in[k] = static_cast<float>(0.4 * std::exp(-6.0 * tn) * (std::sin(2 * 3.141592653589793 * 196.0 * t) + 0.6 * std::sin(2 * 3.141592653589793 * 1244.5 * t)));
+        }
+        rig->processBlockStereo(in.data(), l.data(), r.data(), 128);
+        for (float y : l) finite = finite && std::isfinite(y);
+    }
+    const unsigned v = rig->getClassA30Preamp().getV2Failures() - v0;
+    const unsigned p = rig->getEL84Poweramp().getPhaseInverter().getFailures() - p0;
+    report("Preamp and phase inverter converge at pedal level", finite && v == 0 && p == 0,
+           "V2 " + std::to_string(v) + ", phase inverter " + std::to_string(p) + " unfinished samples");
+}
+
 } // namespace
 
 int main() {
@@ -742,6 +773,7 @@ int main() {
     testNormalChannel();
     testVolumeFromZero();
     testModulatorGridsStayNegative();
+    testPedalLevel();
     std::cout << "\nAC30 OUTPUT SUMMARY: " << gPasses << " PASSED, " << gFailures << " FAILED.\n";
     return gFailures == 0 ? 0 : 1;
 }

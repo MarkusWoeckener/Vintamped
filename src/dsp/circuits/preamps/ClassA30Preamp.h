@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/wdf/AnodeStep.h"
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
@@ -185,6 +186,8 @@ public:
     [[nodiscard]] inline float getV1aPlateVoltageDC() const noexcept { return v1aStage_.getDCPlateVoltage(); }
     [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return vp2a_; }
     [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
+    /// Samples whose V2a/V2b solve missed its tolerance since construction.
+    [[nodiscard]] unsigned getV2Failures() const noexcept { return v2Failures_; }
     [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
 
     /**
@@ -399,8 +402,10 @@ private:
         const double i_eq = s_ck2a_ * invRck;
 
         double ig2bFinal = 0.0;
+        double entryA = wdf::kAnodeEntry, entryB = wdf::kAnodeEntry;
+        bool converged = false;
 
-        for (int iter = 0; iter < 12; ++iter) {
+        for (int iter = 0; iter < kMaxV2Iterations; ++iter) {
             const double vgk2a = vIn - vk2a;
             const double vpk2a = vp2a - vk2a;
             double ia2a = 0.0, gm2a = 0.0, gp2a = 0.0;
@@ -449,11 +454,16 @@ private:
             const double dvk2a = (-F1 - J12 * dvp2a) * invJ11;
 
             vk2a += std::clamp(dvk2a, -5.0, 5.0);
-            vp2a += std::clamp(dvp2a, -25.0, 25.0);
-            vk2b += std::clamp(dvk2b, -25.0, 25.0);
+            // No current can lift the anode of V2a above the supply. V2b follows it: a limited
+            // anode step moves its cathode along, so that its grid-cathode step stays the
+            // Newton step (volts of error there are amperes of grid current).
+            const double vgkNext = vgk2b + dvp2a - dvk2b;
+            vp2a = std::min(Vb, vk2a + wdf::limitAnodeStep(vpk2a, vp2a + dvp2a - vk2a, entryA));
+            vk2b = Vb - wdf::limitAnodeStep(vpk2b, Vb - (vp2a - vgkNext), entryB);
 
-            if (std::abs(dvk2b) < 1.0e-9 && std::abs(dvp2a) < 1.0e-9) break;
+            if (std::abs(dvk2b) < 1.0e-9 && std::abs(dvp2a) < 1.0e-9) { converged = true; break; }
         }
+        if (!converged) ++v2Failures_;
 
         vk2a_ = vk2a;
         vp2a_ = vp2a;
@@ -467,6 +477,8 @@ private:
         return static_cast<float>(vk2b - vk2b0_);
     }
 
+    static constexpr int kMaxV2Iterations = 60;
+    unsigned v2Failures_ = 0;
     double sampleRate_ = 48000.0;
     float gain_ = 0.6f;
     float gainFactor_ = 0.216f;

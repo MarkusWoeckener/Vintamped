@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/wdf/AnodeStep.h"
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/preamps/EF86DataSheet.h"
 #include "EL84DataSheet.h"
@@ -121,9 +122,12 @@ public:
     [[nodiscard]] double node(int n) const noexcept { return v_[n]; }
     [[nodiscard]] int lastIterations() const noexcept { return iterations_; }
     [[nodiscard]] bool lastConverged() const noexcept { return converged_; }
+    /// Samples whose solve missed its tolerance since construction.
+    [[nodiscard]] unsigned getFailures() const noexcept { return failures_; }
 
 private:
     static constexpr int kMaxIterations = 60;
+    static constexpr int kFullSteps = 20;
 
     static double nodeV(const std::array<double, N>& v, int n) noexcept { return n < 0 ? 0.0 : v[n]; }
 
@@ -200,6 +204,8 @@ private:
     static constexpr int kCtrlA[P] = {G0, S, A, G1, P1, G2, P2, U1, U2};
     static constexpr int kCtrlB[P] = {K0, K0, K0, K, K, K, K, -1, -1};
 
+    static constexpr int kAnodes[3] = {2, 4, 6};   // controlling voltages that are anode-cathode voltages
+
     /// Port currents f(c) and their Jacobian df/dc (dense P x P, mostly zero).
     void portCurrents(const double c[P], double vkEl, double f[P], double d[P][P]) const noexcept {
         // Only the block-diagonal entries used by solve() are written.
@@ -235,16 +241,31 @@ private:
         for (int q = 0; q < P; ++q) c0[q] = v0[kCtrlA[q]] - (kCtrlB[q] >= 0 ? v0[kCtrlB[q]] : 0.0);
         iterations_ = 0;
         converged_ = false;
+        double lin[P], c[P];      // port voltages the currents i give; voltages the valves are evaluated at
+        double entry[P];
+        for (double& e : entry) e = wdf::kAnodeEntry;
+        auto portVoltages = [&]() noexcept {
+            for (int r = 0; r < P; ++r) { double s = c0[r]; for (int k = 0; k < P; ++k) s += Kc_[r][k] * i[k]; lin[r] = s; }
+        };
+        portVoltages();
+        for (int r = 0; r < P; ++r) c[r] = lin[r];
+        bool limited = false;
         for (int it = 0; it < maxIt; ++it) {
             ++iterations_;
-            double c[P];
-            for (int r = 0; r < P; ++r) { double s = c0[r]; for (int k = 0; k < P; ++k) s += Kc_[r][k] * i[k]; c[r] = s; }
             double f[P], df[P][P];
             portCurrents(c, vkEl, f, df);
             double F[P];
             double norm = 0.0;
             for (int r = 0; r < P; ++r) { F[r] = i[r] - f[r]; norm = std::max(norm, std::abs(F[r])); }
-            if (norm < 1.0e-12) { converged_ = true; break; }
+            if (norm < 1.0e-12 && !limited) { converged_ = true; break; }
+            if (limited) {
+                // Valves linearized at c, not at lin: only the anodes differ.
+                for (int q : kAnodes) {
+                    const double m = lin[q] - c[q];
+                    if (q == 2) { F[0] -= df[0][2] * m; F[1] -= df[1][2] * m; }
+                    else F[q - 1] -= df[q - 1][q] * m;
+                }
+            }
             // Rows of df that are zero (grid ports below conduction) make the matching
             // row of J a unit row: dx = F there, and only the conducting ports remain
             // in a smaller dense system.
@@ -283,9 +304,18 @@ private:
             solveDense(A, rhs, xa, m);
             for (int a = 0; a < m; ++a) dx[idx[a]] = xa[a];
             double step = 0.0;
-            for (int r = 0; r < P; ++r) { i[r] -= dx[r]; step = std::max(step, std::abs(dx[r])); }
-            if (step < 1.0e-10) { converged_ = true; break; }
+            const double damp = it < kFullSteps || it >= kFullSteps + 10 ? 1.0 : 0.5;   // breaks the rare cycle of a joint step
+            for (int r = 0; r < P; ++r) { i[r] -= damp * dx[r]; step = std::max(step, std::abs(dx[r])); }
+            if (step < 1.0e-10 && !limited) { converged_ = true; break; }
+            portVoltages();
+            limited = false;
+            for (int r = 0; r < P; ++r) {
+                const double to = (r == 2 || r == 4 || r == 6) ? wdf::limitAnodeStep(c[r], lin[r], entry[r]) : lin[r];
+                limited = limited || to != lin[r];
+                c[r] = to;
+            }
         }
+        if (!converged_) ++failures_;
         for (int r = 0; r < N; ++r) { double s = v0[r]; for (int k = 0; k < P; ++k) s += Rn_[r][k] * i[k]; v[r] = s; }
     }
 
@@ -328,6 +358,7 @@ private:
     std::array<double, P> portsPrev_{};
     Output last_{};
     int iterations_ = 0;
+    unsigned failures_ = 0;
     bool converged_ = true;
 };
 
