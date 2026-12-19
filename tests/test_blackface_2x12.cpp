@@ -505,7 +505,9 @@ void testScreenLoadedPair() {
             T::SpaceTable::instance().eval(vg + v.vs / T::kMu, ik, dik);
             T::anodeFactor(v.va, v.vs, a, da);
             current = std::max(current, std::abs(v.ia - ik * a));
-            screen = std::max(screen, std::abs(supply - rs * v.ig2 - v.vs));
+            // The returned screen current, and the one the valve law gives at the solution.
+            const double law = ik * (1.0 - a / (1.0 + v.va / (T::kKl * v.vs)));
+            screen = std::max({screen, std::abs(supply - rs * v.ig2 - v.vs), std::abs(supply - rs * law - v.vs)});
             slope = std::max({slope, std::abs((solve(vg + h, base).ia - v.ia) / h - v.dIaE),
                               std::abs((solve(vg, base + h).ia - v.ia) / h - v.dIaB)});
         }

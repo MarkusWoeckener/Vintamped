@@ -5,7 +5,7 @@ GitHub Actions is currently paused for this repository; the same steps are run l
 describes what the workflow and the scripts check.
 
 `.github/workflows/ci.yml` runs on every push and on pull requests to `main`,
-on a GitHub-hosted Windows runner with MSVC (`/arch:AVX2 /fp:strict`, Release
+on a GitHub-hosted Windows runner with MSVC (`/arch:AVX2 /fp:precise`, Release
 optimisation **without** `/DNDEBUG`, because several tests enforce their gates
 with `assert()`). Local runs use clang-cl with the same flags (`-T ClangCL`).
 

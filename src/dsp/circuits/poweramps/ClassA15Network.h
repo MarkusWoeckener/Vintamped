@@ -257,7 +257,7 @@ private:
             double F[P];
             double norm = 0.0;
             for (int r = 0; r < P; ++r) { F[r] = i[r] - f[r]; norm = std::max(norm, std::abs(F[r])); }
-            if (norm < 1.0e-12 && !limited) { converged_ = true; break; }
+            if (norm < 1.0e-11 && !limited) { converged_ = true; break; }
             if (limited) {
                 // Valves linearized at c, not at lin: only the anodes differ.
                 for (int q : kAnodes) {
@@ -306,7 +306,7 @@ private:
             double step = 0.0;
             const double damp = it < kFullSteps || it >= kFullSteps + 10 ? 1.0 : 0.5;   // breaks the rare cycle of a joint step
             for (int r = 0; r < P; ++r) { i[r] -= damp * dx[r]; step = std::max(step, std::abs(dx[r])); }
-            if (step < 1.0e-10 && !limited) { converged_ = true; break; }
+            if (step < 1.0e-9 && !limited) { converged_ = true; break; }
             portVoltages();
             limited = false;
             for (int r = 0; r < P; ++r) {

@@ -60,7 +60,9 @@ template <class Real> struct Lanes { static constexpr int kCount = 4; };
 template <int P, class Real = double>
 class ChordNewtonMatrix {
     using L = chord_detail::Lanes<Real>;
-    static constexpr int M = P + 1, G = L::kCount, W = (M + G - 1) / G * G;
+    // Single precision always fills three registers: the in-register path below serves both amplifiers.
+    static constexpr int M = P + 1, G = L::kCount, W = G == 8 ? 24 : (M + G - 1) / G * G;
+    static_assert(W >= M);
 
 public:
     /// Row of the primary voltage: dF = diagonal dx[P] + gA dc[ctrlA] - gB dc[ctrlB].
@@ -146,7 +148,7 @@ public:
 
 private:
 #if defined(__AVX2__)
-    // Single precision, 17 to 24 unknowns: the same operations as the generic path with the
+    // Single precision, up to 24 unknowns: the same operations as the generic path with the
     // vectors kept in registers. Nothing written element by element is read back as a vector.
     struct Lane3 { __m256 v[3]; };
 
@@ -180,9 +182,14 @@ private:
     }
     template <int Stride>
     static Lane3 packPorts(const double* x) noexcept {
-        static_assert(P == 19);
-        const __m128d lo = _mm_loadh_pd(_mm_load_sd(x + 16 * Stride), x + 17 * Stride), hi = _mm_load_sd(x + 18 * Stride);
-        return {{pack<Stride>(x), pack<Stride>(x + 8 * Stride), _mm256_zextps128_ps256(_mm256_cvtpd_ps(_mm256_set_m128d(hi, lo)))}};
+        static_assert(P == 12 || P == 19);
+        constexpr int tail = P / 8 * 8;   // the last three or four ports
+        const __m128d lo = _mm_loadh_pd(_mm_load_sd(x + tail * Stride), x + (tail + 1) * Stride);
+        __m128d hi = _mm_load_sd(x + (tail + 2) * Stride);
+        if constexpr (P == 12) hi = _mm_loadh_pd(hi, x + (tail + 3) * Stride);
+        const __m256 last = _mm256_zextps128_ps256(_mm256_cvtpd_ps(_mm256_set_m128d(hi, lo)));
+        if constexpr (P == 12) return {{pack<Stride>(x), last, _mm256_setzero_ps()}};
+        else return {{pack<Stride>(x), pack<Stride>(x + 8 * Stride), last}};
     }
     /// v in lane i % 8, zero elsewhere.
     static __m256 unit(int i, float v) noexcept { return _mm256_and_ps(laneMask(i), _mm256_set1_ps(v)); }
@@ -217,7 +224,7 @@ private:
             for (int g = 0; g < 3; ++g)
                 row.v[g] = _mm256_add_ps(row.v[g], _mm256_add_ps(L::mul(d0.v[g], t0.v[g]), L::mul(d1.v[g], t1.v[g])));
         }
-        row.v[2] = _mm256_or_ps(row.v[2], unit(P, static_cast<float>(rowP)));
+        row.v[P / 8] = _mm256_or_ps(row.v[P / 8], unit(P, static_cast<float>(rowP)));
 
         if (!valid_ || active_ != active) {
             valid_ = false;

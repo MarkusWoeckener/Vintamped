@@ -16,7 +16,7 @@ struct ValveDrive { double vg = 0, vs = 0, vBase = 0, guess = 0; };
 
 /**
  * Solves Ia = Ik a(vBase - rc Ia) by Newton. Tube is Tube6V6GT or Tube6L6GC. The iteration
- * converges quadratically: after a step below 1e-9 A the error left is of order 1e-15 A.
+ * converges quadratically: after a step below 1 uA the error left is below 1 nA.
  */
 template <class Tube>
 inline LoadedValve solveLoadedValve(const ValveDrive& in, double rc) noexcept {
@@ -30,7 +30,7 @@ inline LoadedValve solveLoadedValve(const ValveDrive& in, double rc) noexcept {
         den = 1.0 + rc * ik * da;
         const double step = (ia - ik * a) / den;
         ia = std::max(ia - step, 0.0);
-        if (std::abs(step) < 1.0e-9) break;
+        if (std::abs(step) < 1.0e-6) break;
     }
     r.ia = ia;
     r.va = in.vBase - rc * ia;
@@ -75,7 +75,7 @@ inline void solveLoadedPair(const ValveDrive& inA, const ValveDrive& inB, double
         invDen = _mm_div_pd(one, add(one, mul(mul(rcv, ik), da)));
         const __m128d step = mul(sub(ia, mul(ik, a)), invDen);
         ia = _mm_max_pd(sub(ia, step), zero);
-        if (_mm_movemask_pd(_mm_cmpge_pd(_mm_andnot_pd(set(-0.0), step), set(1.0e-9))) == 0) break;
+        if (_mm_movemask_pd(_mm_cmpge_pd(_mm_andnot_pd(set(-0.0), step), set(1.0e-6))) == 0) break;
     }
     const __m128d va = sub(base, mul(rcv, ia));
     const __m128d ig2 = sub(ik, _mm_div_pd(ia, add(one, mul(va, invVl))));
@@ -99,7 +99,9 @@ struct ScreenLoadedValve : LoadedValve { double vs = 0; };
  * Both valves of the pair, each behind its anode resistance rc AND its screen resistor rs
  * (drive.vs = supply side of the screen resistor, vsGuess = start value at the screen):
  *   ia = Ik(vg + vs / mu) a(vBase - rc ia, vs),   vs = supply - rs ig2,   ig2 = Ik (1 - (1 - r0) kn)
- * Two-by-two Newton per valve; the slopes dIaE and dIaB include the screen's reaction.
+ * Two-by-two Newton per valve, quadratic: after a step below 1 uA and 1 mV the error left is
+ * below 1 nA and 1 uV.
+ * The slopes dIaE and dIaB include the screen's reaction.
  */
 template <class Tube>
 inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGuess)[2], double rc, double rs,
@@ -149,9 +151,10 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
         vs = _mm_min_pd(_mm_max_pd(sub(vs, sVs), set(10.0)), supply);
         dE = mul(inv, add(mul(j22, mul(dik, a)), mul(j12, mul(rsv, mul(dik, rest)))));
         dB = mul(inv, sub(mul(j22, mul(ik, aA)), mul(j12, rsIkA)));
-        const __m128d size = _mm_max_pd(_mm_andnot_pd(set(-0.0), sIa), mul(set(1.0e-4), _mm_andnot_pd(set(-0.0), sVs)));
-        if (_mm_movemask_pd(_mm_cmpge_pd(size, set(1.0e-9))) == 0) break;
+        const __m128d size = _mm_max_pd(_mm_andnot_pd(set(-0.0), sIa), mul(set(1.0e-3), _mm_andnot_pd(set(-0.0), sVs)));
+        if (_mm_movemask_pd(_mm_cmpge_pd(size, set(1.0e-6))) == 0) break;
     }
+    ig2 = mul(sub(supply, vs), set(1.0 / rs));   // at the final screen voltage, not at the last evaluation
     alignas(16) double t[2];
     auto put = [&](__m128d v, double& x, double& y) { _mm_store_pd(t, v); x = t[0]; y = t[1]; };
     put(ia, out[0].ia, out[1].ia); put(vs, out[0].vs, out[1].vs); put(ig2, out[0].ig2, out[1].ig2);
@@ -175,11 +178,11 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
             const double sIa = inv * (j22 * F1 - j12 * F2), sVs = inv * (j11 * F2 - j21 * F1);
             ia = std::max(ia - sIa, 0.0);
             vs = std::min(std::max(vs - sVs, 10.0), in[k].vs);
-            out[k].ig2 = ig2;
             out[k].dIaE = inv * (j22 * dik * a + j12 * rs * dik * rest);
             out[k].dIaB = inv * (j22 * ik * aA - j12 * rs * ik * knA);
-            if (std::max(std::abs(sIa), 1.0e-4 * std::abs(sVs)) < 1.0e-9) break;
+            if (std::max(std::abs(sIa), 1.0e-3 * std::abs(sVs)) < 1.0e-6) break;
         }
+        out[k].ig2 = (in[k].vs - vs) / rs;
         out[k].ia = ia; out[k].vs = vs; out[k].va = in[k].vBase - rc * ia;
     }
 #endif

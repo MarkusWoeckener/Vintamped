@@ -195,7 +195,7 @@ public:
             for(double v:out.residual[k]){residual_=std::max(residual_,std::abs(v));out.finite=out.finite&&std::isfinite(v);}
         }
         out.secondary=trialI_+trialM_+coreLossG*trialE_-halfTurnsRatio*(totalPlate[0]-totalPlate[1]);secondaryResidual_=out.secondary;
-        converged_=out.finite&&residual_<1e-9;pending_=dynamicPending_=true;return out;
+        converged_=out.finite&&residual_<1e-7;pending_=dynamicPending_=true;return out;
     }
     template<class Load>
     DynamicEvaluation evaluateDynamic(const std::array<double,6>& state,const std::array<double,2>& piPlate,
@@ -234,7 +234,7 @@ public:
             for(double v:out.residual[k]){residual_=std::max(residual_,std::abs(v));out.finite=out.finite&&std::isfinite(v);}
         }
         out.secondary=trialI_+trialM_+coreLossG*trialE_-halfTurnsRatio*(totalPlate[0]-totalPlate[1]);secondaryResidual_=out.secondary;
-        converged_=out.finite&&residual_<1e-9;pending_=dynamicPending_=true;return out;
+        converged_=out.finite&&residual_<1e-7;pending_=dynamicPending_=true;return out;
     }
     void commit() noexcept {if(dynamicPending_){capState_=capTrial_;dynamicPending_=false;updateCapHistories();}if(!pending_)return;emf_=trialE_;magCurrent_=trialM_;windingCurrent_=trialI_;leakVoltage_=trialLeak_;pending_=false;}
     struct TrialState {
