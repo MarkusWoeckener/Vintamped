@@ -7,6 +7,9 @@
 #include <memory>
 #include <mutex>
 #include <vector>
+#if defined(__AVX2__)
+#include <immintrin.h>
+#endif
 
 namespace dsp::wdf {
 
@@ -49,6 +52,31 @@ public:
         gm = cgdf * kp_ * h;
         // dx/dVpk = -Kp*Vgk*Vpk*h^3
         gp = c_ * dg * f - cgdf * kp_ * vgk * vpk * (h * h * h);
+    }
+
+    /// eval() for two sections at once, the same operations in the same order: bit-identical.
+    /// Points outside the main table cells go through eval().
+    inline void eval2(const double (&vgk)[2], const double (&vpk)[2], double (&ia)[2], double (&gm)[2], double (&gp)[2]) const noexcept {
+#if defined(__AVX2__)
+        const __m128d vg = _mm_loadu_pd(vgk), vp = _mm_loadu_pd(vpk), one = _mm_set1_pd(1.0), kp = _mm_set1_pd(kp_);
+        const __m128d h = _mm_div_pd(one, _mm_sqrt_pd(_mm_add_pd(_mm_set1_pd(kvb_), _mm_mul_pd(vp, vp))));
+        const __m128d x = _mm_mul_pd(kp, _mm_add_pd(_mm_set1_pd(invMu_), _mm_mul_pd(vg, h)));
+        const int inside = _mm_movemask_pd(_mm_and_pd(
+            _mm_and_pd(_mm_cmpge_pd(x, _mm_set1_pd(Tables::kXLo)), _mm_cmplt_pd(x, _mm_set1_pd(Tables::kXMid))),
+            _mm_and_pd(_mm_cmpge_pd(vp, _mm_set1_pd(Tables::kVMid)), _mm_cmplt_pd(vp, _mm_set1_pd(Tables::kVHi)))));
+        if (inside == 3) [[likely]] {
+            __m128d f, df, g, dg;
+            t_->fFine.evalPair(x, f, df);
+            t_->gCoarse.evalPair(vp, g, dg);
+            const __m128d c = _mm_set1_pd(c_), cg = _mm_mul_pd(c, g), cgdf = _mm_mul_pd(cg, df);
+            _mm_storeu_pd(ia, _mm_mul_pd(cg, f));
+            _mm_storeu_pd(gm, _mm_mul_pd(_mm_mul_pd(cgdf, kp), h));
+            const __m128d tail = _mm_mul_pd(_mm_mul_pd(_mm_mul_pd(_mm_mul_pd(cgdf, kp), vg), vp), _mm_mul_pd(_mm_mul_pd(h, h), h));
+            _mm_storeu_pd(gp, _mm_sub_pd(_mm_mul_pd(_mm_mul_pd(c, dg), f), tail));
+            return;
+        }
+#endif
+        for (int k = 0; k < 2; ++k) eval(vgk[k], vpk[k], ia[k], gm[k], gp[k]);
     }
 
     /// As eval, plus the cross derivative gmp = d2Ia/(dVgk dVpk) (Newton predictors, issue #51).
@@ -152,6 +180,21 @@ private:
             y = (p[0] + t * p[1]) + t2 * (p[2] + t * p[3]);
             dy = ((p[1] + 2.0 * t * p[2]) + 3.0 * t2 * p[3]) * invStep;
         }
+#if defined(__AVX2__)
+        /// eval() at two points.
+        inline void evalPair(__m128d x, __m128d& y, __m128d& dy) const noexcept {
+            const __m128d inv = _mm_set1_pd(invStep), u = _mm_mul_pd(_mm_sub_pd(x, _mm_set1_pd(lo)), inv);
+            const __m128i i = _mm_min_epi32(_mm_cvttpd_epi32(u), _mm_set1_epi32(last));
+            const __m128d t = _mm_sub_pd(u, _mm_cvtepi32_pd(i));
+            const double *a = c.data() + 4 * _mm_cvtsi128_si32(i), *b = c.data() + 4 * _mm_extract_epi32(i, 1);
+            const __m128d a0 = _mm_loadu_pd(a), b0 = _mm_loadu_pd(b), a2 = _mm_loadu_pd(a + 2), b2 = _mm_loadu_pd(b + 2);
+            const __m128d p0 = _mm_unpacklo_pd(a0, b0), p1 = _mm_unpackhi_pd(a0, b0), p2 = _mm_unpacklo_pd(a2, b2), p3 = _mm_unpackhi_pd(a2, b2);
+            const __m128d t2 = _mm_mul_pd(t, t);
+            y = _mm_add_pd(_mm_add_pd(p0, _mm_mul_pd(t, p1)), _mm_mul_pd(t2, _mm_add_pd(p2, _mm_mul_pd(t, p3))));
+            dy = _mm_mul_pd(_mm_add_pd(_mm_add_pd(p1, _mm_mul_pd(_mm_mul_pd(_mm_set1_pd(2.0), t), p2)),
+                                       _mm_mul_pd(_mm_mul_pd(_mm_set1_pd(3.0), t2), p3)), inv);
+        }
+#endif
         inline void eval2(double x, double& y, double& dy, double& d2y) const noexcept {
             const double u = (x - lo) * invStep;
             int i = static_cast<int>(u);

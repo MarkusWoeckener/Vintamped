@@ -491,11 +491,16 @@ private:
             tube_->eval4(vg, vp, ia6, gm6, gp6);
             tube_->eval4(vg + 4, vp + 4, ia6 + 4, gm6 + 4, gp6 + 4);
         }
+        double iaP[2], gmP[2], gpP[2];
+        {
+            const double vg[2] = {c[12], c[14]}, vp[2] = {c[13], c[15]};
+            pi_.eval2(vg, vp, iaP, gmP, gpP);
+        }
         for (int i = 0; i < 8; ++i) {
             const auto& s = stage[i];
-            const int p = s[0], gp = s[1], g = s[2], a = s[3];
+            const int p = s[0], gp = s[1], g = s[2];
             double ia, gm, gpl;
-            if (s[4]) pi_.eval(c[g], c[a], ia, gm, gpl);
+            if (s[4]) { ia = iaP[i - 6]; gm = gmP[i - 6]; gpl = gpP[i - 6]; }
             else { ia = ia6[i]; gm = gm6[i]; gpl = gp6[i]; }
             f[p] = ia; d[p][0] = gm; d[p][1] = gpl;
             if (gp >= 0) {

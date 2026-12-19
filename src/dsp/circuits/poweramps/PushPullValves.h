@@ -118,11 +118,8 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
     __m128d ia = _mm_max_pd(_mm_set_pd(in[1].guess, in[0].guess), zero), vs = _mm_set_pd(vsGuess[1], vsGuess[0]);
     __m128d dE = zero, dB = zero, ig2 = zero;
     for (int it = 0; it < 30; ++it) {
-        const __m128d e = add(vg, mul(vs, set(invMu)));
-        double ikA, dikA, ikB, dikB;
-        table.eval(_mm_cvtsd_f64(e), ikA, dikA);
-        table.eval(_mm_cvtsd_f64(_mm_unpackhi_pd(e, e)), ikB, dikB);
-        __m128d ik = _mm_set_pd(ikB, ikA), dik = _mm_set_pd(dikB, dikA);
+        __m128d ik, dik;
+        table.evalPair(add(vg, mul(vs, set(invMu))), ik, dik);
         const __m128d on = _mm_cmpgt_pd(ik, zero);
         ik = _mm_and_pd(on, ik); dik = _mm_and_pd(on, dik);
         const __m128d va = sub(base, mul(rcv, ia));
