@@ -1,0 +1,22 @@
+{
+  "source": "GEC (M-O Valve Co.) KT66 data sheet, Issue 4, April 1963, pages 1-3 (frank.pocnet.net/sheets/084/k/KT66_GEC.pdf)",
+  "tetrode_characteristic": [
+    {"va": 250, "vs": 250, "vg": -15.0, "gm": 0.007, "rp": 22500}
+  ],
+  "triode_zero_signal": [
+    {"note": "triode connection, class A single valve, cathode bias", "va": 250, "vg": -20.0, "ik": 0.060},
+    {"note": "triode connection, class A single valve, cathode bias", "va": 400, "vg": -38.0, "ik": 0.063},
+    {"note": "triode connection, class AB1 push-pull, per valve", "va": 250, "vg": -19.0, "ik": 0.055},
+    {"note": "triode connection, class AB1 push-pull, per valve", "va": 400, "vg": -38.0, "ik": 0.062}
+  ],
+  "triode_characteristic": [
+    {"va": 250, "vg": -15.0, "gm": 0.0073, "rp": 1300}
+  ],
+  "classAB1_pushpull_pair": [
+    {"note": "tetrode connection, class AB1 push-pull, cathode bias 2x500 ohm, 8k a-a",
+     "va": 415, "vs": 300, "vg": -27.0, "ia0": 0.104, "ig2_0": 0.005,
+     "va_max": 390, "vs_max": 275, "vg_max": -35.5, "drive": 35.0,
+     "ia_max": 0.124, "ig2_max": 0.018, "load_pp": 8000, "power": 30.0,
+     "max_signal_bias_note": "vg_max = -(62 + 9) mA x 500 ohm: cathode-bias shift at max signal"}
+  ]
+}

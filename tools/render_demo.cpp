@@ -246,7 +246,7 @@ int main(int argc, char* argv[]) {
               << " (" << dryStats.rmsDb << " dBFS)\n\n";
 
     // 2. Define Rig Presets
-    const std::array<PresetConfig, 11> presets = {{
+    const std::array<PresetConfig, 12> presets = {{
         {
             dsp::circuits::RigPreset::BritKT66_62,
             "Brit KT66 Tremolo '62 (KT66 + GZ34)",
@@ -312,6 +312,12 @@ int main(int argc, char* argv[]) {
             "Solid State '85 1x10 (op-amp preamp + discrete 25 W power amp)",
             "output_solid_state_1x10.wav",
             "Solid-state reverb combo: op-amp gain stage, active EQ, diode clipper, spring reverb, class AB transistor power amp"
+        },
+        {
+            dsp::circuits::RigPreset::BritKT66_65,
+            "Brit KT66 '65 Head (3x ECC83 + 2x KT66 + GZ34, no master)",
+            "output_brit_kt66_head.wav",
+            "Two-channel British head without tremolo: cathode follower tone stack, fixed-bias KT66 pair, GZ34 rectifier"
         }
     }};
 

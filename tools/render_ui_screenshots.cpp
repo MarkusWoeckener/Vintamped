@@ -79,6 +79,7 @@ int main(int argc, char** argv) {
         {"amp-blackface_1x10_pedal-none", RigPreset::Blackface65_1x10, PedalType::None},
         {"amp-blackface_2x12_pedal-none", RigPreset::Blackface65_2x12, PedalType::None},
         {"amp-solid_state_1x10_pedal-none", RigPreset::SolidState85_1x10, PedalType::None},
+        {"amp-brit_kt66_head_pedal-none", RigPreset::BritKT66_65, PedalType::None},
         // The separate pedal and amp plugins (issue #139).
         {"pedals-plugin_green_od9", RigPreset::Blackface65, PedalType::GreenOD9, Edition::Pedals},
         {"pedals-plugin_brit_blues_od", RigPreset::Blackface65, PedalType::BritBluesOD, Edition::Pedals},

@@ -66,7 +66,7 @@ public:
         alphaC15_ = std::exp(-10.0f / static_cast<float>(sampleRate_));
 
         // Companion conductances (Backward Euler)
-        Gc_ = static_cast<float>(Cc_ * sampleRate_);
+        Gc_ = static_cast<float>(cc_ * sampleRate_);
         Gg_ = 1.0f / Rg_;
         Gsnub_ = static_cast<float>(C18_ * sampleRate_);
 
@@ -250,9 +250,14 @@ public:
      *        node F returns to ground through the 5k presence pot || 47k feedback resistor,
      *        and the 50 W drawing has no grid stoppers. Call before prepare().
      * @param stopperOhm grid stopper per output tube (0 = none drawn)
+     * @param couplingFarad coupling capacitors to the output grids (.022 uF on the Brit EL34,
+     *        .1 uF on the Brit KT66 '65 head, drtube jtm45tr.gif)
      */
-    void configureBritEL34(int tubesPerSide, float biasVoltage, float nodeFDcOhm, float stopperOhm) noexcept {
+    void configureBritEL34(int tubesPerSide, float biasVoltage, float nodeFDcOhm, float stopperOhm,
+                           float couplingFarad = 22.0e-9f) noexcept {
         const float n = static_cast<float>(std::clamp(tubesPerSide, 1, 2));
+        cc_ = couplingFarad;
+        Gc_ = static_cast<float>(cc_ * sampleRate_);
         invRstop_ = stopperOhm > 0.0f ? 1.0f / (stopperOhm / n) : 0.0f;
         invRdiode_ = 1.0f / (1000.0f / n);
         vbias_ = biasVoltage;
@@ -336,7 +341,7 @@ public:
             float ic2 = Gc_ * (currVp2 - currU1 - vCc2_);
 
             if (disableLoadBackReactionForTest_) {
-                constexpr float G0 = Cc_ * 48000.0f + 1.0f / Rg_;
+                const float G0 = cc_ * 48000.0f + 1.0f / Rg_;
                 ic1 = Gc_ * Gg_ * (currVp1 - vCc1_ - vbias_) / G0;
                 Gload11 = Gc_ * Gg_ / G0;
                 ic2 = Gc_ * Gg_ * (currVp2 - vCc2_ - vbias_) / G0;
@@ -505,7 +510,7 @@ public:
 
     [[nodiscard]] inline float getHpCutoff() const noexcept {
         if (sampleRate_ <= 0.0 || bypassHighpassForTest_) return 0.0f;
-        return static_cast<float>(1.0 / (2.0 * std::numbers::pi * Rg_ * Cc_));
+        return static_cast<float>(1.0 / (2.0 * std::numbers::pi * Rg_ * cc_));
     }
 
     [[nodiscard]] inline float getCurrentSupplyVoltage() const noexcept { return currentSupplyVoltage_; }
@@ -574,7 +579,7 @@ private:
 
     // 4x EL34 Grid Coupling Constants & States
     // Authentic Marshall 2203: C14 = C16 = 22 nF, Rg = 220 kOhm
-    static constexpr float Cc_ = 22.0e-9f;     // 22 nF (0.022 uF)
+    float cc_ = 22.0e-9f;                     // 22 nF (0.022 uF); 0.1 uF on the Brit KT66 '65 head
     static constexpr float Rg_ = 220000.0f;   // 220 kOhm
     static constexpr float Rstop_ = 2800.0f;  // 2.8 kOhm effective stopper (5.6k || 5.6k)
     static constexpr float Rdiode_ = 500.0f;  // 500 Ohm total grid diode parameter (1000 || 1000)

@@ -58,6 +58,8 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `ez81-philips/EZ81.pdf` | https://frank.pocnet.net/sheets/030/e/EZ81.pdf | 652247 | `5bbb887c98ea58ecc2e8f5c77256d10d606456438bd01209b6b59454d4112711` |
 | `brit-el34/1959u.gif` (Unicord 70-6-11, July 70) | https://www.drtube.com/schematics/marshall/1959u.gif | 83690 | `a38f7e6fe68e87ff7f1f5c043cd9aa301a6afb106dc6de3e835992f95b57964b` |
 | `brit-el34/1987u.gif` (Unicord 70-19-11, July 70) | https://www.drtube.com/schematics/marshall/1987u.gif | 76363 | `b31b70c9e9e572d312bb696102ee83c139c6cca76d6b7ebfe85ffa13d5a7444a` |
+| `brit-kt66-head/jtm45tr.gif` (JTM 45 / trem amps 1961, 1962, 1987/T) | https://www.drtube.com/schematics/marshall/jtm45tr.gif | 74192 | `c27eff2376373c6d3dfb98de0ce6b3212f4b5c5f67928b73e19c8a5bdf9d322f` |
+| `kt66-gec/KT66_GEC.pdf` (GEC KT66 issue 4, April 1963) | https://frank.pocnet.net/sheets/084/k/KT66_GEC.pdf | 6406803 | `1b2f2ca8433aee5cfc6bcdcfebfa0bdb4f35cfa50fa528f742ca295032e6ebee` |
 | `orange-dist/dual-opamp-drawing.png` | https://thermionic-studios.com/wiki/images/5/50/Boss_DS-1Schematic2.png (netlist of the Orange Dist 1) | 536689 | `3ca9f56ba901d6b924a24070bf9f90c12cf8045ff64342f0a7eec513b7b73c2f` |
 | `brit-fuzz-mk2/mkIIschematic.gif` | https://fuzzcentral.ssguitar.com/mkII/mkIIschematic.gif (netlist of the Brit Fuzz MkII) | 6569 | `bebe0ab7753a9040dadb0da208285b6147e58e1e260d48cd8ec79c438b46839f` |
 | `sustain-fuzz/big-muff-pi-v3-circuit-stages.png` | https://electrosmash.com/posts/big-muff-pi-analysis/images/big-muff-pi-v3-circuit-stages.png (netlist of the Sustain Fuzz '77) | 234373 | `8b01ada743fada0e1e585433b63ab8430c802081fd5458d64682a7833baab053` |
