@@ -690,13 +690,13 @@ void testContextualLabelsAndStyling() {
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::RoundFuzzGe));
     {
         auto renderFuzz = [](float version) {
-            VintampedAudioProcessor p;
+            const auto pOwner = std::make_unique<VintampedAudioProcessor>(); auto& p = *pOwner;
             auto set = [&](const char* id, float v) { auto* x = p.getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
             set("pedal_type", float(dsp::circuits::PedalType::RoundFuzzGe));
             set("pedal_fuzz_version", version);
             return renderPeak(p);
         };
-        VintampedAudioProcessor fresh;
+        const auto freshOwner = std::make_unique<VintampedAudioProcessor>(); auto& fresh = *freshOwner;
         const float ge = renderFuzz(0.0f), si = renderFuzz(1.0f);
         reportResult("Round Fuzz version switch: germanium default, silicon reaches the DSP",
                      fresh.getAPVTS().getRawParameterValue("pedal_fuzz_version")->load() == 0.0f &&
@@ -707,7 +707,7 @@ void testContextualLabelsAndStyling() {
         // an instance set to silicon must give the germanium circuit it was saved with.
         juce::MemoryBlock oldState;
         {
-            VintampedAudioProcessor saver;
+            const auto saverOwner = std::make_unique<VintampedAudioProcessor>(); auto& saver = *saverOwner;
             juce::MemoryBlock block;
             saver.getStateInformation(block);
             auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
@@ -715,7 +715,7 @@ void testContextualLabelsAndStyling() {
             tree.removeChild(tree.getChildWithProperty("id", "pedal_fuzz_version"), nullptr);
             juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), oldState);
         }
-        VintampedAudioProcessor siInstance;
+        const auto siInstanceOwner = std::make_unique<VintampedAudioProcessor>(); auto& siInstance = *siInstanceOwner;
         siInstance.getAPVTS().getParameter("pedal_fuzz_version")->setValueNotifyingHost(1.0f);
         siInstance.setStateInformation(oldState.getData(), static_cast<int>(oldState.getSize()));
         reportResult("Round Fuzz: a state from before the version switch loads as germanium",
@@ -725,13 +725,13 @@ void testContextualLabelsAndStyling() {
     // Sustain Fuzz: the '77 / '73 switch reaches the DSP ('77 default); old states load as '77.
     {
         auto renderSustain = [](float version) {
-            VintampedAudioProcessor p;
+            const auto pOwner = std::make_unique<VintampedAudioProcessor>(); auto& p = *pOwner;
             auto set = [&](const char* id, float v) { auto* x = p.getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
             set("pedal_type", float(dsp::circuits::PedalType::SustainFuzz));
             set("pedal_sustain_version", version);
             return renderPeak(p);
         };
-        VintampedAudioProcessor fresh;
+        const auto freshOwner = std::make_unique<VintampedAudioProcessor>(); auto& fresh = *freshOwner;
         const float v77 = renderSustain(0.0f), v73 = renderSustain(1.0f);
         reportResult("Sustain Fuzz version switch: '77 default, '73 reaches the DSP",
                      fresh.getAPVTS().getRawParameterValue("pedal_sustain_version")->load() == 0.0f &&
@@ -739,7 +739,7 @@ void testContextualLabelsAndStyling() {
                      "peak '77 " + std::to_string(v77) + ", '73 " + std::to_string(v73));
         juce::MemoryBlock oldState;
         {
-            VintampedAudioProcessor saver;
+            const auto saverOwner = std::make_unique<VintampedAudioProcessor>(); auto& saver = *saverOwner;
             juce::MemoryBlock block;
             saver.getStateInformation(block);
             auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
@@ -747,7 +747,7 @@ void testContextualLabelsAndStyling() {
             tree.removeChild(tree.getChildWithProperty("id", "pedal_sustain_version"), nullptr);
             juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), oldState);
         }
-        VintampedAudioProcessor v73Instance;
+        const auto v73InstanceOwner = std::make_unique<VintampedAudioProcessor>(); auto& v73Instance = *v73InstanceOwner;
         v73Instance.getAPVTS().getParameter("pedal_sustain_version")->setValueNotifyingHost(1.0f);
         v73Instance.setStateInformation(oldState.getData(), static_cast<int>(oldState.getSize()));
         reportResult("Sustain Fuzz: a state from before the version switch loads as '77",
