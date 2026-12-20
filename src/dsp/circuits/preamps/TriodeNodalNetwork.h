@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/wdf/AnodeStep.h"
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/PortSolver.h"
 
@@ -115,6 +116,8 @@ public:
     [[nodiscard]] double gridCurrent(int t) const noexcept { return ports_[2 * t + 1]; }
     [[nodiscard]] int lastIterations() const noexcept { return iterations_; }
     [[nodiscard]] bool lastConverged() const noexcept { return converged_; }
+    /// Samples whose solve missed its tolerance since construction.
+    [[nodiscard]] unsigned getFailures() const noexcept { return failures_; }
     /// Adds dv to a capacitor's held voltage (start-up kick of an oscillator).
     void nudgeCapacitor(int c, double dv) noexcept { capV_[c] += dv; }
     void setCapacitance(int c, double value) noexcept { capC_[c] = value; }
@@ -179,15 +182,22 @@ private:
             c0[2 * t + 1] = (tb.a < 0 ? 0.0 : v0[tb.a]) - vk;
         }
         iterations_ = 0; converged_ = false;
+        // lin: voltages the currents i give; c: voltages the valves are evaluated at. They differ
+        // only for an anode whose step across the knee is limited (wdf::limitAnodeStep).
+        alignas(32) double lin[PP], c[PP];
+        KcT_.multiplyAdd(c0, i.data(), lin);
+        for (int r = 0; r < PP; ++r) c[r] = lin[r];
+        double entry[T];
+        for (double& e : entry) e = wdf::kAnodeEntry;
+        bool limited = false;
         for (int it = 0; it < maxIt; ++it) {
             ++iterations_;
-            alignas(32) double c[PP];
-            KcT_.multiplyAdd(c0, i.data(), c);
             double f[P], d[P][2];
             portCurrents(c, f, d);
             double F[P], norm = 0.0;
             for (int r = 0; r < P; ++r) { F[r] = i[r] - f[r]; norm = std::max(norm, std::abs(F[r])); }
-            if (norm < 1.0e-13) { converged_ = true; break; }
+            if (norm < 1.0e-13 && !limited) { converged_ = true; break; }
+            if (limited) for (int r = 0; r < P; r += 2) F[r] -= d[r][1] * (lin[r + 1] - c[r + 1]);
             double dx[P];
             PortSolver<P>::solve(Kc_, kFirst.control, d, F, dx);
             double stepMax = 0.0;
@@ -195,8 +205,16 @@ private:
             const double scale = (damped && stepMax > 5.0e-4) ? 5.0e-4 / stepMax : 1.0;
             for (int r = 0; r < P; ++r) i[r] -= scale * dx[r];
             // Quadratic convergence: after a step of 1e-10 A the error left is below 1e-13 A.
-            if (scale == 1.0 && stepMax < kStepTolerance) { converged_ = true; break; }
+            if (scale == 1.0 && stepMax < kStepTolerance && !limited) { converged_ = true; break; }
+            KcT_.multiplyAdd(c0, i.data(), lin);
+            limited = false;
+            for (int t = 0; t < T; ++t) {
+                c[2 * t] = lin[2 * t];
+                c[2 * t + 1] = wdf::limitAnodeStep(c[2 * t + 1], lin[2 * t + 1], entry[t]);
+                limited = limited || c[2 * t + 1] != lin[2 * t + 1];
+            }
         }
+        if (!converged_) ++failures_;
         alignas(32) double vp[NP];
         Rn_.multiplyAdd(v0, i.data(), vp);
         for (int r = 0; r < N; ++r) v[r] = vp[r];
@@ -218,6 +236,7 @@ private:
     std::array<double, N> v_{};
     std::array<double, P> ports_{}, portsPrev_{};
     int iterations_ = 0;
+    unsigned failures_ = 0;
     bool converged_ = true;
 };
 

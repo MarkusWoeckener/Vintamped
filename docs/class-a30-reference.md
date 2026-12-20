@@ -32,14 +32,14 @@ later handwritten addition; the model has no global feedback, like the printed c
 
 | Position | Value | Model |
 |---|---|---|
-| R1/R2 (Brilliant input stopper) | 68k | TriodeStage Rg |
+| R1/R2 (Brilliant input stopper) | 68k | Brilliant network (`ClassA30Brilliant.h`) |
 | R3 grid leak | 1M | RigManager input spec |
-| R5 anode (V1 Brilliant) | 220k from the 290 V node | TriodeStage Ra, Vb 290 |
+| R5 anode (V1 Brilliant) | 220k from the 290 V node | Brilliant network |
 | R4 / C1 shared cathode | 1k5 / 25 uF | 3k / 12.5 uF seen by one triode (the other idles at the same current) |
-| C3 / VR2 | 500 pF / 500k log (Brilliant volume = Gain) | TriodeStage Cout/RL |
-| 100 pF across VR2 top-wiper | 100 pF (OS/010) | bright-cap filter |
-| V2a anode / cathode | 100k from 290 V TB node / 1k5 + 25 uF | V2 pair solve |
-| V2b cathode follower | 56k | V2 pair solve, output resistance from its operating point |
+| C3 / VR2 | 500 pF / 500k log (Brilliant volume = Gain) | Brilliant network, loaded by the grid current of V2a |
+| 100 pF across VR2 top-wiper | 100 pF (OS/010) | Brilliant network |
+| V2a anode / cathode | 100k from 290 V TB node / 1k5 + 25 uF | Brilliant network |
+| V2b cathode follower | 56k | Brilliant network, output resistance from its operating point |
 
 ### Treble boost network, mixer, phase inverter, Cut (`ClassA30PhaseInverter.h`)
 
@@ -204,8 +204,8 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   quiescent screen current within 4.3 %, under full drive the screen current up to
   21 % high. Class B with fixed bias (near cutoff): anode current within 7.3 %. Class B output power stays about 20 % high; Mullard's
   own anode family implies the same, so the two sheets disagree there.
-- Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the V1 coupling
-  load is not fed back into the V1 solve.
+- Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the coupling
+  load of the Normal channel (C2/VR1) is not fed back into the V1b solve.
 - Pot taper: the project's audio-log approximation (w^3).
 - **Not printed on OS/065:** the depth preset VR5 is set to 100k, which keeps the V8
   modulator grids out of grid current at the slowest speed with about 0.3 V margin for the

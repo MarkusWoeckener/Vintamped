@@ -785,6 +785,9 @@ void testPedalLevel() {
     const unsigned v0 = rig->getClassA30Preamp().getV2Failures();
     const unsigned p0 = rig->getEL84Poweramp().getPhaseInverter().getFailures();
     bool finite = true;
+    using Node = preamps::ClassA30Brilliant::Node;
+    const auto& brilliant = rig->getClassA30Preamp().getBrilliant();
+    double grid = -1000.0, cathode = 0.0, current = 0.0;
     for (int b = 0; b < 750; ++b) {
         for (int k = 0; k < 128; ++k) {
             const double t = (b * 128 + k) / 48000.0, tn = std::fmod(t, 0.25);
@@ -792,7 +795,14 @@ void testPedalLevel() {
         }
         rig->processBlockStereo(in.data(), l.data(), r.data(), 128);
         for (float y : l) finite = finite && std::isfinite(y);
+        grid = std::max(grid, brilliant.nodeVoltage(Node::W));
+        cathode = std::max(cathode, brilliant.nodeVoltage(Node::K2));
+        current = std::max(current, brilliant.v2aGridCurrent());
     }
+    // V1a feeds the grid of V2a through 220k || ra and C3: its grid current cannot exceed what
+    // 290 V drive through the anode load, and the grid stays near its cathode.
+    report("V2a grid current loads the volume pot", current > 1.0e-4 && current < 290.0 / 220.0e3 && grid < 5.0 && cathode < 3.0,
+           "grid up to " + fmt(grid) + " V, " + fmt(1e3 * current) + " mA, cathode up to " + fmt(cathode) + " V");
     const unsigned v = rig->getClassA30Preamp().getV2Failures() - v0;
     const unsigned p = rig->getEL84Poweramp().getPhaseInverter().getFailures() - p0;
     report("Preamp and phase inverter converge at pedal level", finite && v == 0 && p == 0,
