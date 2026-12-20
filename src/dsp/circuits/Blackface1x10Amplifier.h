@@ -78,7 +78,8 @@ public:
     static constexpr double kMaxPrimaryStep = 400.0;               // V per Newton step
     static constexpr double kPrimarySolveStep = 60.0;             // V: larger steps solve the primary alone
     static constexpr double kMaxControlStep = 20.0;               // V per Newton step
-    static constexpr double kPrimaryTolerance = 1.0e-4;           // V
+    static constexpr double kCurrentTolerance = 1.0e-7;           // A, port currents
+    static constexpr double kPrimaryTolerance = 1.0e-3;           // V
     static constexpr double kBiasFeed = 100.0e3, kBiasDiode = 0.7;
 
     static double coreKneeFluxLinkage() noexcept {
@@ -560,13 +561,13 @@ private:
                 double step = 0.0;
                 for (int p = 0; p < P; ++p) { x[p] -= scale * dx[p]; step = std::max(step, std::abs(dx[p])); }
                 x[P] -= scale * dx[P];
-                if (step < 1.0e-9 && std::abs(dx[P]) < kPrimaryTolerance) return true;
+                if (step < kCurrentTolerance && std::abs(dx[P]) < kPrimaryTolerance) return true;
                 // A full step that contracts by r against the previous one leaves an error of
                 // at most step r / (1 - r) for a contracting iteration: accept when that bound is
                 // inside the tolerances, which saves the iteration that would only confirm it.
                 if (scale == 1.0 && it > 0 && step < 0.5 * prevStep && std::abs(dx[P]) < 0.5 * prevStepP) {
                     const double r = step / prevStep, rP = std::abs(dx[P]) / prevStepP;
-                    if (step * r / (1.0 - r) < 1.0e-9 && std::abs(dx[P]) * rP / (1.0 - rP) < kPrimaryTolerance) return true;
+                    if (step * r / (1.0 - r) < kCurrentTolerance && std::abs(dx[P]) * rP / (1.0 - rP) < kPrimaryTolerance) return true;
                 }
                 // Refactor when the step was limited or the chord contracts slowly.
                 if (scale < 1.0 || (it > 0 && (step > kChordContraction * prevStep
@@ -732,7 +733,7 @@ private:
     double ia1_ = 0.03, ia2_ = 0.03, ig21_ = 0.003, ig22_ = 0.003, va1_ = 410.0, va2_ = 410.0;
     double quiescentPlate_ = 0.0, quiescentScreen_ = 0.0;
     unsigned failures_ = 0;
-    ChordNewtonMatrix<P> matrix_;
+    ChordNewtonMatrix<P, float> matrix_;
     int iterations_ = 0;
 };
 

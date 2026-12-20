@@ -4,6 +4,8 @@
 #include <iomanip>
 #include <vector>
 #include <cmath>
+#include <utility>
+#include <complex>
 #include <numeric>
 #include <numbers>
 #include <string>
@@ -821,14 +823,28 @@ void testSingleSpeakerCouplingAndOutputTrim() {
     // so Zs ~ 47R and the held speaker EMF reaches the terminal through Zs/(Zs+Zvc) ~ 0.88
     // exactly once (the output stage solves the voice-coil current). A duplicate EMF path
     // gives ~1.9, a removed one ~0.
-    double sxy=0,sxx=0;
-    for(int i=0;i<16384;++i){
-        float in=0.01f*std::sin(float(i)*0.031f),emf=0.1f*std::sin(float(i)*0.077f);
-        float a=zero->processAmpSample(in,0),b=held->processAmpSample(in,emf);
-        if(i>4096){sxy+=double(b-a)*emf;sxx+=double(emf)*emf;}
+    // The voice coil (Re 5.9, Le 0.6 mH with eddy-current loss) is close to Re at 400 Hz; at
+    // 2.35 kHz its impedance belongs to the divider, calculated here from the same circuit.
+    const double rate=192000.0;
+    auto emfGain=[&](double step){
+        double sxy=0,sxx=0;
+        for(int i=0;i<32768;++i){
+            float in=0.01f*std::sin(float(i)*0.031f),emf=0.1f*static_cast<float>(std::sin(i*step));
+            float a=zero->processAmpSample(in,0),b=held->processAmpSample(in,emf);
+            if(i>8192){sxy+=double(b-a)*emf;sxx+=double(emf)*emf;}
+        }
+        return sxy/sxx;
+    };
+    const double low=emfGain(2.0*std::numbers::pi*400.0/rate);
+    reportResult("AC30 source excludes duplicate held speaker voltage",low>0.83&&low<0.93,"EMF-to-terminal gain="+std::to_string(low)+" (pentode || core-loss source divider, expected 0.83..0.93)");
+    {
+        const double step=0.077,w=step*rate,size=0.599e-3/0.9e-3;
+        const std::complex<double> jw(0.0,w);
+        std::complex<double> z=5.9+jw*size*0.069e-3;
+        for(const auto& [r,l]:{std::pair{6.68,1.17e-3},{26.1,0.303e-3},{133.9,0.122e-3}})z+=size*r*jw*l/(r+jw*l);
+        const double want=(47.0/(47.0+z)).real(),got=emfGain(step);
+        reportResult("AC30 speaker voltage divides over source and voice coil",std::abs(got-want)<0.03,"EMF-to-terminal gain="+std::to_string(got)+" (circuit "+std::to_string(want)+")");
     }
-    const double emfGain=sxy/sxx;
-    reportResult("AC30 source excludes duplicate held speaker voltage",emfGain>0.83&&emfGain<0.93,"EMF-to-terminal gain="+std::to_string(emfGain)+" (pentode || core-loss source divider, expected 0.83..0.93)");
     zero.reset();held.reset();
     for(bool stereo:{false,true}){
         auto reference=std::make_unique<RigManager>();auto trimmed=std::make_unique<RigManager>();

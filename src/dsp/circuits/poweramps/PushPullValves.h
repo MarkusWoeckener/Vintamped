@@ -16,7 +16,7 @@ struct ValveDrive { double vg = 0, vs = 0, vBase = 0, guess = 0; };
 
 /**
  * Solves Ia = Ik a(vBase - rc Ia) by Newton. Tube is Tube6V6GT or Tube6L6GC. The iteration
- * converges quadratically: after a step below 1e-9 A the error left is of order 1e-15 A.
+ * converges quadratically: after a step below 1 uA the error left is below 1 nA.
  */
 template <class Tube>
 inline LoadedValve solveLoadedValve(const ValveDrive& in, double rc) noexcept {
@@ -30,7 +30,7 @@ inline LoadedValve solveLoadedValve(const ValveDrive& in, double rc) noexcept {
         den = 1.0 + rc * ik * da;
         const double step = (ia - ik * a) / den;
         ia = std::max(ia - step, 0.0);
-        if (std::abs(step) < 1.0e-9) break;
+        if (std::abs(step) < 1.0e-6) break;
     }
     r.ia = ia;
     r.va = in.vBase - rc * ia;
@@ -75,7 +75,7 @@ inline void solveLoadedPair(const ValveDrive& inA, const ValveDrive& inB, double
         invDen = _mm_div_pd(one, add(one, mul(mul(rcv, ik), da)));
         const __m128d step = mul(sub(ia, mul(ik, a)), invDen);
         ia = _mm_max_pd(sub(ia, step), zero);
-        if (_mm_movemask_pd(_mm_cmpge_pd(_mm_andnot_pd(set(-0.0), step), set(1.0e-9))) == 0) break;
+        if (_mm_movemask_pd(_mm_cmpge_pd(_mm_andnot_pd(set(-0.0), step), set(1.0e-6))) == 0) break;
     }
     const __m128d va = sub(base, mul(rcv, ia));
     const __m128d ig2 = sub(ik, _mm_div_pd(ia, add(one, mul(va, invVl))));
@@ -92,14 +92,17 @@ inline void solveLoadedPair(const ValveDrive& inA, const ValveDrive& inB, double
 #endif
 }
 
-/// Valve with its screen resistor solved along: vs is the voltage at the screen itself.
-struct ScreenLoadedValve : LoadedValve { double vs = 0; };
+/// Valve with its screen resistor solved along: vs is the voltage at the screen itself,
+/// dVsE and dVsB its slopes.
+struct ScreenLoadedValve : LoadedValve { double vs = 0, dVsE = 0, dVsB = 0; };
 
 /**
  * Both valves of the pair, each behind its anode resistance rc AND its screen resistor rs
  * (drive.vs = supply side of the screen resistor, vsGuess = start value at the screen):
  *   ia = Ik(vg + vs / mu) a(vBase - rc ia, vs),   vs = supply - rs ig2,   ig2 = Ik (1 - (1 - r0) kn)
- * Two-by-two Newton per valve; the slopes dIaE and dIaB include the screen's reaction.
+ * Two-by-two Newton per valve, quadratic: after a step below 1 uA and 1 mV the error left is
+ * below 1 nA and 1 uV.
+ * The slopes dIaE and dIaB include the screen's reaction.
  */
 template <class Tube>
 inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGuess)[2], double rc, double rs,
@@ -114,13 +117,10 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
     const __m128d one = set(1.0), zero = _mm_setzero_pd(), rcv = set(rc), rsv = set(rs), sc = set(kA);
     const __m128d vg = _mm_set_pd(in[1].vg, in[0].vg), supply = _mm_set_pd(in[1].vs, in[0].vs), base = _mm_set_pd(in[1].vBase, in[0].vBase);
     __m128d ia = _mm_max_pd(_mm_set_pd(in[1].guess, in[0].guess), zero), vs = _mm_set_pd(vsGuess[1], vsGuess[0]);
-    __m128d dE = zero, dB = zero, ig2 = zero;
+    __m128d dE = zero, dB = zero, dVsE = zero, dVsB = zero, ig2 = zero;
     for (int it = 0; it < 30; ++it) {
-        const __m128d e = add(vg, mul(vs, set(invMu)));
-        double ikA, dikA, ikB, dikB;
-        table.eval(_mm_cvtsd_f64(e), ikA, dikA);
-        table.eval(_mm_cvtsd_f64(_mm_unpackhi_pd(e, e)), ikB, dikB);
-        __m128d ik = _mm_set_pd(ikB, ikA), dik = _mm_set_pd(dikB, dikA);
+        __m128d ik, dik;
+        table.evalPair(add(vg, mul(vs, set(invMu))), ik, dik);
         const __m128d on = _mm_cmpgt_pd(ik, zero);
         ik = _mm_and_pd(on, ik); dik = _mm_and_pd(on, dik);
         const __m128d va = sub(base, mul(rcv, ia));
@@ -149,13 +149,17 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
         vs = _mm_min_pd(_mm_max_pd(sub(vs, sVs), set(10.0)), supply);
         dE = mul(inv, add(mul(j22, mul(dik, a)), mul(j12, mul(rsv, mul(dik, rest)))));
         dB = mul(inv, sub(mul(j22, mul(ik, aA)), mul(j12, rsIkA)));
-        const __m128d size = _mm_max_pd(_mm_andnot_pd(set(-0.0), sIa), mul(set(1.0e-4), _mm_andnot_pd(set(-0.0), sVs)));
-        if (_mm_movemask_pd(_mm_cmpge_pd(size, set(1.0e-9))) == 0) break;
+        dVsE = sub(zero, mul(inv, add(mul(j21, mul(dik, a)), mul(j11, mul(rsv, mul(dik, rest))))));
+        dVsB = mul(inv, sub(mul(j11, rsIkA), mul(j21, mul(ik, aA))));
+        const __m128d size = _mm_max_pd(_mm_andnot_pd(set(-0.0), sIa), mul(set(1.0e-3), _mm_andnot_pd(set(-0.0), sVs)));
+        if (_mm_movemask_pd(_mm_cmpge_pd(size, set(1.0e-6))) == 0) break;
     }
+    ig2 = mul(sub(supply, vs), set(1.0 / rs));   // at the final screen voltage, not at the last evaluation
     alignas(16) double t[2];
     auto put = [&](__m128d v, double& x, double& y) { _mm_store_pd(t, v); x = t[0]; y = t[1]; };
     put(ia, out[0].ia, out[1].ia); put(vs, out[0].vs, out[1].vs); put(ig2, out[0].ig2, out[1].ig2);
     put(sub(base, mul(rcv, ia)), out[0].va, out[1].va); put(dE, out[0].dIaE, out[1].dIaE); put(dB, out[0].dIaB, out[1].dIaB);
+    put(dVsE, out[0].dVsE, out[1].dVsE); put(dVsB, out[0].dVsB, out[1].dVsB);
 #else
     for (int k = 0; k < 2; ++k) {
         double ia = std::max(in[k].guess, 0.0), vs = vsGuess[k];
@@ -175,11 +179,13 @@ inline void solveScreenLoadedPair(const ValveDrive (&in)[2], const double (&vsGu
             const double sIa = inv * (j22 * F1 - j12 * F2), sVs = inv * (j11 * F2 - j21 * F1);
             ia = std::max(ia - sIa, 0.0);
             vs = std::min(std::max(vs - sVs, 10.0), in[k].vs);
-            out[k].ig2 = ig2;
             out[k].dIaE = inv * (j22 * dik * a + j12 * rs * dik * rest);
             out[k].dIaB = inv * (j22 * ik * aA - j12 * rs * ik * knA);
-            if (std::max(std::abs(sIa), 1.0e-4 * std::abs(sVs)) < 1.0e-9) break;
+            out[k].dVsE = -inv * (j21 * dik * a + j11 * rs * dik * rest);
+            out[k].dVsB = inv * (j11 * rs * ik * knA - j21 * ik * aA);
+            if (std::max(std::abs(sIa), 1.0e-3 * std::abs(sVs)) < 1.0e-6) break;
         }
+        out[k].ig2 = (in[k].vs - vs) / rs;
         out[k].ia = ia; out[k].vs = vs; out[k].va = in[k].vBase - rc * ia;
     }
 #endif

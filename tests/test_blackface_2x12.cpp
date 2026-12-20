@@ -505,7 +505,9 @@ void testScreenLoadedPair() {
             T::SpaceTable::instance().eval(vg + v.vs / T::kMu, ik, dik);
             T::anodeFactor(v.va, v.vs, a, da);
             current = std::max(current, std::abs(v.ia - ik * a));
-            screen = std::max(screen, std::abs(supply - rs * v.ig2 - v.vs));
+            // The returned screen current, and the one the valve law gives at the solution.
+            const double law = ik * (1.0 - a / (1.0 + v.va / (T::kKl * v.vs)));
+            screen = std::max({screen, std::abs(supply - rs * v.ig2 - v.vs), std::abs(supply - rs * law - v.vs)});
             slope = std::max({slope, std::abs((solve(vg + h, base).ia - v.ia) / h - v.dIaE),
                               std::abs((solve(vg, base + h).ia - v.ia) / h - v.dIaB)});
         }
@@ -513,9 +515,74 @@ void testScreenLoadedPair() {
     report("6L6GC pair solves anode and screen", current < 1.0e-9 && screen < 1.0e-6, fmt("%.1e A, %.1e V", current, screen));
     report("6L6GC pair slopes", slope < 1.0e-5, fmt("largest error %.1e A/V", slope));
 }
+
+// --- 11. voice coil ---------------------------------------------------------------
+// Published free-air impedance of the C12N (docs/reference-data/deluxe-cabinet), from 2 kHz up,
+// where the motional part no longer matters.
+void testVoiceCoilImpedance() {
+    constexpr double curve[][2] = {{3000.0, 17.4}, {5000.0, 22.0}, {8000.0, 28.7}, {12000.0, 36.5}, {16000.0, 43.3}, {20000.0, 48.7}};
+    double worst = 0.0;
+    for (const auto& p : curve) worst = std::max(worst, relErr(Amp::VoiceCoil::impedance(6.05, 0.9e-3, p[0]), p[1]));
+    report("voice coil follows the published C12N impedance", worst < 0.03, fmt("largest deviation %.1f %%", 100.0 * worst));
+}
+
+// The solved stage must show that impedance: speaker terminal voltage over current at a tone.
+void testVoiceCoilInStage() {
+    constexpr double re = 3.025, le = 0.45e-3;
+    for (const double hz : {1000.0, 6000.0}) {
+        auto a = makeAmp();
+        a->setSpeakerLoad(re, le);
+        a->setInputChannel(0);
+        a->setVibratoVolume(0.3);
+        a->setReverbPedal(false);
+        const int from = static_cast<int>(kRate * 0.1), to = static_cast<int>(kRate * 0.2);
+        std::complex<double> u = 0.0, i = 0.0;
+        for (int k = 0; k < to; ++k) {
+            const double ph = 2.0 * std::numbers::pi * hz * k / kRate;
+            (void)a->processSample(static_cast<float>(0.02 * std::sin(ph)), 0.0f);
+            if (k >= from) { u += a->getSecondary() * std::polar(1.0, -ph); i += a->getSpeakerCurrent() * std::polar(1.0, -ph); }
+        }
+        const double z = std::abs(u / i), want = Amp::VoiceCoil::impedance(re, le, hz);
+        report("speaker load of the output stage", relErr(z, want) < 0.01, fmt("%.2f ohm (%.2f)", z, want) + fmt(" at %.0f Hz", hz));
+    }
+}
+
+// --- 12. channel without a guitar ---------------------------------------------------
+// Kept out of the joint solve it must give what both channels solved jointly give, from a
+// quiet to an overdriving input, also after the guitar changes the channel.
+void testIdleChannel() {
+    for (const double level : {0.001, 0.05, 1.0}) {
+        for (const int channel : {0, 1}) {
+            auto a = makeAmp(), b = makeAmp();
+            b->setJointSolveForTest(true);
+            for (Amp* m : {a.get(), b.get()}) {
+                m->setInputChannel(channel);
+                m->setNormalVolume(0.6); m->setVibratoVolume(0.6);
+            }
+            double diff = 0.0, power = 0.0;
+            bool idle = false;
+            for (int i = 0; i < static_cast<int>(kRate * 0.6); ++i) {
+                if (i == static_cast<int>(kRate * 0.3)) { a->setInputChannel(1 - channel); b->setInputChannel(1 - channel); }
+                const float x = static_cast<float>(level * std::sin(2.0 * std::numbers::pi * 220.0 * i / kRate));
+                const double ya = a->processSample(x, 0.0f), yb = b->processSample(x, 0.0f);
+                diff += (ya - yb) * (ya - yb); power += yb * yb;
+                idle = idle || a->channelIdle();
+            }
+            const double dB = 10.0 * std::log10(diff / power);
+            report("idle channel as in the joint solve", idle && !b->channelIdle() && dB < (level < 0.5 ? -80.0 : -50.0),
+                   fmt("input %.3f V: %.1f dB", level, dB));
+        }
+    }
+    auto a = makeAmp();
+    a->setInputChannel(2);
+    bool idle = false;
+    for (int i = 0; i < static_cast<int>(kRate * 0.6); ++i) { (void)a->processSample(0.0f, 0.0f); idle = idle || a->channelIdle(); }
+    report("Y cable keeps both channels in the joint solve", !idle, "");
+}
 } // namespace
 
 int main() {
+    testIdleChannel();
     testIdleVoltages();
     testSupplyNoLoad();
     testToneStack();
@@ -528,6 +595,8 @@ int main() {
     testRateIndependence();
     testQuietTreble();
     testScreenLoadedPair();
+    testVoiceCoilImpedance();
+    testVoiceCoilInStage();
     std::printf("%s (%d failures)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

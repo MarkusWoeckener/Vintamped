@@ -139,6 +139,9 @@ public:
         // Explicit fatal interval. No physical time or history was accepted.
         return float(secondary_);
     }
+    // A: as TweedV2PI::dynamicAccepted(). V: the rails of one sample are repeated until they agree
+    // with the currents they cause; 1 mV of 325..430 V is -110 dB.
+    static constexpr double kSecondaryTolerance=1e-5,kRailTolerance=1e-3;
     float processSingleStep(float input,float presence,preamps::TweedPreamp& preamp)noexcept{
         const auto committedLoads=lastLoads_;
         // Initial rail guess only; actual signed loads and all closure gates
@@ -177,7 +180,7 @@ public:
             lastLoads_={out.plateCurrent,out.screenCurrent,preamp.getPISupplyCurrent(),preamp.getPreampSupplyCurrent(),preamp.getBiasSupplyCurrent(rails.bias)};
             auto next=supply_.solveTrial(lastLoads_);currentResidual_=std::abs(output_.signedSecondaryResidual());
             voltageResidual_=std::max({std::abs(next.plate-rails.plate),std::abs(next.screen-rails.screen),std::abs(next.phaseInverter-rails.phaseInverter),std::abs(next.preamp-rails.preamp),std::abs(next.bias-rails.bias)});
-            if(currentResidual_<1e-7&&voltageResidual_<1e-5&&preamp.couplingConverged()&&output_.converged()&&supply_.converged()&&speaker_.converged()){converged_=true;break;}
+            if(currentResidual_<kSecondaryTolerance&&voltageResidual_<kRailTolerance&&preamp.couplingConverged()&&output_.converged()&&supply_.converged()&&speaker_.converged()){converged_=true;break;}
             preamp.warmStartDynamicRails(next.preamp-rails.preamp,next.phaseInverter-rails.phaseInverter,
                                          next.bias-rails.bias,next.plate-rails.plate,next.screen-rails.screen);
             rails=next;

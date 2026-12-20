@@ -3,6 +3,7 @@
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/circuits/ToneStack.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
+#include "ClassA30Brilliant.h"
 #include "ClassA30VibTrem.h"
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,7 @@ namespace dsp::circuits::preamps {
  *    shared cathode is the equivalent 3k || 12.5 uF for the active triode.
  *  - C3 500 pF into VR2 500k log (Brilliant volume = Gain), 100 pF across the
  *    upper pot section (added with the Top Boost unit, OS/010).
+ *  - V1a, C3, VR2 and V2 are one nodal solve (ClassA30Brilliant).
  *  - Top Boost V2a: anode 100k from the 290 V Top Boost node, cathode 1k5 ||
  *    25 uF (1.65 V), direct-coupled to the V2b cathode follower, 56k (180 V).
  *  - Treble/Bass network, R9 220k mixer, PI and Cut are solved in PowerampEL84 /
@@ -37,8 +39,8 @@ namespace dsp::circuits::preamps {
  * Input jacks: each channel has two equal inputs (68k each, 1M grid leak). setInput()
  * selects the channel the guitar is plugged into, or a Y cable into two channels.
  *
- * Boundaries: triodes keep the project's Koren 12AX7 law; the V1 coupling loads
- * (C3/VR2, C2/VR1) are not fed back into the V1 solves (TriodeStage boundary).
+ * Boundaries: triodes keep the project's Koren 12AX7 law; the load of the
+ * Normal channel (C2/VR1) is not fed back into the V1b solve (TriodeStage boundary).
  *
  * Zero-Heap in audio path, noexcept, inline.
  */
@@ -46,39 +48,30 @@ class ClassA30Preamp {
 public:
     ClassA30Preamp() noexcept {
         toneStack_.setMiddle(1.0f); // Authentic fixed 10k tail resistor in Top Boost stack
-        updateGain();
         updateCutFilter();
-        computeV2OperatingPoint();
+        readOperatingPoint();
     }
 
     enum class Input { Brilliant = 0, Normal = 1, VibTrem = 2, BrilliantNormal = 3, BrilliantVibTrem = 4 };
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
-        v1aStage_.prepare(sampleRate_);
+        brilliant_.prepare(sampleRate_);
         v1bStage_.prepare(sampleRate_);
         vibTrem_.prepare(sampleRate_);
-        v1Current_ = 2.0 * static_cast<double>(v1aStage_.getDCAnodeCurrent()); // both V1 triodes
-        computeV2OperatingPoint();
+        readOperatingPoint();
         toneStack_.prepare(sampleRate_);
         toneStack_.setMiddle(1.0f);
-        updateGain();
         updateCutFilter();
         reset();
     }
 
     void reset() noexcept {
-        v1aStage_.reset();
+        brilliant_.reset();
         v1bStage_.reset();
         // Node B from the last settled supply, else the printed operating point.
         const double vb = linkedPoweramp_ != nullptr ? linkedPoweramp_->getRails().vibTrem : 0.0;
         vibTrem_.reset(vb > 100.0 ? vb : ClassA30VibTrem::kNominalNodeB);
-        vk2a_ = vk2a0_;
-        vp2a_ = vp2a0_;
-        vk2b_ = vk2b0_;
-        s_ck2a_ = vk2a0_;
-        ig2b_ = 0.0f;
-        vol_s1_ = 0.0f;
         toneStack_.reset();
         cut_s1_ = 0.0f;
     }
@@ -108,7 +101,7 @@ public:
      */
     inline void setGain(float gain) noexcept {
         gain_ = std::clamp(gain, 0.0f, 1.0f);
-        updateGain();
+        brilliant_.setVolume(gain_);
     }
 
     /**
@@ -181,11 +174,14 @@ public:
     [[nodiscard]] inline bool isCutPassthrough() const noexcept { return cutPassthrough_; }
 
     // Diagnostic getters for circuit verification
-    [[nodiscard]] inline float getV1aCathodeVoltage() const noexcept { return v1aStage_.getCathodeVoltage(); }
-    [[nodiscard]] inline float getV1aPlateVoltageDC() const noexcept { return v1aStage_.getDCPlateVoltage(); }
-    [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return vp2a_; }
-    [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return vk2b_; }
-    [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return ig2b_; }
+    [[nodiscard]] inline float getV1aCathodeVoltage() const noexcept { return static_cast<float>(brilliant_.nodeVoltage(ClassA30Brilliant::K1)); }
+    [[nodiscard]] inline float getV1aPlateVoltageDC() const noexcept { return static_cast<float>(brilliant_.nodeVoltage(ClassA30Brilliant::A1)); }
+    [[nodiscard]] inline float getV2aPlateVoltage() const noexcept { return static_cast<float>(brilliant_.nodeVoltage(ClassA30Brilliant::A2)); }
+    [[nodiscard]] inline float getV2bCathodeVoltage() const noexcept { return static_cast<float>(brilliant_.nodeVoltage(ClassA30Brilliant::K3)); }
+    /// Samples whose Brilliant channel solve (V1a, V2) missed its tolerance since construction.
+    [[nodiscard]] unsigned getV2Failures() const noexcept { return brilliant_.getFailures(); }
+    [[nodiscard]] const ClassA30Brilliant& getBrilliant() const noexcept { return brilliant_; }
+    [[nodiscard]] inline float getV2bGridCurrent() const noexcept { return static_cast<float>(brilliant_.v2bGridCurrent()); }
 
     /**
      * @brief Process a single input sample (Vin in Volts).
@@ -195,17 +191,10 @@ public:
         const bool brilliantIn = input_ == Input::Brilliant || input_ == Input::BrilliantNormal || input_ == Input::BrilliantVibTrem;
         if (drivesClassA30_) processSideChannels(vIn);
 
-        // 1. V1a Brilliant Input Stage (Rg = 0, Cout = 47nF, Rk = 3k || 25uF, Vk ~ 3.0V)
-        const float v1aOut = v1aStage_.processSample(brilliantIn || !drivesClassA30_ ? vIn : 0.0f);
+        // Brilliant channel: V1a, C3, volume pot and V2 in one solve (ClassA30Brilliant).
+        const float vCfOut = static_cast<float>(brilliant_.processSample(brilliantIn || !drivesClassA30_ ? vIn : 0.0f));
 
-        // 2. 500k Log Volume Potentiometer with 100pF Bright Cap (JMI OS/010 Issue 3)
-        const float vGain = vol_b0_ * v1aOut + vol_s1_;
-        vol_s1_ = vol_b1_ * v1aOut - vol_a1_ * vGain;
-
-        // 3. V2a Anode direct DC-coupled to V2b Cathode Follower with grid conduction loading (Rk = 56k)
-        const float vCfOut = processV2Pair(vGain);
-
-        // 4. AC30 output section linked: Treble/Bass/R9/PI/Cut are part of its nodal solve.
+        // AC30 output section linked: Treble/Bass/R9/PI/Cut are part of its nodal solve.
         if (drivesClassA30_) {
             return vCfOut;
         }
@@ -213,7 +202,7 @@ public:
         // Hybrid rigs only: legacy Vox tone-stack model with a 1M load.
         const float vTone = toneStack_.processSample(vCfOut);
 
-        // 5. Vox Cut Control:
+        // Vox Cut Control:
         // When linked to PowerampEL84, cut filtering is performed in the poweramp across the
         // LTP differential plates. If running standalone without poweramp, internal filter is applied.
         if (cutPassthrough_) {
@@ -251,26 +240,6 @@ private:
         }
     }
 
-    void updateGain() noexcept {
-        const float w = std::clamp(gain_, 0.001f, 1.0f);
-        const float wLog = w * w * w;
-
-        // 100pF Bright cap across top of volume pot (JMI OS/010 Issue 3)
-        constexpr double Cbright = 100.0e-12;
-        constexpr double Rpot = 500000.0;
-        const double wEff = static_cast<double>(wLog);
-        const double tauNum = Cbright * (1.0 - wEff) * Rpot;
-        const double tauDen = Cbright * wEff * (1.0 - wEff) * Rpot;
-
-        const double K = 2.0 * sampleRate_;
-        const double a0 = 1.0 + K * tauDen;
-        const double invA0 = 1.0 / a0;
-
-        vol_b0_ = static_cast<float>(wEff * (1.0 + K * tauNum) * invA0);
-        vol_b1_ = static_cast<float>(wEff * (1.0 - K * tauNum) * invA0);
-        vol_a1_ = static_cast<float>((1.0 - K * tauDen) * invA0);
-    }
-
     void updateCutFilter() noexcept {
         // Fallback filter for standalone preamp testing
         const double Rvar = static_cast<double>((1.0f - cut_) * 250000.0f + 1000.0f);
@@ -289,187 +258,15 @@ private:
         cut_a1_ = static_cast<float>((1.0 - K * tau_den) * invA0);
     }
 
-    /**
-     * @brief Compute quiescent operating point for direct DC-coupled V2a plate - V2b grid pair.
-     */
-    void computeV2OperatingPoint() noexcept {
-        float vk2a = 1.5f;
-        float vp2a = 180.0f;
-        float vk2b = 182.0f;
-
-        constexpr float Ra = 100000.0f;
-        constexpr float Rk2a = 1500.0f;
-        constexpr float Rk2b = 56000.0f;
-        constexpr float Vb = 290.0f; // Authentic JMI OS/010 supply voltage
-        constexpr float Rg0 = 1000.0f;
-
-        for (int iter = 0; iter < 16; ++iter) {
-            const float vgk2a = -vk2a;
-            const float vpk2a = vp2a - vk2a;
-            float ia2a = 0.0f, gm2a = 0.0f, gp2a = 0.0f;
-            lut_.lookupIaAndDerivatives(vgk2a, vpk2a, ia2a, gm2a, gp2a);
-            const float ig2a = wdf::Triode2DLUT::computeGridCurrent(vgk2a, Rg0);
-            const float gg2a = wdf::Triode2DLUT::computeGridConductance(vgk2a, Rg0);
-
-            const float vgk2b = vp2a - vk2b;
-            const float vpk2b = Vb - vk2b;
-            float ia2b = 0.0f, gm2b = 0.0f, gp2b = 0.0f;
-            lut_.lookupIaAndDerivatives(vgk2b, vpk2b, ia2b, gm2b, gp2b);
-            const float ig2b = wdf::Triode2DLUT::computeGridCurrent(vgk2b, Rg0);
-            const float gg2b = wdf::Triode2DLUT::computeGridConductance(vgk2b, Rg0);
-
-            const float F1 = vk2a - Rk2a * (ia2a + ig2a);
-            const float F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
-            const float F3 = vk2b - Rk2b * (ia2b + ig2b);
-
-            const float J11 = 1.0f + Rk2a * (gm2a + gp2a + gg2a);
-            const float J12 = -Rk2a * gp2a;
-            const float J21 = -Ra * (gm2a + gp2a);
-            const float J22 = 1.0f + Ra * (gp2a + gg2b);
-            const float J23 = -Ra * gg2b;
-            const float J32 = -Rk2b * (gm2b + gg2b);
-            const float J33 = 1.0f + Rk2b * (gm2b + gp2b + gg2b);
-
-            const float invJ11 = 1.0f / J11;
-            const float A = J22 - J21 * J12 * invJ11;
-            const float B = J23;
-            const float C = J32;
-            const float D = J33;
-
-            const float rhs2 = -F2 + (J21 * invJ11) * F1;
-            const float rhs3 = -F3;
-
-            const float det = A * D - B * C;
-            const float invDet = (std::abs(det) > 1.0e-12f) ? (1.0f / det) : 1.0f;
-
-            const float dvp2a = (rhs2 * D - B * rhs3) * invDet;
-            const float dvk2b = (A * rhs3 - rhs2 * C) * invDet;
-            const float dvk2a = (-F1 - J12 * dvp2a) * invJ11;
-
-            vk2a += std::clamp(dvk2a, -5.0f, 5.0f);
-            vp2a += std::clamp(dvp2a, -25.0f, 25.0f);
-            vk2b += std::clamp(dvk2b, -25.0f, 25.0f);
-
-            if (std::abs(dvk2b) < 1.0e-6f && std::abs(dvp2a) < 1.0e-6f) break;
-        }
-
-        {
-            float ia2b = 0.0f, gm2b = 0.0f, gp2b = 0.0f;
-            lut_.lookupIaAndDerivatives(vp2a - vk2b, Vb - vk2b, ia2b, gm2b, gp2b);
-            const float g = gm2b + gp2b + 1.0f / Rk2b;
-            cfOutputResistance_ = (g > 1.0e-9f) ? 1.0f / g : 650.0f;
-            toneUnitCurrent_ = static_cast<double>(vk2a / Rk2a + vk2b / Rk2b);
-        }
-        vk2a_ = vk2a;
-        vp2a_ = vp2a;
-        vk2b_ = vk2b;
-        vk2a0_ = vk2a;
-        vp2a0_ = vp2a;
-        vk2b0_ = vk2b;
-        ia2a0_ = vk2a0_ / 1500.0f;
-        ig2b_ = 0.0f;
-    }
-
-    /**
-     * @brief Process V2a Gain Stage direct-coupled to V2b Cathode Follower.
-     * V2a has 25uF cathode bypass capacitor across 1.5k resistor (JMI OS/010 Issue 3).
-     */
-    [[nodiscard]] inline double processV2Pair(double vInF) noexcept {
-        // double: node voltages near 185 V; double steps (1.5e-5 V) and the old 1e-4 V
-        // dead band made the cathode-follower output jitter above 20 kHz.
-        const double vIn = vInF;
-        double vk2a = vk2a_;
-        double vp2a = vp2a_;
-        double vk2b = vk2b_;
-
-        constexpr double Ra = 100000.0;
-        constexpr double Rk2a = 1500.0;
-        constexpr double Rk2b = 56000.0;
-        constexpr double Vb = 290.0; // JMI OS/010 supply voltage
-        constexpr double Rg0 = 1000.0;
-
-        // V2a cathode trapezoidal companion model: Ck = 25uF || Rk = 1500 Ohm
-        // Port resistance of capacitor under trapezoidal integration: Rck = 1 / (2 * Ck * fs)
-        const double Rck = static_cast<float>(1.0 / (2.0 * 25.0e-6 * sampleRate_));
-        const double invRck = 1.0 / Rck;
-        // Parallel combination of Rk and Rck
-        const double Rk2a_eq = (Rk2a * Rck) / (Rk2a + Rck);
-
-        // State current injected into cathode node: i_eq = s_ck / Rck
-        const double i_eq = s_ck2a_ * invRck;
-
-        double ig2bFinal = 0.0;
-
-        for (int iter = 0; iter < 12; ++iter) {
-            const double vgk2a = vIn - vk2a;
-            const double vpk2a = vp2a - vk2a;
-            double ia2a = 0.0, gm2a = 0.0, gp2a = 0.0;
-            lut_.lookupIaAndDerivativesDouble(vgk2a, vpk2a, ia2a, gm2a, gp2a);
-            const double ig2a = (vgk2a > 0.0 ? vgk2a * vgk2a / Rg0 : 0.0);
-            const double gg2a = (vgk2a > 0.0 ? 2.0 * vgk2a / Rg0 : 0.0);
-
-            const double vgk2b = vp2a - vk2b;
-            const double vpk2b = Vb - vk2b;
-            double ia2b = 0.0, gm2b = 0.0, gp2b = 0.0;
-            lut_.lookupIaAndDerivativesDouble(vgk2b, vpk2b, ia2b, gm2b, gp2b);
-            const double ig2b = (vgk2b > 0.0 ? vgk2b * vgk2b / Rg0 : 0.0);
-            const double gg2b = (vgk2b > 0.0 ? 2.0 * vgk2b / Rg0 : 0.0);
-            ig2bFinal = ig2b;
-
-            // KCL at cathode 2a: (vk2a / Rk2a) + (vk2a - s_ck2a_) / Rck - (ia2a + ig2a) = 0
-            // <=> vk2a * (1/Rk2a + 1/Rck) - (ia2a + ig2a + s_ck2a_ / Rck) = 0
-            // <=> vk2a / Rk2a_eq - (ia2a + ig2a + i_eq) = 0
-            // Residual F1 = vk2a - Rk2a_eq * (ia2a + ig2a + i_eq)
-            const double F1 = vk2a - Rk2a_eq * (ia2a + ig2a + i_eq);
-            const double F2 = vp2a - (Vb - Ra * (ia2a + ig2b));
-            const double F3 = vk2b - Rk2b * (ia2b + ig2b);
-
-            const double J11 = 1.0 + Rk2a_eq * (gm2a + gp2a + gg2a);
-            const double J12 = -Rk2a_eq * gp2a;
-            const double J21 = -Ra * (gm2a + gp2a);
-            const double J22 = 1.0 + Ra * (gp2a + gg2b);
-            const double J23 = -Ra * gg2b;
-            const double J32 = -Rk2b * (gm2b + gg2b);
-            const double J33 = 1.0 + Rk2b * (gm2b + gp2b + gg2b);
-
-            const double invJ11 = 1.0 / J11;
-            const double A = J22 - J21 * J12 * invJ11;
-            const double B = J23;
-            const double C = J32;
-            const double D = J33;
-
-            const double rhs2 = -F2 + (J21 * invJ11) * F1;
-            const double rhs3 = -F3;
-
-            const double det = A * D - B * C;
-            const double invDet = (std::abs(det) > 1.0e-12) ? (1.0 / det) : 1.0;
-
-            const double dvp2a = (rhs2 * D - B * rhs3) * invDet;
-            const double dvk2b = (A * rhs3 - rhs2 * C) * invDet;
-            const double dvk2a = (-F1 - J12 * dvp2a) * invJ11;
-
-            vk2a += std::clamp(dvk2a, -5.0, 5.0);
-            vp2a += std::clamp(dvp2a, -25.0, 25.0);
-            vk2b += std::clamp(dvk2b, -25.0, 25.0);
-
-            if (std::abs(dvk2b) < 1.0e-9 && std::abs(dvp2a) < 1.0e-9) break;
-        }
-
-        vk2a_ = vk2a;
-        vp2a_ = vp2a;
-        vk2b_ = vk2b;
-        ig2b_ = ig2bFinal;
-
-        // Trapezoidal companion state update:
-        // s_ck[n+1] = 2 * vk2a[n] - s_ck[n]
-        s_ck2a_ = 2.0 * vk2a - s_ck2a_;
-
-        return static_cast<float>(vk2b - vk2b0_);
+    /// Quiescent values the output section and the supply need.
+    void readOperatingPoint() noexcept {
+        cfOutputResistance_ = static_cast<float>(brilliant_.outputResistance());
+        v1Current_ = 2.0 * brilliant_.currentV1();   // both V1 triodes
+        toneUnitCurrent_ = brilliant_.currentV2();
     }
 
     double sampleRate_ = 48000.0;
     float gain_ = 0.6f;
-    float gainFactor_ = 0.216f;
     float cut_ = 0.0f; // 0.0 = Wide open (brightest)
     bool cutPassthrough_ = false;
 
@@ -479,34 +276,12 @@ private:
     float cut_a1_ = 0.0f;
     float cut_s1_ = 0.0f;
 
-    // V1 (OS/065 issue 4): R5 220k from the 290 V node, shared R4 1k5 || C1 25 uF seen by the
-    // active triode as 3k || 12.5 uF, R1/R2 68k grid stopper, C3 500 pF into VR2 500k.
-    wdf::TriodeStage v1aStage_{220000.0f, 3000.0f, 12.5e-6f, 68000.0f, 290.0f, 500.0e-12f, 500000.0f};
+    ClassA30Brilliant brilliant_;
     // V1b Normal channel (OS/065): R6 220k, same shared cathode, R12/R13 68k, C2 .047 uF into VR1 500k.
     wdf::TriodeStage v1bStage_{220000.0f, 3000.0f, 12.5e-6f, 68000.0f, 290.0f, 0.047e-6f, 500000.0f};
     ClassA30VibTrem vibTrem_;
     Input input_ = Input::Brilliant;
     float normalVolume_ = 0.0f;
-
-    // Volume pot with 100pF bright cap filter state
-    float vol_b0_ = 1.0f;
-    float vol_b1_ = 0.0f;
-    float vol_a1_ = 0.0f;
-    float vol_s1_ = 0.0f;
-
-    // Shared 12AX7 2D LUT
-    wdf::Triode2DLUT lut_{wdf::TriodeKorenParameters{}};
-
-    // Dynamic states for V2a-V2b pair
-    double vk2a_ = 1.5f;
-    double vp2a_ = 180.0f;
-    double vk2b_ = 182.0f;
-    double vk2a0_ = 1.5f;
-    double vp2a0_ = 180.0f;
-    double vk2b0_ = 182.0f;
-    float ia2a0_ = 0.001f;
-    double s_ck2a_ = 1.5f; // Trapezoidal companion state for 25uF bypass capacitor
-    double ig2b_ = 0.0f;
 
     // Vox Top Boost Tone Stack (100k slope, 47pF treble, 22nF bass, 22nF mid, 10k fixed mid, 1M treble/bass audio log)
     ToneStack toneStack_{ToneStackType::ClassA30};

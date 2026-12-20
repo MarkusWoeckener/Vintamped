@@ -230,6 +230,74 @@ void testReverbInAmp() {
 }
 
 // ---------------------------------------------------------------------------
+// Hard picked notes through a pedal drive the 12AT7 from cut-off into saturation within a sample.
+// Node B (6V6 screens) feeds it through 1.5k: it can never draw amperes, its cathode (2.2k || 25u
+// to ground) never goes below ground, and the output stage keeps its screen voltage.
+void testReverbDriverFullDrive() {
+    std::cout << "--- Reverb driver at full drive ---\n";
+    preamps::BlackfacePreamp pre;
+    pre.prepare(kRate);
+    pre.setVolume(1.0f);
+    pre.setTreble(0.6f);
+    pre.setReverb(0.0f);
+    AB763Amplifier amp;
+    amp.prepare(kRate);
+    amp.reset(pre);
+    const unsigned f0 = amp.getFailures();
+    const unsigned p0 = pre.getCoupledSystem().getFailures();
+    double peak = 0, driver = 0, vkMin = 1e9, screenMin = 1e9, low = 0;
+    unsigned seed = 1;
+    for (int k = 0; k < static_cast<int>(kRate * 2.0); ++k) {
+        const double t = k / kRate, tn = std::fmod(t, 0.25);
+        seed = seed * 1664525u + 1013904223u;
+        low += 0.2 * ((seed >> 8) / 8388608.0 - 1.0 - low);             // pick noise up to about 6 kHz
+        const double x = std::exp(-6.0 * tn) * std::sin(2 * kPi * 220.0 * (1.0 + std::floor(std::fmod(t, 1.0) / 0.25)) * t) + 2.0 * std::exp(-40.0 * tn) * low;
+        const double y = amp.processSample(static_cast<float>(4.0 * std::tanh(8.0 * x)), 0.0f, pre);
+        peak = std::max(peak, std::abs(y));
+        driver = std::max(driver, pre.getDriverSupplyCurrent());
+        vkMin = std::min(vkMin, static_cast<double>(pre.getCoupledSystem().getDefaultDriverStage().getCathodeVoltage()));
+        screenMin = std::min(screenMin, amp.getSupply().getRails().screen);
+    }
+    check(driver < 0.28, "Reverb driver stays below the short-circuit current of its 1.5k", "peak " + fmt(driver * 1e3, 1) + " mA");
+    check(vkMin > 0.0, "Reverb driver cathode stays above ground", "min " + fmt(vkMin, 2) + " V");
+    check(screenMin > 300.0, "6V6 screens keep their supply", "min " + fmt(screenMin, 1) + " V");
+    const unsigned pf = pre.getCoupledSystem().getFailures() - p0;
+    check(pf == 0, "Preamp converges on every sample", std::to_string(pf) + " failures");
+    check(amp.getFailures() == f0 && peak < 60.0, "Output stage converges on every sample", std::to_string(amp.getFailures() - f0) + " failures, peak " + fmt(peak, 1) + " V");
+}
+
+// ---------------------------------------------------------------------------
+// The same notes after a different idle time (both a whole number of mains periods) must give the
+// same output: the amp has no other memory. V2b is driven from cut-off until its plate meets its
+// cathode, where an unfinished preamp solve makes every run come out differently.
+void testFullDriveIsReproducible() {
+    std::cout << "--- Full drive is reproducible ---\n";
+    auto run = [](double idleSeconds) {
+        preamps::BlackfacePreamp pre;
+        pre.prepare(kRate);
+        pre.setVolume(1.0f);
+        pre.setTreble(1.0f);
+        pre.setReverb(0.0f);
+        AB763Amplifier amp;
+        amp.prepare(kRate);
+        amp.reset(pre);
+        for (int k = 0; k < static_cast<int>(kRate * idleSeconds); ++k) (void)amp.processSample(0.0f, 0.0f, pre);
+        std::vector<double> y(static_cast<std::size_t>(kRate));
+        for (std::size_t k = 0; k < y.size(); ++k) {
+            const double t = k / kRate, tn = std::fmod(t, 0.25);
+            const double x = std::exp(-6.0 * tn) * (std::sin(2 * kPi * 196.0 * t) + 0.6 * std::sin(2 * kPi * 1244.5 * t));
+            y[k] = amp.processSample(static_cast<float>(4.0 * std::tanh(8.0 * x)), 0.0f, pre);
+        }
+        return y;
+    };
+    const auto a = run(2.0), b = run(3.0);
+    double d = 0, s = 0;
+    for (std::size_t k = 0; k < a.size(); ++k) { d += (a[k] - b[k]) * (a[k] - b[k]); s += a[k] * a[k]; }
+    const double db = 10.0 * std::log10(d / s + 1e-30);
+    check(db < -60.0, "Same notes, same output", "difference " + fmt(db, 1) + " dB");
+}
+
+// ---------------------------------------------------------------------------
 void testCompleteAmpWithTank() {
     std::cout << "--- Complete amp with tank and tremolo running ---\n";
     preamps::BlackfacePreamp pre;
@@ -372,6 +440,8 @@ int main() {
     testTremolo();
     testTank();
     testReverbInAmp();
+    testReverbDriverFullDrive();
+    testFullDriveIsReproducible();
     testCompleteAmpWithTank();
     testRigManager();
     testCoupledNetwork();

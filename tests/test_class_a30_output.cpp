@@ -4,6 +4,7 @@
 // Every gate here compares the model with a value printed on the schematic or the
 // valve sheet, or with an independent small-signal calculation of the same netlist.
 
+#include "dsp/circuits/RigManager.h"
 #include "dsp/circuits/poweramps/PowerampEL84.h"
 #include "dsp/circuits/poweramps/ClassA30PhaseInverter.h"
 #include "dsp/circuits/poweramps/ClassA30PowerSupply.h"
@@ -75,6 +76,25 @@ void testEL84Table() {
     const double ra = 1.0 / e.dIa_dVa / 1e3;    // kOhm
     report("EL84 gm 11.3 mA/V within 5 %", std::abs(gm / 11.3 - 1.0) < 0.05, "gm = " + fmt(gm) + " mA/V");
     report("EL84 ra 38 k within 25 % (sheet value vs curve slope)", std::abs(ra / 38.0 - 1.0) < 0.25, "ra = " + fmt(ra, 1) + " k");
+}
+
+// The tables of the sample loop against the law itself, off the nodes and across the seams.
+void testEL84Interpolation() {
+    const auto& table = EL84DataSheet::Table::shared();
+    double current = 0.0, slope = 0.0;
+    for (double vg = -60.0; vg < 12.0; vg += 0.37)
+        for (double va = -12.0; va < 1100.0; va += va < 40.0 ? 0.0713 : 3.37)
+            for (const double vs : {60.0, 250.0, 331.0}) {
+                const auto e = EL84DataSheet::evaluate(vg, vs, va), t = table.evaluate(vg, vs, va);
+                const double ik = e.ia + e.ig2, gk = e.dIa_dVg + e.dIs_dVg;
+                current = std::max({current, std::abs(t.ia - e.ia) / ik, std::abs(t.ig2 - e.ig2) / ik});
+                // Slopes relative to the cathode slope; per volt of anode relative to Ik per 1 V.
+                slope = std::max({slope, std::abs(t.dIa_dVg - e.dIa_dVg) / gk, std::abs(t.dIs_dVg - e.dIs_dVg) / gk,
+                                  std::abs(t.dIa_dVa - e.dIa_dVa) / ik, std::abs(t.dIs_dVa - e.dIs_dVa) / ik});
+            }
+    std::ostringstream d;
+    d << "current " << current << ", slopes " << slope << " (relative)";
+    report("EL84 tables follow the law", current < 1.0e-6 && slope < 1.0e-5, d.str());
 }
 
 // ---------------------------------------------------------------------------
@@ -693,6 +713,30 @@ void testRatedOutput() {
 }
 
 // ---------------------------------------------------------------------------
+// 4b. The stage must see the voice coil with its eddy-current loss (VoiceCoil)
+// ---------------------------------------------------------------------------
+void testVoiceCoilLoad() {
+    std::cout << "\n--- Voice coil as load of the output stage ---\n";
+    using dsp::circuits::poweramps::VoiceCoil;
+    constexpr double rate = 192000.0, re = 3.2, le = 0.325e-3;   // two Celestion Blue in parallel
+    for (const double hz : {1000.0, 5000.0, 10000.0}) {
+        auto pa = std::make_unique<PowerampEL84>();
+        pa->prepare(rate);
+        pa->setSpeakerLoad(re, le);
+        pa->reset();
+        std::complex<double> u = 0.0, i = 0.0;
+        const int from = static_cast<int>(rate * 0.1), to = static_cast<int>(rate * 0.2);
+        for (int k = 0; k < to; ++k) {
+            const double ph = 2.0 * std::numbers::pi * hz * k / rate;
+            const double y = pa->processSample(static_cast<float>(0.5 * std::sin(ph)));
+            if (k >= from) { u += y * std::polar(1.0, -ph); i += pa->getLoadCurrent() * std::polar(1.0, -ph); }
+        }
+        const double z = std::abs(u / i), want = VoiceCoil::impedance(re, le, hz);
+        report("Load impedance of the stage within 2 %", std::abs(z / want - 1.0) < 0.02, fmt(z) + " ohm (" + fmt(want) + ") at " + fmt(hz, 0) + " Hz");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // 5. Solver robustness on hard edges (square drive, both input modes, 4x of 48/96 kHz)
 // ---------------------------------------------------------------------------
 void testHardEdges() {
@@ -725,15 +769,57 @@ void testHardEdges() {
            "max PI iterations " + std::to_string(worstPiIt));
 }
 
+// Picked notes through a pedal at full: V2a's anode meets its cathode and V2b's grid conducts
+// amperes for an instant. Both solves must converge on every sample.
+void testPedalLevel() {
+    using namespace dsp::circuits;
+    auto rig = std::make_unique<RigManager>();
+    rig->setOversamplingEnabled(true);
+    rig->prepare(48000.0, 128);
+    rig->setRigPreset(RigPreset::ClassA30Chime);
+    rig->setGain(1.0f); rig->setTreble(1.0f); rig->setBass(0.5f); rig->setMiddle(0.5f);
+    rig->setPedalType(PedalType::GoldTransparentOD);
+    rig->setPedalBypass(false);
+    rig->setPedalDrive(1.0f); rig->setPedalTone(1.0f); rig->setPedalLevel(1.0f);
+    std::vector<float> in(128), l(128), r(128);
+    const unsigned v0 = rig->getClassA30Preamp().getV2Failures();
+    const unsigned p0 = rig->getEL84Poweramp().getPhaseInverter().getFailures();
+    bool finite = true;
+    using Node = preamps::ClassA30Brilliant::Node;
+    const auto& brilliant = rig->getClassA30Preamp().getBrilliant();
+    double grid = -1000.0, cathode = 0.0, current = 0.0;
+    for (int b = 0; b < 750; ++b) {
+        for (int k = 0; k < 128; ++k) {
+            const double t = (b * 128 + k) / 48000.0, tn = std::fmod(t, 0.25);
+            in[k] = static_cast<float>(0.4 * std::exp(-6.0 * tn) * (std::sin(2 * 3.141592653589793 * 196.0 * t) + 0.6 * std::sin(2 * 3.141592653589793 * 1244.5 * t)));
+        }
+        rig->processBlockStereo(in.data(), l.data(), r.data(), 128);
+        for (float y : l) finite = finite && std::isfinite(y);
+        grid = std::max(grid, brilliant.nodeVoltage(Node::W));
+        cathode = std::max(cathode, brilliant.nodeVoltage(Node::K2));
+        current = std::max(current, brilliant.v2aGridCurrent());
+    }
+    // V1a feeds the grid of V2a through 220k || ra and C3: its grid current cannot exceed what
+    // 290 V drive through the anode load, and the grid stays near its cathode.
+    report("V2a grid current loads the volume pot", current > 1.0e-4 && current < 290.0 / 220.0e3 && grid < 5.0 && cathode < 3.0,
+           "grid up to " + fmt(grid) + " V, " + fmt(1e3 * current) + " mA, cathode up to " + fmt(cathode) + " V");
+    const unsigned v = rig->getClassA30Preamp().getV2Failures() - v0;
+    const unsigned p = rig->getEL84Poweramp().getPhaseInverter().getFailures() - p0;
+    report("Preamp and phase inverter converge at pedal level", finite && v == 0 && p == 0,
+           "V2 " + std::to_string(v) + ", phase inverter " + std::to_string(p) + " unfinished samples");
+}
+
 } // namespace
 
 int main() {
     std::cout << "=== AC30 output section reference tests ===\n";
     testEL84Table();
+    testEL84Interpolation();
     testEL84PushPullPhilips();
     testQuiescent();
     testPhaseInverterResponse();
     testRatedOutput();
+    testVoiceCoilLoad();
     testHardEdges();
     test12AU7Law();
     testChannelQuiescent();
@@ -742,6 +828,7 @@ int main() {
     testNormalChannel();
     testVolumeFromZero();
     testModulatorGridsStayNegative();
+    testPedalLevel();
     std::cout << "\nAC30 OUTPUT SUMMARY: " << gPasses << " PASSED, " << gFailures << " FAILED.\n";
     return gFailures == 0 ? 0 : 1;
 }

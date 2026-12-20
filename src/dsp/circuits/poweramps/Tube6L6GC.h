@@ -1,5 +1,8 @@
 #pragma once
 
+#if defined(__AVX2__)
+#include <immintrin.h>
+#endif
 #include <algorithm>
 #include <cmath>
 
@@ -61,6 +64,32 @@ struct Tube6L6GC {
         static constexpr double kLo = -210.0, kHi = 90.0, kInvStep = 32.0;
         static constexpr int kN = static_cast<int>((kHi - kLo) * kInvStep) + 1;
         static const SpaceTable& instance() noexcept { static const SpaceTable t; return t; }
+#if defined(__AVX2__)
+        /// eval() at two points, the same operations in the same order: bit-identical.
+        void evalPair(__m128d e, __m128d& ik, __m128d& dik) const noexcept {
+            if (_mm_movemask_pd(_mm_and_pd(_mm_cmpge_pd(e, _mm_set1_pd(kLo)), _mm_cmplt_pd(e, _mm_set1_pd(kHi)))) != 3) {
+                alignas(16) double x[2], a[2], b[2];
+                _mm_store_pd(x, e);
+                eval(x[0], a[0], b[0]); eval(x[1], a[1], b[1]);
+                ik = _mm_load_pd(a); dik = _mm_load_pd(b);
+                return;
+            }
+            auto mul = [](__m128d a, __m128d b) { return _mm_mul_pd(a, b); };
+            auto add = [](__m128d a, __m128d b) { return _mm_add_pd(a, b); };
+            auto sub = [](__m128d a, __m128d b) { return _mm_sub_pd(a, b); };
+            const __m128d u = mul(sub(e, _mm_set1_pd(kLo)), _mm_set1_pd(kInvStep)), h = _mm_set1_pd(1.0 / kInvStep);
+            const __m128i i = _mm_min_epi32(_mm_cvttpd_epi32(u), _mm_set1_epi32(kN - 2));
+            const int i0 = _mm_cvtsi128_si32(i), i1 = _mm_extract_epi32(i, 1);
+            const __m128d t = sub(u, _mm_cvtepi32_pd(i));
+            const __m128d va = _mm_loadu_pd(v_ + i0), vb = _mm_loadu_pd(v_ + i1), da = _mm_loadu_pd(d_ + i0), db = _mm_loadu_pd(d_ + i1);
+            const __m128d y0 = _mm_unpacklo_pd(va, vb), y1 = _mm_unpackhi_pd(va, vb);
+            const __m128d m0 = mul(_mm_unpacklo_pd(da, db), h), m1 = mul(_mm_unpackhi_pd(da, db), h);
+            const __m128d c1 = _mm_set1_pd(1.0), c2 = _mm_set1_pd(2.0), c3 = _mm_set1_pd(3.0), c4 = _mm_set1_pd(4.0), c6 = _mm_set1_pd(6.0);
+            const __m128d t2 = mul(t, t), t3 = mul(t2, t), a2 = mul(c2, t3), a3 = mul(c3, t2), b6 = mul(c6, t2), s6 = mul(c6, t);
+            ik = add(add(add(mul(add(sub(a2, a3), c1), y0), mul(add(sub(t3, mul(c2, t2)), t), m0)), mul(sub(a3, a2), y1)), mul(sub(t3, t2), m1));
+            dik = mul(add(add(add(mul(sub(b6, s6), y0), mul(add(sub(a3, mul(c4, t)), c1), m0)), mul(sub(s6, b6), y1)), mul(sub(a3, mul(c2, t)), m1)), _mm_set1_pd(kInvStep));
+        }
+#endif
         void eval(double e, double& ik, double& dik) const noexcept {
             if (e >= kHi || e < kLo) { spaceCurrentExact(e, ik, dik); return; }
             const double u = (e - kLo) * kInvStep;

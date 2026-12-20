@@ -139,8 +139,8 @@ private:
     double solveDc(double g1, double g2, double ig1, double ig2, double vHt) noexcept {
         double vk = vk_ > 1.0 ? vk_ : 9.0, s1 = vHt, s2 = vHt;
         for (int it = 0; it < 60; ++it) {
-            const auto t1 = EL84DataSheet::evaluate(g1 - vk, s1 - vk, vHt - vk);
-            const auto t2 = EL84DataSheet::evaluate(g2 - vk, s2 - vk, vHt - vk);
+            const auto t1 = valve_.evaluate(g1 - vk, s1 - vk, vHt - vk);
+            const auto t2 = valve_.evaluate(g2 - vk, s2 - vk, vHt - vk);
             const double ik = t1.ia + t1.ig2 + t2.ia + t2.ig2 + ig1 + ig2;
             const double F0 = ik - vk / kRk;
             const double F1 = s1 - (vHt - kRscreen * t1.ig2);
@@ -155,8 +155,8 @@ private:
             vk -= d[0]; s1 -= d[1]; s2 -= d[2];
             if (std::abs(d[0]) + std::abs(d[1]) + std::abs(d[2]) < 1.0e-10) break;
         }
-        const auto t1 = EL84DataSheet::evaluate(g1 - vk, s1 - vk, vHt - vk);
-        const auto t2 = EL84DataSheet::evaluate(g2 - vk, s2 - vk, vHt - vk);
+        const auto t1 = valve_.evaluate(g1 - vk, s1 - vk, vHt - vk);
+        const auto t2 = valve_.evaluate(g2 - vk, s2 - vk, vHt - vk);
         plateCurrent_ = t1.ia + t2.ia;
         screenCurrent_ = t1.ig2 + t2.ig2;
         s1_ = s1; s2_ = s2; va1_ = va2_ = vHt;
@@ -184,8 +184,8 @@ private:
         double F[4], J[4][4];
         auto evalAt = [&](double vs, double vk, double s1, double s2) noexcept {
             const double va1 = vct - a_ * vs, va2 = vct + a_ * vs;
-            t1 = EL84DataSheet::evaluate(g1 - vk, s1 - vk, va1 - vk);
-            t2 = EL84DataSheet::evaluate(g2 - vk, s2 - vk, va2 - vk);
+            t1 = valve_.evaluate(g1 - vk, s1 - vk, va1 - vk);
+            t2 = valve_.evaluate(g2 - vk, s2 - vk, va2 - vk);
             F[0] = a_ * (t1.ia - t2.ia) - (gq * (vs - emf) + hq) - (gSh * vs - jSh) - gCore * vs;
             F[1] = t1.ia + t1.ig2 + t2.ia + t2.ig2 + igSum - (vk / kRk + gC * vk - Jk);
             F[2] = s1 - (vScreen - kRscreen * t1.ig2);
@@ -246,6 +246,7 @@ private:
         for (int r = n - 1; r >= 0; --r) { double s = b[r]; for (int k = r + 1; k < n; ++k) s -= A[r][k] * x[k]; x[r] = s / A[r][r]; }
     }
 
+    const EL84DataSheet::Table& valve_ = EL84DataSheet::Table::shared();
     double sampleRate_ = 48000.0;
     float volume_ = 0.5f, cut_ = 0.0f;
     double a_ = 11.547005383792516;

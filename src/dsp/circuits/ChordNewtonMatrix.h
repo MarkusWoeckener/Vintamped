@@ -60,7 +60,7 @@ template <class Real> struct Lanes { static constexpr int kCount = 4; };
 template <int P, class Real = double>
 class ChordNewtonMatrix {
     using L = chord_detail::Lanes<Real>;
-    static constexpr int M = P + 1, G = L::kCount, W = (M + G - 1) / G * G;
+    static constexpr int M = P + 1, G = L::kCount, W = (M + G - 1) / G * G, NR = W / G;
 
 public:
     /// Row of the primary voltage: dF = diagonal dx[P] + gA dc[ctrlA] - gB dc[ctrlB].
@@ -86,7 +86,7 @@ public:
     bool solve(const double (&F)[M], const double (&f)[P], const double (&d)[P][2], const bool (&alwaysActive)[P],
                const PrimaryRow& primary, double tA, double (&dx)[M]) noexcept {
 #if defined(__AVX2__)
-        if constexpr (sizeof(Real) == sizeof(float) && W == 24)
+        if constexpr (sizeof(Real) == sizeof(float))
             return solveLanes(F, f, d, alwaysActive, primary, tA, dx);
 #endif
         unsigned active = 1u << P, folded = 0;
@@ -146,7 +146,7 @@ public:
 
 private:
 #if defined(__AVX2__)
-    // Single precision, 17 to 24 unknowns: the same operations as the generic path with the
+    // Single precision, up to 24 unknowns in NR = 2 or 3 registers: the same operations as the generic path with the
     // vectors kept in registers. Nothing written element by element is read back as a vector.
     struct Lane3 { __m256 v[3]; };
 
@@ -157,13 +157,14 @@ private:
         void set(const int* from, int m) noexcept {
             alignas(32) int at[W] = {}, s2[W] = {}, s3[W] = {}, on[W] = {};
             for (int i = 0; i < m; ++i) { at[i] = from[i] & 7; s2[i] = -(from[i] >> 3 == 1); s3[i] = -(from[i] >> 3 == 2); on[i] = -1; }
-            for (int g = 0; g < 3; ++g) {
+            for (int g = 0; g < NR; ++g) {
                 index[g] = _mm256_load_si256(reinterpret_cast<const __m256i*>(at + 8 * g));
                 second[g] = L::mask(s2 + 8 * g); third[g] = L::mask(s3 + 8 * g); used[g] = L::mask(on + 8 * g);
             }
         }
         __m256 operator()(const Lane3& x, int g) const noexcept {
             const __m256 a = _mm256_permutevar8x32_ps(x.v[0], index[g]), b = _mm256_permutevar8x32_ps(x.v[1], index[g]);
+            if constexpr (NR == 2) return _mm256_and_ps(used[g], _mm256_blendv_ps(a, b, second[g]));
             const __m256 c = _mm256_permutevar8x32_ps(x.v[2], index[g]);
             return _mm256_and_ps(used[g], _mm256_blendv_ps(_mm256_blendv_ps(a, b, second[g]), c, third[g]));
         }
@@ -180,9 +181,20 @@ private:
     }
     template <int Stride>
     static Lane3 packPorts(const double* x) noexcept {
-        static_assert(P == 19);
-        const __m128d lo = _mm_loadh_pd(_mm_load_sd(x + 16 * Stride), x + 17 * Stride), hi = _mm_load_sd(x + 18 * Stride);
-        return {{pack<Stride>(x), pack<Stride>(x + 8 * Stride), _mm256_zextps128_ps256(_mm256_cvtpd_ps(_mm256_set_m128d(hi, lo)))}};
+        static_assert(P == 12 || P == 15 || P == 19);
+        if constexpr (P == 15) {
+            const __m128d a = _mm_loadh_pd(_mm_load_sd(x + 8 * Stride), x + 9 * Stride), b = _mm_loadh_pd(_mm_load_sd(x + 10 * Stride), x + 11 * Stride);
+            const __m128d c = _mm_loadh_pd(_mm_load_sd(x + 12 * Stride), x + 13 * Stride), e = _mm_load_sd(x + 14 * Stride);
+            return {{pack<Stride>(x), _mm256_set_m128(_mm256_cvtpd_ps(_mm256_set_m128d(e, c)), _mm256_cvtpd_ps(_mm256_set_m128d(b, a))), _mm256_setzero_ps()}};
+        } else {
+        constexpr int tail = P / 8 * 8;   // the last three or four ports
+        const __m128d lo = _mm_loadh_pd(_mm_load_sd(x + tail * Stride), x + (tail + 1) * Stride);
+        __m128d hi = _mm_load_sd(x + (tail + 2) * Stride);
+        if constexpr (P == 12) hi = _mm_loadh_pd(hi, x + (tail + 3) * Stride);
+        const __m256 last = _mm256_zextps128_ps256(_mm256_cvtpd_ps(_mm256_set_m128d(hi, lo)));
+        if constexpr (P == 12) return {{pack<Stride>(x), last, _mm256_setzero_ps()}};
+        else return {{pack<Stride>(x), pack<Stride>(x + 8 * Stride), last}};
+        }
     }
     /// v in lane i % 8, zero elsewhere.
     static __m256 unit(int i, float v) noexcept { return _mm256_and_ps(laneMask(i), _mm256_set1_ps(v)); }
@@ -208,16 +220,16 @@ private:
             for (int k = 0; k < P; ++k) {
                 if ((folded >> k & 1u) == 0) continue;
                 const __m256 x = _mm256_set1_ps(static_cast<float>(F[k]));
-                for (int g = 0; g < 3; ++g) {
+                for (int g = 0; g < NR; ++g) {
                     t0.v[g] = L::fma(L::load(k0_[k] + 8 * g), x, t0.v[g]);
                     t1.v[g] = L::fma(L::load(k1_[k] + 8 * g), x, t1.v[g]);
                 }
                 rowP -= (primary.gA * kA_[k] - primary.gB * kB_[k]) * F[k];
             }
-            for (int g = 0; g < 3; ++g)
+            for (int g = 0; g < NR; ++g)
                 row.v[g] = _mm256_add_ps(row.v[g], _mm256_add_ps(L::mul(d0.v[g], t0.v[g]), L::mul(d1.v[g], t1.v[g])));
         }
-        row.v[2] = _mm256_or_ps(row.v[2], unit(P, static_cast<float>(rowP)));
+        row.v[P / 8] = _mm256_or_ps(row.v[P / 8], unit(P, static_cast<float>(rowP)));
 
         if (!valid_ || active_ != active) {
             valid_ = false;
@@ -229,11 +241,11 @@ private:
                 columns_.set(idx_, m);
                 sourceIsColumns_ = false;
             }
-            const bool ok = m_ <= 8 ? assemble<1>(d0, d1, primary, tA) : m_ <= 16 ? assemble<2>(d0, d1, primary, tA) : assemble<3>(d0, d1, primary, tA);
+            const bool ok = m_ <= 8 ? assemble<1>(d0, d1, primary, tA) : m_ <= 16 ? assemble<2>(d0, d1, primary, tA) : assemble<NR>(d0, d1, primary, tA);
             if (!ok) return false;
             valid_ = true;
         }
-        if (m_ <= 8) substitute<1>(row, dx); else if (m_ <= 16) substitute<2>(row, dx); else substitute<3>(row, dx);
+        if (m_ <= 8) substitute<1>(row, dx); else if (m_ <= 16) substitute<2>(row, dx); else substitute<NR>(row, dx);
         return true;
     }
 
@@ -248,7 +260,7 @@ private:
             const float s = k < P ? -1.0f : static_cast<float>(-tA);
             const __m256 sv = _mm256_set1_ps(s);
             Lane3 col;
-            for (int g = 0; g < 3; ++g)
+            for (int g = 0; g < NR; ++g)
                 col.v[g] = L::mul(sv, L::fma(d0.v[g], L::load(k0_[k] + 8 * g), L::mul(d1.v[g], L::load(k1_[k] + 8 * g))));
             const __m256 prim = _mm256_set1_ps(static_cast<float>(-s * (primary.gA * kA_[k] - primary.gB * kB_[k])));
             const __m256 diagonal = unit(c, k < P ? 1.0f : static_cast<float>(primary.diagonal));

@@ -215,6 +215,12 @@ public:
         else smooth_.eval(vgk, vpk, ia, gm, gp);
     }
 
+    /// Two valves at once.
+    inline void lookupPair(const double (&vgk)[2], const double (&vpk)[2], double (&ia)[2], double (&gm)[2], double (&gp)[2]) const noexcept {
+        if (c1_) for (int k = 0; k < 2; ++k) c1_->eval(vgk[k], vpk[k], ia[k], gm[k], gp[k]);
+        else smooth_.eval2(vgk, vpk, ia, gm, gp);
+    }
+
     /// As above plus gmp = d2Ia/(dVgk dVpk).
     inline void lookupIaAndDerivativesCrossDouble(double vgk,double vpk,double& ia,double& gm,double& gp,double& gmp) const noexcept {
         if (c1_) c1_->evalCross(vgk, vpk, ia, gm, gp, gmp);
