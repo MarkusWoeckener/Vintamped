@@ -27,7 +27,8 @@
 //  9. Rate independence: chain gain at 1 kHz at the plugin's internal rates (176.4 kHz for
 //     44.1 / 88.2 kHz hosts, 192 kHz for 48 / 96 kHz) and at 384 kHz agrees within 0.1 dB.
 //     The feedback loop is closed with a one-sample delay; with the 27k feedback resistor the
-//     loop needs at least 176.4 kHz (at 96 kHz it oscillates at half the sample rate).
+//     loop needs at least 176.4 kHz (at 96 kHz it oscillates at half the sample rate); with
+//     oversampling off (48 / 96 kHz) the stage substeps: same level, no oscillation.
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -323,6 +324,27 @@ void testRate() {
                  c = chainLevel(1000.0, setup, 384000.0);
     report("1 kHz level at 176.4, 192 and 384 kHz within 0.1 dB", std::abs(a - b) < 0.1 && std::abs(c - b) < 0.1,
            std::to_string(a - b) + " / " + std::to_string(c - b) + " dB");
+    // Oversampling off: the stage runs substeps up to >= 176.4 kHz internally.
+    const double d48 = chainLevel(1000.0, setup, 48000.0), d96 = chainLevel(1000.0, setup, 96000.0);
+    report("Oversampling off: 1 kHz level at 48 / 96 kHz within 0.2 dB of 192 kHz",
+           std::abs(d48 - b) < 0.2 && std::abs(d96 - b) < 0.2,
+           std::to_string(d48 - b) + " / " + std::to_string(d96 - b) + " dB");
+    // No oscillation at half the host rate: alternating-sample content stays far below the tone.
+    for (double rate : {48000.0, 96000.0}) {
+        PowerampBritKT66Head pa;
+        pa.prepare(rate);
+        double sq = 0.0, alt = 0.0;
+        const int n = int(rate * 0.5);
+        float prev = 0.0f;
+        for (int i = 0; i < n; ++i) {
+            const float y = pa.processSample(float(0.01 * std::sin(2.0 * kPi * 440.0 * i / rate)));
+            if (i > n / 2) { sq += double(y) * y; alt += 0.25 * double(y - prev) * (y - prev); }
+            prev = y;
+        }
+        const double ratio = std::sqrt(alt / sq);
+        report("Oversampling off: no oscillation at half the rate, " + std::to_string(int(rate)) + " Hz",
+               ratio < 0.1, "difference / signal " + std::to_string(ratio));
+    }
 }
 } // namespace
 

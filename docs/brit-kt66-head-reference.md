@@ -44,7 +44,8 @@ Two-channel KT66 head without tremolo. Code: `src/dsp/circuits/preamps/BritKT66H
 - Bias: the bias network is not readable on the scan; idle set to 17.5 W anode dissipation per
   KT66 (70 % of the 25 W rating), -47.1 V.
 - Phase inverter input: .02 uF into 1M to ground instead of the bootstrapped tail node.
-- Feedback loop: closed with a one-sample delay at the internal rate (176.4 or 192 kHz).
+- Feedback loop: closed with a one-sample delay at >= 176.4 kHz (the oversampled rate; with
+  oversampling off the output stage runs substeps up to that rate).
 
 ## Verification (brit_kt66_head_tests)
 

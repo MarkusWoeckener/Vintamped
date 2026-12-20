@@ -44,8 +44,9 @@ namespace dsp::circuits::poweramps {
  * a 3x3 Newton per sample (Vaa, Vg2 of each valve).
  *
  * The feedback loop is closed with a one-sample delay. With the 27k feedback resistor this
- * needs the plugin's internal rate (176.4 or 192 kHz); at 96 kHz the loop oscillates at half
- * the sample rate (brit_kt66_head_tests checks 176.4 / 192 / 384 kHz).
+ * needs at least 176.4 kHz (at 96 kHz the loop oscillates at half the sample rate). The
+ * plugin's internal rate with oversampling is 176.4 or 192 kHz; at lower rates (oversampling
+ * off) the stage runs substeps at rate * n >= 176.4 kHz.
  *
  * The amp has no master volume.
  */
@@ -83,8 +84,13 @@ public:
         reset();
     }
 
+    /// Lowest rate at which the one-sample-delayed feedback loop is solved (see class note).
+    static constexpr double kMinInternalRate = 176400.0;
+
     void prepare(double rate) noexcept {
-        sampleRate_ = std::max(rate, 1000.0);
+        rate = std::max(rate, 1000.0);
+        substeps_ = rate < kMinInternalRate ? static_cast<int>(std::ceil(kMinInternalRate / rate - 1.0e-9)) : 1;
+        sampleRate_ = rate * substeps_;
         phaseInverter_.prepare(sampleRate_);
         supplyDiv_ = std::max(1, static_cast<int>(std::lround(sampleRate_ / 48000.0)));
         transformer_.prepare(sampleRate_);
@@ -108,6 +114,7 @@ public:
         preampLoad_ = dc.preampCurrent;
         prevSecOut_ = 0.0f;
         prevPIReturn_ = 0.0f;
+        prevIn_ = 0.0f;
         vaa_ = 0.0;
         vs_[0] = vs_[1] = dc.vScreen;
         ia_[0] = ia_[1] = dc.ia;
@@ -130,24 +137,21 @@ public:
      * @return secondary terminal voltage across the 8 Ohm load, V
      */
     [[nodiscard]] float processSample(float vIn, float backEMF = 0.0f) noexcept {
-        const float vNfb = nfb_.processSample(prevSecOut_, prevPIReturn_);
-        const float vPI = static_cast<float>(rails_.pi);
-        const auto drive = phaseInverter_.processSample(vIn, vNfb, vPI);
-        prevPIReturn_ = phaseInverter_.getReturnCurrentToNodeF(vNfb);
-
-        const auto loop = transformer_.loopState();
-        double lambda = 0.0;
-        const double vaa = solvePair(drive.vG1, drive.vG2, rails_.screen, loop, lambda);
-        transformer_.commitLoop(lambda, vaa, transformer_.getLowpassState()
-                                + transformer_.getLowpassCoeff() * (vaa / transformer_.getTurnsRatio() - transformer_.getLowpassState()));
-
-        stepSupply({0.0, ia_[0] + ia_[1] + is_[0] + is_[1], piCurrent(vPI) + preampLoad_});
-
-        const float vThev = static_cast<float>(transformer_.getLowpassState());
-        const float vSec = vThev + kLoadImpedance * backEMF;
-        prevSecOut_ = vSec;
-        return vSec;
+        if (substeps_ == 1) return step(vIn, backEMF);
+        // Below the minimum internal rate (oversampling off): substeps at rate * substeps_,
+        // input interpolated linearly, output of the last substep.
+        float out = 0.0f;
+        int iterations = 0;
+        const float d = (vIn - prevIn_) / static_cast<float>(substeps_);
+        for (int k = 1; k <= substeps_; ++k) {
+            out = step(prevIn_ + d * static_cast<float>(k), backEMF);
+            iterations = std::max(iterations, iterations_);
+        }
+        prevIn_ = vIn;
+        iterations_ = iterations;
+        return out;
     }
+    [[nodiscard]] int getSubsteps() const noexcept { return substeps_; }
     [[nodiscard]] constexpr float getLoadImpedance() const noexcept { return kLoadImpedance; }
 
     [[nodiscard]] const PhaseInverterBritLead& getPhaseInverter() const noexcept { return phaseInverter_; }
@@ -222,6 +226,27 @@ public:
     }
 
 private:
+    /// One sample at the internal rate.
+    [[nodiscard]] float step(float vIn, float backEMF) noexcept {
+        const float vNfb = nfb_.processSample(prevSecOut_, prevPIReturn_);
+        const float vPI = static_cast<float>(rails_.pi);
+        const auto drive = phaseInverter_.processSample(vIn, vNfb, vPI);
+        prevPIReturn_ = phaseInverter_.getReturnCurrentToNodeF(vNfb);
+
+        const auto loop = transformer_.loopState();
+        double lambda = 0.0;
+        const double vaa = solvePair(drive.vG1, drive.vG2, rails_.screen, loop, lambda);
+        transformer_.commitLoop(lambda, vaa, transformer_.getLowpassState()
+                                + transformer_.getLowpassCoeff() * (vaa / transformer_.getTurnsRatio() - transformer_.getLowpassState()));
+
+        stepSupply({0.0, ia_[0] + ia_[1] + is_[0] + is_[1], piCurrent(vPI) + preampLoad_});
+
+        const float vThev = static_cast<float>(transformer_.getLowpassState());
+        const float vSec = vThev + kLoadImpedance * backEMF;
+        prevSecOut_ = vSec;
+        return vSec;
+    }
+
     [[nodiscard]] static double kneeFlux() noexcept {
         return OutputTransformerFluxCore::kneeFromRating(kRatedPower, 70.0, kRatedZ, kLp, 0.01);
     }
@@ -372,7 +397,8 @@ private:
 
     double sampleRate_ = 48000.0;
     float vBias_ = -45.0f;
-    float prevSecOut_ = 0.0f, prevPIReturn_ = 0.0f;
+    float prevSecOut_ = 0.0f, prevPIReturn_ = 0.0f, prevIn_ = 0.0f;
+    int substeps_ = 1;
     double preampLoad_ = 0.0;
     double vaa_ = 0.0;
     double vs_[2]{}, ia_[2]{}, is_[2]{}, va_[2]{};
