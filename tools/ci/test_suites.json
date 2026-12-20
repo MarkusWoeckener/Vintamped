@@ -196,8 +196,8 @@
       "reason": "Manufacturer holdout 27 (Ia, Vg 0 V, Vp 20.6 V, Vs 200 V) outside its limit; the two 250 V panels of the data sheet disagree there (docs/reference-data/tungsol5881/README.md)."
     },
     "split_plugins_matrix_tests": {
-      "reason": "Pedal plugin -> amp plugin vs Vintamped (#139): 12 of 132 pedal/amp pairs (Treble Booster, Plus Dist into some amps) exceed the 1/3-octave gate. In 9 of them Vintamped itself deviates as much when its input only passes one extra resampler round trip (column rt); the other 3 exceed the 1.0 dB band gate by up to 0.35 dB. The extra resampler pair between two plugins is unavoidable at the host rate.",
-      "log_match": "132 pairs, 12 over gate"
+      "reason": "Pedal plugin -> amp plugin vs Vintamped (#139): level within 0.13 dB on all 132 pedal/amp pairs, but 7 pairs (Treble Booster into 6 amps, Plus Dist into one) exceed the 1/3-octave gate. In 6 of them Vintamped itself deviates as much when its input only passes one extra resampler round trip (column rt); the 7th (amp 2, Treble Booster) exceeds the 1.0 dB band gate by 0.35 dB. The extra resampler pair between two plugins is unavoidable at the host rate.",
+        "log_match": "132 pairs, 7 over gate"
     },
     "tetrode_5881_fast_tests": {
       "reason": "Same documented 5881 manufacturer holdout as tetrode_5881_tests."
