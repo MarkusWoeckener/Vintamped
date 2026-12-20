@@ -129,24 +129,26 @@ maintainer's PC, no ASIO), block 128, all amps at their factory settings with th
 
 | Amp | 48 kHz, 4x OS: mean / p99 | 96 kHz, 2x OS: mean / p99 |
 | :--- | :--- | :--- |
-| Tweed '58 1x8 | 949 / 1106 us | 497 / 602 us |
-| Tweed '57 1x12 | 699 / 967 us | 370 / 519 us |
-| Tweed '59 4x10 | 717 / 1079 us | 340 / 529 us |
-| Blackface '65 1x10 | 1047 / 1200 us | 543 / 600 us |
-| Blackface '65 Reverb | 877 / 1124 us | 450 / 571 us |
-| Blackface '65 2x12 | 1537 / 1804 us | 784 / 1113 us |
-| Solid State '85 1x10 | 325 / 380 us | 184 / 215 us |
-| Class-A 15 '60 | 697 / 947 us | 369 / 505 us |
-| Class-A 30 Treble '63 | 1298 / 1532 us | 664 / 770 us |
-| Brit KT66 Tremolo '62 | 449 / 579 us | 248 / 329 us |
-| Brit EL34 '69 (1959) | 746 / 912 us | 394 / 486 us |
-| Brit Lead '81 (2204) | 420 / 484 us | 230 / 269 us |
+| Tweed '58 1x8 | 919 / 1044 us | 478 / 551 us |
+| Tweed '57 1x12 | 653 / 834 us | 340 / 445 us |
+| Tweed '59 4x10 | 504 / 676 us | 247 / 361 us |
+| Blackface '65 1x10 | 581 / 685 us | 308 / 373 us |
+| Blackface '65 Reverb | 851 / 1037 us | 434 / 535 us |
+| Blackface '65 2x12 | 401 / 440 us | 207 / 231 us |
+| Solid State '85 1x10 | 304 / 365 us | 166 / 196 us |
+| Class-A 15 '60 | 531 / 713 us | 282 / 384 us |
+| Class-A 30 Treble '63 | 792 / 960 us | 411 / 513 us |
+| Brit KT66 Tremolo '62 | 424 / 530 us | 228 / 287 us |
+| Brit EL34 '69 (1959) | 527 / 635 us | 280 / 340 us |
+| Brit Lead '81 (2204) | 397 / 431 us | 212 / 232 us |
 
 No amp exceeds the deadline at its factory settings. The most expensive pedal chain at
-48 kHz is the Sustain Fuzz in front of the Tweed '59 4x10 (mean 1339 us, p99 2022 us = 76 % of
+48 kHz is the Sustain Fuzz in front of the Tweed '59 4x10 (mean 802 us, p99 1181 us = 44 % of
 the deadline). With amp and pedal at full drive the Tweed '59 4x10 and the Blackface '65 Reverb
-reach a p99 of about 90-93 % of the deadline at 48 kHz and up to 99 % at 96 kHz; for such
-settings a buffer of 256 samples leaves headroom. `tools/ci/cpu-baseline-windows.json` is the
+reach a p99 of about 61 % of the deadline at 48 kHz and 64 % at 96 kHz. The Blackface '65 2x12
+needs more at full drive: with a distortion or fuzz pedal and all tone controls up, single
+blocks can exceed the deadline at 48 kHz/128 samples, and at 96 kHz single blocks also do on
+abrupt gain or preset changes; a buffer of 256 samples leaves headroom there. `tools/ci/cpu-baseline-windows.json` is the
 regression baseline of the CI runner, not a reference for these numbers.
 
 Oversampling latency: 3.44 samples at 4x (44.1/48 kHz), 2.29 samples at 2x (88.2/96 kHz). The
