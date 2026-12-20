@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains twelve amps, eleven pedals, eleven cabinets and the spring reverbs of the
+Vintamped contains thirteen amps, eleven pedals, eleven cabinets and the spring reverbs of the
 reverb combos. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -20,6 +20,7 @@ to identify the source circuit.
 | Class-A 15 '60 | Vox AC15 with EF86 (JMI OA/031) | Brit Alnico 1x12 (Celestion Blue) |
 | Class-A 30 Treble '63 | Vox AC30 with Top Boost (JMI OS/065, OS/010) | Brit Alnico 2x12 (Celestion Blue) |
 | Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo | 2x12 Alnico open back (Celestion Blue) |
+| Brit KT66 '65 Head | Marshall JTM45 head (drawing for types 1961, 1962, 1987/T, without tremolo) | Brit 25W 4x12 (Celestion G12M Greenback) |
 | Brit EL34 '69 (1959 / 1987) | Marshall 1959 / 1987 (Unicord 70-6-11 / 70-19-11) | Brit 25W 4x12 (Celestion G12M Greenback) |
 | Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 / 2203 | Brit 60W 4x12 (Celestion Vintage 30) |
 | Treble Booster | Dallas Rangemaster (OC44) | - |
@@ -127,6 +128,20 @@ cathode bias 130 R || 50 uF and no negative feedback, speaker on the 15 R tap; E
 (`reference-data/ez81-philips/`) with choke and the DC load of the Vib/Trem channel. Quiescent
 voltages within 10 % of the printed values (cathodes within 15 %). Controls: Volume, Cut
 (Middle slot) and the BRILLIANCE switch. No master, as in the original.
+
+## Brit KT66 '65 Head (after the JTM 45 trem-amp drawing)
+
+Drawing "Basic schematic for Marshall trem amps, types 1961, 1962, 1987/T" without the
+tremolo valve; values and assumptions in [brit-kt66-head-reference.md](brit-kt66-head-reference.md).
+Preamp: both V1 channels with one shared cathode, LOUDNESS I with its 100 pF bright capacitor,
+LOUDNESS II, the 270k mixers, V2a, the V2b cathode follower and the tone stack (270 pF, 56k)
+as one nodal network with four ECC83 triodes. Long-tailed pair phase inverter with .1 uF
+coupling into 2x KT66 (law fitted to the GEC table values, `reference-data/kt66-gec/`),
+screens 1k + 470 R, 8k output transformer, feedback 27k from the 16 R tap with the 5k PRESENCE
+network. GZ34 supply with 20 H choke and the anode / screen, phase inverter and preamp nodes
+of the drawing. Fixed bias at 17.5 W anode dissipation; about 47 W at full drive. Idle
+voltages within 10 % of the printed chart. Controls: PRESENCE, BASS, MIDDLE, TREBLE,
+LOUDNESS I, LOUDNESS II and the four inputs. No master and no tremolo, as in the original.
 
 ## Brit EL34 '69 (after the 1959 / 1987 drawings)
 
@@ -475,7 +490,7 @@ sound pressure (`tests/test_output_calibration.cpp`).
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet, Close mic): Blackface '65 +14.1 dB, Tweed '59 +1.9,
-Brit KT66 +8.4, Class-A 30 +6.3, Brit Lead 0, Tweed '58 1x8 +32.9, Class-A 15 +14.8, Brit EL34 -0.3, Tweed '57 1x12 +13.8, Blackface '65 1x10 +19.2, Blackface '65 2x12 +13.4, Solid State '85 1x10 +12.3 (`RigManager::levelMatchDb`).
+Brit KT66 +8.4, Class-A 30 +6.3, Brit Lead 0, Tweed '58 1x8 +32.9, Class-A 15 +14.8, Brit EL34 -0.3, Brit KT66 '65 Head +6.8, Tweed '57 1x12 +13.8, Blackface '65 1x10 +19.2, Blackface '65 2x12 +13.4, Solid State '85 1x10 +12.3 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated

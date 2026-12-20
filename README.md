@@ -107,6 +107,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Class-A 15 '60** | factory drawing OA/031 (EF86 Normal channel, Volume, Brilliance, Cut) | 2x EL84 cathode bias, EZ81 supply | Brit Alnico 1x12 |
 | **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3, all three channels incl. Vib/Trem | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
 | **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back |
+| **Brit KT66 '65 Head** | trem-amp drawing (types 1961, 1962, 1987/T) without tremolo, both channels, no master | 2x KT66 fixed bias, GZ34 supply with choke | Brit 25W 4x12 |
 | **Brit EL34 '69** | 1959 (default) or 1987 after drawings 70-6-11 / 70-19-11, both channels, no master | 4x EL34 100 W / 2x EL34 50 W, solid-state supply from the drawings | Brit 25W 4x12 |
 | **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
 
@@ -217,7 +218,7 @@ pass.
 
 `tools/render_demo.cpp` (CMake target `render_demo`) generates a 5-second guitar signal
 (power chord E2-A2-D3-G3 with string harmonics and sustain decay) and renders it to 24-bit PCM
-WAV files for eight of the amps:
+WAV files for twelve of the amps:
 
 ```bash
 cmake --build build --target render_demo
@@ -236,6 +237,7 @@ Output files:
 9. `output_blackface_1x10.wav` - Blackface '65 1x10 (AA1164, 2x 6V6, spring reverb, tremolo)
 10. `output_blackface_2x12.wav` - Blackface '65 2x12 (AB763, 4x 6L6GC, spring reverb, vibrato)
 11. `output_solid_state_1x10.wav` - Solid State '85 1x10 (op-amp preamp, 25 W transistor amp, spring reverb)
+12. `output_brit_kt66_head.wav` - Brit KT66 '65 Head (2x KT66, GZ34, no master)
 
 ---
 
@@ -257,6 +259,7 @@ names appear here only to describe which circuit was studied (see the
 | Class-A 15 '60 | Vox AC15 (JMI) with EF86, drawing OA/031 |
 | Class-A 30 Treble '63 | Vox AC30 (JMI) with Top Boost, drawings OS/065 + OS/010 |
 | Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo |
+| Brit KT66 '65 Head | Marshall JTM45 head (model 1987 without tremolo), drawing for types 1961, 1962, 1987/T |
 | Brit EL34 '69 (1959 / 1987) | Marshall 1959 Super Lead (100 W) and 1987 Lead (50 W), Unicord drawings 70-6-11 / 70-19-11 |
 | Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 (50 W) and 2203 (100 W) |
 | Treble Booster | Dallas Rangemaster Treble Booster (OC44) |

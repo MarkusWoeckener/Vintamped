@@ -26,6 +26,8 @@
 #include "dsp/circuits/poweramps/PowerampEL84.h"
 #include "dsp/circuits/poweramps/PowerampClassA15.h"
 #include "dsp/circuits/poweramps/PowerampBritEL34.h"
+#include "dsp/circuits/poweramps/PowerampBritKT66Head.h"
+#include "dsp/circuits/preamps/BritKT66HeadPreamp.h"
 
 #include "dsp/speaker/KlippelModel.h"
 #include "dsp/speaker/ConeBreakup.h"
@@ -151,6 +153,8 @@ public:
     const Tweed1x8Amplifier& getTweed1x8Amplifier()const noexcept{return tweed1x8Amplifier_;}
     // The Brit EL34 preamp always runs with its own phase inverter / output stage / supply.
     bool isCompleteBritEL34()const noexcept {return preampType_==PreampType::BritEL34;}
+    // The '65 KT66 head preamp always runs with its own phase inverter / output stage / supply.
+    bool isCompleteBritKT66Head()const noexcept {return preampType_==PreampType::BritKT66Head;}
     Tweed1x8Amplifier& getTweed1x8AmplifierMutable()noexcept{return tweed1x8Amplifier_;}
     // The 1x12 combo (5E3): preamp, tone, PI, output stage and supply are one fixed circuit.
     bool isCompleteTweed5E3()const noexcept {return preampType_==PreampType::Tweed5E3;}
@@ -216,6 +220,8 @@ public:
         classA15_.prepare(ampRate);
         britEL34Power_.prepare(ampRate);
         britEL34Preamp_.prepare(ampRate);
+        britKT66HeadPower_.prepare(ampRate);
+        britKT66HeadPreamp_.prepare(ampRate);
         preampClassA30_.setLinkedPoweramp(&powerampEL84_);
         applyClassA30Linking();
 
@@ -290,6 +296,8 @@ public:
         classA15_.reset();
         britEL34Power_.reset();
         britEL34Preamp_.reset(britEL34Power_.getIdlePIRail());
+        britKT66HeadPower_.reset();
+        britKT66HeadPreamp_.reset(britKT66HeadPower_.getIdlePIRail());
 
         subBlockPhase_ = 0;
 
@@ -417,6 +425,7 @@ public:
             case PowerampType::SingleEnded6V6: return isCompleteTweed1x8()?0.f:poweramp6V6_.getLoadImpedance();
             case PowerampType::EL84_15W_ClassA15: return classA15_.getLoadImpedance();
             case PowerampType::EL34_Brit69: return britEL34Power_.getLoadImpedance();
+            case PowerampType::KT66_Head65: return britKT66HeadPower_.getLoadImpedance();
             // The 5E3 solve returns the speaker terminal voltage (voice coil and back-EMF inside).
             case PowerampType::PushPull6V6_5E3: return 0.f;
             // The 1x10 solve returns the speaker terminal voltage as well.
@@ -645,6 +654,7 @@ public:
         inputChannel_=channel;
         preampTweed_.setInputChannel(channel); preampBritKT66_.setInputChannel(channel); preampBlackface_.setInputChannel(channel);
         britEL34Preamp_.setInput(channel);
+        britKT66HeadPreamp_.setInput(channel);
         tweed5E3Amplifier_.setInputJack(channel);
         blackface1x10Amplifier_.setInputJack(channel>=3 ? 1 : 0);   // INPUT 1 = choice 0, INPUT 2 = choice 3
         blackface2x12Amplifier_.setInputChannel(channel);            // same five jack choices as the AB763
@@ -753,6 +763,7 @@ public:
             case RigPreset::Blackface65_1x10: return 19.2f;
             case RigPreset::Blackface65_2x12: return 13.4f;
             case RigPreset::SolidState85_1x10: return 12.3f;
+            case RigPreset::BritKT66_65:      return 6.8f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;
@@ -821,6 +832,9 @@ public:
                 // Input I: 1M, 68k || 68k (34k, in BritEL34Preamp); input II: 68k / 68k divider;
                 // Y cable into both input I jacks: two 1M in parallel.
                 return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 200.0e-12f };
+            case PreampType::BritKT66Head:
+                // Same jack wiring as the Brit EL34 (1M, 68k || 68k in BritKT66HeadPreamp).
+                return { inputChannel_>=3 ? 136000.0f : inputChannel_==2 ? 500000.0f : 1000000.0f, 34000.0f, 200.0e-12f };
             case PreampType::Tweed5E3:
                 // As the Bassman: high 1M, Y cable 500k, low 68k + 68k (136k). The 68k grid
                 // feed and the V1 grid capacitances are in Tweed5E3Network.
@@ -878,6 +892,12 @@ public:
             const float vPI = static_cast<float>(britEL34Preamp_.processSample(vGrid));
             britEL34Power_.setPreampLoad(britEL34Preamp_.supplyCurrent());
             vPoweramp = britEL34Power_.processSample(vPI, backEMF);
+        }else if(isCompleteBritKT66Head()){
+            // Preamp nodes hang off the 10k node fed from the PI node (one-sample coupling).
+            britKT66HeadPreamp_.setRailVoltage(britKT66HeadPower_.getPIRail());
+            const float vPI = static_cast<float>(britKT66HeadPreamp_.processSample(vGrid));
+            britKT66HeadPower_.setPreampLoad(britKT66HeadPreamp_.supplyCurrent());
+            vPoweramp = britKT66HeadPower_.processSample(vPI, backEMF);
         }else if(isCompleteTweed5E3()){
             // The jack voltage; jack routing and the 68k dividers are in Tweed5E3Network.
             vPoweramp=tweed5E3Amplifier_.processSample(vGrid,backEMF);
@@ -925,6 +945,8 @@ public:
                 break;
             case PreampType::BritEL34:
                 break; // always the complete BritEL34 path (isCompleteBritEL34)
+            case PreampType::BritKT66Head:
+                break; // always the complete KT66 head path (isCompleteBritKT66Head)
             case PreampType::Tweed5E3:
                 break; // always the complete 1x12 path (isCompleteTweed5E3)
             case PreampType::Blackface1x10:
@@ -978,6 +1000,10 @@ public:
             case PowerampType::EL34_Brit69:
                 // Modular fallback only: the preamp's own supply nodes are not coupled here.
                 vPoweramp = britEL34Power_.processSample(vPreamp, backEMF);
+                break;
+            case PowerampType::KT66_Head65:
+                // Modular fallback only: the preamp's own supply node is not coupled here.
+                vPoweramp = britKT66HeadPower_.processSample(vPreamp, backEMF);
                 break;
             case PowerampType::PushPull6V6_5E3:
                 // Only reachable with another preamp (not a factory rig): its own network
@@ -1407,6 +1433,8 @@ public:
     [[nodiscard]] inline poweramps::PowerampClassA15& getClassA15() noexcept { return classA15_; }
     [[nodiscard]] inline const poweramps::PowerampBritEL34& getBritEL34Poweramp() const noexcept { return britEL34Power_; }
     [[nodiscard]] inline const preamps::BritEL34Preamp& getBritEL34Preamp() const noexcept { return britEL34Preamp_; }
+    [[nodiscard]] inline const poweramps::PowerampBritKT66Head& getBritKT66HeadPoweramp() const noexcept { return britKT66HeadPower_; }
+    [[nodiscard]] inline const preamps::BritKT66HeadPreamp& getBritKT66HeadPreamp() const noexcept { return britKT66HeadPreamp_; }
     /// Brit EL34 model switch on its panel: false = 1959 (100 W, 4x EL34), true = 1987
     /// (50 W, 2x EL34). Re-solves the idle point of the selected circuit.
     inline void setBritEL34Fifty(bool fifty) noexcept {
@@ -1512,6 +1540,8 @@ private:
     poweramps::PowerampClassA15 classA15_;
     poweramps::PowerampBritEL34 britEL34Power_;
     preamps::BritEL34Preamp britEL34Preamp_;
+    poweramps::PowerampBritKT66Head britKT66HeadPower_;
+    preamps::BritKT66HeadPreamp britKT66HeadPreamp_;
 
     // Speaker, Breakup, Dual Convolvers (Stereo L & R)
     // Simulated IRs per CabType and microphone position, resampled in prepare.
@@ -1680,7 +1710,7 @@ private:
     inline void applyPedalTone(float val) noexcept { if (pedals_.applyTone(val)) updateInputCoupling(); }
     inline void applyPedalLevel(float val) noexcept { if (pedals_.applyLevel(val)) updateInputCoupling(); }
 
-    inline void applyNormalVolume(float val) noexcept { preampTweed_.setNormalVolume(val); preampBritKT66_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); britEL34Preamp_.setLoudness2(val); tweed5E3Amplifier_.setNormalVolume(val); blackface2x12Amplifier_.setNormalVolume(val); solidState25Amplifier_.setGain(val); }
+    inline void applyNormalVolume(float val) noexcept { preampTweed_.setNormalVolume(val); preampBritKT66_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); britEL34Preamp_.setLoudness2(val); britKT66HeadPreamp_.setLoudness2(val); tweed5E3Amplifier_.setNormalVolume(val); blackface2x12Amplifier_.setNormalVolume(val); solidState25Amplifier_.setGain(val); }
 
     inline void applyGain(float val) noexcept {
         switch (preampType_) {
@@ -1692,6 +1722,7 @@ private:
             case PreampType::Tweed5F1:          tweed1x8Amplifier_.setVolume(val); break; // the only control
             case PreampType::ClassA15EF86:        classA15_.setVolume(val); break; // VR1
             case PreampType::BritEL34:         britEL34Preamp_.setLoudness1(val); break; // High Treble
+            case PreampType::BritKT66Head:     britKT66HeadPreamp_.setLoudness1(val); break; // High Treble
             case PreampType::Tweed5E3:            tweed5E3Amplifier_.setBrightVolume(val); break; // Bright volume
             case PreampType::Blackface1x10:       blackface1x10Amplifier_.setVolume(val); break;   // VOLUME
             case PreampType::Blackface2x12:       blackface2x12Amplifier_.setVibratoVolume(val); break; // Vibrato VOLUME
@@ -1709,6 +1740,7 @@ private:
             case PreampType::Tweed5F1:          break; // no tone controls in the original
             case PreampType::ClassA15EF86:        break; // no Bass control on the Normal channel
             case PreampType::BritEL34:         britEL34Preamp_.setBass(val); break;
+            case PreampType::BritKT66Head:     britKT66HeadPreamp_.setBass(val); break;
             case PreampType::Tweed5E3:            break; // one Tone control only
             case PreampType::Blackface1x10:       blackface1x10Amplifier_.setBass(val); break;
             case PreampType::Blackface2x12:       blackface2x12Amplifier_.setVibratoBass(val); break;
@@ -1728,6 +1760,7 @@ private:
             // Same for the Class-A 15: its Cut (VR3) is on the Middle slot.
             case PreampType::ClassA15EF86:        classA15_.setCut(val); break;
             case PreampType::BritEL34:         britEL34Preamp_.setMiddle(val); break;
+            case PreampType::BritKT66Head:     britKT66HeadPreamp_.setMiddle(val); break;
             case PreampType::Tweed5E3:            break;
             case PreampType::Blackface1x10:       break; // fixed 6.8k mid resistor
             case PreampType::Blackface2x12:       blackface2x12Amplifier_.setVibratoMiddle(val); break; // 10k MIDDLE
@@ -1745,6 +1778,7 @@ private:
             case PreampType::Tweed5F1:          break;
             case PreampType::ClassA15EF86:        break; // no Treble control on the Normal channel
             case PreampType::BritEL34:         britEL34Preamp_.setTreble(val); break;
+            case PreampType::BritKT66Head:     britKT66HeadPreamp_.setTreble(val); break;
             case PreampType::Tweed5E3:            tweed5E3Amplifier_.setTone(val); break; // TONE
             case PreampType::Blackface1x10:       blackface1x10Amplifier_.setTreble(val); break;
             case PreampType::Blackface2x12:       blackface2x12Amplifier_.setVibratoTreble(val); break;
@@ -1766,6 +1800,7 @@ private:
                 break;
             case PowerampType::EL84_15W_ClassA15: break; // no presence control
             case PowerampType::EL34_Brit69: britEL34Power_.setPresence(val); break;
+            case PowerampType::KT66_Head65: britKT66HeadPower_.setPresence(val); break;
             case PowerampType::PushPull6V6_5E3: break;
             case PowerampType::PushPull6V6_1x10: break;
             case PowerampType::PushPull6L6_2x12: break;
@@ -1784,6 +1819,7 @@ private:
             preampType_ == PreampType::BlackfaceAB763 || preampType_ == PreampType::ClassA30ToneUnit ||
             preampType_ == PreampType::Tweed5F1 ||
             preampType_ == PreampType::ClassA15EF86 || preampType_ == PreampType::BritEL34 ||
+            preampType_ == PreampType::BritKT66Head ||
             preampType_ == PreampType::Tweed5E3 || preampType_ == PreampType::Blackface1x10 ||
             preampType_ == PreampType::Blackface2x12)
             val = 1.0f; // No original master pot.
@@ -1809,6 +1845,7 @@ private:
                 case PowerampType::SingleEnded6V6: poweramp6V6_.setMaster(val); break;
                 case PowerampType::EL84_15W_ClassA15: break; // no master in the original
                 case PowerampType::EL34_Brit69: break;        // no master in the original
+                case PowerampType::KT66_Head65: break;        // no master in the original
                 case PowerampType::PushPull6V6_5E3: break;
                 case PowerampType::PushPull6V6_1x10: break;
                 case PowerampType::PushPull6L6_2x12: break;

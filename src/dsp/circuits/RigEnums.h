@@ -19,6 +19,7 @@ enum class RigPreset {
     Blackface65_1x10, // after the AA1164 drawing (#106)
     Blackface65_2x12, // after the AB763 2x12 drawing (#106)
     SolidState85_1x10, // after the June 1985 solid-state reverb combo drawing (#133)
+    BritKT66_65,      // KT66 head without tremolo, after the drtube trem-chassis drawing (#159)
     Custom
 };
 
@@ -56,7 +57,8 @@ enum class PreampType {
     Tweed5E3,         // complete 5E3 path (preamp, tone, PI) lives in Tweed5E3Amplifier
     Blackface1x10,    // complete AA1164 path (preamp, reverb, tremolo, PI) lives in Blackface1x10Amplifier
     Blackface2x12,    // complete AB763 2x12 path (both channels, reverb, vibrato, PI) lives in Blackface2x12Amplifier
-    SolidState25      // complete solid-state path (op-amp preamp, reverb, power amp) lives in SolidState25Amplifier
+    SolidState25,     // complete solid-state path (op-amp preamp, reverb, power amp) lives in SolidState25Amplifier
+    BritKT66Head      // '65 KT66 head preamp (two channels, no tremolo); always solved with its own output stage (#159)
 };
 
 /**
@@ -78,7 +80,8 @@ enum class PowerampType {
     PushPull6V6_5E3,   // 5E3: 2x 6V6GT, common cathode bias, no feedback (#105)
     PushPull6V6_1x10,  // AA1164: 2x 6V6GT, fixed bias with bias-vary tremolo, 2.7k feedback (#106)
     PushPull6L6_2x12,  // AB763 2x12: 4x 6L6GC, fixed bias, 820 R feedback into the PI tail (#106)
-    SolidState25W      // discrete transistor class AB, quasi-complementary, unregulated +/- rails (#133)
+    SolidState25W,     // discrete transistor class AB, quasi-complementary, unregulated +/- rails (#133)
+    KT66_Head65        // '65 KT66 head: 2x KT66, GZ34, 8k OT, 27k feedback (#159)
 };
 
 /**
@@ -232,6 +235,15 @@ struct PresetConfig {
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.50f, .masterDb = 0.0f,
                 .reverbMix = 0.25f
+            };
+        case RigPreset::BritKT66_65:
+            return {
+                .pedal = PedalType::None,
+                .preamp = PreampType::BritKT66Head,
+                .poweramp = PowerampType::KT66_Head65,
+                .cab = CabType::Brit25W4x12,
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
         case RigPreset::Custom:
         default:

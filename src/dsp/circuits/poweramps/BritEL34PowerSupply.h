@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TweedPowerSupply.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -33,6 +35,10 @@ namespace dsp::circuits::poweramps {
  *   - 50 W choke: Hammond 194F 5 H, 115 Ohm (listed drop-in for the JMP 50 W).
  *   - Diodes: 1N4007 SPICE model, as the Brit Lead supply.
  *
+ * The Brit KT66 '65 head (BritKT66HeadPower) uses the same network with a GZ34 valve rectifier
+ * (TweedPowerSupply::gz34Anode, the law fitted to the Mullard sheet) and draws its anode current
+ * from the screen node, as its drawing shows.
+ *
  * Trapezoidal rule on all four states (reservoir, choke current, screen, PI node); the
  * linear part behind the reservoir is eliminated exactly, leaving a scalar Newton solve of
  * the diode law.
@@ -41,6 +47,7 @@ class BritEL34PowerSupply {
 public:
     struct Parameters {
         bool bridge = true;              // true: bridge across the whole winding; false: CT full wave
+        bool gz34 = false;               // true: GZ34 full-wave valve rectifier (Brit KT66 '65 head)
         double openRms = 370.3 * 240.0 / 241.6; // conducting winding (whole for the bridge, half for CT)
         double sourceOhm = 21.08 + 4.830 * (370.3 / 241.6) * (370.3 / 241.6);
         double mainsHz = 50.0;
@@ -104,7 +111,7 @@ public:
         const double den = 1.0 + hR_ * w_[0];
         const double A = (x_[0] + hR_ * (hist_[0] - L.plate - y0[0])) / den;
         const double B = hR_ / den;
-        const double irect = rect(vsec - A, p_.sourceOhm + diodes() * kDiodeRs + B);
+        const double irect = rect(vsec - A, p_.sourceOhm + (p_.gz34 ? 0.0 : diodes() * kDiodeRs) + B);
         const double vr = A + B * irect;
         std::array<double, 4> x{vr, y0[0] + w_[0] * vr, y0[1] + w_[1] * vr, y0[2] + w_[2] * vr};
 
@@ -123,6 +130,7 @@ public:
     /// plus a linear resistance r (diode law N * Vt * ln(1 + i / Is) per diode).
     [[nodiscard]] double rect(double v, double r) const noexcept {
         if (v <= 0.0) return 0.0;
+        if (p_.gz34) return TweedPowerSupply::gz34Anode(v, r).current;
         const double nvt = diodes() * kDiodeN * kVt;
         double i = v / r;
         if (lastI_ > 0.0 && lastI_ < i && nvt * std::log1p(lastI_ / kDiodeIs) + r * lastI_ - v < 0.0) i = lastI_;

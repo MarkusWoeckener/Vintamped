@@ -6,7 +6,8 @@
 namespace dsp::circuits::poweramps {
 
 /**
- * @brief Brit EL34 negative feedback and PRESENCE network (Unicord 70-6-11 / 70-19-11).
+ * @brief Brit negative feedback and PRESENCE network (Unicord 70-6-11 / 70-19-11; the Brit
+ *        KT66 '65 head drawing has the same network with 27k).
  *
  *   47k from the 16 Ohm tap to node F (the bottom of the phase inverter's 10k tail and the
  *   0.1 uF of the second grid). From F the 5k PRESENCE pot runs to ground; its wiper goes
@@ -20,14 +21,15 @@ namespace dsp::circuits::poweramps {
  * the 8 Ohm load), G = 1 / 47k. The phase inverter's return current enters as a Norton
  * source (same scheme as NFBNetworkBritLead). Bilinear transform, first order.
  */
-class NFBNetworkBritEL34 {
+template <int FeedbackOhm>
+class NFBNetworkBrit {
 public:
-    static constexpr double kRfb = 47000.0;
+    static constexpr double kRfb = static_cast<double>(FeedbackOhm);
     static constexpr double kRpot = 5000.0;
     static constexpr double kC = 0.1e-6;
     static constexpr double kTapScale = 1.4142135623730951; // sqrt(16 / 8)
 
-    NFBNetworkBritEL34() noexcept { update(); }
+    NFBNetworkBrit() noexcept { update(); }
 
     void prepare(double rate) noexcept { rate_ = std::max(rate, 1000.0); update(); reset(); }
     void reset() noexcept { s1_ = 0.0; }
@@ -76,5 +78,10 @@ private:
     double presence_ = 0.5;
     double b0_ = 0, b1_ = 0, a1_ = 0, s1_ = 0;
 };
+
+/// Brit EL34 '69: 47k from the 16 Ohm tap.
+using NFBNetworkBritEL34 = NFBNetworkBrit<47000>;
+/// Brit KT66 '65 head (drtube jtm45tr.gif): 27k from the 16 Ohm tap, same PRESENCE network.
+using NFBNetworkBritKT66Head = NFBNetworkBrit<27000>;
 
 } // namespace dsp::circuits::poweramps

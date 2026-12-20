@@ -200,8 +200,8 @@ void testAmpSelectionWithoutCustom() {
     auto processor = std::make_unique<VintampedAudioProcessor>();
     auto& apvts = processor->getAPVTS();
     auto* rig = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("rig_preset"));
-    reportResult("Rig selector lists the 12 original amps, no Custom",
-                 rig != nullptr && rig->choices.size() == plugin_amp::kNumAmps && plugin_amp::kNumAmps == 12 &&
+    reportResult("Rig selector lists the 13 original amps, no Custom",
+                 rig != nullptr && rig->choices.size() == plugin_amp::kNumAmps && plugin_amp::kNumAmps == 13 &&
                  !rig->choices.contains("Custom"));
     reportResult("No separate preamp / power amp selectors",
                  apvts.getParameter("preamp_type") == nullptr && apvts.getParameter("poweramp_type") == nullptr);
@@ -382,7 +382,7 @@ void testGroupedMenusKeepIndices() {
     const juce::String ampExpected = "[USA Tweed] | Tweed '58 1x8 | Tweed '57 1x12 | Tweed '59 4x10 | "
         "[USA Blackface] | Blackface '65 1x10 | Blackface '65 Reverb | Blackface '65 2x12 | "
         "[USA Solid State] | Solid State '85 1x10 | [UK Class-A] | Class-A 15 '60 | Class-A 30 Treble '63 | "
-        "[UK Brit] | Brit KT66 Tremolo '62 | Brit EL34 '69 | Brit Lead '81";
+        "[UK Brit] | Brit KT66 Tremolo '62 | Brit KT66 '65 Head | Brit EL34 '69 | Brit Lead '81";
     const juce::String pedalExpected = "None | [Boost] | Treble Booster | [Overdrive] | Yellow Asym OD | Green OD 9 | "
         "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | "
         "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz";
@@ -976,7 +976,7 @@ void testAmpChangeKeepsPedal() {
     };
     using RP = dsp::circuits::RigPreset;
     for (auto amp : {RP::Blackface65, RP::Tweed59, RP::BritLeadHighGain, RP::ClassA30Chime, RP::BritKT66_62, RP::ClassA15EF86,
-                     RP::BritEL34_69, RP::Tweed57_1x12, RP::Blackface65_1x10, RP::Blackface65_2x12, RP::SolidState85_1x10}) {
+                     RP::BritEL34_69, RP::Tweed57_1x12, RP::Blackface65_1x10, RP::Blackface65_2x12, RP::SolidState85_1x10, RP::BritKT66_65}) {
         set("gain", 0.11f);
         set("rig_preset", static_cast<float>(amp));
         step(); step();
