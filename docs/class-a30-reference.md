@@ -119,10 +119,10 @@ Sag, rail ripple and bias shift come only from these parts; there is no sag curv
 | PI cathodes | 56.5 V | 61.6 V (+9.0 %) |
 | PI tail | 55 V | 60.0 V (+9.2 %) |
 | EL84 cathode, quiescent | 10 V | 10.3 V |
-| EL84 cathode at 30 W | 12.5 V | 11.6 V at 30 W |
+| EL84 cathode at 30 W | 12.5 V | 11.2 V at 30 W |
 | V1 cathode / anode | 1.6 / 170 V | 1.50 / 180.0 V |
 | V2a anode, V2b cathode | 180 / 180 V | 185.8 / 185.4 V |
-| Rated output | 30 W | 30 W at 5.5 % THD; 39.2 W at full drive (11 % THD) |
+| Rated output | 30 W | 30 W at 6.7 % THD; 40.8 W at full drive (11 % THD) |
 
 The printed values are valve-voltmeter readings without a stated tolerance; the
 tests use +-10 %. The PI cathode/tail sit highest: the nominal GE 12AX7 table
@@ -153,6 +153,11 @@ operation points is within 7 %.
 
 The sheet prints the rating (30 W) and the EL84 cathode at that output, but no
 distortion figure. The test drives the stage to 30 W and checks the cathode there.
+The model stays 1.3 V below the printed 12.5 V, which fails the +-1 V limit. The printed
+value needs 250 mA of cathode current. Nominal valves draw less: the Philips class AB table
+(300 V, 8k per pair, Rk 130) gives 57 mA per valve at 17 W, so 228 mA for two pairs at
+34 W, or 11.4 V across 50 R. The model gives 11.4 V at 33 W into 8 R and reaches 12.5 V
+only at about 40 W. The valve law is not retuned to the annotation.
 "Power at 5 % THD" is not a usable criterion for this stage: the crossover distortion of
 the zero-NFB stage sits at 5-6 % over a wide middle range.
 
