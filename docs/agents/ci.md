@@ -7,7 +7,7 @@ tested.
 
 ## Accuracy suite (every PR)
 
-Run on the maintainer's Windows PC with clang-cl (Visual Studio toolset `ClangCL`, `/fp:strict`),
+Run on the maintainer's Windows PC with clang-cl (Visual Studio toolset `ClangCL`, `/fp:precise` without contraction),
 mirroring the `accuracy` job. clang-cl is the Windows compiler for tests, benchmarks and
 the deployed plugin: it runs the DSP about 15 % faster than MSVC with the
 same strict floating-point semantics (no FP contraction, no fast-math). It needs the Visual

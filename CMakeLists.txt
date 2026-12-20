@@ -5,14 +5,18 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Enable SIMD / AVX2 optimization with strict floating-point semantics (Candidate D)
-# MSVC and clang-cl share the MSVC command line (MSVC is TRUE for both). clang-cl
-# maps /fp:strict to strict IEEE semantics without FP contraction, like MSVC, and
-# /arch:AVX2 enables AVX2 and FMA. Windows builds use clang-cl since #66 (about
+# SIMD / AVX2 with IEEE semantics: no reassociation and no FP contraction, so every build
+# gives the same samples. MSVC and clang-cl share the MSVC command line (MSVC is TRUE for
+# both). /fp:precise (clang-cl: plus -ffp-contract=off) allows vector code, which /fp:strict
+# forbids because of the floating-point exception flags; the output is bit-identical. Windows builds use clang-cl since #66 (about
 # 15 % faster DSP than MSVC on the reference PC); MSVC still builds.
 if(MSVC)
-    add_compile_options(/W4 /arch:AVX2 /fp:strict)
-    set(WDF_DSP_OPT_FLAGS /O2 /arch:AVX2 /fp:strict)
+    set(WDF_FP_FLAGS /fp:precise)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        list(APPEND WDF_FP_FLAGS /clang:-ffp-contract=off)
+    endif()
+    add_compile_options(/W4 /arch:AVX2 ${WDF_FP_FLAGS})
+    set(WDF_DSP_OPT_FLAGS /O2 /arch:AVX2 ${WDF_FP_FLAGS})
 else()
     add_compile_options(-Wall -Wextra -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
     set(WDF_DSP_OPT_FLAGS -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)

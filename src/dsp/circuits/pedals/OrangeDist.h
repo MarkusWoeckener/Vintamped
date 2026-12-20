@@ -103,9 +103,11 @@ public:
     }
 
     void reset() noexcept {
+        clipper_.reset();
         hpS_ = 0.0;
         e2_ = 0.0;
         vB_ = dcB_; vC_ = dcC_; vE_ = dcE_; vP_ = kVref; vQ_ = kVref;
+        uPrev_ = {vB_, vC_, vE_, vP_, vQ_};
         h3_ = gc3_ * (kVref - dcB_);
         h4_ = gc4_ * (dcB_ - dcC_);
         h5_ = gc5_ * (dcC_ - kVref);
@@ -196,22 +198,18 @@ public:
         s8_ += 2.0 * rc8_ * (w - s8_) * gL_;
 
         // 5./6. Clip node and tone/level network.
-        std::array<double, kN> rhs{};
-        rhs[kD] = gSrc_ * (y2 - e9_) + h10_ + h11_;
-        rhs[kA] = h12_;
-        rhs[kK] = -h11_;
-        rhs[kS] = h13_;
-        rhs[kG] = -h13_;
-        std::array<double, kN> v{};
-        for (int r = 0; r < kN; ++r) {
-            const double* row = &inv_[static_cast<size_t>(r * kN)];
-            v[static_cast<size_t>(r)] = row[kD] * rhs[kD] + row[kA] * rhs[kA] + row[kK] * rhs[kK] +
-                                        row[kS] * rhs[kS] + row[kG] * rhs[kG];
-        }
+        // Columns of the inverse times the node currents (nodes B, W3, W2 carry none).
+        using wdf::Double4;
+        const Double4 iDn = Double4::all(gSrc_ * (y2 - e9_) + h10_ + h11_), iA = Double4::all(h12_),
+                      iK = Double4::all(-h11_), iS = Double4::all(h13_), iG = Double4::all(-h13_);
+        alignas(32) double v[kN];
+        for (int r = 0; r < kN; r += 4)
+            (Double4::load(inv_[kD] + r) * iDn + Double4::load(inv_[kA] + r) * iA + Double4::load(inv_[kK] + r) * iK +
+             Double4::load(inv_[kS] + r) * iS + Double4::load(inv_[kG] + r) * iG).store(v + r);
         const double v0D = v[kD];
-        const double vD = static_cast<double>(clipper_.solveVoltage(static_cast<float>(v0D)));
+        const double vD = clipper_.solveNext(v0D);
         const double iInj = (vD - v0D) / zDD_;
-        for (int r = 0; r < kN; ++r) v[static_cast<size_t>(r)] += inv_[static_cast<size_t>(r * kN + kD)] * iInj;
+        for (int r = 0; r < kN; r += 4) (Double4::load(v + r) + Double4::load(inv_[kD] + r) * Double4::all(iInj)).store(v + r);
         v[kD] = vD;
         e9_ += 2.0 * rc9_ * (y2 - vD - e9_) * gSrc_;
         h10_ = 2.0 * gc10_ * vD - h10_;
@@ -265,9 +263,11 @@ private:
     inline void solveQ2(double a3) noexcept { newtonQ2(a3, b3_, gc4_, h4_, gc5_, h5_); }
 
     void newtonQ2(double a3, double b3, double gc4, double h4, double gc5, double h5) noexcept {
-        // Start from the previous sample; if that does not converge (a fast jump into or out
+        // Start from the extrapolation of the last two samples; if that does not converge (a fast jump into or out
         // of saturation), retry from the DC operating point with more iterations.
-        double u[5] = {vB_, vC_, vE_, vP_, vQ_};
+        double u[5] = {2.0 * vB_ - uPrev_[0], 2.0 * vC_ - uPrev_[1], 2.0 * vE_ - uPrev_[2],
+                       2.0 * vP_ - uPrev_[3], 2.0 * vQ_ - uPrev_[4]};
+        uPrev_ = {vB_, vC_, vE_, vP_, vQ_};
         if (!newtonIterate(u, a3, b3, gc4, h4, gc5, h5, 30)) {
             ++retriedSolves_;
             u[0] = dcB_; u[1] = dcC_; u[2] = dcE_; u[3] = kVref; u[4] = kVref;
@@ -276,36 +276,38 @@ private:
         vB_ = u[0]; vC_ = u[1]; vE_ = u[2]; vP_ = u[3]; vQ_ = u[4];
     }
 
-    /// Damped Newton on the Q2 network from u; true when the last step is below 10 nV.
+    /// Damped Newton on the Q2 network from u; true when the last step is below 1 uV.
     [[nodiscard]] static bool newtonIterate(double (&u)[5], double a3, double b3, double gc4, double h4,
                                             double gc5, double h5, int maxIt) noexcept {
         for (int it = 0; it < maxIt; ++it) {
             const double vbe = std::min(u[0] - u[2], 1.2);
             const double vbc = std::min(u[0] - u[1], 1.2);
-            const double eF = std::exp(vbe / kVt), eR = std::exp(vbc / kVt);
+            // D8 only conducts with pin 3 below ground; above 0.3 V its current is -Is.
+            alignas(32) double e[4] = {vbe * (1.0 / kVt), vbc * (1.0 / kVt), std::min(-u[4] * (1.0 / (kNd * kVt)), 60.0), 0.0};
+            exp(max(wdf::Double4::load(e), wdf::Double4::all(-690.0))).store(e);
+            const double eF = e[0], eR = e[1], eD = u[4] > 0.3 ? 0.0 : e[2];
             const double iF = kIsQ * (eF - 1.0), iR = kIsQ * (eR - 1.0);
-            const double gF = kIsQ * eF / kVt, gR = kIsQ * eR / kVt;
+            constexpr double isVt = kIsQ / kVt, invBF = 1.0 / kBetaF, invBR = 1.0 / kBetaR;
+            const double gF = isVt * eF, gR = isVt * eR;
             const double kr = 1.0 + 1.0 / kBetaR, kf = 1.0 + 1.0 / kBetaF;
             const double iC = iF - iR * kr;
-            const double iB = iF / kBetaF + iR / kBetaR;
+            const double iB = iF * invBF + iR * invBR;
             const double iE = iF * kf - iR;
-            // D8 only conducts with pin 3 below ground; above 0.3 V its current is -Is.
-            const double eD = u[4] > 0.3 ? 0.0 : std::exp(std::min(-u[4] / (kNd * kVt), 60.0));
             const double iD = kIsD * (eD - 1.0);
-            const double gD = kIsD * eD / (kNd * kVt);
+            const double gD = (kIsD / (kNd * kVt)) * eD;
             const double g7 = 1.0 / kR7 + gc4;
 
             double F[5];
-            F[0] = -(a3 - b3 * u[0]) + u[0] / kR6 + (u[0] - u[1]) * g7 - h4 + iB;
-            F[1] = (u[1] - kVcc) / kR8 + (u[1] - u[0]) * g7 + h4 + iC + gc5 * (u[1] - u[3]) - h5;
-            F[2] = u[2] / kR9 - iE;
-            F[3] = -(gc5 * (u[1] - u[3]) - h5) + (u[3] - kVref) / kR10 + (u[3] - u[4]) / kR39;
-            F[4] = (u[4] - u[3]) / kR39 - iD;
+            F[0] = -(a3 - b3 * u[0]) + u[0] * (1.0 / kR6) + (u[0] - u[1]) * g7 - h4 + iB;
+            F[1] = (u[1] - kVcc) * (1.0 / kR8) + (u[1] - u[0]) * g7 + h4 + iC + gc5 * (u[1] - u[3]) - h5;
+            F[2] = u[2] * (1.0 / kR9) - iE;
+            F[3] = -(gc5 * (u[1] - u[3]) - h5) + (u[3] - kVref) * (1.0 / kR10) + (u[3] - u[4]) * (1.0 / kR39);
+            F[4] = (u[4] - u[3]) * (1.0 / kR39) - iD;
 
             // Jacobian entries (sparse: Q couples to P, P to C, E to B/C).
-            const double j00 = b3 + 1.0 / kR6 + g7 + gF / kBetaF + gR / kBetaR;
-            const double j01 = -g7 - gR / kBetaR;
-            const double j02 = -gF / kBetaF;
+            const double j00 = b3 + 1.0 / kR6 + g7 + gF * invBF + gR * invBR;
+            const double j01 = -g7 - gR * invBR;
+            const double j02 = -gF * invBF;
             const double j10 = -g7 + gF - gR * kr;
             const double j11 = 1.0 / kR8 + g7 + gR * kr + gc5;
             const double j12 = -gF;
@@ -318,19 +320,20 @@ private:
             const double j43 = -1.0 / kR39;
             const double j44 = 1.0 / kR39 + gD;
             // Eliminate Q, P and E, then solve the 2x2 system in (B, C).
-            const double j33p = gc5 + 1.0 / kR10 + 1.0 / kR39 - j34 * j43 / j44;
-            const double f3p = F[3] - j34 * F[4] / j44;
-            const double r20 = j20 / j22, r21 = j21 / j22, f2 = F[2] / j22;
+            const double i44 = 1.0 / j44, i22 = 1.0 / j22;
+            const double i33 = 1.0 / (gc5 + 1.0 / kR10 + 1.0 / kR39 - j34 * j43 * i44);
+            const double f3p = F[3] - j34 * F[4] * i44;
+            const double r20 = j20 * i22, r21 = j21 * i22, f2 = F[2] * i22;
             const double a00 = j00 - j02 * r20, a01 = j01 - j02 * r21, c0 = F[0] - j02 * f2;
-            const double a10 = j10 - j12 * r20, a11 = j11 - j12 * r21 - j13 * j31 / j33p;
-            const double c1 = F[1] - j12 * f2 - j13 * f3p / j33p;
-            const double det = a00 * a11 - a01 * a10;
+            const double a10 = j10 - j12 * r20, a11 = j11 - j12 * r21 - j13 * j31 * i33;
+            const double c1 = F[1] - j12 * f2 - j13 * f3p * i33;
+            const double invDet = 1.0 / (a00 * a11 - a01 * a10);
             double d[5];
-            d[0] = (c0 * a11 - a01 * c1) / det;
-            d[1] = (a00 * c1 - a10 * c0) / det;
+            d[0] = (c0 * a11 - a01 * c1) * invDet;
+            d[1] = (a00 * c1 - a10 * c0) * invDet;
             d[2] = f2 - r20 * d[0] - r21 * d[1];
-            d[3] = (f3p - j31 * d[1]) / j33p;
-            d[4] = (F[4] - j43 * d[3]) / j44;
+            d[3] = (f3p - j31 * d[1]) * i33;
+            d[4] = (F[4] - j43 * d[3]) * i44;
             // Step limit on the junction voltages (damped Newton).
             const double dbe = std::abs(d[0] - d[2]), dbc = std::abs(d[0] - d[1]);
             const double lim = 0.1;
@@ -343,7 +346,7 @@ private:
                 u[k] -= scale * d[k];
                 step = std::max(step, std::abs(scale * d[k]));
             }
-            if (step < 1.0e-8) return true;
+            if (step < 1.0e-6) return true; // quadratic: the error left is below 1 nV
         }
         return false;
     }
@@ -400,7 +403,7 @@ private:
         add(kG, -1, 1.0 / kR20);
         add(kG, -1, 1.0 / rIn3_);
         invert(m);
-        zDD_ = inv_[static_cast<size_t>(kD * kN + kD)];
+        zDD_ = inv_[kD][kD];
         clipper_.setPortResistance(static_cast<float>(zDD_));
     }
 
@@ -432,7 +435,8 @@ private:
                 }
             }
         }
-        inv_ = r;
+        for (int row = 0; row < kN; ++row)
+            for (int col = 0; col < kN; ++col) inv_[col][row] = r[static_cast<size_t>(row * kN + col)];
     }
 
     void updateOutput() noexcept {
@@ -460,6 +464,7 @@ private:
     double u1_ = 0.0, b3_ = 0.0, gc4_ = 0.0, gc5_ = 0.0;
     double e2_ = 0.0, h3_ = 0.0, h4_ = 0.0, h5_ = 0.0;
     double vB_ = 0.64, vC_ = 4.4, vE_ = 0.01, vP_ = kVref, vQ_ = kVref;
+    std::array<double, 5> uPrev_{0.64, 4.4, 0.01, kVref, kVref}; // Q2 nodes one sample earlier
     long long failedSolves_ = 0, retriedSolves_ = 0;
     double dcB_ = 0.64, dcC_ = 4.4, dcE_ = 0.01;
     // IC1B feedback.
@@ -467,7 +472,7 @@ private:
     // Clip and tone network.
     double rc9_ = 1.0, gSrc_ = 0.0, gc10_ = 0.0, gc11_ = 0.0, gc12_ = 0.0, gc13_ = 0.0;
     double e9_ = 0.0, h10_ = 0.0, h11_ = 0.0, h12_ = 0.0, h13_ = 0.0, zDD_ = 1000.0;
-    std::array<double, kN * kN> inv_{};
+    alignas(32) double inv_[kN][kN]{}; // [column][row]
     // Q3 and output.
     double re3_ = 90.0, rIn3_ = 2.7e6, q3Gain_ = 1.0, rc14_ = 1.0, gSer_ = 1.0e-3, rJ_ = 1.0e3, s14_ = 0.0;
     bool useGridPole_ = false;

@@ -365,6 +365,34 @@ void testRobustness() {
     report("Sustain Fuzz: Newton converges for hot inputs, output bounded", failed == 0 && finite && peak < 9.0, m.str());
 }
 
+// Steps and noise of +-2 V drive junctions far past conduction, where the pivots of the port
+// system reach 1e10 and more.
+void testExtremeSteps() {
+    double peak = 0.0;
+    long long failed = 0;
+    bool finite = true;
+    for (double fs : {44100.0, 192000.0})
+        for (bool noise : {false, true}) {
+            SustainFuzz ped;
+            ped.prepare(fs);
+            ped.setSustain(1.0f);
+            ped.setVolume(1.0f);
+            ped.setLoadParameters(1.0e6f, 34000.0f, 2.0e-10f);
+            unsigned r = 1;
+            for (int i = 0; i < static_cast<int>(fs); ++i) {
+                r = r * 1664525u + 1013904223u;
+                const double x = noise ? (r / 4294967296.0 - 0.5) * 4.0 : ((i / 37) & 1 ? 2.0 : -2.0);
+                const double y = ped.processSample(static_cast<float>(x));
+                finite = finite && std::isfinite(y);
+                peak = std::max(peak, std::abs(y));
+            }
+            failed += ped.getFailedSolves();
+        }
+    std::ostringstream m;
+    m << "+-2 V square and noise: unconverged " << failed << ", peak " << std::setprecision(3) << peak << " V";
+    report("Sustain Fuzz: Newton converges for steps and noise, output bounded", failed == 0 && finite && peak < 9.0, m.str());
+}
+
 void testVersionsAndMute() {
     const double fs = 96000.0;
     auto a = makePedal(false, 0.7f, 0.5f, 0.8f, fs), b = makePedal(false, 0.7f, 0.5f, 0.8f, fs);
@@ -450,6 +478,7 @@ int main() {
     testSmallSignal();
     testTransientAgainstFullNetlist();
     testRobustness();
+    testExtremeSteps();
     testVersionsAndMute();
     testRigRoutesEachPedalToItsOwnCircuit();
     std::cout << "\n" << g_passed << " passed, " << g_failed << " failed\n";

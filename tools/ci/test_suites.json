@@ -182,6 +182,10 @@
     ]
   },
   "known_red": {
+    "class_a30_output_tests": {
+      "reason": "EL84 cathode at 30 W: 11.2 V, the OS/065 sheet prints 12.5 V (+-1 V). Nominal valves do not reach it: the Philips class AB table (300 V, two pairs) gives 228 mA at 34 W, 11.4 V across 50 R (docs/class-a30-reference.md).",
+      "log_match": "\\[FAIL\\] EL84 cathode at the printed 30 W[\\s\\S]*SUMMARY: \\d+ PASSED, 1 FAILED"
+    },
     "wdf_adaptors_tests": {
       "reason": "Generic FMV tone-stack test: notch depth and treble/bass cut-vs-boost (>10 dB) gates."
     },

@@ -17,6 +17,7 @@
 //  4. Jacks: Input 2 is 6 dB below Input 1; a Normal jack does not reach the Vibrato channel.
 //  5. Reverb: with the REVERB pot up, a tone burst leaves a tail after the input stops;
 //     a closed REVERB pedal or the pot at zero removes it.
+//     Full drive leaves the driver cathode above ground and the next tail unchanged.
 //  6. Tremolo: the oscillator runs between 2 and 12 Hz over the SPEED range; at full
 //     INTENSITY the LDR swing at node X must show up in the level (more than 6 dB, the
 //     opto vibrato of the period is deep); INTENSITY zero and a closed VIBRATO pedal stop it.
@@ -26,7 +27,12 @@
 //  8. Negative feedback: a pentode output stage without feedback is close to a current
 //     source (doubling the load gives almost 6 dB). The 820 R loop into the phase-inverter
 //     tail must bring the 4 -> 8 ohm rise below 4 dB; it must stay above 0 dB.
-//  9. Rate independence: idle node A and 6L6GC current at 96 and 192 kHz agree.
+//  9. Rate independence: idle node A and 6L6GC current at 96 and 192 kHz agree. The step
+//     control must not trade away quiet treble: the gain of a 20 mV tone at 5 and 7 kHz agrees
+//     with the amplifier run at 8 times the rate within 0.3 dB.
+// 10. The 6L6GC pair behind its screen resistors satisfies both valve equations, and its
+//     slopes agree with finite differences.
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -278,6 +284,47 @@ void testReverb() {
     report("REVERB at zero removes the tail", dry < 0.05 * wet, fmt("%.4f V (%.1f dB)", dry, 20.0 * std::log10(dry / wet)));
 }
 
+// A fuzz in front of the fully opened amp drives the 12AT7 from cut-off into saturation within
+// one sample. Its cathode (2.2k || 25u to ground) is only ever charged positive, and the tail
+// of a quiet burst afterwards must be the one of a freshly started amp.
+void testReverbDriverFullDrive() {
+    auto a = makeAmp();
+    a->setInputChannel(0);
+    a->setReverb(0.6);
+    a->setVibratoVolume(0.3);
+    const auto burstTail = [&] {
+        double s = 0.0;
+        const int burst = static_cast<int>(kRate * 0.3), skip = static_cast<int>(kRate * 0.32), end = static_cast<int>(kRate * 0.62);
+        for (int i = 0; i < end; ++i) {
+            const double x = i < burst ? 0.05 * std::sin(2.0 * std::numbers::pi * 500.0 * i / kRate) : 0.0;
+            const double y = a->processSample(static_cast<float>(x), 0.0f);
+            if (i >= skip) s += y * y;
+        }
+        return std::sqrt(s / (end - skip));
+    };
+    a->setVibratoTreble(0.5);
+    const double fresh = burstTail();
+    a->setVibratoVolume(1.0);
+    a->setVibratoTreble(1.0);
+    a->setVibratoBright(true);
+    double vkMin = 1.0e9;
+    for (int i = 0; i < static_cast<int>(kRate * 3.0); ++i) {
+        const double t = i / kRate;
+        const double f = 110.0 * (1.0 + std::floor(std::fmod(t, 2.0) / 0.25));   // 110 .. 880 Hz
+        const double x = 4.0 * std::exp(-4.0 * std::fmod(t, 0.25)) * std::tanh(20.0 * std::sin(2.0 * std::numbers::pi * f * t));
+        (void)a->processSample(static_cast<float>(x), 0.0f);
+        vkMin = std::min(vkMin, a->getReverbPath().cathodeVoltage());
+    }
+    a->setVibratoVolume(0.3);
+    a->setVibratoTreble(0.5);
+    a->setVibratoBright(false);
+    for (int i = 0; i < static_cast<int>(kRate * 6.0); ++i) (void)a->processSample(0.0f, 0.0f);
+    const double after = burstTail();
+    report("reverb driver cathode stays above ground at full drive", vkMin > 0.0, fmt("min %.2f V", vkMin));
+    const double dB = 20.0 * std::log10(after / fresh);
+    report("reverb tail is back after full drive", std::abs(dB) < 1.0, fmt("%.4f V rms (%.2f dB)", after, dB));
+}
+
 // --- 6. tremolo -------------------------------------------------------------------
 double oscillatorHz(Amp& a) {
     a.reset();
@@ -412,18 +459,144 @@ void testRateIndependence() {
     report("idle 6L6GC current rate independent", std::abs(a->getPlateCurrent(0) - b->getPlateCurrent(0)) < 2.0e-4,
            fmt("%.3f / %.3f mA", a->getPlateCurrent(0) * 1e3, b->getPlateCurrent(0) * 1e3));
 }
+
+double quietTrebleDb(double rate, double hz) {
+    auto a = makeAmp(rate);
+    a->setSpeakerLoad(3.25, 0.25e-3);
+    a->setInputChannel(0);
+    a->setVibratoVolume(0.3);
+    a->setVibratoTreble(0.7);
+    a->setVibratoBright(true);
+    a->setReverbPedal(false);
+    const long from = std::lround(rate * 0.1), to = std::lround(rate * 0.2);
+    std::complex<double> sum = 0.0;
+    for (long i = 0; i < to; ++i) {
+        const double ph = 2.0 * std::numbers::pi * hz * static_cast<double>(i) / rate;
+        const double y = a->processSample(static_cast<float>(0.02 * std::sin(ph)), 0.0f);
+        if (i >= from) sum += y * std::polar(1.0, -ph);
+    }
+    return 20.0 * std::log10(std::abs(sum) / static_cast<double>(to - from));
+}
+
+void testQuietTreble() {
+    for (const double hz : {5000.0, 7000.0}) {
+        const double dB = quietTrebleDb(kRate, hz) - quietTrebleDb(8.0 * kRate, hz);
+        report("quiet treble rate independent", std::abs(dB) < 0.3, fmt("%.0f Hz: %.2f dB", hz, dB));
+    }
+}
+
+// --- 10. output valves with screen resistors --------------------------------------
+void testScreenLoadedPair() {
+    namespace pa = dsp::circuits::poweramps;
+    using T = pa::Tube6L6GC;
+    constexpr double supply = 440.0, rc = 22.8, rs = 470.0, h = 1.0e-3;
+    auto solve = [&](double vg, double base) {
+        const pa::ValveDrive in[2] = {{vg, supply, base, 0.02}, {vg - 5.0, supply, 900.0 - base, 0.02}};
+        const double guess[2] = {430.0, 430.0};
+        pa::ScreenLoadedValve out[2];
+        pa::solveScreenLoadedPair<T>(in, guess, rc, rs, out);
+        return out[0];
+    };
+    double current = 0.0, screen = 0.0, slope = 0.0;
+    for (double vg = -70.0; vg <= 20.0; vg += 3.7) {
+        for (double base = 0.0; base <= 1200.0; base += 33.0) {
+            const auto v = solve(vg, base);
+            double ik, dik, a, da;
+            T::SpaceTable::instance().eval(vg + v.vs / T::kMu, ik, dik);
+            T::anodeFactor(v.va, v.vs, a, da);
+            current = std::max(current, std::abs(v.ia - ik * a));
+            // The returned screen current, and the one the valve law gives at the solution.
+            const double law = ik * (1.0 - a / (1.0 + v.va / (T::kKl * v.vs)));
+            screen = std::max({screen, std::abs(supply - rs * v.ig2 - v.vs), std::abs(supply - rs * law - v.vs)});
+            slope = std::max({slope, std::abs((solve(vg + h, base).ia - v.ia) / h - v.dIaE),
+                              std::abs((solve(vg, base + h).ia - v.ia) / h - v.dIaB)});
+        }
+    }
+    report("6L6GC pair solves anode and screen", current < 1.0e-9 && screen < 1.0e-6, fmt("%.1e A, %.1e V", current, screen));
+    report("6L6GC pair slopes", slope < 1.0e-5, fmt("largest error %.1e A/V", slope));
+}
+
+// --- 11. voice coil ---------------------------------------------------------------
+// Published free-air impedance of the C12N (docs/reference-data/deluxe-cabinet), from 2 kHz up,
+// where the motional part no longer matters.
+void testVoiceCoilImpedance() {
+    constexpr double curve[][2] = {{3000.0, 17.4}, {5000.0, 22.0}, {8000.0, 28.7}, {12000.0, 36.5}, {16000.0, 43.3}, {20000.0, 48.7}};
+    double worst = 0.0;
+    for (const auto& p : curve) worst = std::max(worst, relErr(Amp::VoiceCoil::impedance(6.05, 0.9e-3, p[0]), p[1]));
+    report("voice coil follows the published C12N impedance", worst < 0.03, fmt("largest deviation %.1f %%", 100.0 * worst));
+}
+
+// The solved stage must show that impedance: speaker terminal voltage over current at a tone.
+void testVoiceCoilInStage() {
+    constexpr double re = 3.025, le = 0.45e-3;
+    for (const double hz : {1000.0, 6000.0}) {
+        auto a = makeAmp();
+        a->setSpeakerLoad(re, le);
+        a->setInputChannel(0);
+        a->setVibratoVolume(0.3);
+        a->setReverbPedal(false);
+        const int from = static_cast<int>(kRate * 0.1), to = static_cast<int>(kRate * 0.2);
+        std::complex<double> u = 0.0, i = 0.0;
+        for (int k = 0; k < to; ++k) {
+            const double ph = 2.0 * std::numbers::pi * hz * k / kRate;
+            (void)a->processSample(static_cast<float>(0.02 * std::sin(ph)), 0.0f);
+            if (k >= from) { u += a->getSecondary() * std::polar(1.0, -ph); i += a->getSpeakerCurrent() * std::polar(1.0, -ph); }
+        }
+        const double z = std::abs(u / i), want = Amp::VoiceCoil::impedance(re, le, hz);
+        report("speaker load of the output stage", relErr(z, want) < 0.01, fmt("%.2f ohm (%.2f)", z, want) + fmt(" at %.0f Hz", hz));
+    }
+}
+
+// --- 12. channel without a guitar ---------------------------------------------------
+// Kept out of the joint solve it must give what both channels solved jointly give, from a
+// quiet to an overdriving input, also after the guitar changes the channel.
+void testIdleChannel() {
+    for (const double level : {0.001, 0.05, 1.0}) {
+        for (const int channel : {0, 1}) {
+            auto a = makeAmp(), b = makeAmp();
+            b->setJointSolveForTest(true);
+            for (Amp* m : {a.get(), b.get()}) {
+                m->setInputChannel(channel);
+                m->setNormalVolume(0.6); m->setVibratoVolume(0.6);
+            }
+            double diff = 0.0, power = 0.0;
+            bool idle = false;
+            for (int i = 0; i < static_cast<int>(kRate * 0.6); ++i) {
+                if (i == static_cast<int>(kRate * 0.3)) { a->setInputChannel(1 - channel); b->setInputChannel(1 - channel); }
+                const float x = static_cast<float>(level * std::sin(2.0 * std::numbers::pi * 220.0 * i / kRate));
+                const double ya = a->processSample(x, 0.0f), yb = b->processSample(x, 0.0f);
+                diff += (ya - yb) * (ya - yb); power += yb * yb;
+                idle = idle || a->channelIdle();
+            }
+            const double dB = 10.0 * std::log10(diff / power);
+            report("idle channel as in the joint solve", idle && !b->channelIdle() && dB < (level < 0.5 ? -80.0 : -50.0),
+                   fmt("input %.3f V: %.1f dB", level, dB));
+        }
+    }
+    auto a = makeAmp();
+    a->setInputChannel(2);
+    bool idle = false;
+    for (int i = 0; i < static_cast<int>(kRate * 0.6); ++i) { (void)a->processSample(0.0f, 0.0f); idle = idle || a->channelIdle(); }
+    report("Y cable keeps both channels in the joint solve", !idle, "");
+}
 } // namespace
 
 int main() {
+    testIdleChannel();
     testIdleVoltages();
     testSupplyNoLoad();
     testToneStack();
     testJacks();
     testReverb();
+    testReverbDriverFullDrive();
     testTremolo();
     testOutputPower();
     testFeedback();
     testRateIndependence();
+    testQuietTreble();
+    testScreenLoadedPair();
+    testVoiceCoilImpedance();
+    testVoiceCoilInStage();
     std::printf("%s (%d failures)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

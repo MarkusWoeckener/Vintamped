@@ -81,6 +81,7 @@ public:
     }
 
     void reset() noexcept {
+        clipper_.reset();
         inX1_ = 0.0;
         inY1_ = 0.0;
         hC3_ = hC5_ = hC16_ = 0.0;
@@ -191,7 +192,7 @@ public:
         double v3[4];
         mul4(m3_, r3, v3);
         const double vth = v3[3];
-        const double vD = static_cast<double>(clipper_.solveVoltage(static_cast<float>(vth)));
+        const double vD = clipper_.solveNext(vth);
         const double iD = (vth - vD) / rth3_;
         const double vX = v3[0] - m3_[0][3] * iD;
         const double vW = v3[1] - m3_[1][3] * iD;

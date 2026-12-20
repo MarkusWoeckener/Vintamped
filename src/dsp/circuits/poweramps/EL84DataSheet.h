@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <vector>
 #include <cmath>
 #include <numbers>
 
@@ -71,16 +73,26 @@ struct EL84DataSheet {
 
     /// vg = Vg1k, vs = Vg2k, va = Vak (single valve).
     [[nodiscard]] static inline Result evaluate(double vg, double vs, double va) noexcept {
-        Result r;
-        const double e = vg + vs / kMu + kC;
+        double ik, dik, a, dA, kn, dkn;
+        cathodeCurrent(vg + vs / kMu + kC, ik, dik);
+        anode(va, a, dA, kn, dkn);
+        return combine(ik, dik, a, dA, kn, dkn);
+    }
+
+    /// Current of the cathode Ik(E) and its slope.
+    static void cathodeCurrent(double e, double& ik, double& dik) noexcept {
         const double z = e / kS;
         double es, des; // Es and dEs/dE
         if (z > 30.0) { es = e; des = 1.0; }
         else if (z < -30.0) { es = kS * std::exp(z); des = std::exp(z); }
         else { const double ex = std::exp(z); es = kS * std::log1p(ex); des = ex / (1.0 + ex); }
         es = std::max(es, 1.0e-30);
-        const double ik = kG * std::exp(kEx * std::log(es));
-        const double dik = kEx * ik / es * des; // d Ik / dE
+        ik = kG * std::exp(kEx * std::log(es));
+        dik = kEx * ik / es * des; // d Ik / dE
+    }
+
+    /// Anode share a(va) of the cathode current and the knee kn(va), with slopes.
+    static void anode(double va, double& a, double& dA, double& kn, double& dkn) noexcept {
         // Anode voltage enters through a 0.25 V softplus, so the law and its slope stay
         // continuous through Va = 0 (no anode current for Va < 0). Above a few volts the
         // difference to max(Va,0) is below 1e-6 V, i.e. the fit is unchanged.
@@ -91,11 +103,15 @@ struct EL84DataSheet {
             else if (zs < -30.0) { const double ez = std::exp(zs); vaPos = kVaSoft * ez; dvaPos = ez; }
             else { const double ez = std::exp(zs); vaPos = kVaSoft * std::log1p(ez); dvaPos = ez / (1.0 + ez); }
         }
-        const double kn = (2.0 / std::numbers::pi) * std::atan(vaPos / kKvb);
-        const double dkn = (2.0 / std::numbers::pi) * kKvb / (kKvb * kKvb + vaPos * vaPos) * dvaPos;
+        kn = (2.0 / std::numbers::pi) * std::atan(vaPos / kKvb);
+        dkn = (2.0 / std::numbers::pi) * kKvb / (kKvb * kKvb + vaPos * vaPos) * dvaPos;
         const double sl = 1.0 + vaPos / kVl;
-        const double a = (1.0 - kR0) * kn * sl;
-        const double dA = (1.0 - kR0) * (dkn * sl + kn * dvaPos / kVl);
+        a = (1.0 - kR0) * kn * sl;
+        dA = (1.0 - kR0) * (dkn * sl + kn * dvaPos / kVl);
+    }
+
+    static Result combine(double ik, double dik, double a, double dA, double kn, double dkn) noexcept {
+        Result r;
         r.ia = ik * a;
         r.dIa_dVg = dik * a;
         r.dIa_dVs = dik * a / kMu;
@@ -107,6 +123,49 @@ struct EL84DataSheet {
         r.dIs_dVa = -ik * kKd * (1.0 - kR0) * dkn;
         return r;
     }
+
+    /// The same law from tables for the sample loop: cathode current over the control voltage e,
+    /// anode factor and knee over the anode voltage, cubic between nodes with exact values and
+    /// slopes. Relative error below 1e-6 (test_class_a30_output); outside the tables the law itself.
+    class Table {
+    public:
+        static const Table& shared() { static const Table t; return t; }
+
+        Result evaluate(double vg, double vs, double va) const noexcept {
+            const double e = vg + vs / kMu + kC;
+            if (!(e >= kELo && e < kEHi && va >= kFineLo && va < kCoarseHi)) return EL84DataSheet::evaluate(vg, vs, va);
+            double ik, dik, a, dA, kn, dkn;
+            hermite(&cathode_[0][0], 2, (e - kELo) * kEInv, kEInv, ik, dik);
+            const bool fine = va < kCoarseLo;
+            const double* t = fine ? &fine_[0][0] : &coarse_[0][0];
+            const double u = fine ? (va - kFineLo) * kFineInv : (va - kCoarseLo) * kCoarseInv, inv = fine ? kFineInv : kCoarseInv;
+            hermite(t, 4, u, inv, a, dA);
+            hermite(t + 2, 4, u, inv, kn, dkn);
+            return combine(ik, dik, a, dA, kn, dkn);
+        }
+
+    private:
+        static constexpr double kELo = -40.0, kEHi = 72.0, kEInv = 16.0;
+        static constexpr double kFineLo = -7.0, kCoarseLo = 25.0, kCoarseHi = 1025.0, kFineInv = 32.0, kCoarseInv = 1.0;
+        static constexpr int kE = 1793, kFine = 1025, kCoarse = 1001;
+
+        Table() : cathode_(kE), fine_(kFine), coarse_(kCoarse) {
+            for (int i = 0; i < kE; ++i) cathodeCurrent(kELo + i / kEInv, cathode_[i][0], cathode_[i][1]);
+            for (int i = 0; i < kFine; ++i) anode(kFineLo + i / kFineInv, fine_[i][0], fine_[i][1], fine_[i][2], fine_[i][3]);
+            for (int i = 0; i < kCoarse; ++i) anode(kCoarseLo + i / kCoarseInv, coarse_[i][0], coarse_[i][1], coarse_[i][2], coarse_[i][3]);
+        }
+
+        /// Value and slope at cell position u; nodes of `stride` entries, value first, slope second.
+        static void hermite(const double* nodes, int stride, double u, double inv, double& y, double& dy) noexcept {
+            const int i = static_cast<int>(u);
+            const double *p = nodes + stride * i, *q = p + stride, t = u - i, h = 1.0 / inv;
+            const double m0 = p[1] * h, m1 = q[1] * h, d = q[0] - p[0], c2 = 3.0 * d - 2.0 * m0 - m1, c3 = m0 + m1 - 2.0 * d;
+            y = (p[0] + t * m0) + t * t * (c2 + t * c3);
+            dy = (m0 + t * (2.0 * c2 + 3.0 * t * c3)) * inv;
+        }
+        std::vector<std::array<double, 2>> cathode_;
+        std::vector<std::array<double, 4>> fine_, coarse_;
+    };
 
     /// Control-grid current of ONE valve fed through its own stopper rs from node u
     /// (u relative to cathode). Exact closed form of u = vg + rs*k*vg^2.

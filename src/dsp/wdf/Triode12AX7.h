@@ -215,6 +215,12 @@ public:
         else smooth_.eval(vgk, vpk, ia, gm, gp);
     }
 
+    /// Two valves at once.
+    inline void lookupPair(const double (&vgk)[2], const double (&vpk)[2], double (&ia)[2], double (&gm)[2], double (&gp)[2]) const noexcept {
+        if (c1_) for (int k = 0; k < 2; ++k) c1_->eval(vgk[k], vpk[k], ia[k], gm[k], gp[k]);
+        else smooth_.eval2(vgk, vpk, ia, gm, gp);
+    }
+
     /// As above plus gmp = d2Ia/(dVgk dVpk).
     inline void lookupIaAndDerivativesCrossDouble(double vgk,double vpk,double& ia,double& gm,double& gp,double& gmp) const noexcept {
         if (c1_) c1_->evalCross(vgk, vpk, ia, gm, gp, gmp);
@@ -355,6 +361,7 @@ public:
         vgk_ = -vk_;
         vpk_ = vp_ - vk_;
         vg_ = 0.0f;
+        gcValid_ = false;
         ig_ = 0.0f;
 
         // Pre-charge cathode and AC coupling states to exact DC operating point equilibrium
@@ -472,6 +479,130 @@ public:
         float Ig = 0.0f;
         float dIg_dVs = 0.0f;
     };
+
+    /**
+     * @brief Grid current and its slope dIg/dVin of solveOperatingPointForGridVoltage(vin, 0),
+     * in double precision and converged to double resolution; no change of state.
+     *
+     * For an outer Newton solve that contains this stage's grid as a port (reverb driver of
+     * the Blackface 1x10 / 2x12, issue #117): the float operating point has a noise floor of
+     * about 1e-9 A in Ig, which is the outer solve's step tolerance, so the outer solve
+     * chattered on it instead of converging.
+     */
+    inline void gridCurrentDouble(double vin, double& ig, double& dig, bool solveState = false) noexcept {
+        // Vgk = (vin - ak) - Rk (Ia + Ig) <= vin - ak: no grid current up to there, nothing to solve
+        // unless the caller needs the operating point itself.
+        if (!solveState && vin <= cathodeAdaptor_.reflected()) { ig = dig = 0.0; return; }
+        const double ap = (Rdc_val_ > 0.0f) ? double(ap_) : double(Vb_);
+        const double Ra = Ra_val_;
+        const double ak = cathodeAdaptor_.reflected();
+        const double Rk = cathodeAdaptor_.getR();
+        const double Rg0 = std::max(double(params_.Rg0), 10.0);
+        // Start from the last solution of this law: the outer Newton calls it with nearby
+        // grid voltages, so it is closer than the committed (float) operating point.
+        double Vgk = gcValid_ ? gcVgk_ : vgk_, Vpk = gcValid_ ? gcVpk_ : vpk_;
+        bool converged = false;
+        for (int iter = 0; iter < kGridNewtonIterations; ++iter) {
+            double Ia = 0.0, gm = 0.0, gp = 0.0;
+            lut_.lookupIaAndDerivativesDouble(Vgk, Vpk, Ia, gm, gp);
+            const double Ig = Vgk > 0.0 ? Vgk * Vgk / Rg0 : 0.0;
+            const double dIg = Vgk > 0.0 ? 2.0 * Vgk / Rg0 : 0.0;
+            const double F1 = Vgk + Rk * Ig + Rk * Ia - (vin - ak);
+            const double F2 = Vpk + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
+            const double J11 = 1.0 + Rk * dIg + Rk * gm, J12 = Rk * gp;
+            const double J21 = (Ra + Rk) * gm + Rk * dIg, J22 = 1.0 + (Ra + Rk) * gp;
+            const double invDet = 1.0 / (J11 * J22 - J12 * J21);
+            const double dVgk = -(J22 * F1 - J12 * F2) * invDet;
+            const double dVpk = -(-J21 * F1 + J11 * F2) * invDet;
+            Vgk += std::clamp(dVgk, -5.0, 5.0);
+            Vpk += std::clamp(dVpk, -20.0, 20.0);
+            if (std::abs(dVgk) <= 1.0e-13 * std::max(1.0, std::abs(Vgk)) &&
+                std::abs(dVpk) <= 1.0e-12 * std::max(1.0, std::abs(Vpk))) {
+                converged = true;
+                break;
+            }
+        }
+        if (!converged) gridSolveBracketed(vin, ap, Ra, ak, Rk, Rg0, Vgk, Vpk);
+        double Ia = 0.0, gm = 0.0, gp = 0.0;
+        lut_.lookupIaAndDerivativesDouble(Vgk, Vpk, Ia, gm, gp);
+        const double dIg = Vgk > 0.0 ? 2.0 * Vgk / Rg0 : 0.0;
+        const double J11 = 1.0 + Rk * dIg + Rk * gm, J12 = Rk * gp;
+        const double J21 = (Ra + Rk) * gm + Rk * dIg, J22 = 1.0 + (Ra + Rk) * gp;
+        ig = Vgk > 0.0 ? Vgk * Vgk / Rg0 : 0.0;
+        dig = dIg * J22 / (J11 * J22 - J12 * J21);
+        gcVgk_ = Vgk; gcVpk_ = Vpk; gcValid_ = std::isfinite(Vgk) && std::isfinite(Vpk);
+    }
+
+    /**
+     * Commits the stage at grid voltage @p vin from the solution of gridCurrentDouble().
+     *
+     * The float solveOperatingPointForGridVoltage() is limited to 10 steps of 20 V. A driver on
+     * a transformer moves its plate by kilovolts in one sample at full drive; committing the
+     * unfinished solve put the cathode at kilovolts below ground and cut the stage off for good.
+     */
+    inline void commitGridVoltageDouble(double vin) noexcept {
+        double ig = 0.0, dig = 0.0;
+        gridCurrentDouble(vin, ig, dig, true);
+        const double ia = lut_.lookupIaDouble(gcVgk_, gcVpk_);
+        const double vk = cathodeAdaptor_.reflected() + double(cathodeAdaptor_.getR()) * (ia + ig);
+        OperatingPoint op;
+        op.Vgk = static_cast<float>(gcVgk_);
+        op.Vpk = static_cast<float>(gcVpk_);
+        op.vk = static_cast<float>(vk);
+        op.vp = static_cast<float>(vk + gcVpk_);
+        op.Ia = static_cast<float>(ia);
+        op.Ig = static_cast<float>(ig);
+        op.dIg_dVs = static_cast<float>(dig);
+        commitOperatingPoint(op, static_cast<float>(vin), 0.0f);
+    }
+
+    /// Newton iterations of gridCurrentDouble() before it falls back to gridSolveBracketed().
+    static constexpr int kGridNewtonIterations = 8;
+
+    /**
+     * Fallback of gridCurrentDouble(): the plate equation solved for Vpk at each grid voltage
+     * inside its bracket, the cathode equation by Newton on Vgk with the total derivative.
+     * The joint Newton fails where the plate is driven into cut-off (Vpk <= 0, no current and no
+     * slope): its next step jumps across the root, and with the 20 V step limit it walks back
+     * and forth between cut-off and a far-off plate voltage.
+     */
+    void gridSolveBracketed(double vin, double ap, double Ra, double ak, double Rk, double Rg0,
+                            double& Vgk, double& Vpk) const noexcept {
+        double Ia = 0.0, gm = 0.0, gp = 0.0;
+        // Plate: f(p) = p + (Ra + Rk) Ia(g, p) + Rk Ig - (ap - ak), increasing in p; Ia = 0 for p <= 0.
+        auto solvePlate = [&](double g) {
+            const double Ig = g > 0.0 ? g * g / Rg0 : 0.0;
+            const double B = (ap - ak) - Rk * Ig;
+            if (!(B > 0.0)) { Vpk = B; lut_.lookupIaAndDerivativesDouble(g, Vpk, Ia, gm, gp); return; }
+            double lo = 0.0, hi = B;                  // f(0) = -B < 0, f(B) = (Ra + Rk) Ia >= 0
+            double p = (Vpk > lo && Vpk < hi) ? Vpk : 0.5 * B;
+            for (int it = 0; it < 100; ++it) {
+                lut_.lookupIaAndDerivativesDouble(g, p, Ia, gm, gp);
+                const double f = p + (Ra + Rk) * Ia + Rk * Ig - (ap - ak);
+                if (f < 0.0) lo = p; else hi = p;
+                double pn = p - f / (1.0 + (Ra + Rk) * gp);
+                // The bound itself is the solution of a cut-off plate (Ia = 0).
+                if (!(pn > lo && pn <= hi)) pn = 0.5 * (lo + hi);
+                const double dp = pn - p;
+                p = pn;
+                if (std::abs(dp) <= 1.0e-12 * std::max(1.0, std::abs(p)) || hi - lo <= 1.0e-12 * std::max(1.0, std::abs(p))) break;
+            }
+            Vpk = p;
+            lut_.lookupIaAndDerivativesDouble(g, Vpk, Ia, gm, gp);
+        };
+        for (int it = 0; it < 60; ++it) {
+            solvePlate(Vgk);
+            const double Ig = Vgk > 0.0 ? Vgk * Vgk / Rg0 : 0.0;
+            const double dIg = Vgk > 0.0 ? 2.0 * Vgk / Rg0 : 0.0;
+            const double F1 = Vgk + Rk * Ig + Rk * Ia - (vin - ak);
+            const double J22 = 1.0 + (Ra + Rk) * gp, J21 = (Ra + Rk) * gm + Rk * dIg;
+            const double dF1 = 1.0 + Rk * dIg + Rk * gm - Rk * gp * J21 / J22;
+            const double d = std::clamp(F1 / dF1, -5.0, 5.0);
+            Vgk -= d;
+            if (std::abs(d) <= 1.0e-13 * std::max(1.0, std::abs(Vgk))) break;
+        }
+        solvePlate(Vgk);
+    }
 
     /**
      * @brief Solves non-linear triode port response for a candidate grid voltage without advancing state.
@@ -714,6 +845,8 @@ private:
 
     // Dynamic operating state
     float vgk_ = -1.5f;
+    double gcVgk_ = 0.0, gcVpk_ = 0.0;   // last gridCurrentDouble solution (start point)
+    bool gcValid_ = false;
     float vpk_ = 150.0f;
     float vk_ = 1.5f;
     float vp_ = 151.5f;

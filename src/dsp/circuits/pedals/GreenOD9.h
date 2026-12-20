@@ -185,10 +185,10 @@ public:
         const double vThev = Rp_ * (iz - Ieq_Cc_);
 
         // Solve non-linear diode feedback voltage vFeedback = vOut - vIn
-        const float vFeedback = clipper_.solveVoltage(static_cast<float>(vThev));
+        const double vFeedback = clipper_.solveNext(vThev);
 
         // Op-amp output with 9V rail saturation (+/- 3.0V headroom for JRC4558)
-        const double vOpAmp = std::clamp(static_cast<double>(vInClip) + static_cast<double>(vFeedback), -3.0, 3.0);
+        const double vOpAmp = std::clamp(static_cast<double>(vInClip) + vFeedback, -3.0, 3.0);
         const double vFeedbackActual = vOpAmp - static_cast<double>(vInClip);
 
         // Update companion states (trapezoidal integration)

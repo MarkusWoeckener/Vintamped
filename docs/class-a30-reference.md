@@ -32,14 +32,14 @@ later handwritten addition; the model has no global feedback, like the printed c
 
 | Position | Value | Model |
 |---|---|---|
-| R1/R2 (Brilliant input stopper) | 68k | TriodeStage Rg |
+| R1/R2 (Brilliant input stopper) | 68k | Brilliant network (`ClassA30Brilliant.h`) |
 | R3 grid leak | 1M | RigManager input spec |
-| R5 anode (V1 Brilliant) | 220k from the 290 V node | TriodeStage Ra, Vb 290 |
+| R5 anode (V1 Brilliant) | 220k from the 290 V node | Brilliant network |
 | R4 / C1 shared cathode | 1k5 / 25 uF | 3k / 12.5 uF seen by one triode (the other idles at the same current) |
-| C3 / VR2 | 500 pF / 500k log (Brilliant volume = Gain) | TriodeStage Cout/RL |
-| 100 pF across VR2 top-wiper | 100 pF (OS/010) | bright-cap filter |
-| V2a anode / cathode | 100k from 290 V TB node / 1k5 + 25 uF | V2 pair solve |
-| V2b cathode follower | 56k | V2 pair solve, output resistance from its operating point |
+| C3 / VR2 | 500 pF / 500k log (Brilliant volume = Gain) | Brilliant network, loaded by the grid current of V2a |
+| 100 pF across VR2 top-wiper | 100 pF (OS/010) | Brilliant network |
+| V2a anode / cathode | 100k from 290 V TB node / 1k5 + 25 uF | Brilliant network |
+| V2b cathode follower | 56k | Brilliant network, output resistance from its operating point |
 
 ### Treble boost network, mixer, phase inverter, Cut (`ClassA30PhaseInverter.h`)
 
@@ -119,10 +119,10 @@ Sag, rail ripple and bias shift come only from these parts; there is no sag curv
 | PI cathodes | 56.5 V | 61.6 V (+9.0 %) |
 | PI tail | 55 V | 60.0 V (+9.2 %) |
 | EL84 cathode, quiescent | 10 V | 10.3 V |
-| EL84 cathode at 30 W | 12.5 V | 11.6 V at 30 W |
+| EL84 cathode at 30 W | 12.5 V | 11.2 V at 30 W |
 | V1 cathode / anode | 1.6 / 170 V | 1.50 / 180.0 V |
 | V2a anode, V2b cathode | 180 / 180 V | 185.8 / 185.4 V |
-| Rated output | 30 W | 30 W at 5.5 % THD; 39.2 W at full drive (11 % THD) |
+| Rated output | 30 W | 30 W at 6.7 % THD; 40.8 W at full drive (11 % THD) |
 
 The printed values are valve-voltmeter readings without a stated tolerance; the
 tests use +-10 %. The PI cathode/tail sit highest: the nominal GE 12AX7 table
@@ -153,6 +153,11 @@ operation points is within 7 %.
 
 The sheet prints the rating (30 W) and the EL84 cathode at that output, but no
 distortion figure. The test drives the stage to 30 W and checks the cathode there.
+The model stays 1.3 V below the printed 12.5 V, which fails the +-1 V limit. The printed
+value needs 250 mA of cathode current. Nominal valves draw less: the Philips class AB table
+(300 V, 8k per pair, Rk 130) gives 57 mA per valve at 17 W, so 228 mA for two pairs at
+34 W, or 11.4 V across 50 R. The model gives 11.4 V at 33 W into 8 R and reaches 12.5 V
+only at about 40 W. The valve law is not retuned to the annotation.
 "Power at 5 % THD" is not a usable criterion for this stage: the crossover distortion of
 the zero-NFB stage sits at 5-6 % over a wide middle range.
 
@@ -184,8 +189,10 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   Sensitivity: this is the unsourced value that matters most. 25k
   lowers the output peak by about 4 % (null -29 dB), 100k raises it by about 2 %
   (null -35 dB), and it sets the damping of the speaker.
-- Voice-coil load in the output solve: Re/Le of the selected cabinet (backward
-  Euler companion), in series with the speaker back-EMF. The source impedance
+- Voice-coil load in the output solve: Re and Le of the selected cabinet, Le with
+  eddy-current loss (`VoiceCoil.h`: shape of the published Jensen C12N impedance scaled to the
+  driver's Le, the same assumption as in the simulated cabinets; no impedance curve of the
+  Celestion Blue is published), backward Euler, in series with the speaker back-EMF. The source impedance
   at the 8 R tap is about 47 R (valves ~88 R in parallel with the 100 R core
   loss), so 88 % of the back-EMF appears at the terminals.
 - EL84 control-grid current uses the project's generic square law. Mullard 454-1..4, Philips EL84 (1955/57) and Tesla EL84
@@ -202,8 +209,8 @@ The phase inverter's small-signal response (Treble/Bass/Cut at 100 Hz, 1 kHz,
   quiescent screen current within 4.3 %, under full drive the screen current up to
   21 % high. Class B with fixed bias (near cutoff): anode current within 7.3 %. Class B output power stays about 20 % high; Mullard's
   own anode family implies the same, so the two sheets disagree there.
-- Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the V1 coupling
-  load is not fed back into the V1 solve.
+- Triodes: GE 12AX7 table in the PI, Koren 12AX7 in the preamp; the coupling
+  load of the Normal channel (C2/VR1) is not fed back into the V1b solve.
 - Pot taper: the project's audio-log approximation (w^3).
 - **Not printed on OS/065:** the depth preset VR5 is set to 100k, which keeps the V8
   modulator grids out of grid current at the slowest speed with about 0.3 V margin for the

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/wdf/AnodeStep.h"
 #include "dsp/wdf/Triode12AX7.h"
 #include "dsp/wdf/TriodeKorenSmooth.h"
 #include <algorithm>
@@ -36,7 +37,7 @@ namespace dsp::circuits::preamps {
  *  - V3 Reverb Driver grid (Send port) fully coupled with non-linear grid conduction and 1M grid leak.
  *  - Known outer model boundaries: external termination at PI grid (Cpi/Rpi) and spring tank transducer recovery coil.
  *  - AC-formulation around exact DC equilibrium prevents numerical cancellation.
- *  - Newton-Raphson solver capped at 8 iterations; typically converges in 2-4 iterations for small signals and up to 6-8 iterations under heavy grid conduction. Zero-heap in audio path, noexcept.
+ *  - Newton-Raphson solver that runs until it has converged (limitAnodeStep() keeps it from cycling at the plate cut-off kink): 2-4 iterations for small signals, up to about 15 with V2b driven into saturation. Samples that still miss the tolerance are counted (getFailures()). Zero-heap in audio path, noexcept.
  */
 class AB763CoupledSystem {
 public:
@@ -142,9 +143,9 @@ public:
         constexpr double Lm = 25.0;
         constexpr double N2 = kTR4Turns * kTR4Turns;
         default_R_dc_ = 1500.0;
-        default_gm_ = dt / (2.0 * Lm);
+        default_gm_ = dt / (1.5 * Lm);
         coilR_ = N2 * kCoilR;
-        coilZL_ = 2.0 * N2 * kCoilL / dt;
+        coilZL_ = 1.5 * N2 * kCoilL / dt;
         coilG_ = 1.0 / (coilR_ + coilZL_);
         default_G_ac_ = default_gm_ + coilG_;
         default_R_ac_ = 1.0 / default_G_ac_;
@@ -216,9 +217,9 @@ public:
         defaultDriverStage_.reset();
 
         const float ia0 = defaultDriverStage_.getDCAnodeCurrent();
-        default_im_ = ia0;
+        default_im_ = default_im1_ = ia0;
         default_Ihist_m_ = ia0;
-        coilI_ = 0.0; coilVL_ = 0.0; coilJ_ = 0.0;
+        coilI_ = coilI1_ = coilJ_ = 0.0;
         updateDefaultDriverTheveninSource();
     }
 
@@ -289,8 +290,9 @@ public:
         // Cathode currents at the last evaluated point; reused below when the
         // loop stops on the residual test (the state did not move after it).
         double evalIkA = 0.0, evalIkE = 0.0;
-        bool evaluatedAtFinal = false;
-        for (int iter = 0; iter < 8; ++iter) {
+        bool evaluatedAtFinal = false, converged = false;
+        double entry[4] = {wdf::kAnodeEntry, wdf::kAnodeEntry, wdf::kAnodeEntry, wdf::kAnodeEntry};
+        for (int iter = 0; iter < kMaxIterations; ++iter) {
             ++lastIterations_;
             const double dVp1 = Vp1 - vp0_;
             const double dVp2 = Vp2 - vp0_;
@@ -339,9 +341,7 @@ public:
             // slope are exactly zero, and the operating-point solve is skipped.
             double Ig3 = 0.0, dIg3 = 0.0;
             if (Vs > static_cast<double>(driverStage.getCathodeVoltage()) - 1.0) {
-                const auto op3 = driverStage.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
-                Ig3 = op3.Ig;
-                dIg3 = op3.dIg_dVs;
+                driverStage.gridCurrentDouble(Vs, Ig3, dIg3);
             }
 
             const double IkA_tot = Ia1 + Ig1 + Ia2 + Ig2;
@@ -363,14 +363,12 @@ public:
 
             const double F[9] = { F0, F1, F2, F3, F4, F5, F6, F7, F8 };
 
-            // Residual floor: the V3 driver operating point is solved in float
-            // precision, which leaves ~1e-10 A of noise on F8. Once every KCL
-            // residual is below 1 nA (0.1 mV across a 100k plate resistor) a
-            // further step only chases that noise.
+            // Residual floor: every KCL residual below 1 nA (0.1 mV across a
+            // 100k plate resistor).
             if (iter > 0) {
                 double maxF = 0.0;
                 for (double r : F) maxF = std::max(maxF, std::abs(r));
-                if (maxF < 1.0e-9) { evalIkA = IkA_tot; evalIkE = IkE_tot; evaluatedAtFinal = true; break; }
+                if (maxF < 1.0e-9) { evalIkA = IkA_tot; evalIkE = IkE_tot; evaluatedAtFinal = converged = true; break; }
             }
 
             // Jacobian J[9][9]:
@@ -446,27 +444,29 @@ public:
             }
             }
 
-            Vp1 += std::clamp(dX[0], -25.0, 25.0);
-            VkA += std::clamp(dX[1], -5.0,  5.0);
-            Vp2 += std::clamp(dX[2], -25.0, 25.0);
-            Vpa += std::clamp(dX[3], -25.0, 25.0);
-            Vt  += std::clamp(dX[4], -25.0, 25.0);
-            Vg  += std::clamp(dX[5], -5.0,  5.0);
-            VkE += std::clamp(dX[6], -5.0,  5.0);
-            Vpb += std::clamp(dX[7], -25.0, 25.0);
-            Vs  += std::clamp(dX[8], -25.0, 25.0);
+            const double pk1 = Vp1 - VkA, pk2 = Vp2 - VkA, pka = Vpa - VkE, pkb = Vpb - VkE;
+            VkA += std::clamp(dX[1], -5.0, 5.0);
+            VkE += std::clamp(dX[6], -5.0, 5.0);
+            Vt  += dX[4];
+            Vg  += std::clamp(dX[5], -50.0, 50.0);
+            Vs  += dX[8];
+            Vp1 = VkA + wdf::limitAnodeStep(pk1, Vp1 + dX[0] - VkA, entry[0]);
+            Vp2 = VkA + wdf::limitAnodeStep(pk2, Vp2 + dX[2] - VkA, entry[1]);
+            Vpa = VkE + wdf::limitAnodeStep(pka, Vpa + dX[3] - VkE, entry[2]);
+            Vpb = VkE + wdf::limitAnodeStep(pkb, Vpb + dX[7] - VkE, entry[3]);
 
             // An unclamped Newton step below 0.3 mV leaves a residual of order
             // f''*dX^2 (< 2e-10 A even with grid conduction, f'' = 2e-3 A/V^2),
             // below the 1 nA floor above: accept without another evaluation.
             double stepMax = 0.0;
             for (double v : dX) stepMax = std::max(stepMax, std::abs(v));
-            if (stepMax < 3.0e-4) break;
+            if (stepMax < 3.0e-4) { converged = true; break; }
         }
+        if (!converged) ++failures_;
 
-        // Re-evaluate driver operating point at final converged Vs to eliminate residual Newton delta
-        const auto op3_final = driverStage.solveOperatingPointForGridVoltage(static_cast<float>(Vs), 0.0f);
-        driverStage.commitOperatingPoint(op3_final, static_cast<float>(Vs), 0.0f);
+        // Driver operating point at the final Vs, always solved to the end: an unfinished one puts
+        // the cathode far below ground, and the driver then draws amperes from node B.
+        driverStage.commitGridVoltageDouble(Vs);
 
         // Final AC states:
         const double dVp1 = Vp1 - vp0_;
@@ -565,12 +565,13 @@ public:
         const float vp = defaultDriverStage_.getPlateVoltage();
         const float ia = defaultDriverStage_.getAnodeCurrent();
         const double vL = (default_Vb_ - default_R_dc_ * ia) - vp;
-        default_im_ = default_gm_ * vL + default_Ihist_m_;
-        default_Ihist_m_ = default_im_ + default_gm_ * vL;
-        // Reflected input-coil branch (trapezoidal series R-L).
-        coilI_ = coilG_ * vL + coilJ_;
-        coilVL_ = vL - coilR_ * coilI_;
-        coilJ_ = coilG_ * (coilZL_ * coilI_ + coilVL_);
+        // BDF2 as in ReverbDriverTank: no ringing at the sample rate when the driver cuts off,
+        // unlike the trapezoidal rule.
+        const double im = default_gm_ * vL + default_Ihist_m_, coil = coilG_ * vL + coilJ_;
+        default_im1_ = default_im_; default_im_ = im;
+        coilI1_ = coilI_; coilI_ = coil;
+        default_Ihist_m_ = (4.0 * default_im_ - default_im1_) / 3.0;
+        coilJ_ = coilG_ * coilZL_ * (4.0 * coilI_ - coilI1_) / 3.0;
         updateDefaultDriverTheveninSource();
     }
 
@@ -658,6 +659,8 @@ public:
     }
     [[nodiscard]] double getVz() const noexcept { return vz_; }
     [[nodiscard]] int getLastIterations() const noexcept { return lastIterations_; }
+    /** Samples whose Newton solve missed its tolerance since construction. */
+    [[nodiscard]] unsigned getFailures() const noexcept { return failures_; }
     [[nodiscard]] double getDefaultDriverSupplyCurrent() const noexcept { return defaultDriverStage_.getAnodeCurrent(); }
 
     [[nodiscard]] double getDCPlateVoltage() const noexcept { return vp0_; }
@@ -894,6 +897,8 @@ private:
     static double gridCurrent(double vgk) noexcept { return vgk > 0.0 ? vgk * vgk / 1000.0 : 0.0; }
     static double gridConductance(double vgk) noexcept { return vgk > 0.0 ? 2.0 * vgk / 1000.0 : 0.0; }
 
+    static constexpr int kMaxIterations = 60;
+    unsigned failures_ = 0;
     double sampleRate_ = 48000.0;
     double dt_ = 1.0 / 48000.0;
     double Vd_ = 270.0;
@@ -976,7 +981,7 @@ private:
     static constexpr double kTR4Turns = 53.385;
     static constexpr double kCoilR = 0.81;      // Accutronics type 4 input A, DC resistance
     static constexpr double kCoilL = 1.27e-3;   // Accutronics type 4 input A, inductance
-    double coilR_ = 0.0, coilZL_ = 0.0, coilG_ = 0.0, coilI_ = 0.0, coilVL_ = 0.0, coilJ_ = 0.0;
+    double coilR_ = 0.0, coilZL_ = 0.0, coilG_ = 0.0, coilI_ = 0.0, coilI1_ = 0.0, coilJ_ = 0.0;
     double H0_[4][4]{};
     double nodeXG_ = 0.0;
     double default_Vb_ = 415.0;
@@ -985,7 +990,7 @@ private:
     double default_R_ac_ = 22700.0;
     double default_G_ac_ = 0.0;
     double default_gm_ = 0.0;
-    double default_im_ = 0.003002448;
+    double default_im_ = 0.003002448, default_im1_ = 0.003002448;
     double default_Ihist_m_ = 0.003002448;
 };
 
