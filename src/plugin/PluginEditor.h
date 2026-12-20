@@ -180,6 +180,11 @@ public:
     [[nodiscard]] const KnobControl& getReverbMixKnob() const noexcept { return reverbMixKnob_; }
 
 private:
+    static constexpr float kPedalsBaseWidth = 340.0f; // pedal plugin canvas (issue #139)
+    [[nodiscard]] float editionBaseWidth() const noexcept;
+    [[nodiscard]] bool isPedalComponent(const juce::Component* c) const noexcept;
+    void applyEditionVisibility();
+    std::unique_ptr<ButtonAttachment> attachButton(const juce::String& paramId, juce::Button& button);
     void timerCallback() override;
     void showLegalInfo();
     void syncTrebleBoosterControl();

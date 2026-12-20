@@ -3,17 +3,7 @@
 #include "dsp/convolver/SimSpeakerNonlinear.h"
 #include <vector>
 
-#include "dsp/circuits/pedals/BritBluesOD.h"
-#include "dsp/circuits/pedals/GreenOD9.h"
-#include "dsp/circuits/pedals/YellowAsymOD.h"
-#include "dsp/circuits/pedals/RoundFuzzGe.h"
-#include "dsp/circuits/pedals/TrebleBooster.h"
-#include "dsp/circuits/pedals/PlusDist.h"
-#include "dsp/circuits/pedals/BlackOpDist.h"
-#include "dsp/circuits/pedals/GoldTransparentOD.h"
-#include "dsp/circuits/pedals/OrangeDist.h"
-#include "dsp/circuits/pedals/BritFuzzMk2.h"
-#include "dsp/circuits/pedals/SustainFuzz.h"
+#include "dsp/circuits/PedalBoard.h"
 
 #include "dsp/circuits/preamps/BritKT66Preamp.h"
 #include "dsp/circuits/preamps/TweedPreamp.h"
@@ -200,17 +190,7 @@ public:
         const double ampRate = oversamplingEnabled_ ? (sampleRate_ * dsp::wdf::Oversampler4x::factorForRate(sampleRate_)) : sampleRate_;
 
         // 1. Pedals
-        pedalBritBluesOD_.prepare(ampRate);
-        pedalGreenOD9_.prepare(ampRate);
-        pedalYellowAsymOD_.prepare(ampRate);
-        pedalRoundFuzzGe_.prepare(ampRate);
-        pedalTrebleBooster_.prepare(ampRate);
-        pedalPlusDist_.prepare(ampRate);
-        pedalBlackOpDist_.prepare(ampRate);
-        pedalGoldOD_.prepare(ampRate);
-        pedalOrangeDist_.prepare(ampRate);
-        pedalBritFuzzMk2_.prepare(ampRate);
-        pedalSustainFuzz_.prepare(ampRate);
+        pedals_.prepare(ampRate);
 
         // 2. Preamps
         preampBritKT66_.prepare(ampRate);
@@ -256,9 +236,7 @@ public:
 
         // 5. Sub-sampled parameter smoothers (20 ms default ramp time)
         constexpr double kDefaultRampTimeSec = 0.020;
-        smoothedPedalDrive_.reset(sampleRate_, kDefaultRampTimeSec);
-        smoothedPedalTone_.reset(sampleRate_, kDefaultRampTimeSec);
-        smoothedPedalLevel_.reset(sampleRate_, kDefaultRampTimeSec);
+        pedals_.prepareSmoothing(sampleRate_, kDefaultRampTimeSec);
         smoothedGain_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedNormalVolume_.reset(sampleRate_, kDefaultRampTimeSec);
         smoothedBass_.reset(sampleRate_, kDefaultRampTimeSec);
@@ -287,17 +265,7 @@ public:
      * @brief Reset all internal state buffers without deallocating memory.
      */
     void reset() noexcept {
-        pedalBritBluesOD_.reset();
-        pedalGreenOD9_.reset();
-        pedalYellowAsymOD_.reset();
-        pedalRoundFuzzGe_.reset();
-        pedalTrebleBooster_.reset();
-        pedalPlusDist_.reset();
-        pedalBlackOpDist_.reset();
-        pedalGoldOD_.reset();
-        pedalOrangeDist_.reset();
-        pedalBritFuzzMk2_.reset();
-        pedalSustainFuzz_.reset();
+        pedals_.reset();
 
         preampBritKT66_.reset();
         preampTweed_.reset();
@@ -352,7 +320,7 @@ public:
         if (preset == RigPreset::Custom) return;
 
         const auto cfg = getPresetConfig(preset);
-        pedalType_ = cfg.pedal;
+        pedals_.setTypeRaw(cfg.pedal);
         preampType_ = cfg.preamp;
         powerampType_ = cfg.poweramp;
         updateBritLeadPreampSupply();
@@ -377,7 +345,7 @@ public:
      * @param poweramp Active poweramp model.
      */
     void setCustomRig(PedalType pedal, PreampType preamp, PowerampType poweramp) noexcept {
-        pedalType_ = pedal;
+        pedals_.setTypeRaw(pedal);
         preampType_ = preamp;
         powerampType_ = poweramp;
         currentPreset_ = RigPreset::Custom;
@@ -389,48 +357,37 @@ public:
 
     // --- Component Routing Selectors ---
     inline void setPedalType(PedalType pedal) noexcept {
-        if (pedalType_ != pedal) {
-            pedalType_ = pedal;
-            applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
-            applyPedalTone(smoothedPedalTone_.getCurrentValue());
-            applyPedalLevel(smoothedPedalLevel_.getCurrentValue());
+        if (pedals_.getType() != pedal) {
+            pedals_.setTypeRaw(pedal);
+            applyPedalDrive(pedals_.drive().getCurrentValue());
+            applyPedalTone(pedals_.tone().getCurrentValue());
+            applyPedalLevel(pedals_.level().getCurrentValue());
             updateInputCoupling();
         }
     }
 
     inline void setPedalBypass(bool bypass) noexcept {
-        if (pedalBypass_ != bypass) {
-            pedalBypass_ = bypass;
+        if (pedals_.isBypassed() != bypass) {
+            pedals_.setBypassRaw(bypass);
             updateInputCoupling();
         }
     }
 
-    [[nodiscard]] inline bool isPedalBypassed() const noexcept { return pedalBypass_; }
-    [[nodiscard]] inline bool getPedalBypass() const noexcept { return pedalBypass_; }
+    [[nodiscard]] inline bool isPedalBypassed() const noexcept { return pedals_.isBypassed(); }
+    [[nodiscard]] inline bool getPedalBypass() const noexcept { return pedals_.isBypassed(); }
 
-    inline void setGreenOD9CleanMod(bool enabled) noexcept {
-        pedalGreenOD9_.setCleanMod(enabled);
-    }
-    [[nodiscard]] inline bool getGreenOD9CleanMod() const noexcept {
-        return pedalGreenOD9_.getCleanMod();
-    }
+    inline void setGreenOD9CleanMod(bool enabled) noexcept { pedals_.setGreenOD9CleanMod(enabled); }
+    [[nodiscard]] inline bool getGreenOD9CleanMod() const noexcept { return pedals_.getGreenOD9CleanMod(); }
 
     /// Bluesbreaker factory version: false = later series, true = very first run (issue #61).
-    inline void setBritBluesODFirstVersion(bool first) noexcept {
-        pedalBritBluesOD_.setVersion(first ? pedals::BritBluesOD::Version::First
-                                            : pedals::BritBluesOD::Version::Series);
-    }
-    [[nodiscard]] inline bool getBritBluesODFirstVersion() const noexcept {
-        return pedalBritBluesOD_.getVersion() == pedals::BritBluesOD::Version::First;
-    }
+    inline void setBritBluesODFirstVersion(bool first) noexcept { pedals_.setBritBluesODFirstVersion(first); }
+    [[nodiscard]] inline bool getBritBluesODFirstVersion() const noexcept { return pedals_.getBritBluesODFirstVersion(); }
 
     /// Round Fuzz factory version: false = germanium, true = silicon BC108C (issue #115).
-    inline void setRoundFuzzSilicon(bool silicon) noexcept { pedalRoundFuzzGe_.setSilicon(silicon); }
+    inline void setRoundFuzzSilicon(bool silicon) noexcept { pedals_.setRoundFuzzSilicon(silicon); }
     /// Sustain Fuzz factory version: false = '77, true = '73.
-    inline void setSustainFuzzVersion73(bool v73) noexcept {
-        pedalSustainFuzz_.setVersion(v73 ? pedals::SustainFuzz::Version::V73 : pedals::SustainFuzz::Version::V77);
-    }
-    [[nodiscard]] inline bool getRoundFuzzSilicon() const noexcept { return pedalRoundFuzzGe_.getSilicon(); }
+    inline void setSustainFuzzVersion73(bool v73) noexcept { pedals_.setSustainFuzzVersion73(v73); }
+    [[nodiscard]] inline bool getRoundFuzzSilicon() const noexcept { return pedals_.getRoundFuzzSilicon(); }
 
     inline void setPreampType(PreampType preamp) noexcept {
         preampType_ = preamp;
@@ -618,32 +575,32 @@ public:
     }
 
     [[nodiscard]] inline RigPreset getRigPreset() const noexcept { return currentPreset_; }
-    [[nodiscard]] inline PedalType getPedalType() const noexcept { return pedalType_; }
+    [[nodiscard]] inline PedalType getPedalType() const noexcept { return pedals_.getType(); }
     [[nodiscard]] inline PreampType getPreampType() const noexcept { return preampType_; }
     [[nodiscard]] inline PowerampType getPowerampType() const noexcept { return powerampType_; }
     [[nodiscard]] inline CabType getCabType() const noexcept { return cabType_; }
 
     // --- Public Rig Parameter Controls (Immediate & Target) ---
     inline void setPedalDrive(float val) noexcept {
-        smoothedPedalDrive_.setCurrentAndTargetValue(val);
+        pedals_.drive().setCurrentAndTargetValue(val);
         applyPedalDrive(val);
     }
-    inline void setTargetPedalDrive(float val) noexcept { smoothedPedalDrive_.setTargetValue(val); }
-    [[nodiscard]] inline float getSmoothedPedalDrive() const noexcept { return smoothedPedalDrive_.getCurrentValue(); }
+    inline void setTargetPedalDrive(float val) noexcept { pedals_.drive().setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedPedalDrive() const noexcept { return pedals_.drive().getCurrentValue(); }
 
     inline void setPedalTone(float val) noexcept {
-        smoothedPedalTone_.setCurrentAndTargetValue(val);
+        pedals_.tone().setCurrentAndTargetValue(val);
         applyPedalTone(val);
     }
-    inline void setTargetPedalTone(float val) noexcept { smoothedPedalTone_.setTargetValue(val); }
-    [[nodiscard]] inline float getSmoothedPedalTone() const noexcept { return smoothedPedalTone_.getCurrentValue(); }
+    inline void setTargetPedalTone(float val) noexcept { pedals_.tone().setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedPedalTone() const noexcept { return pedals_.tone().getCurrentValue(); }
 
     inline void setPedalLevel(float val) noexcept {
-        smoothedPedalLevel_.setCurrentAndTargetValue(val);
+        pedals_.level().setCurrentAndTargetValue(val);
         applyPedalLevel(val);
     }
-    inline void setTargetPedalLevel(float val) noexcept { smoothedPedalLevel_.setTargetValue(val); }
-    [[nodiscard]] inline float getSmoothedPedalLevel() const noexcept { return smoothedPedalLevel_.getCurrentValue(); }
+    inline void setTargetPedalLevel(float val) noexcept { pedals_.level().setTargetValue(val); }
+    [[nodiscard]] inline float getSmoothedPedalLevel() const noexcept { return pedals_.level().getCurrentValue(); }
 
     inline void setGain(float val) noexcept {
         smoothedGain_.setCurrentAndTargetValue(val);
@@ -885,36 +842,7 @@ public:
     }
 
     [[nodiscard]] inline float getCurrentPedalOutputImpedance() const noexcept {
-        if (pedalBypass_) {
-            return 6500.0f; // Direct passive guitar pickup DC resistance + cable
-        }
-        switch (pedalType_) {
-            case PedalType::None:
-                return 6500.0f; // Direct passive guitar pickup DC resistance + cable
-            case PedalType::BritBluesOD:
-                return pedalBritBluesOD_.getOutputImpedance();
-            case PedalType::GreenOD9:
-                return pedalGreenOD9_.getOutputImpedance();
-            case PedalType::YellowAsymOD:
-                return pedalYellowAsymOD_.getOutputImpedance();
-            case PedalType::RoundFuzzGe:
-                return pedalRoundFuzzGe_.getOutputImpedance();
-            case PedalType::TrebleBooster:
-                return pedalTrebleBooster_.getOutputImpedance();
-            case PedalType::PlusDist:
-                return pedalPlusDist_.getOutputImpedance();
-            case PedalType::BlackOpDist:
-                return pedalBlackOpDist_.getOutputImpedance();
-            case PedalType::GoldTransparentOD:
-                return pedalGoldOD_.getOutputImpedance();
-            case PedalType::OrangeDist:
-                return pedalOrangeDist_.getOutputImpedance();
-            case PedalType::BritFuzzMk2:
-                return pedalBritFuzzMk2_.getOutputImpedance();
-            case PedalType::SustainFuzz:
-                return pedalSustainFuzz_.getOutputImpedance();
-        }
-        return 6500.0f;
+        return pedals_.getOutputImpedance();
     }
 
     // --- Real-time Audio Processing ---
@@ -924,49 +852,8 @@ public:
      */
     [[nodiscard]] inline float processAmpSample(float in, float backEMF) noexcept {
         // 1. Pedal Stage (authentic guitar pickup voltage: 1.0 FS maps to 0.35V peak transient)
-        constexpr float kPickupVoltageScaling = 0.35f;
-        const float vIn = in * kPickupVoltageScaling;
-        float vPedal = vIn;
-        if (!pedalBypass_) {
-            switch (pedalType_) {
-                case PedalType::None:
-                    vPedal = vIn;
-                    break;
-                case PedalType::BritBluesOD:
-                    vPedal = pedalBritBluesOD_.processSample(vIn);
-                    break;
-                case PedalType::GreenOD9:
-                    vPedal = pedalGreenOD9_.processSample(vIn);
-                    break;
-                case PedalType::YellowAsymOD:
-                    vPedal = pedalYellowAsymOD_.processSample(vIn);
-                    break;
-                case PedalType::RoundFuzzGe:
-                    vPedal = pedalRoundFuzzGe_.processSample(vIn);
-                    break;
-                case PedalType::TrebleBooster:
-                    vPedal = pedalTrebleBooster_.processSample(vIn);
-                    break;
-                case PedalType::PlusDist:
-                    vPedal = pedalPlusDist_.processSample(vIn);
-                    break;
-                case PedalType::BlackOpDist:
-                    vPedal = pedalBlackOpDist_.processSample(vIn);
-                    break;
-                case PedalType::GoldTransparentOD:
-                    vPedal = pedalGoldOD_.processSample(vIn);
-                    break;
-                case PedalType::OrangeDist:
-                    vPedal = pedalOrangeDist_.processSample(vIn);
-                    break;
-                case PedalType::BritFuzzMk2:
-                    vPedal = pedalBritFuzzMk2_.processSample(vIn);
-                    break;
-                case PedalType::SustainFuzz:
-                    vPedal = pedalSustainFuzz_.processSample(vIn);
-                    break;
-            }
-        }
+        const float vIn = in * PedalBoard::kVoltsPerFullScale;
+        const float vPedal = pedals_.processSample(vIn);
 
         // 1.5. Physical Pedal-to-Amp Input Coupling Filter
         // Simulates authentic loading: Rleak (1M) attenuation and Rthev * Cin (Miller + cable) HF roll-off
@@ -1145,9 +1032,7 @@ public:
         return (x >= 0.0f) ? result : -result;
     }
     [[nodiscard]] inline bool isAnySmoothingActive() const noexcept {
-        return smoothedPedalDrive_.isSmoothing() ||
-               smoothedPedalTone_.isSmoothing()  ||
-               smoothedPedalLevel_.isSmoothing() ||
+        return pedals_.isSmoothing() ||
                smoothedGain_.isSmoothing()       || smoothedNormalVolume_.isSmoothing() ||
                smoothedBass_.isSmoothing()       ||
                smoothedMiddle_.isSmoothing()     ||
@@ -1159,17 +1044,17 @@ public:
     }
 
     inline void advanceAndApplySmoothing(size_t numSamples) noexcept {
-        if (smoothedPedalDrive_.isSmoothing()) {
-            smoothedPedalDrive_.skip(numSamples);
-            applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
+        if (pedals_.drive().isSmoothing()) {
+            pedals_.drive().skip(numSamples);
+            applyPedalDrive(pedals_.drive().getCurrentValue());
         }
-        if (smoothedPedalTone_.isSmoothing()) {
-            smoothedPedalTone_.skip(numSamples);
-            applyPedalTone(smoothedPedalTone_.getCurrentValue());
+        if (pedals_.tone().isSmoothing()) {
+            pedals_.tone().skip(numSamples);
+            applyPedalTone(pedals_.tone().getCurrentValue());
         }
-        if (smoothedPedalLevel_.isSmoothing()) {
-            smoothedPedalLevel_.skip(numSamples);
-            applyPedalLevel(smoothedPedalLevel_.getCurrentValue());
+        if (pedals_.level().isSmoothing()) {
+            pedals_.level().skip(numSamples);
+            applyPedalLevel(pedals_.level().getCurrentValue());
         }
         if (smoothedNormalVolume_.isSmoothing()) {
             smoothedNormalVolume_.skip(numSamples);
@@ -1464,27 +1349,28 @@ public:
     // --- Sub-component Accessors ---
 
     // Pedals
-    [[nodiscard]] inline pedals::BritBluesOD& getBritBluesODPedal() noexcept { return pedalBritBluesOD_; }
-    [[nodiscard]] inline const pedals::BritBluesOD& getBritBluesODPedal() const noexcept { return pedalBritBluesOD_; }
+    [[nodiscard]] inline pedals::BritBluesOD& getBritBluesODPedal() noexcept { return pedals_.britBluesOD(); }
+    [[nodiscard]] inline const pedals::BritBluesOD& getBritBluesODPedal() const noexcept { return pedals_.britBluesOD(); }
 
-    [[nodiscard]] inline pedals::GreenOD9& getGreenOD9Pedal() noexcept { return pedalGreenOD9_; }
-    [[nodiscard]] inline const pedals::GreenOD9& getGreenOD9Pedal() const noexcept { return pedalGreenOD9_; }
+    [[nodiscard]] inline pedals::GreenOD9& getGreenOD9Pedal() noexcept { return pedals_.greenOD9(); }
+    [[nodiscard]] inline const pedals::GreenOD9& getGreenOD9Pedal() const noexcept { return pedals_.greenOD9(); }
 
-    [[nodiscard]] inline pedals::YellowAsymOD& getYellowAsymODPedal() noexcept { return pedalYellowAsymOD_; }
-    [[nodiscard]] inline const pedals::YellowAsymOD& getYellowAsymODPedal() const noexcept { return pedalYellowAsymOD_; }
+    [[nodiscard]] inline pedals::YellowAsymOD& getYellowAsymODPedal() noexcept { return pedals_.yellowAsymOD(); }
+    [[nodiscard]] inline const pedals::YellowAsymOD& getYellowAsymODPedal() const noexcept { return pedals_.yellowAsymOD(); }
 
-    [[nodiscard]] inline pedals::RoundFuzzGe& getRoundFuzzGePedal() noexcept { return pedalRoundFuzzGe_; }
-    [[nodiscard]] inline const pedals::RoundFuzzGe& getRoundFuzzGePedal() const noexcept { return pedalRoundFuzzGe_; }
+    [[nodiscard]] inline pedals::RoundFuzzGe& getRoundFuzzGePedal() noexcept { return pedals_.roundFuzzGe(); }
+    [[nodiscard]] inline const pedals::RoundFuzzGe& getRoundFuzzGePedal() const noexcept { return pedals_.roundFuzzGe(); }
 
-    [[nodiscard]] inline pedals::TrebleBooster& getTrebleBoosterPedal() noexcept { return pedalTrebleBooster_; }
-    [[nodiscard]] inline const pedals::TrebleBooster& getTrebleBoosterPedal() const noexcept { return pedalTrebleBooster_; }
-    [[nodiscard]] inline pedals::PlusDist& getPlusDistPedal() noexcept { return pedalPlusDist_; }
-    [[nodiscard]] inline const pedals::PlusDist& getPlusDistPedal() const noexcept { return pedalPlusDist_; }
-    [[nodiscard]] inline pedals::BlackOpDist& getBlackOpDistPedal() noexcept { return pedalBlackOpDist_; }
-    [[nodiscard]] inline pedals::GoldTransparentOD& getGoldODPedal() noexcept { return pedalGoldOD_; }
-    [[nodiscard]] inline pedals::OrangeDist& getOrangeDistPedal() noexcept { return pedalOrangeDist_; }
-    [[nodiscard]] inline pedals::BritFuzzMk2& getBritFuzzMk2Pedal() noexcept { return pedalBritFuzzMk2_; }
-    [[nodiscard]] inline pedals::SustainFuzz& getSustainFuzzPedal() noexcept { return pedalSustainFuzz_; }
+    [[nodiscard]] inline pedals::TrebleBooster& getTrebleBoosterPedal() noexcept { return pedals_.trebleBooster(); }
+    [[nodiscard]] inline const pedals::TrebleBooster& getTrebleBoosterPedal() const noexcept { return pedals_.trebleBooster(); }
+    [[nodiscard]] inline pedals::PlusDist& getPlusDistPedal() noexcept { return pedals_.plusDist(); }
+    [[nodiscard]] inline const pedals::PlusDist& getPlusDistPedal() const noexcept { return pedals_.plusDist(); }
+    [[nodiscard]] inline pedals::BlackOpDist& getBlackOpDistPedal() noexcept { return pedals_.blackOpDist(); }
+    [[nodiscard]] inline pedals::GoldTransparentOD& getGoldODPedal() noexcept { return pedals_.goldOD(); }
+    [[nodiscard]] inline pedals::OrangeDist& getOrangeDistPedal() noexcept { return pedals_.orangeDist(); }
+    [[nodiscard]] inline pedals::BritFuzzMk2& getBritFuzzMk2Pedal() noexcept { return pedals_.britFuzzMk2(); }
+    [[nodiscard]] inline pedals::SustainFuzz& getSustainFuzzPedal() noexcept { return pedals_.sustainFuzz(); }
+    [[nodiscard]] inline PedalBoard& getPedalBoard() noexcept { return pedals_; }
 
     // Preamps
     [[nodiscard]] inline preamps::BritKT66Preamp& getBritKT66Preamp() noexcept { return preampBritKT66_; }
@@ -1591,7 +1477,6 @@ private:
     size_t maxBlockSize_ = 64;
 
     RigPreset currentPreset_ = RigPreset::BritKT66_62;
-    PedalType pedalType_ = PedalType::None;
     PreampType preampType_ = PreampType::BritKT66;
     PowerampType powerampType_ = PowerampType::KT66_30W;
     CabType cabType_ = CabType::Brit25W4x12;
@@ -1599,18 +1484,8 @@ private:
     int classA30Input_ = 0;
     bool isCabPrepared_ = false;
 
-    // Pedals
-    pedals::BritBluesOD pedalBritBluesOD_;
-    pedals::GreenOD9 pedalGreenOD9_;
-    pedals::YellowAsymOD pedalYellowAsymOD_;
-    pedals::RoundFuzzGe pedalRoundFuzzGe_;
-    pedals::TrebleBooster pedalTrebleBooster_;
-    pedals::PlusDist pedalPlusDist_;
-    pedals::BlackOpDist pedalBlackOpDist_;
-    pedals::GoldTransparentOD pedalGoldOD_;
-    pedals::OrangeDist pedalOrangeDist_;
-    pedals::BritFuzzMk2 pedalBritFuzzMk2_;
-    pedals::SustainFuzz pedalSustainFuzz_;
+    // Pedal slot (circuits, selection, footswitch, pots)
+    PedalBoard pedals_;
 
     // Preamps
     preamps::BritKT66Preamp preampBritKT66_;
@@ -1700,7 +1575,6 @@ private:
 
     float backEMF_ = 0.0f;
     bool cabBypass_ = false;
-    bool pedalBypass_ = false;
 
     // Physical Pedal-to-Amp Input Coupling Filter State & Specs
     double ampRate_ = 192000.0;
@@ -1709,19 +1583,11 @@ private:
     float couplingA1_ = 0.0f;
     float couplingS1_ = 0.0f;
 
-    /// Pedals whose output network already includes the amp's input network.
-    [[nodiscard]] static constexpr bool pedalLoadsItsOutput(PedalType p) noexcept {
-        return p == PedalType::RoundFuzzGe || p == PedalType::YellowAsymOD || p == PedalType::GreenOD9 ||
-               p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist ||
-               p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
-               p == PedalType::BritFuzzMk2 || p == PedalType::SustainFuzz;
-    }
-
     inline void updateInputCoupling() noexcept {
         const float rOut = getCurrentPedalOutputImpedance();
         const auto spec = getPreampInputSpec();
         tweed1x8Amplifier_.setInputStopper(spec.rStopper);
-        const bool internallyLoadedPedal=!pedalBypass_ && pedalLoadsItsOutput(pedalType_);
+        const bool internallyLoadedPedal=pedals_.isInternallyLoaded();
         if(isCompleteTweed() && !internallyLoadedPedal) {
             // Raw Thevenin source enters the original jack/grid network. Both
             // capacitor histories and nonlinear grid loading live in V1 now.
@@ -1733,16 +1599,7 @@ private:
         // Preserve their established boundary rather than load it twice.
         preampTweed_.disablePhysicalInput();
 
-        pedalTrebleBooster_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalRoundFuzzGe_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalYellowAsymOD_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalGreenOD9_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalPlusDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalBlackOpDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalGoldOD_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalOrangeDist_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalBritFuzzMk2_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
-        pedalSustainFuzz_.setLoadParameters(spec.rLeak, spec.rStopper, spec.cIn);
+        pedals_.setLoad(spec.rLeak, spec.rStopper, spec.cIn);
 
         if (internallyLoadedPedal) {
             // FuzzFace, SD-1, TS9, and Rangemaster internal output networks directly model the entire passive network
@@ -1808,9 +1665,6 @@ private:
     std::vector<float> ampBuffer1x_;
 
     // Sub-sampled Parameter Smoothing
-    dsp::utils::SmoothedValue<float> smoothedPedalDrive_{0.5f};
-    dsp::utils::SmoothedValue<float> smoothedPedalTone_{0.5f};
-    dsp::utils::SmoothedValue<float> smoothedPedalLevel_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedGain_{0.5f};
     dsp::utils::SmoothedValue<float> smoothedNormalVolume_{0.0f};
     dsp::utils::SmoothedValue<float> smoothedBass_{0.5f};
@@ -1822,55 +1676,9 @@ private:
     dsp::utils::SmoothedValue<float> smoothedReverbMix_{0.0f};
 
     // Internal circuit parameter applicators
-    inline void applyPedalDrive(float val) noexcept {
-        switch (pedalType_) {
-            case PedalType::None:          return;
-            case PedalType::BritBluesOD:  pedalBritBluesOD_.setDrive(val); break;
-            case PedalType::GreenOD9:           pedalGreenOD9_.setDrive(val); break;
-            case PedalType::YellowAsymOD:           pedalYellowAsymOD_.setDrive(val); break;
-            case PedalType::RoundFuzzGe:      pedalRoundFuzzGe_.setFuzz(val); break;
-            case PedalType::TrebleBooster: pedalTrebleBooster_.setBoost(val); break;
-            case PedalType::PlusDist:      pedalPlusDist_.setDistortion(val); break;
-            case PedalType::BlackOpDist:   pedalBlackOpDist_.setDistortion(val); break;
-            case PedalType::GoldTransparentOD: pedalGoldOD_.setGain(val); break;
-            case PedalType::OrangeDist:    pedalOrangeDist_.setDist(val); break;
-            case PedalType::BritFuzzMk2:   pedalBritFuzzMk2_.setAttack(val); break;
-            case PedalType::SustainFuzz:   pedalSustainFuzz_.setSustain(val); break;
-        }
-        updateInputCoupling();
-    }
-
-    inline void applyPedalTone(float val) noexcept {
-        switch (pedalType_) {
-            case PedalType::BritBluesOD:  pedalBritBluesOD_.setTone(val); break;
-            case PedalType::GreenOD9:           pedalGreenOD9_.setTone(val); break;
-            case PedalType::YellowAsymOD:           pedalYellowAsymOD_.setTone(val); break;
-            case PedalType::BlackOpDist:   pedalBlackOpDist_.setFilter(val); break;
-            case PedalType::GoldTransparentOD: pedalGoldOD_.setTreble(val); break;
-            case PedalType::OrangeDist:    pedalOrangeDist_.setTone(val); break;
-            case PedalType::SustainFuzz:   pedalSustainFuzz_.setTone(val); break;
-            default:                       return;
-        }
-        updateInputCoupling();
-    }
-
-    inline void applyPedalLevel(float val) noexcept {
-        switch (pedalType_) {
-            case PedalType::None:          return;
-            case PedalType::BritBluesOD:  pedalBritBluesOD_.setVolume(val); break;
-            case PedalType::GreenOD9:           pedalGreenOD9_.setLevel(val); break;
-            case PedalType::YellowAsymOD:           pedalYellowAsymOD_.setLevel(val); break;
-            case PedalType::RoundFuzzGe:      pedalRoundFuzzGe_.setVolume(val); break;
-            case PedalType::TrebleBooster: pedalTrebleBooster_.setLevel(val); break;
-            case PedalType::PlusDist:      pedalPlusDist_.setOutput(val); break;
-            case PedalType::BlackOpDist:   pedalBlackOpDist_.setVolume(val); break;
-            case PedalType::GoldTransparentOD: pedalGoldOD_.setOutput(val); break;
-            case PedalType::OrangeDist:    pedalOrangeDist_.setLevel(val); break;
-            case PedalType::BritFuzzMk2:   pedalBritFuzzMk2_.setLevel(val); break;
-            case PedalType::SustainFuzz:   pedalSustainFuzz_.setVolume(val); break;
-        }
-        updateInputCoupling();
-    }
+    inline void applyPedalDrive(float val) noexcept { if (pedals_.applyDrive(val)) updateInputCoupling(); }
+    inline void applyPedalTone(float val) noexcept { if (pedals_.applyTone(val)) updateInputCoupling(); }
+    inline void applyPedalLevel(float val) noexcept { if (pedals_.applyLevel(val)) updateInputCoupling(); }
 
     inline void applyNormalVolume(float val) noexcept { preampTweed_.setNormalVolume(val); preampBritKT66_.setNormalVolume(val); preampBlackface_.setNormalVolume(val); britEL34Preamp_.setLoudness2(val); tweed5E3Amplifier_.setNormalVolume(val); blackface2x12Amplifier_.setNormalVolume(val); solidState25Amplifier_.setGain(val); }
 
@@ -2021,9 +1829,9 @@ private:
 
     inline void applyAllCurrentParams() noexcept {
         applyClassA30Linking();
-        applyPedalDrive(smoothedPedalDrive_.getCurrentValue());
-        applyPedalTone(smoothedPedalTone_.getCurrentValue());
-        applyPedalLevel(smoothedPedalLevel_.getCurrentValue());
+        applyPedalDrive(pedals_.drive().getCurrentValue());
+        applyPedalTone(pedals_.tone().getCurrentValue());
+        applyPedalLevel(pedals_.level().getCurrentValue());
         applyGain(smoothedGain_.getCurrentValue());
         applyNormalVolume(smoothedNormalVolume_.getCurrentValue());
         applyBass(smoothedBass_.getCurrentValue());

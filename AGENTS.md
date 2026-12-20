@@ -38,11 +38,13 @@ The CI gate is run locally. See `docs/agents/ci.md`.
 
 ## Deployment after a plugin build
 
-Building `Vintamped_All` copies `Vintamped.vst3` and `Vintamped.exe` to the configured
-deploy folders (Windows only). Nothing is deployed unless folders are configured:
+Building `Vintamped_All` builds the three plugins (Vintamped, Vintamped Pedals, Vintamped Amp)
+and copies their `.vst3` bundles and standalone `.exe` files to the configured deploy folders
+(Windows only). Nothing is deployed unless folders are configured:
 
-- `VINTAMPED_DEPLOY_VST3_DIRS`: list of folders that receive the `Vintamped.vst3` bundle
-- `VINTAMPED_DEPLOY_STANDALONE_DIR`: folder that receives `Vintamped.exe`
+- `VINTAMPED_DEPLOY_VST3_DIRS`: list of folders that receive `Vintamped.vst3`,
+  `Vintamped Pedals.vst3` and `Vintamped Amp.vst3`
+- `VINTAMPED_DEPLOY_STANDALONE_DIR`: folder that receives the three standalone `.exe` files
 
 Set them with `-D...` on the CMake command line, as environment variables of the same
 names, or in the untracked file `cmake/local-deploy.cmake`, for example:

@@ -5,11 +5,12 @@
 #include <algorithm>
 #include <vector>
 
-VintampedAudioProcessor::VintampedAudioProcessor()
+VintampedAudioProcessor::VintampedAudioProcessor(plugin_edition::Edition edition)
     : AudioProcessor(BusesProperties()
                      .withInput("Input", juce::AudioChannelSet::stereo(), true)
                      .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts_(*this, nullptr, "Parameters", createParameterLayout())
+      edition_(edition),
+      apvts_(*this, nullptr, plugin_edition::stateType(edition), createParameterLayout(edition))
 {
     // Cache raw atomic parameter pointers for real-time safe lock-free access
     rigPresetParam_ = apvts_.getRawParameterValue("rig_preset");
@@ -94,7 +95,7 @@ void VintampedAudioProcessor::handleAsyncUpdate() {
     if (!restoringState_.load()) modelMemory_.syncActiveModels();
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::createParameterLayout() {
+juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::createParameterLayout(plugin_edition::Edition edition) {
     // Parameter IDs are stored in hosts' projects and never change. A few still carry
     // the historical model names of the first versions (bassman_power, bassman_standby_play,
     // bassman_ground, jcm800_model, pedal_ts9_mod); they are keys only, never shown, and
@@ -353,6 +354,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"middle_normal",1}, "Normal Middle", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bright",1}, "Bright Switch", false));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bright_normal",1}, "Normal Bright Switch", false));
+    // The pedal and amp plugins (issue #139) keep only their own controls, with the same
+    // IDs, ranges and defaults as the full plugin.
+    params.erase(std::remove_if(params.begin(), params.end(), [edition](const auto& p) {
+        return !plugin_edition::hasParam(edition, p->getParameterID().toStdString());
+    }), params.end());
     return { params.begin(), params.end() };
 }
 
@@ -361,6 +367,14 @@ void VintampedAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
     const size_t validBlockSize = static_cast<size_t>(std::max(samplesPerBlock, 64));
 
     lastRigPreset_ = -1;
+
+    if (edition_ == plugin_edition::Edition::Pedals) {
+        pedalRig_.setOversamplingEnabled(oversamplingParam_->load(std::memory_order_relaxed) > 0.5f);
+        pedalRig_.prepare(validSampleRate, validBlockSize);
+        lastOversamplingEnabled_ = pedalRig_.isOversamplingEnabled();
+        setLatencySamples(pedalRig_.getLatencyInSamples());
+        return;
+    }
 
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
         rigManagers_[ch].setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
@@ -373,6 +387,9 @@ void VintampedAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
 }
 
 void VintampedAudioProcessor::releaseResources() {
+    pedalRig_.reset();
+    // The pedal plugin never prepares the amp rigs; an unprepared rig must not be reset.
+    if (edition_ == plugin_edition::Edition::Pedals) return;
     for (size_t ch = 0; ch < kMaxChannels; ++ch) {
         rigManagers_[ch].reset();
     }
@@ -445,9 +462,15 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         return;
     }
 
+    if (edition_ == plugin_edition::Edition::Pedals) {
+        processPedalsEdition(buffer);
+        return;
+    }
+
     // Read cached atomic parameters (zero locks, zero heap allocations)
     const int rigPresetIdx = static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed)));
-    const int pedalTypeIdx = static_cast<int>(std::round(pedalTypeParam_->load(std::memory_order_relaxed)));
+    // The amp plugin has no pedal: its parameters are absent (pedal "None").
+    const int pedalTypeIdx = pedalTypeParam_ != nullptr ? static_cast<int>(std::round(pedalTypeParam_->load(std::memory_order_relaxed))) : 0;
     // Between an amp/pedal change and the message thread loading that model's
     // controls (host automation, offline render), the DSP already runs the new model
     // with the controls it is about to get: its remembered settings, else factory
@@ -461,13 +484,14 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
             ? modelMemory_.ampTarget(rigPresetIdx, index) : param->load(std::memory_order_relaxed);
     };
     auto pedal = [&](std::atomic<float>* param, int index) {
+        if (param == nullptr) return 0.0f;
         return pedalPending && !modelMemory_.pedalControlAutomated(index)
             ? modelMemory_.pedalTarget(pedalTypeIdx, index) : param->load(std::memory_order_relaxed);
     };
     const int britLeadModel = static_cast<int>(std::round(amp(britLeadModelParam_, plugin_memory::kIdx<ampParamIndex("jcm800_model")>)));
     const int cabTypeIdx = static_cast<int>(std::round(amp(cabTypeParam_, plugin_memory::kIdx<ampParamIndex("cab_type")>)));
 
-    const bool pedalBypass = (pedalBypassParam_->load(std::memory_order_relaxed) > 0.5f);
+    const bool pedalBypass = pedalBypassParam_ != nullptr && pedalBypassParam_->load(std::memory_order_relaxed) > 0.5f;
     const float pedalDrive = pedal(pedalDriveParam_, plugin_memory::kIdx<pedalParamIndex("pedal_drive")>);
     const float pedalTone = pedal(pedalToneParam_, plugin_memory::kIdx<pedalParamIndex("pedal_tone")>);
     const float pedalLevel = pedal(pedalLevelParam_, plugin_memory::kIdx<pedalParamIndex("pedal_level")>);
@@ -580,6 +604,50 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     }
 }
 
+void VintampedAudioProcessor::processPedalsEdition(juce::AudioBuffer<float>& buffer) {
+    // Same controls and memory handling as the pedal of the full plugin.
+    const int numSamples = buffer.getNumSamples();
+    const int numIn = getTotalNumInputChannels();
+    const int numOut = getTotalNumOutputChannels();
+    const int pedalTypeIdx = static_cast<int>(std::round(pedalTypeParam_->load(std::memory_order_relaxed)));
+    using plugin_memory::pedalParamIndex;
+    const bool pedalPending = modelMemory_.pedalWithControls() != pedalTypeIdx;
+    auto pedal = [&](std::atomic<float>* param, int index) {
+        return pedalPending && !modelMemory_.pedalControlAutomated(index)
+            ? modelMemory_.pedalTarget(pedalTypeIdx, index) : param->load(std::memory_order_relaxed);
+    };
+    const bool oversamplingEnabled = oversamplingParam_->load(std::memory_order_relaxed) > 0.5f;
+    pedalRig_.setOversamplingEnabled(oversamplingEnabled);
+    if (oversamplingEnabled != lastOversamplingEnabled_) {
+        setLatencySamples(pedalRig_.getLatencyInSamples());
+        lastOversamplingEnabled_ = oversamplingEnabled;
+    }
+    pedalRig_.setPedalType(static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, static_cast<int>(dsp::circuits::PedalType::SustainFuzz))));
+    pedalRig_.setPedalBypass(pedalBypassParam_->load(std::memory_order_relaxed) > 0.5f);
+    pedalRig_.setTargetPedalDrive(pedal(pedalDriveParam_, plugin_memory::kIdx<pedalParamIndex("pedal_drive")>));
+    pedalRig_.setTargetPedalTone(pedal(pedalToneParam_, plugin_memory::kIdx<pedalParamIndex("pedal_tone")>));
+    pedalRig_.setTargetPedalLevel(pedal(pedalLevelParam_, plugin_memory::kIdx<pedalParamIndex("pedal_level")>));
+    pedalRig_.setGreenOD9CleanMod(pedal(pedalGreenOD9ModParam_, plugin_memory::kIdx<pedalParamIndex("pedal_ts9_mod")>) > 0.5f);
+    pedalRig_.setBritBluesODFirstVersion(pedal(bbVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_bb_version")>) > 0.5f);
+    pedalRig_.setRoundFuzzSilicon(pedal(fuzzVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_fuzz_version")>) > 0.5f);
+    pedalRig_.setSustainFuzzVersion73(pedal(sustainVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_sustain_version")>) > 0.5f);
+
+    // One guitar signal, as in the full plugin: the left channel, or L + R when they differ.
+    float* outL = buffer.getWritePointer(0);
+    const size_t n = static_cast<size_t>(numSamples);
+    if (numIn >= 2 && numOut >= 2) {
+        const float* inR = buffer.getReadPointer(1);
+        bool same = true;
+        for (size_t i = 0; i < n && same; ++i) same = (outL[i] == inR[i]);
+        if (!same) for (size_t i = 0; i < n; ++i) outL[i] += inR[i];
+    }
+    pedalRig_.processBlock(outL, n);
+    for (int ch = 1; ch < numOut; ++ch) {
+        if (ch < 2) buffer.copyFrom(ch, 0, buffer, 0, 0, numSamples);
+        else buffer.clear(ch, 0, numSamples);
+    }
+}
+
 void VintampedAudioProcessor::applySmartPresetDefaults(dsp::circuits::RigPreset preset) {
     if (preset == dsp::circuits::RigPreset::Custom) return;
     // Amp controls only: the pedal is never touched by an amp (issue #67), and the
@@ -615,6 +683,7 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
                                  std::pair{"bassman_ground",0.f},
                                  std::pair{"pedal_fuzz_version",0.f}, // before #115: germanium only
                                  std::pair{"pedal_sustain_version",0.f}}) { // before #110
+            if (!plugin_edition::hasParam(edition_, entry.first)) continue;
             if (!state.getChildWithProperty("id",entry.first).isValid()) {
                 juce::ValueTree parameter("PARAM");
                 parameter.setProperty("id",entry.first,nullptr);
@@ -622,7 +691,7 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
                 state.appendChild(parameter,nullptr);
             }
         }
-        migrateLegacyAmpSelection(state);
+        if (edition_ == plugin_edition::Edition::Full) migrateLegacyAmpSelection(state);
         // The loaded values belong to the loaded amp and pedal; no memory is stored
         // or loaded while the parameters follow the new state. Projects saved before
         // issue #68 have no MODEL_MEMORY: the other models then start at factory.

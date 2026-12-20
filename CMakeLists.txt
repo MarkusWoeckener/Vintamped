@@ -494,80 +494,91 @@ if(BUILD_PLUGIN)
     target_include_directories(wdf_build_info PUBLIC src/plugin)
     add_dependencies(wdf_build_info wdf_build_info_stamp)
 
-    # Plugin Target
-    juce_add_plugin(Vintamped
-        VERSION ${PROJECT_VERSION}
-        COMPANY_NAME  MW-Guitars
-        PLUGIN_MANUFACTURER_CODE MWGt
-        PLUGIN_CODE Wdfg
-        FORMATS VST3 Standalone
-        PRODUCT_NAME "Vintamped"
-        PLUGIN_NAME "Vintamped"
-        IS_SYNTH FALSE
-        NEEDS_MIDI_INPUT TRUE
-        NEEDS_MIDI_OUTPUT FALSE
-        IS_MIDI_EFFECT FALSE
-        EDITOR_WANTS_KEYBOARD_FOCUS TRUE
-    )
-
-    # JUCE 7's RC generator omits Info.txt from its dependencies. Without this,
-    # incremental version bumps leave stale Windows File/ProductVersion data.
-    if(WIN32)
-        add_custom_command(
-            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/JuceLibraryCode/Vintamped_resources.rc"
-            APPEND
-            DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/JuceLibraryCode/Info.txt"
+    # Plugin targets (issue #139): the all-in-one plugin plus a pedal-only and an
+    # amp-only plugin, built from the same sources. VINTAMPED_EDITION picks the part
+    # (src/plugin/Edition.h). Codes must never change: hosts identify plugins by them.
+    function(vintamped_add_plugin _target _name _code _edition)
+        juce_add_plugin(${_target}
+            VERSION ${PROJECT_VERSION}
+            COMPANY_NAME  MW-Guitars
+            PLUGIN_MANUFACTURER_CODE MWGt
+            PLUGIN_CODE ${_code}
+            FORMATS VST3 Standalone
+            PRODUCT_NAME "${_name}"
+            PLUGIN_NAME "${_name}"
+            IS_SYNTH FALSE
+            NEEDS_MIDI_INPUT TRUE
+            NEEDS_MIDI_OUTPUT FALSE
+            IS_MIDI_EFFECT FALSE
+            EDITOR_WANTS_KEYBOARD_FOCUS TRUE
         )
-    endif()
 
-    # JUCE disables ASIO by default. Supply the SDK common/ directory explicitly;
-    # keep its headers external instead of depending on another project's tree.
-    if(WIN32)
-        set(WDF_ASIO_SDK_DIR "" CACHE PATH "ASIO SDK directory containing iasiodrv.h")
-        if(WDF_ASIO_SDK_DIR)
-            foreach(header iasiodrv.h asiosys.h asio.h)
-                if(NOT EXISTS "${WDF_ASIO_SDK_DIR}/${header}")
-                    message(FATAL_ERROR "WDF_ASIO_SDK_DIR is missing ${header}")
-                endif()
-            endforeach()
-            target_compile_definitions(Vintamped PRIVATE JUCE_ASIO=1)
-            target_include_directories(Vintamped PRIVATE "${WDF_ASIO_SDK_DIR}")
-            message(STATUS "WDF standalone: ASIO enabled")
-        else()
-            message(WARNING "WDF standalone: ASIO disabled; set WDF_ASIO_SDK_DIR for native ASIO drivers")
+        # JUCE 7's RC generator omits Info.txt from its dependencies. Without this,
+        # incremental version bumps leave stale Windows File/ProductVersion data.
+        if(WIN32)
+            add_custom_command(
+                OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${_target}_artefacts/JuceLibraryCode/${_target}_resources.rc"
+                APPEND
+                DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${_target}_artefacts/JuceLibraryCode/Info.txt"
+            )
         endif()
-    endif()
 
-    target_sources(Vintamped PRIVATE
-        src/plugin/PluginProcessor.cpp
-        src/plugin/PluginProcessor.h
-        src/plugin/PluginEditor.cpp
-        src/plugin/PluginEditor.h
-    )
+        # JUCE disables ASIO by default. Supply the SDK common/ directory explicitly;
+        # keep its headers external instead of depending on another project's tree.
+        if(WIN32)
+            set(WDF_ASIO_SDK_DIR "" CACHE PATH "ASIO SDK directory containing iasiodrv.h")
+            if(WDF_ASIO_SDK_DIR)
+                foreach(header iasiodrv.h asiosys.h asio.h)
+                    if(NOT EXISTS "${WDF_ASIO_SDK_DIR}/${header}")
+                        message(FATAL_ERROR "WDF_ASIO_SDK_DIR is missing ${header}")
+                    endif()
+                endforeach()
+                target_compile_definitions(${_target} PRIVATE JUCE_ASIO=1)
+                target_include_directories(${_target} PRIVATE "${WDF_ASIO_SDK_DIR}")
+                message(STATUS "${_target} standalone: ASIO enabled")
+            else()
+                message(WARNING "${_target} standalone: ASIO disabled; set WDF_ASIO_SDK_DIR for native ASIO drivers")
+            endif()
+        endif()
 
-    target_link_libraries(Vintamped PRIVATE
-        wdf_build_info
-        juce::juce_audio_utils
-        juce::juce_dsp
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags
-    )
+        target_sources(${_target} PRIVATE
+            src/plugin/PluginProcessor.cpp
+            src/plugin/PluginProcessor.h
+            src/plugin/PluginEditor.cpp
+            src/plugin/PluginEditor.h
+        )
 
-    target_compile_options(Vintamped PUBLIC
-        ${WDF_DSP_OPT_FLAGS}
-    )
+        target_link_libraries(${_target} PRIVATE
+            wdf_build_info
+            juce::juce_audio_utils
+            juce::juce_dsp
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags
+        )
 
-    target_compile_definitions(Vintamped PRIVATE
-        JUCE_VST3_CAN_REPLACE_VST2=0
-        # Issue #78: the plugin uses JUCE under its GPLv3 option, which allows
-        # removing the splash screen. A JUCE Personal licence would require it.
-        JUCE_DISPLAY_SPLASH_SCREEN=0
-    )
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        # JACK (and PipeWire's JACK interface) next to ALSA in the Linux standalone.
-        # JUCE loads libjack at run time, so the binary does not depend on it.
-        target_compile_definitions(Vintamped PRIVATE JUCE_JACK=1)
-    endif()
+        target_compile_options(${_target} PUBLIC
+            ${WDF_DSP_OPT_FLAGS}
+        )
+
+        target_compile_definitions(${_target} PRIVATE
+            JUCE_VST3_CAN_REPLACE_VST2=0
+            # Issue #78: the plugin uses JUCE under its GPLv3 option, which allows
+            # removing the splash screen. A JUCE Personal licence would require it.
+            JUCE_DISPLAY_SPLASH_SCREEN=0
+            VINTAMPED_EDITION=${_edition}
+        )
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            # JACK (and PipeWire's JACK interface) next to ALSA in the Linux standalone.
+            # JUCE loads libjack at run time, so the binary does not depend on it.
+            target_compile_definitions(${_target} PRIVATE JUCE_JACK=1)
+        endif()
+    endfunction()
+
+    vintamped_add_plugin(Vintamped "Vintamped" Wdfg 0)
+    vintamped_add_plugin(VintampedPedals "Vintamped Pedals" Vtpd 1)
+    vintamped_add_plugin(VintampedAmp "Vintamped Amp" Vtam 2)
+    # Building Vintamped_All builds (and deploys) all three plugins.
+    add_dependencies(Vintamped_All VintampedPedals_All VintampedAmp_All)
 
     # 14. UI & Smart Presets Test Suite
     add_executable(ui_presets_tests
@@ -586,6 +597,37 @@ if(BUILD_PLUGIN)
         juce::juce_recommended_config_flags
     )
     target_compile_features(ui_presets_tests PRIVATE cxx_std_20)
+
+    # Pedal and amp as separate plugins (issue #139): null tests, calibration, state.
+    add_executable(split_plugins_tests
+        tests/test_split_plugins.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(split_plugins_tests PRIVATE src src/dsp)
+    target_compile_options(split_plugins_tests PRIVATE ${WDF_DSP_OPT_FLAGS})
+    target_link_libraries(split_plugins_tests PRIVATE
+        wdf_build_info
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(split_plugins_tests PRIVATE cxx_std_20)
+    add_executable(split_plugins_matrix_tests
+        tests/test_split_plugins.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(split_plugins_matrix_tests PRIVATE src src/dsp)
+    target_compile_options(split_plugins_matrix_tests PRIVATE ${WDF_DSP_OPT_FLAGS})
+    target_compile_definitions(split_plugins_matrix_tests PRIVATE SPLIT_PLUGINS_MATRIX=1)
+    target_link_libraries(split_plugins_matrix_tests PRIVATE
+        wdf_build_info
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(split_plugins_matrix_tests PRIVATE cxx_std_20)
 
     # Editor screenshots of every amp and pedal for UI reviews (not a test).
     add_executable(render_ui_screenshots
@@ -704,8 +746,8 @@ if(BUILD_PLUGIN)
 
     # --------------------------------------------------------------------------
     # Optional post-build deployment (Windows). Off unless destinations are set:
-    #   VINTAMPED_DEPLOY_VST3_DIRS       folders that receive Vintamped.vst3 (list)
-    #   VINTAMPED_DEPLOY_STANDALONE_DIR  folder that receives Vintamped.exe
+    #   VINTAMPED_DEPLOY_VST3_DIRS       folders that receive the three .vst3 bundles (list)
+    #   VINTAMPED_DEPLOY_STANDALONE_DIR  folder that receives the three standalone .exe
     # Set them with -D..., with environment variables of the same names, or in the
     # untracked file cmake/local-deploy.cmake (see AGENTS.md).
     # --------------------------------------------------------------------------
@@ -736,27 +778,40 @@ if(BUILD_PLUGIN)
         VINTAMPED_DEPLOY_CHECK_EXE="${_deploy_check_exe}")
 
     if(WIN32 AND (VINTAMPED_DEPLOY_VST3_DIRS OR VINTAMPED_DEPLOY_STANDALONE_DIR))
-        set(DEPLOY_SRC_VST3 "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/$<CONFIG>/VST3/Vintamped.vst3")
-        set(DEPLOY_SRC_EXE  "${CMAKE_CURRENT_BINARY_DIR}/Vintamped_artefacts/$<CONFIG>/Standalone/Vintamped.exe")
-
+        # The three plugins (issue #139): target name and product file name.
+        set(_deploy_plugins "Vintamped|Vintamped" "VintampedPedals|Vintamped Pedals" "VintampedAmp|Vintamped Amp")
         set(_deploy_commands "")
+        set(_deploy_depends "")
         foreach(_dir IN LISTS VINTAMPED_DEPLOY_VST3_DIRS)
             # Bundles from before the rename (#77) carry the same VST3 class ID;
             # remove them so hosts do not see the plugin twice.
-            list(APPEND _deploy_commands
-                COMMAND ${CMAKE_COMMAND} -E rm -rf "${_dir}/WDF.vst3"
-                COMMAND ${CMAKE_COMMAND} -E copy_directory "${DEPLOY_SRC_VST3}" "${_dir}/Vintamped.vst3")
+            list(APPEND _deploy_commands COMMAND ${CMAKE_COMMAND} -E rm -rf "${_dir}/WDF.vst3")
         endforeach()
         if(VINTAMPED_DEPLOY_STANDALONE_DIR)
-            list(APPEND _deploy_commands
-                COMMAND ${CMAKE_COMMAND} -E rm -f "${VINTAMPED_DEPLOY_STANDALONE_DIR}/WDF.exe"
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DEPLOY_SRC_EXE}" "${VINTAMPED_DEPLOY_STANDALONE_DIR}/Vintamped.exe")
+            list(APPEND _deploy_commands COMMAND ${CMAKE_COMMAND} -E rm -f "${VINTAMPED_DEPLOY_STANDALONE_DIR}/WDF.exe")
         endif()
+        foreach(_entry IN LISTS _deploy_plugins)
+            string(REPLACE "|" ";" _pair "${_entry}")
+            list(GET _pair 0 _tgt)
+            list(GET _pair 1 _file)
+            list(APPEND _deploy_depends ${_tgt}_VST3 ${_tgt}_Standalone)
+            foreach(_dir IN LISTS VINTAMPED_DEPLOY_VST3_DIRS)
+                list(APPEND _deploy_commands
+                    COMMAND ${CMAKE_COMMAND} -E copy_directory
+                        "${CMAKE_CURRENT_BINARY_DIR}/${_tgt}_artefacts/$<CONFIG>/VST3/${_file}.vst3" "${_dir}/${_file}.vst3")
+            endforeach()
+            if(VINTAMPED_DEPLOY_STANDALONE_DIR)
+                list(APPEND _deploy_commands
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "${CMAKE_CURRENT_BINARY_DIR}/${_tgt}_artefacts/$<CONFIG>/Standalone/${_file}.exe"
+                        "${VINTAMPED_DEPLOY_STANDALONE_DIR}/${_file}.exe")
+            endif()
+        endforeach()
 
         add_custom_target(deploy_binaries
-            COMMENT "Copying Vintamped.vst3 and Vintamped.exe to the configured deploy folders..."
+            COMMENT "Copying the Vintamped, Vintamped Pedals and Vintamped Amp plugins to the configured deploy folders..."
             ${_deploy_commands}
-            DEPENDS Vintamped_VST3 Vintamped_Standalone
+            DEPENDS ${_deploy_depends}
             VERBATIM
         )
 
