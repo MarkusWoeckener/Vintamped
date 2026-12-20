@@ -224,7 +224,7 @@ private:
     static constexpr int NP = (N + 3) / 4 * 4, PP = PortSolver<P>::W;
     static constexpr double kStepTolerance = 1.0e-10;
     struct First { int control[P] = {}; constexpr First() noexcept { for (int p = 0; p < P; ++p) control[p] = p & ~1; } };
-    static constexpr First kFirst;     // controlling pair of each port's tube
+    static constexpr First kFirst{};   // controlling pair of each port's tube
     ColumnMatrix<N, N> R_;
     ColumnMatrix<N, P> Rn_;
     ColumnMatrix<P, P> KcT_;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Vintamped VERSION 1.0.0 LANGUAGES CXX C)
+project(Vintamped VERSION 1.1.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +51,10 @@ if(NOT WDF_PGO STREQUAL "OFF")
         endif()
         add_compile_options("-fprofile-instr-use=${WDF_PGO_PROFILE}"
             -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
+        # clang 19.1.5 crashes in the SLP vectorizer on AB763CoupledSystem::processSample with
+        # a profile. Leaving out its horizontal reductions avoids that; without fast-math it
+        # must not reorder floating-point sums anyway.
+        add_compile_options("SHELL:-mllvm -slp-vectorize-hor=false")
     else()
         message(FATAL_ERROR "WDF_PGO must be OFF, GENERATE or USE")
     endif()
