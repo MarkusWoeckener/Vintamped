@@ -139,7 +139,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "cab_type", 1 },
         "Cab Type",
-        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12" },
+        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12", "Solid State 1x10" },
         0
     ));
 
@@ -522,7 +522,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, static_cast<int>(dsp::circuits::PedalType::SustainFuzz)));
     const auto powerampType = plugin_amp::powerampFor(rigPreset, britLeadModel);
-    const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, static_cast<int>(dsp::circuits::CabType::Blackface2x12)));
+    const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, static_cast<int>(dsp::circuits::CabType::SolidState1x10)));
 
     // The controls of a newly selected amp are loaded on the message thread
     // (ModelMemory); the audio thread only switches the circuit.

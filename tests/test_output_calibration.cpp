@@ -129,7 +129,7 @@ int main() {
         {"Tweed 1x12 5E3", RigPreset::Tweed57_1x12, false, 8, CabType::Tweed1x12},
         {"Blackface 1x10 AA1164", RigPreset::Blackface65_1x10, false, 8, CabType::Blackface1x10},
         {"Blackface 2x12 AB763", RigPreset::Blackface65_2x12, false, 4, CabType::Blackface2x12},
-        {"Solid State 1x10", RigPreset::SolidState85_1x10, false, 8, CabType::Blackface1x10},
+        {"Solid State 1x10", RigPreset::SolidState85_1x10, false, 8, CabType::SolidState1x10},
         {"Brit KT66 '65 Head", RigPreset::BritKT66_65, false, 8, CabType::Brit25W4x12},
     };
     // Function-level: the load follows the active power stage, also in a modular rig
