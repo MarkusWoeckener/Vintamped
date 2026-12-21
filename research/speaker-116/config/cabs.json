@@ -316,5 +316,30 @@
   "chassis": null,
   "Vb_net": 0.16,
   "wiring": "2s2p"
+ },
+ "SolidState1x10": {
+  "driver": "C10R",
+  "W": 0.406,
+  "H": 0.387,
+  "D": 0.21,
+  "wall": 0.015,
+  "baffle_t": 0.012,
+  "speakers": [
+   [
+    0.0,
+    0.158
+   ]
+  ],
+  "cutout_r": 0.1145,
+  "back": {
+   "top_h": 0.1,
+   "bot_h": 0.07,
+   "t": 0.012
+  },
+  "chassis": {
+   "h": 0.07,
+   "d": 0.15
+  },
+  "wiring": "parallel"
  }
 }
