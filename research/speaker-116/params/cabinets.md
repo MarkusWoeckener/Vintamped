@@ -194,9 +194,25 @@ Research date 2026-12-14. Template already modelled: Fender Deluxe Reverb AB763 
 
 ---
 
+## 11. Fender Sidekick Reverb 25 (1985-86 made in Japan, 1x10, open back) -> "SolidState1x10"
+
+| Parameter | Value | Source / estimate |
+|---|---|---|
+| Outer W x H x D | 16 x 15.25 x 8.25 in = 406 x 387 x 210 mm | [M] seller tape-measure report in a TDPRI "Sidekick 25R cabinet dimensions" thread (supplied by the maintainer, 2026-12-21) |
+| Shell | 15 mm particle board | [E] typical for 1980s Japanese Fender combos |
+| Baffle | 12 mm, flat, at the front | [E] |
+| Speaker centre (x, y) | (0, 158 mm): centred, middle of the baffle below the chassis | [E] |
+| Cutout diameter | 229 mm | [E] same as the Princeton Reverb |
+| Back | open, upper panel 0.10 m, lower 0.07 m, 12 mm | [E]; open back assumed (as the other 1980s Sidekick combos) |
+| Chassis | top-mounted front panel, about 0.07 m high, 0.15 m deep across the inner width | [E] |
+| Driver | Jensen C10R, 8 ohm | stand-in: the original is a Fender-labelled 10" 8 ohm driver of Japanese manufacture ("Sidekick Special Design"), no published data |
+| Inner volume | about 25 l gross (376 x 357 x 186 mm) | from the above; not used (open back) |
+
+---
+
 ## Open gaps (highest impact for the FDTD model first)
 
-1. **Speaker centre coordinates** are estimated for all ten cabinets. Only the Marshall 4x12 plan gives a hint ("6.? in from edge"). Measured baffle drawings would fix them: the Scott Cole 5E3 plans, the DuelTone Champ plan (on AmpGarage, attachment only), and the dimensioned MEF drawings embedded as images (filedata 813064 is an AC30 repro drawing whose numbers are bitmaps).
+1. **Speaker centre coordinates** are estimated for all eleven cabinets. Only the Marshall 4x12 plan gives a hint ("6.? in from edge"). Measured baffle drawings would fix them: the Scott Cole 5E3 plans, the DuelTone Champ plan (on AmpGarage, attachment only), and the dimensioned MEF drawings embedded as images (filedata 813064 is an AC30 repro drawing whose numbers are bitmaps).
 2. **Back-panel heights** have published values only for the AC30 (upper 8 in, repro lower 7 in). All Fender, Bluesbreaker and AC15 panel heights are scaled from the Deluxe Reverb template. They control the open-back dipole cancellation strongly, so sweep ±30%.
 3. **Tweed baffle tilt:** 3.5° is measured on a 5F4 Super and about 1 in set-back on a Deluxe-type build. No direct 5F6-A or 5F1 value was found.
 4. **Bluesbreaker outer size conflict** (30 x 24 x 12 vs 32 x 23 x 10.5 in). The chosen Series II value needs confirmation from a measured 1965-66 original.

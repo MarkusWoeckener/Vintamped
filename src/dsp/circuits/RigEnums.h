@@ -98,7 +98,8 @@ enum class CabType {
     BlueAlnico1x12,     // appended: one Celestion Blue (Class-A 15 combo)
     Tweed1x12,          // appended (#105): Jensen P12R proxy
     Blackface1x10,      // appended (#106): Jensen C10R proxy
-    Blackface2x12       // appended (#106): two Jensen C12N in parallel, 4 ohm
+    Blackface2x12,      // appended (#106): two Jensen C12N in parallel, 4 ohm
+    SolidState1x10      // appended (#116): Jensen C10R in the 1985 solid-state 1x10 combo box
 };
 
 /**
@@ -231,7 +232,7 @@ struct PresetConfig {
                 .pedal = PedalType::None,
                 .preamp = PreampType::SolidState25,
                 .poweramp = PowerampType::SolidState25W,
-                .cab = CabType::Blackface1x10,   // 10-inch driver: Jensen C10R proxy (#133)
+                .cab = CabType::SolidState1x10,  // own open-back box, Jensen C10R (#116)
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.50f, .masterDb = 0.0f,
                 .reverbMix = 0.25f

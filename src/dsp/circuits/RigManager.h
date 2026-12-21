@@ -558,6 +558,7 @@ public:
             case CabType::Tweed1x12:          return {95.687667730015377, 1}; // Jensen P12R
             case CabType::Blackface1x10:      return {95.595187419042304, 1}; // Jensen C10R
             case CabType::Blackface2x12:      return {101.34900579220958, 2}; // two Jensen C12N
+            case CabType::SolidState1x10:     return {95.595187419042304, 1}; // Jensen C10R
         }
         return {kAcousticReferenceDb, 1};
     }
@@ -762,7 +763,7 @@ public:
             case RigPreset::Tweed57_1x12:     return 13.8f;
             case RigPreset::Blackface65_1x10: return 19.2f;
             case RigPreset::Blackface65_2x12: return 13.4f;
-            case RigPreset::SolidState85_1x10: return 12.3f;
+            case RigPreset::SolidState85_1x10: return 11.7f;
             case RigPreset::BritKT66_65:      return 6.8f;
             case RigPreset::Custom:           return 0.0f;
         }
@@ -1545,15 +1546,17 @@ private:
 
     // Speaker, Breakup, Dual Convolvers (Stereo L & R)
     // Simulated IRs per CabType and microphone position, resampled in prepare.
-    static constexpr std::size_t kSimCabs = 11;
+    static constexpr std::size_t kSimCabs = static_cast<std::size_t>(CabType::SolidState1x10) + 1;
+    static_assert(kSimCabs == convolver::simcab::kEntries.size() && kSimCabs == convolver::simcab::kNonlinear.size(),
+                  "one simulated table entry per CabType");
     std::vector<float> simCabIR_; // [cab][mic][capacity], heap (allocated in prepare)
     float* simIR(std::size_t c, std::size_t m) noexcept { return simCabIR_.data() + (c * convolver::SimCabinet::kMics + m) * convolver::SimCabinet::capacity; }
     std::array<std::array<size_t,convolver::SimCabinet::kMics>,kSimCabs> simCabLength_{};
     int cabMic_=0;
     bool builtinCab_=false;
     // cabAcousticGain per CabType, evaluated once (std::pow is not constexpr).
-    inline static const std::array<float, 11> cabGain_ = [] {
-        std::array<float, 11> g{};
+    inline static const std::array<float, kSimCabs> cabGain_ = [] {
+        std::array<float, kSimCabs> g{};
         for (std::size_t i = 0; i < g.size(); ++i) g[i] = cabAcousticGain(static_cast<CabType>(i));
         return g;
     }();

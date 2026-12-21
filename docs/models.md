@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains thirteen amps, eleven pedals, eleven cabinets and the spring reverbs of the
+Vintamped contains thirteen amps, eleven pedals, twelve cabinets and the spring reverbs of the
 reverb combos. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -16,7 +16,7 @@ to identify the source circuit.
 | Blackface '65 1x10 | Fender Princeton Reverb AA1164 | Blackface 1x10 (Jensen C10R) |
 | Blackface '65 Reverb | Fender Deluxe Reverb AB763 | Blackface 1x12 (Jensen C12N) |
 | Blackface '65 2x12 | Fender Twin Reverb AB763 | Blackface 2x12 (2x Jensen C12N) |
-| Solid State '85 1x10 | Fender Sidekick Reverb 25 (drawing JUN 1985) | Blackface 1x10 (Jensen C10R) |
+| Solid State '85 1x10 | Fender Sidekick Reverb 25 (drawing JUN 1985) | Solid State 1x10 (Jensen C10R) |
 | Class-A 15 '60 | Vox AC15 with EF86 (JMI OA/031) | Brit Alnico 1x12 (Celestion Blue) |
 | Class-A 30 Treble '63 | Vox AC30 with Top Boost (JMI OS/065, OS/010) | Brit Alnico 2x12 (Celestion Blue) |
 | Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo | 2x12 Alnico open back (Celestion Blue) |
@@ -251,8 +251,8 @@ resistors), Zobel network, solved together with the speaker current. Supply: bri
 rectifier, 2x 3300 uF; transformer source resistance fitted to 25 W at 5 % THD into 8 ohm.
 Op-amp networks are solved by nodal analysis with the op-amps as ideal amplifiers that clamp
 at their swing and slew rate. Controls: VOLUME, GAIN, TREBLE, MIDDLE, BASS, PRESENCE, REVERB,
-MASTER, INPUT 1 / 2, REVERB pedal. Cabinet: Jensen C10R (the original speaker is not
-documented), 8 ohm. Sources and values:
+MASTER, INPUT 1 / 2, REVERB pedal. Cabinet: Solid State 1x10, the simulated open-back box of the
+original with a Jensen C10R (the original speaker is not documented), 8 ohm. Sources and values:
 [solid-state-25-reference.md](solid-state-25-reference.md).
 
 ## Brit Blues OD (after the BB-1 schematic)
@@ -473,7 +473,7 @@ as a latency-free one-pole low-pass before the first tube stage.
 
 All factory cabinets are physical simulations of driver, cabinet and air, not measured or
 licensed IRs (`docs/simulated-cabinets.md`): Jensen P10Q (Tweed 4x10), P8R (Tweed 1x8), P12R
-(Tweed 1x12), C10R (Blackface 1x10), C12N (Blackface 1x12, Blackface 2x12), Celestion Blue 15 ohm
+(Tweed 1x12), C10R (Blackface 1x10, Solid State 1x10), C12N (Blackface 1x12, Blackface 2x12), Celestion Blue 15 ohm
 (Brit Alnico 2x12, Brit Alnico 1x12, 2x12 Alnico open back), G12M Greenback (Brit 25W 4x12, closed)
 and Vintage 30 (Brit 60W 4x12, closed). Each cabinet has three microphone positions (MIC POSITION):
 Close (2.5 cm in front, 4 cm off axis at the dust cap edge, default), Close Axis (dust cap centre)
@@ -490,7 +490,7 @@ sound pressure (`tests/test_output_calibration.cpp`).
 LEVEL MATCH (header switch, on by default) adds a fixed trim per amp after the speaker so that
 every amp at its factory settings is about as loud as the Brit Lead '81 (chord E2/B2/E3/B3,
 0.1 full scale = 35 mV peak per note, factory controls and cabinet, Close mic): Blackface '65 +14.1 dB, Tweed '59 +1.9,
-Brit KT66 +8.4, Class-A 30 +6.3, Brit Lead 0, Tweed '58 1x8 +32.9, Class-A 15 +14.8, Brit EL34 -0.3, Brit KT66 '65 Head +6.8, Tweed '57 1x12 +13.8, Blackface '65 1x10 +19.2, Blackface '65 2x12 +13.4, Solid State '85 1x10 +12.3 (`RigManager::levelMatchDb`).
+Brit KT66 +8.4, Class-A 30 +6.3, Brit Lead 0, Tweed '58 1x8 +32.9, Class-A 15 +14.8, Brit EL34 -0.3, Brit KT66 '65 Head +6.8, Tweed '57 1x12 +13.8, Blackface '65 1x10 +19.2, Blackface '65 2x12 +13.4, Solid State '85 1x10 +11.7 (`RigManager::levelMatchDb`).
 A fixed trim matches one playing level only: the Brit Lead compresses, the clean amps follow
 the pick attack, so softer playing leaves the clean amps quieter and harder playing louder.
 Turned up further, a clean amp still gets louder, as the original does. Off, the calibrated

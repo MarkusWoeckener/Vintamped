@@ -874,7 +874,7 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     setupGroupedComboBox(rigPresetBox_, "rig_preset", "RIG PRESET", plugin_menu::kAmpMenu);
     setupGroupedComboBox(pedalTypeBox_, "pedal_type", "PEDAL TYPE", plugin_menu::kPedalMenu);
     setupComboBox(cabTypeBox_, "cab_type", "CABINET TYPE",
-                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12" });
+                  { "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12", "Solid State 1x10" });
 
     setupComboBox(cabMicBox_, "cab_mic", "MIC POSITION", { "Close", "Close Axis", "Room 1 m" });
 

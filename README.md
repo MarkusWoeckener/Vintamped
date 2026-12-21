@@ -103,7 +103,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Blackface '65 1x10** | AA1164, one channel, two inputs, spring reverb, bias-vary tremolo, REVERB and VIBRATO pedals | 2x 6V6GT fixed bias, 5U4GB supply | Blackface 1x10 |
 | **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 |
 | **Blackface '65 2x12** | AB763 2x12, two channels with BRIGHT and MIDDLE, spring reverb, opto vibrato, REVERB and VIBRATO pedals | 4x 6L6GC fixed bias, silicon rectifier and choke | Blackface 2x12 |
-| **Solid State '85 1x10** | June 1985 factory drawing, op-amp preamp with diode clipper, VOLUME/GAIN, three-band active EQ, PRESENCE, MASTER, spring reverb, REVERB pedal | 25 W discrete class-AB transistor amp, unregulated +/- supply | Blackface 1x10 |
+| **Solid State '85 1x10** | June 1985 factory drawing, op-amp preamp with diode clipper, VOLUME/GAIN, three-band active EQ, PRESENCE, MASTER, spring reverb, REVERB pedal | 25 W discrete class-AB transistor amp, unregulated +/- supply | Solid State 1x10 |
 | **Class-A 15 '60** | factory drawing OA/031 (EF86 Normal channel, Volume, Brilliance, Cut) | 2x EL84 cathode bias, EZ81 supply | Brit Alnico 1x12 |
 | **Class-A 30 Treble '63** | factory drawings OS/065 iss. 4 + treble boost OS/010 iss. 3, all three channels incl. Vib/Trem | 4x EL84 cathode bias, GZ34 supply | Brit Alnico 2x12 |
 | **Brit KT66 Tremolo '62** | 1962 combo with tremolo | 2x KT66, GZ34 | 2x12 Alnico open back |

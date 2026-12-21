@@ -102,6 +102,13 @@ control list.
 
 ## Cabinet
 
-The drawing only notes "same as SK20" for the speaker; the original 10" driver is not
-identified. Until it is, the factory cabinet is the simulated "Blackface 1x10" (one Jensen
-C10R, 8 ohm, see `blackface-1x10-reference.md`).
+Factory cabinet "Solid State 1x10": the original's own open-back box, simulated like all
+factory cabinets (`simulated-cabinets.md`), IR and speaker load from the same simulation.
+
+- **Box:** outer 16 W x 15.25 H x 8.25 D in (406 x 387 x 210 mm), a seller's tape
+  measurement of a Sidekick Reverb 25. Shell, baffle, back panels, chassis and speaker position
+  are estimates (`research/speaker-116/params/cabinets.md`, section 11). Gross inner volume about
+  25 l; with the open back it sets no air spring.
+- **Speaker:** the drawing only notes "same as SK20"; the original is a Fender-labelled 10" 8 ohm
+  driver of Japanese manufacture without published data. The simulation uses a Jensen C10R
+  (8 ohm, 25 W), the same driver as the Blackface 1x10.
