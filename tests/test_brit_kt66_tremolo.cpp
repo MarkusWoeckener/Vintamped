@@ -5,9 +5,13 @@
 using namespace dsp::circuits::preamps;
 constexpr double pi=3.141592653589793;
 int main(){int bad=0;double slow=0,fast=0;
+ // Valve voltage chart of the drawing, V2: plate 140 V, cathode 1.2 V.
+ {BritKT66Tremolo lfo;lfo.prepare(48000);const double p=lfo.restPlate(),k=lfo.restCathode();
+  const bool pass=std::abs(p-140)<140*.05&&std::abs(k-1.2)<1.2*.1;if(!pass)++bad;
+  std::cout<<"V2 rest plate="<<p<<" cathode="<<k<<" pass="<<pass<<'\n';}
  for(float speed:{0.f,.5f,1.f}){
   BritKT66Tremolo lfo;lfo.setSpeed(speed);lfo.prepare(48000);int crossings=0;double last=lfo.plate(),lo=1000,hi=-1000;
-  for(int i=0;i<480000;++i){lfo.process();double v=lfo.plate();if(v>100&&last<=100)++crossings;last=v;lo=std::min(lo,v);hi=std::max(hi,v);}
+  for(int i=0;i<480000;++i){lfo.process();double v=lfo.plate();if(v>lfo.restPlate()&&last<=lfo.restPlate())++crossings;last=v;lo=std::min(lo,v);hi=std::max(hi,v);}
   double hz=crossings/10.;bool pass=hz>2&&hz<12&&hi-lo>40&&lfo.failures()==0;if(!pass)++bad;if(speed==0)slow=hz;if(speed==1)fast=hz;
   std::cout<<"self-start speed="<<speed<<" hz="<<hz<<" span="<<hi-lo<<" pass="<<pass<<'\n';
  }if(fast<slow*1.4)++bad;

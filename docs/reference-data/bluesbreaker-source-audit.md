@@ -3,27 +3,37 @@
 ## Circuit source
 
 Marshall **BASIC SCHEMATIC FOR MARSHALL TREM AMPS TYPES 1961, 1962, 1987/T**:
-https://www.drtube.com/schematics/marshall/jtm45tr.gif (mirror with the same drawing:
-https://el34world.com/charts/Schematics/files/Marshall/Marshall_jtm45tr.gif). Later
-drawings (1970 Unicord 1987T, 1988 reissue) are different revisions and are not used.
+https://www.drtube.com/schematics/marshall/jtm45tr.gif (mirror with the same file:
+https://el34world.com/charts/Schematics/files/Marshall/Marshall_jtm45tr.gif; size and SHA-256 in
+[third-party-sources.md](third-party-sources.md)). It is the reference for every value.
+
+Some labels of the scan are damaged. They are read with two independent aids:
+
+- The valve voltage chart on the same sheet: V2 plate 140 V, cathode 1.2 V.
+- The Unicord drawing **70-21-11, "Marshall 1987T", July 1970** (attachment "Marshall 1987T
+  Schematic.pdf" at https://el34world.com/Forum/index.php?topic=32583.0). It shows the same
+  tremolo circuit in clear print. It is a later revision with other values elsewhere (plate
+  resistor 100k, driver 68k, mixers 470k), so it only decides between readings that the damaged
+  label allows and never replaces a readable value.
 
 Tremolo values in the model (`preamps/BritKT66Tremolo.h`):
 
 | Position / connection | Value | Reading |
 |---|---:|---|
 | V2 plate to transistor base, series resistor | 680k | readable |
-| V2 plate supply / parallel shunt | 330k / 150k | readable |
+| V2 plate supply | 220k | first digits blurred; 220k gives 141 V / 1.13 V at V2 (chart 140 V / 1.2 V), 330k would give 106 V / 0.83 V |
+| V2 plate shunt | 150k | readable |
 | V2 cathode | 2.7k parallel 50 uF | readable |
 | Phase capacitors | 22 nF / 10 nF / 10 nF | readable |
-| Speed pot | 1M rheostat | readable |
-| Speed minimum series resistor | 220k | print damaged, nominal reading |
+| Speed pot | 2M rheostat | digit damaged, foot of a 2 visible; 2M in the 1970 drawing |
+| Speed minimum series resistor | 100k | "00K" visible, first digit lost; 100k in the 1970 drawing |
 | RC middle return / grid leak | 1M to cathode / 1M to ground | readable |
 | Base coupling capacitor | 100 nF | readable |
-| Base-ground resistor | 33k | first digit damaged, nominal reading |
-| Normal-volume tap capacitor | 100 nF | label damaged, nominal reading |
+| Base-ground resistor | 4.3k | "3K" readable, first digit blurred, gap of a decimal point as in "2.7K"; 4.3k in the 1970 drawing |
+| Normal-volume tap capacitor | 100 nF | ".1" merged with the symbol; 0.1 uF in the 1970 drawing |
 | Tap resistor / Intensity / ground return | 10k / 50k / 33k | readable |
 | Bright volume capacitor | 100 pF | readable |
-| Bright mixer capacitor | 500 pF | ink over the label, nominal reading |
+| Bright mixer capacitor | 500 pF | "5..pF" under ink; 500 pF in the 1970 drawing |
 | Transistor | 2G374 PNP | nominal germanium curve |
 
 ## Open-back 2x12 cabinet (`OpenBackAlnico2x12`)

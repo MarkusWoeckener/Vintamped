@@ -5,8 +5,7 @@
 #include <cmath>
 
 namespace dsp::circuits::preamps {
-// Same pinned OEM drawing; 680k driver resistor corrected in 0.9.13.
-// Remaining scan qualifications: docs/reference-data/bluesbreaker-source-audit.md.
+// Readings of the damaged labels: docs/reference-data/bluesbreaker-source-audit.md.
 // V2 phase-shift oscillator from the pinned Marshall 1961/1962/1987T sheet.
 // P,K,RC1,RC2,G,driver,base; all capacitors keep their physical nodes.
 // The subaudio network runs at <=4kHz; its transistor drive is interpolated.
@@ -21,7 +20,7 @@ public:
     }
     void reset() noexcept {
         hist_.fill(0);v_={140,1.2,0,0,0,140,0};build(true);solve(true);
-        auto dc=v_;build(false);
+        auto dc=v_;restPlate_=v_[0];restCathode_=v_[1];build(false);
         for(int c=0;c<5;++c)hist_[c]=-gc_[c]*(dc[ca_[c]]-(cb_[c]<0?0:dc[cb_[c]]));
         hist_[0]+=1e-7; // deterministic initial charge, equivalent to switch-on disturbance
         for(int i=0;i<int(rate_*5);++i)tick();
@@ -32,6 +31,9 @@ public:
         const double result=previous_+(next_-previous_)*double(position_)/steps_;
         position_=(position_+1)%steps_;return result;
     }
+    // DC operating point without oscillation (drawing: 140 V plate, 1.2 V cathode).
+    double restPlate() const noexcept{return restPlate_;}
+    double restCathode() const noexcept{return restCathode_;}
     double plate() const noexcept{return v_[0];}
     double base() const noexcept{return v_[6];}
     unsigned failures()const noexcept{return failures_;}
@@ -42,9 +44,9 @@ private:
     void build(bool dc) noexcept {
         for(auto& row:g_)row.fill(0);
         auto branch=[&](int a,int b,double g){g_[a][a]+=g;if(b>=0){g_[b][b]+=g;g_[a][b]-=g;g_[b][a]-=g;}};
-        branch(0,-1,1./330000);branch(0,-1,1./150000);branch(1,-1,1./2700);
-        branch(2,-1,1./(220000+1000000*(1-speed_)));branch(3,1,1e-6);branch(4,-1,1e-6);
-        branch(0,5,1./680000);branch(6,-1,1./33000);
+        branch(0,-1,1./220000);branch(0,-1,1./150000);branch(1,-1,1./2700);
+        branch(2,-1,1./(100000+2000000*(1-speed_)));branch(3,1,1e-6);branch(4,-1,1e-6);
+        branch(0,5,1./680000);branch(6,-1,1./4300);
         for(int c=0;c<5;++c){gc_[c]=dc?0:2*rate_*caps_[c];branch(ca_[c],cb_[c],gc_[c]);}
     }
     void tick() noexcept {
@@ -53,7 +55,7 @@ private:
     }
     double drive()const noexcept {return v_[6];}
     void solve(bool dc) noexcept {
-        double rhs[N]{};rhs[0]=440./330000;
+        double rhs[N]{};rhs[0]=440./220000;
         if(!dc)for(int c=0;c<5;++c){rhs[ca_[c]]-=hist_[c];if(cb_[c]>=0)rhs[cb_[c]]+=hist_[c];}
         double residual=0;
         for(int iter=0;iter<(dc?64:20);++iter){
@@ -81,7 +83,7 @@ private:
         if(residual>1e-6)++failures_;
     }
     wdf::Triode2DLUT lut_;
-    double audioRate_=192000,rate_=4000,previous_=0,next_=0;
+    double audioRate_=192000,rate_=4000,previous_=0,next_=0,restPlate_=0,restCathode_=0;
     int steps_=48,position_=0;float speed_=.5f;unsigned failures_=0;
     std::array<double,N> v_{};std::array<std::array<double,N>,N> g_{};
     std::array<double,5>gc_{},hist_{};
