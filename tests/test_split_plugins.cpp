@@ -72,6 +72,11 @@ std::vector<float> guitarSignal(double sr, double seconds, double pluckEvery = 0
     return x;
 }
 
+/// On the heap: several instances together overflow the stack.
+std::unique_ptr<VintampedAudioProcessor> makePlugin(Edition edition) {
+    return std::make_unique<VintampedAudioProcessor>(edition);
+}
+
 /// Runs one block through a processor (both channels = the guitar), returns the left output.
 void runBlock(VintampedAudioProcessor& p, const float* in, float* out, int n, juce::AudioBuffer<float>& buf) {
     juce::MidiBuffer midi;
@@ -88,7 +93,10 @@ void runBlock(VintampedAudioProcessor& p, const float* in, float* out, int n, ju
 void testAmpPluginBitIdentical() {
     for (double sr : {48000.0, 96000.0}) {
         constexpr int kBlock = 128;
-        VintampedAudioProcessor full(Edition::Full), amp(Edition::Amp);
+        const auto fullOwner = makePlugin(Edition::Full);
+        auto& full = *fullOwner;
+        const auto ampOwner = makePlugin(Edition::Amp);
+        auto& amp = *ampOwner;
         prepare(full, sr, kBlock);
         prepare(amp, sr, kBlock);
         setParam(full, "pedal_type", 0.0f);
@@ -134,7 +142,8 @@ void testPedalPluginPassThrough() {
     for (double sr : {48000.0, 96000.0}) {
         for (bool oversampling : {true, false}) {
             constexpr int kBlock = 100; // not a multiple of the 16-sample control raster
-            VintampedAudioProcessor pedals(Edition::Pedals);
+            const auto pedalsOwner = makePlugin(Edition::Pedals);
+            auto& pedals = *pedalsOwner;
             setParam(pedals, "oversampling_enabled", oversampling ? 1.0f : 0.0f);
             prepare(pedals, sr, kBlock);
             const int latency = pedals.getLatencySamples();
@@ -217,7 +226,14 @@ void testPedalIntoAmpMatchesFull() {
     std::string worstPair;
     std::printf("    amp pedal  dLevel[dB]  maxBand[dB]  null[dB]   rt: dLevel  maxBand\n");
     for (int rig = 0; rig < plugin_amp::kNumAmps; ++rig) {
-        VintampedAudioProcessor full(Edition::Full), pedals(Edition::Pedals), amp(Edition::Amp), fullRt(Edition::Full);
+        const auto fullOwner = makePlugin(Edition::Full);
+        auto& full = *fullOwner;
+        const auto pedalsOwner = makePlugin(Edition::Pedals);
+        auto& pedals = *pedalsOwner;
+        const auto ampOwner = makePlugin(Edition::Amp);
+        auto& amp = *ampOwner;
+        const auto fullRtOwner = makePlugin(Edition::Full);
+        auto& fullRt = *fullRtOwner;
         for (auto* p : {&full, &pedals, &amp, &fullRt}) prepare(*p, sr, kBlock);
         for (auto* p : {&full, &amp, &fullRt}) setParam(*p, "rig_preset", static_cast<float>(rig));
         for (int pedal = 1; pedal <= static_cast<int>(dsp::circuits::PedalType::SustainFuzz); ++pedal) {
@@ -308,7 +324,12 @@ void testCalibration() {
 // 5. Identity, parameters and state
 // ---------------------------------------------------------------------------------
 void testIdentityAndState() {
-    VintampedAudioProcessor full(Edition::Full), pedals(Edition::Pedals), amp(Edition::Amp);
+    const auto fullOwner = makePlugin(Edition::Full);
+    auto& full = *fullOwner;
+    const auto pedalsOwner = makePlugin(Edition::Pedals);
+    auto& pedals = *pedalsOwner;
+    const auto ampOwner = makePlugin(Edition::Amp);
+    auto& amp = *ampOwner;
     report("Plugin names distinct", full.getName() == "Vintamped" && pedals.getName() == "Vintamped Pedals" && amp.getName() == "Vintamped Amp");
 
     // Parameter subsets: same IDs, ranges and defaults as the full plugin; together complete.
@@ -357,7 +378,8 @@ void testIdentityAndState() {
     setParam(pedals, "pedal_drive", 0.21f);
     juce::MemoryBlock pedalState;
     pedals.getStateInformation(pedalState);
-    VintampedAudioProcessor pedals2(Edition::Pedals);
+    const auto pedals2Owner = makePlugin(Edition::Pedals);
+    auto& pedals2 = *pedals2Owner;
     pedals2.setStateInformation(pedalState.getData(), static_cast<int>(pedalState.getSize()));
     float remembered = -1.0f;
     const bool rememberedOk = pedals2.getModelMemory().rememberedPedalValue(2, "pedal_drive", remembered);
@@ -372,7 +394,8 @@ void testIdentityAndState() {
     setParam(amp, "gain", 0.12f);
     juce::MemoryBlock ampState;
     amp.getStateInformation(ampState);
-    VintampedAudioProcessor amp2(Edition::Amp);
+    const auto amp2Owner = makePlugin(Edition::Amp);
+    auto& amp2 = *amp2Owner;
     amp2.setStateInformation(ampState.getData(), static_cast<int>(ampState.getSize()));
     const bool ampRemembered = amp2.getModelMemory().rememberedAmpValue(1, "gain", remembered);
     report("Amp plugin restores its state and per-amp memory",
@@ -381,7 +404,8 @@ void testIdentityAndState() {
            ampRemembered && std::abs(remembered - 0.66f) < 1e-4f);
 
     // The full plugin still loads its own state (old projects keep working).
-    VintampedAudioProcessor full2(Edition::Full);
+    const auto full2Owner = makePlugin(Edition::Full);
+    auto& full2 = *full2Owner;
     full2.setStateInformation(fullState.getData(), static_cast<int>(fullState.getSize()));
     report("Full plugin still restores its own state",
            full2.getAPVTS().getRawParameterValue("rig_preset")->load() == 4.0f &&

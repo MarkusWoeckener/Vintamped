@@ -148,8 +148,8 @@ No amp exceeds the deadline at its factory settings. The most expensive pedal ch
 the deadline). With amp and pedal at full drive the Tweed '59 4x10 and the Blackface '65 Reverb
 reach a p99 of about 61 % of the deadline at 48 kHz and 64 % at 96 kHz. The Blackface '65 2x12
 needs more at full drive: with a distortion or fuzz pedal and all tone controls up, single
-blocks can exceed the deadline at 48 kHz/128 samples, and at 96 kHz single blocks also do on
-abrupt gain or preset changes; a buffer of 256 samples leaves headroom there. `tools/ci/cpu-baseline-windows.json` is the
+blocks can exceed the deadline at 48 kHz/128 samples; a buffer of 256 samples leaves headroom
+there. `tools/ci/cpu-baseline-windows.json` is the
 regression baseline of the CI runner, not a reference for these numbers.
 
 Oversampling latency: 3.44 samples at 4x (44.1/48 kHz), 2.29 samples at 2x (88.2/96 kHz). The
