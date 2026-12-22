@@ -258,16 +258,18 @@ original with a Jensen C10R (the original speaker is not documented), 8 ohm. Sou
 ## Brit Blues OD (after the BB-1 schematic)
 
 Two linked gain stages with a dual-stage drive pot, diodes, tone and load network. Topology
-after the EMS kit schematic (matching the 1992 production version): input 10n/1M, stage-2 input
+after the General Guitar Gadgets drawing of the original black unit: input 10n/1M, stage-2 input
 2x 220n + 2x 4k7, 47 pF feedback. Version switch on the pedal: production (4k7/3k3, 47 pF) or
-first run (27k/33k, 10 pF). Op-amp as an ideal amplifier with limited swing.
+first run (27k/33k, 10 pF). Op-amp as an ideal amplifier with limited swing. Reference drawing
+and part table: [pedal-references.md](pedal-references.md).
 
 ## Green OD 9 (after the TS9 schematic)
 
 Clipping stage with the 1N4148 pair in the feedback, tone and output network, ideal buffers,
 simplified op-amp. Drive 500k A and level 100k A with audio taper (10 % at mid position). The
 CLEAN MOD switch (agreed exception to the original-controls rule) changes the 51 k in series
-with the drive pot to 4.7 k.
+with the drive pot to 4.7 k. Reference drawing and part table:
+[pedal-references.md](pedal-references.md).
 
 ## Yellow Asym OD (after the SD-1 schematic)
 
@@ -287,6 +289,8 @@ impedance. A switch on the pedal selects the factory version:
   PNP one and is solved that way. BC108C after the Central Semiconductor BC107-109 data sheet:
   hFE 500, VBE 0.62 V at 2 mA, reverse beta 5, leakage neglected. Operating point (NPN, above
   ground): Q1 base 0.56 V, Q1 collector 1.20 V, Q2 collector 3.81 V.
+
+Reference drawings and part table: [pedal-references.md](pedal-references.md).
 
 ## Treble Booster (after the Rangemaster schematic)
 
