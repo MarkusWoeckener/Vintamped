@@ -64,6 +64,12 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `brit-fuzz-mk2/mkIIschematic.gif` | https://fuzzcentral.ssguitar.com/mkII/mkIIschematic.gif (netlist of the Brit Fuzz MkII) | 6569 | `bebe0ab7753a9040dadb0da208285b6147e58e1e260d48cd8ec79c438b46839f` |
 | `sustain-fuzz/big-muff-pi-v3-circuit-stages.png` | https://electrosmash.com/posts/big-muff-pi-analysis/images/big-muff-pi-v3-circuit-stages.png (netlist of the Sustain Fuzz '77) | 234373 | `8b01ada743fada0e1e585433b63ab8430c802081fd5458d64682a7833baab053` |
 | `sustain-fuzz/KR_1973_V2_Big_Muff_FS36999_schem.jpg` | https://www.bigmuffpage.com/images/schematics/KR_1973_V2_Big_Muff_FS36999_schem.jpg (values of the Sustain Fuzz '73) | 104727 | `b0c01980a80ddd506f0da28222a5566d3c5010a9fdf697aea03ca926468cbea9` |
+| `brit-blues-od/ggg_mbb_orig_sc.pdf` | https://generalguitargadgets.com/pdf/ggg_mbb_orig_sc.pdf (reference drawing of the Brit Blues OD) | 240461 | `6c1a1c02abc9061bf24228f45bc52c31926123af92cb6fd5621c5e9bc6238109` |
+| `brit-blues-od/EMS_kit_Marshall_Blues_Breaker.pdf` | https://www.mikrocontroller.net/attachment/267490/EMS_kit_Marshall_Blues_Breaker.pdf (cross-check, first-run values) | 2704209 | `ee2f95066a7e118167c72a61a2cdb1d5d10e4082c2a668b98f129771fae62c9d` |
+| `green-od9/09_336_02_Ibanez_Tube_Screamer_TS9_Schematic.png` | https://kanengomibako.github.io/pages/img/09_336_02_Ibanez_Tube_Screamer_TS9_Schematic.png (reference drawing of the Green OD 9) | 268212 | `9d4e207aa57453096fd4116c82d765507d86e02bf39dcc4a5c5d2f57b155b456` |
+| `green-od9/ggg_its8_sc.pdf` | https://generalguitargadgets.com/pdf/ggg_its8_sc.pdf (cross-check, TS808 replica) | 85776 | `db30f4e3473782acdfead628243f1de33e3d67946805462d482ab4d9c96d6636` |
+| `round-fuzz/fuzzfacepnpschematic.gif` | https://fuzzcentral.ssguitar.com/fuzzface/fuzzfacepnpschematic.gif (reference drawing of the Round Fuzz GE) | 5130 | `d50bb72791cd949f71e317170f9179671320368310a2a15df6769cb23d78f6ef` |
+| `round-fuzz/fuzzfacenpnschematic.gif` | https://fuzzcentral.ssguitar.com/fuzzface/fuzzfacenpnschematic.gif (reference drawing of the Round Fuzz SI) | 5358 | `57e73e15c047075eef0570e254b507f47b7a62bc5237efd1a0b278992c9de660` |
 
 The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
 `tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the
