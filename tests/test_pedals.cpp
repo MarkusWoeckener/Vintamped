@@ -517,7 +517,7 @@ void testGreenOD9() {
 
     const auto harm = analyzeHarmonics(output, freq, sampleRate, 10);
 
-    // Authentic TS9 maximum output ceiling with passive 100k log pot: peak ~ 0.38V .. 0.50V
+    // Authentic TS9 maximum output ceiling with passive 100k linear pot: peak ~ 0.38V .. 0.50V
     const bool passClipping = (harm.posPeak >= 0.38f && harm.posPeak <= 0.50f) &&
                               (std::abs(harm.negPeak) >= 0.38f && std::abs(harm.negPeak) <= 0.50f);
     const bool passSymmetry = (harm.asymmetry >= 0.94 && harm.asymmetry <= 1.06);
@@ -529,7 +529,7 @@ void testGreenOD9() {
     reportResult("TS9 Symmetrical 1N4148 Diode-Pair ~0.43V Authentic Output Ceiling",
                  passClipping && passSymmetry, msgClip.str());
 
-    // Level = 0.5 verification (A taper: ~10 % of the full-level output)
+    // Level = 0.5 verification (100k B behind 1k, loaded by 510k: 47.7 % of the full-level output)
     greenOD9.setLevel(0.5f);
     for (int n = 0; n < numSamples; ++n) {
         const double t = static_cast<double>(n) / sampleRate;
@@ -537,11 +537,10 @@ void testGreenOD9() {
         output[n] = greenOD9.processSample(vin);
     }
     const auto harmUnity = analyzeHarmonics(output, freq, sampleRate, 10);
-    // 100k A level pot at 12 o'clock passes ~10 % of the track (issue #60): about a tenth
-    // of the full-level ceiling measured above.
+    // Wiper at half the track: 50k || 510k below 1k + 50k, against 100k || 510k below 1k.
     const double unityRatio = static_cast<double>(harmUnity.posPeak) / std::max(static_cast<double>(harm.posPeak), 1.0e-6);
-    const bool passUnity = (unityRatio >= 0.085 && unityRatio <= 0.12);
-    reportResult("TS9 Level 12 O'Clock = ~10 % of Full Level (A Taper)", passUnity,
+    const bool passUnity = (unityRatio >= 0.465 && unityRatio <= 0.490);
+    reportResult("TS9 Level 12 O'Clock = ~48 % of Full Level (Linear Pot)", passUnity,
                  "Peak+ = " + std::to_string(harmUnity.posPeak) + " V, ratio = " + std::to_string(unityRatio));
 
     // 2. 720 Hz Mid-Hump Frequency Analysis
@@ -679,9 +678,8 @@ void testGreenOD9() {
             constexpr double Rbias = 10000.0;
             constexpr double kin = 1.0 + R5 / Rbias; // 1.10
 
-            const double delta = static_cast<double>(tone) - 0.5;
-            const double sign = (delta >= 0.0) ? 1.0 : -1.0;
-            const double w_t = std::clamp(0.5 + 0.5 * sign * std::pow(std::abs(2.0 * delta), 1.6), 0.0001, 0.9999);
+            // 20k W: 5 % of the track at a quarter of the travel, mirrored about the centre.
+            const double w_t = std::clamp(dsp::circuits::pedals::taper::w(static_cast<double>(tone)), 0.0001, 0.9999);
 
             const double p1 = w_t * P_tone;
             const double p2 = (1.0 - w_t) * P_tone;
@@ -695,7 +693,7 @@ void testGreenOD9() {
             const C h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
 
             const double l = static_cast<double>(level);
-            const double w_l = std::clamp(dsp::circuits::pedals::taper::audio(l), 1.0e-4, 0.9999);
+            const double w_l = std::clamp(l, 1.0e-4, 0.9999); // 100k B
             const C z_l = 1.0 / (s * 100.0e-9) + 510000.0;
             const C low_l = (w_l * 100000.0 * z_l) / (w_l * 100000.0 + z_l);
             const C h_level = (low_l / (1.0 / (s * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l)) * (510000.0 / z_l);
@@ -898,7 +896,7 @@ void testGreenOD9() {
                     const C h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
 
                     constexpr double l = 1.0;
-                    const double w_l = std::clamp(dsp::circuits::pedals::taper::audio(l), 1.0e-4, 0.9999);
+                    const double w_l = std::clamp(l, 1.0e-4, 0.9999); // 100k B
                     const C z_l = 1.0 / (s * 100.0e-9) + 510000.0;
                     const C low_l = (w_l * 100000.0 * z_l) / (w_l * 100000.0 + z_l);
                     const C h_level = (low_l / (1.0 / (s * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l)) * (510000.0 / z_l);
@@ -963,7 +961,7 @@ void testGreenOD9() {
         const std::complex<double> h_tone = (B1 * s + B0) / (A2 * s * s + A1 * s + A0);
 
         constexpr double l = 1.0;
-        const double w_l = std::clamp(dsp::circuits::pedals::taper::audio(l), 1.0e-4, 0.9999);
+        const double w_l = std::clamp(l, 1.0e-4, 0.9999); // 100k B
         const std::complex<double> z_l = 1.0 / (s * 100.0e-9) + 510000.0;
         const std::complex<double> low_l = (w_l * 100000.0 * z_l) / (w_l * 100000.0 + z_l);
         const std::complex<double> h_level = (low_l / (1.0 / (s * 1.0e-6) + 1000.0 + (1.0 - w_l) * 100000.0 + low_l)) * (510000.0 / z_l);

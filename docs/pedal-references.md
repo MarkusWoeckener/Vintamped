@@ -74,11 +74,11 @@ the same board pattern, different only in the op-amp type and the two output res
 | IC1 | NJM4558D | ideal amplifier, clipping stage limited to +/-3.0 V |
 | R7, C5 | 1k, 0.22 uF | same |
 | R9 | 10k to the bias | same |
-| VR2 TONE | 20k W, between pins 5 and 6 of IC1B | 20k; travel law w = 0.5 +/- 0.5 (2 \|x - 0.5\|)^1.6 |
+| VR2 TONE | 20k W, between pins 5 and 6 of IC1B | same, 5 % of the track at a quarter of the travel, mirrored about the centre |
 | C6, R8 | 0.22 uF, 220 ohm from the wiper to ground | same |
 | R10 | 1k | same |
 | C7, R11 | 1 uF, 1k | same |
-| VR3 LEVEL | 100k B | 100k; audio travel law, 10 % of the track at mid position |
+| VR3 LEVEL | 100k B | same, linear |
 | Q2, R17 | bypass FET (on), 510k to the bias | ideal closed switch, no load |
 | C8, R12 | 100 nF, 510k to the bias | same |
 | Q3, R13 | emitter follower, 10k | ideal buffer |
@@ -90,11 +90,12 @@ Input capacitor: 22 nF in this trace and in the General Guitar Gadgets drawing, 
 the ElectroSmash parts list. 27 nF, as one other trace shows, would move the input high-pass
 from 14 Hz to 11.5 Hz.
 
-LEVEL law: the published drawings differ. The trace and the ElectroSmash parts list
-(https://electrosmash.com/posts/tube-screamer-analysis/) have a linear pot, Keen and General
-Guitar Gadgets (https://generalguitargadgets.com/pdf/ggg_its8_sc.pdf) an audio pot; the model
-uses the audio law. The law decides only where on the travel a level lies, not which levels
-can be reached.
+Pot laws: LEVEL follows the trace, as does the ElectroSmash parts list
+(https://electrosmash.com/posts/tube-screamer-analysis/); Keen and General Guitar Gadgets
+(https://generalguitargadgets.com/pdf/ggg_its8_sc.pdf) have an audio pot. The W law of TONE is
+the S curve also used by the Yellow Asym OD (`PotTaper.h`), steep around the centre;
+ElectroSmash shows a curve for the TS808's G pot that is flat there. The laws decide only
+where on the travel a setting lies, not which settings can be reached.
 
 ## Round Fuzz (after the Fuzz Face schematic)
 
