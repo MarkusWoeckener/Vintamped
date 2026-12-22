@@ -30,7 +30,8 @@ namespace dsp::circuits {
  * (BRIGHT, VOLUME, TREBLE, MIDDLE, BASS) and Vibrato (BRIGHT, VOLUME, TREBLE, MIDDLE, BASS,
  * REVERB, SPEED, INTENSITY), the four input jacks and the REVERB and VIBRATO pedals.
  *
- * Main network (41 nodes, linear part inverted once per control change, 19 ports):
+ * Main network (41 nodes, 19 ports; the part without the pots is inverted once per step size,
+ * a control change then inverts only the 12 nodes of the pots):
  *
  *  per channel (n = Normal V1, v = Vibrato V2):
  *    jack --34k (68k || 68k; Input 2: V/2 behind 34k)-- G1 (V1A/V2A grid)
@@ -117,7 +118,7 @@ public:
         supply_.prepare(baseRate_);
         trem_.prepare(baseRate_);
         reverb_.prepare(baseRate_);
-        invalidateNets();
+        invalidateRest();
         reset();
     }
 
@@ -201,7 +202,7 @@ public:
             const double vg[4] = {y[0], y[0], y[0], y[0]}, vp[4] = {y[1], y[1], y[1], y[1]};
             double ia[4], gm[4], gp[4];
             tube_->eval4(vg, vp, ia, gm, gp);
-            if (gm[0] != idleGm_[k] || gp[0] != idleGp_[k]) { idleGm_[k] = gm[0]; idleGp_[k] = gp[0]; invalidateNets(); }
+            if (gm[0] != idleGm_[k] || gp[0] != idleGp_[k]) { idleGm_[k] = gm[0]; idleGp_[k] = gp[0]; invalidateRest(); }
         }
         idleHold_ = 0;
     }
@@ -296,6 +297,10 @@ private:
     static constexpr bool kAnodeControl[Q] = {false, true, false, true, false, true, false, true, false, true,
                                               false, true, false, true, false, true, false, false, false, false};
     static constexpr int NP = (N + 3) / 4 * 4;
+    /// Nodes the pots and BRIGHT switches connect to; all other elements of the network are fixed.
+    static constexpr int NV = 12, NF = N - NV;
+    static constexpr int kPotNode[NV] = {TTn, TWn, BTn, MDn, VWn, TTv, TWv, BTv, MDv, VWv, RT, RW};
+    static constexpr int kBrightCap[2] = {4, 9};   // their capacitors
     // Step control. Level l solves with base rate 2^l. A step is repeated with a smaller one when the
     // solution differs from the parabola through the last three states by more than these voltages.
     // Levels above kMaxLevel are used only where the Newton solve does not converge.
@@ -322,10 +327,16 @@ private:
         alignas(32) double rfb[NP] = {};
         alignas(32) double Kc[P][Q] = {};     // [port][control]
         alignas(32) double kfb[Q] = {};
+        // The network without its pots, eliminated down to the pot nodes: inverse R = rest + to S^-1 from,
+        // with S = core + the pot conductances.
+        alignas(32) double rest[N][NP] = {};  // [source node][node]
+        alignas(32) double to[NV][NP] = {};   // [pot node][node]
+        alignas(32) double from[N][NV] = {};  // [source node][pot node]
+        double core[NV][NV] = {};
         ChordNewtonMatrix<P, float> matrix;
         ChordNewtonMatrix<PI, float> idleMatrix;
         double fs = 0.0, a0 = 1.5;
-        bool valid = false;
+        bool valid = false, restValid = false;
     };
     /// One solved time: capacitor voltages, flux, primary voltage, speaker current, currents of
     /// the voice-coil sections, speaker voltage, port currents, controls.
@@ -381,10 +392,31 @@ private:
         b[U1] += kBias / 220.0e3; b[U2] += kBias / 220.0e3;
     }
 
+    /// After a control change.
     void invalidateNets() noexcept { for (Net& net : nets_) net.valid = false; }
+    /// After a change of the step rate, of the idle channel or of its slopes.
+    void invalidateRest() noexcept { for (Net& net : nets_) net.valid = net.restValid = false; }
 
-    /// fs = steps per second, 0 for the DC network; a0 = leading coefficient of the BDF formula.
-    void build(Net& net, double fs, double a0) noexcept {
+    /// Inverse of the left half of a in its right half (Gauss-Jordan, partial pivot).
+    template <int M>
+    static void invert(double (&a)[M][2 * M]) noexcept {
+        for (int c = 0; c < M; ++c) {
+            int p = c;
+            for (int r = c + 1; r < M; ++r) if (std::abs(a[r][c]) > std::abs(a[p][c])) p = r;
+            if (p != c) for (int k = 0; k < 2 * M; ++k) std::swap(a[c][k], a[p][k]);
+            const double inv = 1.0 / a[c][c];
+            for (int k = 0; k < 2 * M; ++k) a[c][k] *= inv;
+            for (int r = 0; r < M; ++r) if (r != c && a[r][c] != 0.0) {
+                const double f = a[r][c];
+                for (int k = 0; k < 2 * M; ++k) a[r][k] -= f * a[c][k];
+            }
+        }
+    }
+
+    static constexpr double kCapGround = 1.0e-12;   // S: a capacitor in the DC network
+
+    /// Everything but the pots and the BRIGHT capacitors, eliminated down to the pot nodes.
+    void buildRest(Net& net, double fs, double a0) noexcept {
         const bool dc = fs == 0.0;
         const int idle = dc ? -1 : idle_;
         for (auto& row : G_) row.fill(0.0);
@@ -393,27 +425,13 @@ private:
             if (bn >= 0) G_[bn][bn] += g;
             if (a >= 0 && bn >= 0) { G_[a][bn] -= g; G_[bn][a] -= g; }
         };
-        auto clampPot = [](double x) { return std::clamp(x, 1.0e-4, 1.0 - 1.0e-4); };
-        const int chG[2] = {G1n, G1v}, chK[2] = {K1n, K1v}, chP[2] = {P1n, P1v}, chTT[2] = {TTn, TTv},
-                  chTW[2] = {TWn, TWv}, chBT[2] = {BTn, BTv}, chA[2] = {An, Av}, chMD[2] = {MDn, MDv},
-                  chVW[2] = {VWn, VWv};
+        const int chG[2] = {G1n, G1v}, chK[2] = {K1n, K1v}, chP[2] = {P1n, P1v}, chA[2] = {An, Av};
         for (int c = 0; c < 2; ++c) {
-            const double t = clampPot(pedals::taper::audio(treble_[c]));
-            const double bs = clampPot(pedals::taper::audio(bass_[c]));
-            const double md = clampPot(pedals::taper::audio(middle_[c]));
-            const double vol = clampPot(pedals::taper::audio(volume_[c]));
             stamp(chG[c], -1, 1.0 / kRin);
             stamp(chK[c], -1, 1.0 / 1500.0);
             stamp(chP[c], -1, 1.0 / kRa);                       // to D (Norton)
-            stamp(chTT[c], chTW[c], 1.0 / ((1.0 - t) * 250.0e3));
-            stamp(chTW[c], chBT[c], 1.0 / (t * 250.0e3));
             stamp(chP[c], chA[c], 1.0 / 100.0e3);
-            stamp(chBT[c], chMD[c], 1.0 / (bs * 250.0e3));
-            stamp(chMD[c], -1, 1.0 / (md * 10.0e3));
-            stamp(chTW[c], chVW[c], 1.0 / ((1.0 - vol) * 1.0e6));
-            stamp(chVW[c], -1, 1.0 / (vol * 1.0e6));
         }
-        const double rv = clampPot(reverbPot_);
         stamp(KA, -1, 1.0 / 820.0);
         stamp(PBn, -1, 1.0 / kRa);
         stamp(N1, Y, 1.0 / 220.0e3);
@@ -423,8 +441,6 @@ private:
         stamp(G4, -1, 1.0 / 220.0e3);
         stamp(KE, -1, 1.0 / 820.0);
         stamp(P4A, -1, 1.0 / kRa);
-        stamp(RT, RW, 1.0 / ((1.0 - rv) * 100.0e3));
-        stamp(RW, -1, 1.0 / (rv * 100.0e3));
         stamp(RW, G4, 1.0 / 470.0e3);
         stamp(P4B, -1, 1.0 / kRa);
         stamp(X, Y, 1.0 / 220.0e3);
@@ -438,7 +454,6 @@ private:
         stamp(PA2, -1, 1.0 / 100.0e3);
         stamp(U1, -1, 1.0 / 220.0e3);
         stamp(U2, -1, 1.0 / 220.0e3);
-        const double brN = bright_[0] ? 120.0e-12 : 0.0, brV = bright_[1] ? 120.0e-12 : 0.0;
         const int ca[NC] = {K1n, P1n, An, An, TWn,
                             K1v, P1v, Av, Av, TWv,
                             KA, PBn, PBv, D2, D2, KE, P4A, P4B, Y, GP2, PA1, PA2,
@@ -449,15 +464,16 @@ private:
                             -1, N1, D2, G4, SG, -1, RT, X, GP1, NT, U2, U1,
                             K1n, P1n, K1v, P1v, KA, PBn, KA, PBv, KE, P4B,
                             KP, PA1, KP, PA2};
-        const double C[NC] = {kCk, 250.0e-12, 0.1e-6, 0.047e-6, brN,
-                              kCk, 250.0e-12, 0.1e-6, 0.047e-6, brV,
+        const double C[NC] = {kCk, 250.0e-12, 0.1e-6, 0.047e-6, 0.0,
+                              kCk, 250.0e-12, 0.1e-6, 0.047e-6, 0.0,
                               kCk, 0.047e-6, 0.02e-6, 10.0e-12, 500.0e-12, kCk, 0.003e-6, 0.1e-6, 0.001e-6, 0.1e-6, 0.1e-6, 0.1e-6,
                               1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12, 1.6e-12, 1.7e-12,
                               2.2e-12, 1.5e-12, 2.2e-12, 1.5e-12};
         for (int c = 0; c < NC; ++c) {
             capA_[c] = ca[c]; capB_[c] = cb[c];
+            if (c == kBrightCap[0] || c == kBrightCap[1]) continue;
             capC_[c] = C[c];
-            stamp(ca[c], cb[c], dc ? 1.0e-12 : a0 * C[c] * fs);
+            stamp(ca[c], cb[c], dc ? kCapGround : a0 * C[c] * fs);
         }
         if (idle >= 0)
             for (int k = 0; k < 2; ++k) {
@@ -466,22 +482,88 @@ private:
                 G_[a][g] += gm; G_[a][a] += gp; G_[a][c] -= gm + gp;
                 G_[c][g] -= gm; G_[c][a] -= gp; G_[c][c] += gm + gp;
             }
-        // Inverse (Gauss-Jordan, partial pivot).
-        for (int r = 0; r < N; ++r) for (int c = 0; c < N; ++c) { work_[r][c] = G_[r][c]; work_[r][N + c] = (r == c) ? 1.0 : 0.0; }
-        for (int c = 0; c < N; ++c) {
-            int p = c; for (int r = c + 1; r < N; ++r) if (std::abs(work_[r][c]) > std::abs(work_[p][c])) p = r;
-            if (p != c) for (int k = 0; k < 2 * N; ++k) std::swap(work_[c][k], work_[p][k]);
-            const double inv = 1.0 / work_[c][c];
-            for (int k = 0; k < 2 * N; ++k) work_[c][k] *= inv;
-            for (int r = 0; r < N; ++r) if (r != c && work_[r][c] != 0.0) {
-                const double f = work_[r][c];
-                for (int k = 0; k < 2 * N; ++k) work_[r][k] -= f * work_[c][k];
+
+        // F = fixed nodes, V = pot nodes: rest = G_FF^-1, to = -G_FF^-1 G_FV (1 at the pot node
+        // itself), from = -G_VF G_FF^-1 (likewise), core = G_VV - G_VF G_FF^-1 G_FV.
+        int fixed[NF], count = 0;
+        for (int n = 0; n < N; ++n)
+            if (std::find(kPotNode, kPotNode + NV, n) == kPotNode + NV) fixed[count++] = n;
+        for (int r = 0; r < NF; ++r) for (int c = 0; c < NF; ++c) { work_[r][c] = G_[fixed[r]][fixed[c]]; work_[r][NF + c] = r == c ? 1.0 : 0.0; }
+        invert(work_);
+        for (auto& column : net.rest) for (double& v : column) v = 0.0;
+        for (auto& column : net.to) for (double& v : column) v = 0.0;
+        for (auto& column : net.from) for (double& v : column) v = 0.0;
+        for (int r = 0; r < NF; ++r) for (int c = 0; c < NF; ++c) net.rest[fixed[c]][fixed[r]] = work_[r][NF + c];
+        for (int v = 0; v < NV; ++v) {
+            const int n = kPotNode[v];
+            net.to[v][n] = net.from[n][v] = 1.0;
+            for (int r = 0; r < NF; ++r) {
+                double t = 0.0, f = 0.0;
+                for (int k = 0; k < NF; ++k) { t -= work_[r][NF + k] * G_[fixed[k]][n]; f -= G_[n][fixed[k]] * work_[k][NF + r]; }
+                net.to[v][fixed[r]] = t;
+                net.from[fixed[r]][v] = f;
             }
         }
-        for (int r = 0; r < N; ++r) {
-            for (int c = 0; c < N; ++c) net.R[c][r] = work_[r][N + c];
-            net.rfb[r] = work_[r][N + NT] / kRfb;
+        for (int r = 0; r < NV; ++r)
+            for (int c = 0; c < NV; ++c) {
+                double s = G_[kPotNode[r]][kPotNode[c]];
+                for (int k = 0; k < NF; ++k) s += G_[kPotNode[r]][fixed[k]] * net.to[c][fixed[k]];
+                net.core[r][c] = s;
+            }
+        net.restValid = true;
+    }
+
+    /// fs = steps per second, 0 for the DC network; a0 = leading coefficient of the BDF formula.
+    void build(Net& net, double fs, double a0) noexcept {
+        if (!net.restValid) buildRest(net, fs, a0);
+        const bool dc = fs == 0.0;
+        const int idle = dc ? -1 : idle_;
+        double S[NV][2 * NV] = {};
+        for (int r = 0; r < NV; ++r) { for (int c = 0; c < NV; ++c) S[r][c] = net.core[r][c]; S[r][NV + r] = 1.0; }
+        // a, b: places in kPotNode.
+        auto stamp = [&](int a, int b, double g) {
+            S[a][a] += g;
+            if (b >= 0) { S[b][b] += g; S[a][b] -= g; S[b][a] -= g; }
+        };
+        auto clampPot = [](double x) { return std::clamp(x, 1.0e-4, 1.0 - 1.0e-4); };
+        for (int c = 0; c < 2; ++c) {
+            const double t = clampPot(pedals::taper::audio(treble_[c]));
+            const double bs = clampPot(pedals::taper::audio(bass_[c]));
+            const double md = clampPot(pedals::taper::audio(middle_[c]));
+            const double vol = clampPot(pedals::taper::audio(volume_[c]));
+            const int TT = 5 * c, TW = TT + 1, BT = TT + 2, MD = TT + 3, VW = TT + 4;
+            stamp(TT, TW, 1.0 / ((1.0 - t) * 250.0e3));
+            stamp(TW, BT, 1.0 / (t * 250.0e3));
+            stamp(BT, MD, 1.0 / (bs * 250.0e3));
+            stamp(MD, -1, 1.0 / (md * 10.0e3));
+            stamp(TW, VW, 1.0 / ((1.0 - vol) * 1.0e6));
+            stamp(VW, -1, 1.0 / (vol * 1.0e6));
+            const double bright = bright_[c] ? 120.0e-12 : 0.0;
+            capC_[kBrightCap[c]] = bright;
+            stamp(TW, VW, dc ? kCapGround : a0 * bright * fs);
         }
+        const double rv = clampPot(reverbPot_);
+        stamp(10, 11, 1.0 / ((1.0 - rv) * 100.0e3));
+        stamp(11, -1, 1.0 / (rv * 100.0e3));
+        invert(S);
+
+        alignas(32) double toS[NV][NP] = {};   // to S^-1
+        for (int c = 0; c < NV; ++c)
+            for (int v = 0; v < NV; ++v) {
+                const double s = S[v][NV + c];
+                for (int r = 0; r < NP; ++r) toS[c][r] += net.to[v][r] * s;
+            }
+        for (int c = 0; c < N; ++c) {
+            alignas(32) double column[NP];
+            for (int r = 0; r < NP; ++r) column[r] = net.rest[c][r];
+            for (int v = 0; v < NV; ++v) {
+                const double s = net.from[c][v];
+                if (s == 0.0) continue;
+                for (int r = 0; r < NP; ++r) column[r] += toS[v][r] * s;
+            }
+            for (int r = 0; r < NP; ++r) net.R[c][r] = column[r];
+        }
+        for (int r = 0; r < NP; ++r) net.rfb[r] = net.R[NT][r] / kRfb;
         if (idle < 0) gains<P, Q>(net, net.matrix, idle); else gains<PI, QI>(net, net.idleMatrix, idle);
         net.fs = fs;
         net.a0 = a0;
@@ -495,7 +577,7 @@ private:
         int ctrl[Pn][2];
         for (int p = 0; p < Pn; ++p) {
             const int f = fullIndex(idle, p), a = kPortA[f], b = kPortB[f];
-            for (int r = 0; r < N; ++r) net.Rn[p][r] = (b >= 0 ? work_[r][N + b] : 0.0) - work_[r][N + a];
+            for (int r = 0; r < NP; ++r) net.Rn[p][r] = (b >= 0 ? net.R[b][r] : 0.0) - net.R[a][r];
             for (int k = 0; k < 2; ++k) {
                 ctrl[p][k] = -1;
                 for (int q = 0; q < Qn; ++q) if (fullIndex(idle, q) == kPortCtrl[f][k]) ctrl[p][k] = q;
@@ -522,7 +604,7 @@ private:
     void setIdle(int idle) noexcept {
         if (idle == idle_) return;
         idle_ = idle;
-        invalidateNets();
+        invalidateRest();
     }
     /// The channel without a guitar, -1 while both are in use or its stages are away from idle.
     void chooseIdle() noexcept {
@@ -657,10 +739,10 @@ private:
         for (int q = 0; q < Qn; ++q) c0[q] = nodeV(v0, kCtrlA[full[q]]) - nodeV(v0, kCtrlB[full[q]]) + kfb_[q] * tB;
         c0[8 - o] += vTank;
 
-        constexpr int NV = Pn + 1;    // ports + primary voltage
+        constexpr int NU = Pn + 1;    // ports + primary voltage
         const double size = newtonSize();
         const double tolCurrent = kNewtonCurrent * size, tolPrimary = kNewtonPrimary * size;
-        double x[NV];
+        double x[NU];
         auto& pair = pair_;
         auto& va = pair[0]; auto& vb = pair[1];
         double ga = ia1_, gb = ia2_, sg[2] = {rails_.screen - kScreenResistor * ig21_, rails_.screen - kScreenResistor * ig22_};
@@ -741,7 +823,7 @@ private:
                 const double vaa = x[Pn];
                 double f[Pn], d[Pn][2];
                 portCurrents<Pn>(c, f, d);
-                double F[NV];
+                double F[NU];
                 for (int p = 0; p < Pn; ++p) F[p] = x[p] - f[p];
                 const double lam = hL + vaa / gL;
                 const double x8 = poweramps::OutputTransformerFluxCore::pow8(lam / knee_);
@@ -750,7 +832,7 @@ private:
                 // Side currents are two valves each.
                 F[Pn] = (va.ia - vb.ia) - iM - (gCw * vaa - jCw) - gCore * vaa - (sA * vaa + sB) / n_;
 
-                double dx[NV];
+                double dx[NU];
                 if (!matrix_.solve(F, f, d, active.v,
                                    {va.dIaE * dgA, vb.dIaE * dgB, -0.5 * (va.dIaB + vb.dIaB) - diM - gCw - gCore - sA / n_}, tA, dx))
                     return false;
@@ -1082,7 +1164,7 @@ private:
     double vTank_ = 0.0;
 
     std::array<std::array<double, N>, N> G_{};
-    double work_[N][2 * N] = {};
+    double work_[NF][2 * NF] = {};
     int capA_[NC] = {}, capB_[NC] = {};
     double capC_[NC] = {};
     std::array<double, N> v_{}, vNew_{};

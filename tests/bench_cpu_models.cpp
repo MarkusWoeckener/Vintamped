@@ -26,9 +26,10 @@
 // block time is also divided by a fixed scalar calibration workload measured
 // in the same process, to reduce the effect of runner speed.
 //
-// Usage: bench_cpu_models <out.json> [seconds_per_run] [runs] [rates] [kinds]
+// Usage: bench_cpu_models <out.json> [seconds_per_run] [runs] [rates] [kinds] [amps]
 //   rates: comma-separated sample rates, default "48000,96000"
 //   kinds: comma-separated scenario kinds to run, default "amp,chain,events,hot"
+//   amps:  comma-separated amp ids (e.g. "blackface_2x12"), default all
 
 #include "dsp/circuits/RigEnums.h"
 #include "plugin/PluginProcessor.h"
@@ -337,7 +338,7 @@ std::string jsonEscape(const std::string& s) {
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
-        std::cerr << "usage: bench_cpu_models <out.json> [seconds_per_run] [runs] [rates]\n";
+        std::cerr << "usage: bench_cpu_models <out.json> [seconds_per_run] [runs] [rates] [kinds] [amps]\n";
         return 2;
     }
     const std::string outPath = argv[1];
@@ -359,6 +360,18 @@ int main(int argc, char* argv[]) {
             if (!item.empty()) kinds.push_back(item);
     }
     const auto wanted = [&](const char* kind) { return std::find(kinds.begin(), kinds.end(), kind) != kinds.end(); };
+    std::vector<std::string> amps;
+    {
+        std::stringstream ss(argc > 6 ? argv[6] : "");
+        std::string item;
+        while (std::getline(ss, item, ','))
+            if (!item.empty()) amps.push_back(item);
+    }
+    for (const auto& id : amps)
+        if (std::none_of(kModels.begin(), kModels.end(), [&](const Model& m) { return id == m.id; })) {
+            std::cerr << "unknown amp: " << id << "\n";
+            return 2;
+        }
     using plugin_edition::Edition;
 
     const juce::ScopedJuceInitialiser_GUI juceInit;
@@ -395,6 +408,11 @@ int main(int argc, char* argv[]) {
                                          pname + " max > " + kModels[i].name + " max", "hot", i, p, sr});
                 }
     }
+
+    if (!amps.empty())
+        std::erase_if(scenarios, [&](const Scenario& sc) {
+            return std::find(amps.begin(), amps.end(), kModels[sc.model].id) == amps.end();
+        });
 
     const double calib = calibrationMs();
     std::cout << std::fixed << std::setprecision(2);
