@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/WDFNonlinear.h"
 #include "dsp/circuits/pedals/OpAmpStage.h"
@@ -88,6 +89,10 @@ public:
     [[nodiscard]] double getMidbandGain() const noexcept { return 1.0 + kR4 / (kR3 + rv_); }
 
     /// Output impedance at the jack: the OUTPUT wiper (upper || lower track).
+    /// OUTPUT pot fed by the clip node (taken as the source; the diodes hold it while clipping).
+    [[nodiscard]] OutputPort getOutputPort() const noexcept { return {rUpper_, 0.0, rLower_}; }
+    /// C1 1n at the jack, R2 1M behind C2.
+    [[nodiscard]] static constexpr InputLoad getInputLoad() noexcept { return {1.0e6f, 1.0e-9f}; }
     [[nodiscard]] float getOutputImpedance() const noexcept {
         return static_cast<float>(rUpper_ * rLower_ / std::max(rUpper_ + rLower_, 1.0e-9));
     }

@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "MenuOrder.h"
+#include "PedalChainStrip.h"
 #include "PluginProcessor.h"
 
 #include <memory>
@@ -98,6 +99,11 @@ public:
     // Issue #78: licence, trademark disclaimer and third-party notices shown by the INFO button.
     [[nodiscard]] static juce::String getLegalNotice();
 
+    /// Pedal slot whose controls are shown (issue #162).
+    void selectPedalSlot(int slot);
+    [[nodiscard]] int getSelectedPedalSlot() const noexcept { return processor_.editedPedalSlot; }
+    [[nodiscard]] PedalChainStrip& getPedalChainStrip() noexcept { return pedalChainStrip_; }
+
     // Contextual Potentiometer & Section Label Getters (Issue 22)
     [[nodiscard]] juce::String getDriveKnobLabel() const;
     [[nodiscard]] juce::String getToneKnobLabel() const;
@@ -188,6 +194,12 @@ private:
     void timerCallback() override;
     void showLegalInfo();
     void syncTrebleBoosterControl();
+    /// Connects the pedal menu, knobs and switches to the selected slot's parameters.
+    void bindPedalControls();
+    /// Parameter of the selected slot, from the ID of the first slot.
+    [[nodiscard]] juce::String pedalParam(const char* id) const {
+        return plugin_memory::slotParamId(processor_.editedPedalSlot, id);
+    }
     void syncTweedSwitchLabels();
     // Issue #78: licence, trademark disclaimer and third-party notices.
     juce::TextButton legalInfoButton_{"INFO / LICENCE"};
@@ -214,7 +226,8 @@ private:
     ComboBoxControl cabTypeBox_;
     ComboBoxControl cabMicBox_;
 
-    // Pedal Controls
+    // Pedal Controls (of the selected slot)
+    PedalChainStrip pedalChainStrip_;
     KnobControl pedalDriveKnob_;
     KnobControl pedalToneKnob_;
     KnobControl pedalLevelKnob_;

@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/WDFNonlinear.h"
 #include "dsp/circuits/pedals/OpAmpStage.h"
@@ -133,6 +134,13 @@ public:
     }
 
     /// Output impedance at the jack: OUTPUT wiper (lower track || upper track + R25) || R28.
+    /// C15 + R25 into the OUTPUT pot, R28 at the jack.
+    [[nodiscard]] OutputPort getOutputPort() const noexcept {
+        return {rOu_ + kR25, kC15, 1.0 / (1.0 / rOl_ + 1.0 / kR28)};
+    }
+    /// Bypassed: the input buffer drives the jack through the same output parts, without the pot.
+    [[nodiscard]] static constexpr OutputPort getBypassPort() noexcept { return {kR25, kC15, kR28}; }
+    [[nodiscard]] static constexpr InputLoad getInputLoad() noexcept { return {static_cast<float>(kR1 + kR2), 0.0f}; }
     [[nodiscard]] float getOutputImpedance() const noexcept {
         const double up = rOu_ + kR25;
         const double z = 1.0 / (1.0 / rOl_ + 1.0 / up + 1.0 / kR28);

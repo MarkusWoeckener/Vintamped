@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/WDFNonlinear.h"
 #include "dsp/circuits/pedals/OpAmpStage.h"
@@ -115,6 +116,10 @@ public:
         const double h = 1.0e-4;
         return (jfetSource(h) - jfetSource(-h)) / (2.0 * h);
     }
+    /// Follower, C10, VOLUME pot.
+    [[nodiscard]] OutputPort getOutputPort() const noexcept { return {rUpper_, kC10, rLower_}; }
+    /// R1 1M and R2 1M in parallel, C2 1n behind R3 1k.
+    [[nodiscard]] static constexpr InputLoad getInputLoad() noexcept { return {5.0e5f, 1.0e-9f}; }
     [[nodiscard]] float getOutputImpedance() const noexcept {
         return static_cast<float>(rUpper_ * rLower_ / std::max(rUpper_ + rLower_, 1.0e-9));
     }

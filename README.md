@@ -48,9 +48,11 @@ schematic of an original circuit; the sources and every assumption are documente
      with physically simulated cabinet IRs (driver, cone, enclosure, air, three mic positions).
 - **Bidirectional coupling:** the speaker back-EMF feeds back into the output stage and its
   negative feedback loop.
-- **JUCE 7 APVTS:** VST3 and standalone; settings remembered per amp and per pedal; the plugin
+- **JUCE 7 APVTS:** VST3 and standalone; settings remembered per amp and per pedal slot; the plugin
   shows version, commit and build time of the loaded build.
-- **Three plugins:** Vintamped (pedal, amp and cabinet in one), and the pedal and the amp as
+- **Pedal chain:** four pedal slots in any order, each with its own pedal, controls and
+  footswitch; neighbouring pedals load each other like the originals.
+- **Three plugins:** Vintamped (pedals, amp and cabinet in one), and the pedals and the amp as
   separate plugins (Vintamped Pedals, Vintamped Amp) so other effects can go between them
   ([docs/architecture.md](docs/architecture.md#three-plugins)).
 
@@ -59,7 +61,7 @@ schematic of an original circuit; the sources and every assumption are documente
 ## Architecture & core technology
 
 ```
-[Guitar input] ──► [Pedal WDF] ──► [Preamp + tone stack WDF] ──► [Power amp + supply WDF]
+[Guitar input] ──► [1-4 pedals] ─► [Preamp + tone stack WDF] ──► [Power amp + supply WDF]
                                                                         │ ▲
                                                      (drive voltage)    │ │ (back-EMF feedback)
                                                                         ▼ │
@@ -92,7 +94,7 @@ Details: [docs/architecture.md](docs/architecture.md); the domain vocabulary is 
 
 Every amp is one original circuit with a fixed preamp and power-amp path. There are no free
 preamp/power-amp combinations; factory variants are chosen in the amp's own panel (Brit Lead
-'81: switch MODEL 2204/2203). Pedal and cabinet are freely selectable. Each amp has only the
+'81: switch MODEL 2204/2203). Pedals and cabinet are freely selectable. Each amp has only the
 controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 
 | Amp | Circuit | Output stage / supply | Factory cabinet (simulated) |

@@ -52,7 +52,9 @@ public:
     /// Per-model memory (issue #68). Message thread only.
     void syncModelMemory() { modelMemory_.syncActiveModels(); }
     void resetActiveAmp() { modelMemory_.resetActiveAmp(); }
-    void resetActivePedal() { modelMemory_.resetActivePedal(); }
+    void resetActivePedal(int slot = 0) { modelMemory_.resetActivePedal(slot); }
+    /// Pedal slot shown by the editor (kept while the editor is closed, not saved).
+    int editedPedalSlot = 0;
     /// Runs a pending automated amp/pedal switch now (message thread; tests).
     void flushPendingModelSwitch() { handleUpdateNowIfNeeded(); }
     [[nodiscard]] const plugin_memory::ModelMemory& getModelMemory() const noexcept { return modelMemory_; }
@@ -78,16 +80,14 @@ private:
 
     // Cached atomic parameter pointers for real-time safe audio thread access
     std::atomic<float>* rigPresetParam_ = nullptr;
-    std::atomic<float>* pedalTypeParam_ = nullptr;
-    std::atomic<float>* pedalBypassParam_ = nullptr;
+    struct PedalSlotParams {
+        std::atomic<float>* type = nullptr;
+        std::atomic<float>* bypass = nullptr;
+        std::array<std::atomic<float>*, plugin_memory::kPedalParams.size()> controls{};
+    };
+    std::array<PedalSlotParams, plugin_memory::kNumPedalSlots> pedalSlotParams_{};
+    std::atomic<float>* pedalOrderParam_ = nullptr;
     std::atomic<float>* britLeadModelParam_ = nullptr;
-    std::atomic<float>* pedalDriveParam_ = nullptr;
-    std::atomic<float>* pedalToneParam_ = nullptr;
-    std::atomic<float>* pedalLevelParam_ = nullptr;
-    std::atomic<float>* pedalGreenOD9ModParam_ = nullptr;
-    std::atomic<float>* bbVersionParam_ = nullptr;
-    std::atomic<float>* fuzzVersionParam_ = nullptr;
-    std::atomic<float>* sustainVersionParam_ = nullptr;
     std::atomic<float>* tremoloSpeedParam_=nullptr;
     std::atomic<float>* tremoloIntensityParam_=nullptr;
     std::atomic<float>* tremoloEnabledParam_=nullptr;
@@ -134,8 +134,10 @@ private:
     // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
     static constexpr size_t kMaxChannels = 2;
     std::array<dsp::circuits::RigManager, kMaxChannels> rigManagers_;
-    /// The pedal on its own (Vintamped Pedals edition only).
+    /// The pedals on their own (Vintamped Pedals edition only).
     dsp::circuits::PedalRig pedalRig_;
+    /// Sets the pedal chain of a RigManager or PedalRig from the parameters (audio thread).
+    template <typename Rig> void applyPedalChain(Rig& rig) noexcept;
     void processPedalsEdition(juce::AudioBuffer<float>& buffer);
     /// Mono guitar input for a stereo track (allocated in prepareToPlay, used in chunks).
     std::vector<float> monoInput_;

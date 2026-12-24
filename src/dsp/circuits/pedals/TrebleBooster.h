@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 #include "dsp/wdf/Double4.h"
 #include <algorithm>
 #include <cmath>
@@ -13,14 +14,15 @@ class TrebleBooster {
 public:
     TrebleBooster() noexcept { prepare(48000); }
     void prepare(double rate) noexcept {
-        rate_=std::max(rate,1000.0);gi_=2*rate_*5e-9;ge_=2*rate_*47e-6;
+        rate_=std::max(rate,1000.0);gc_in_=2*rate_*5e-9;updateInput();ge_=2*rate_*47e-6;
         go_=2*rate_*10e-9;gs_=2*rate_*47e-6;updateLoad();reset();
     }
     void reset() noexcept {
         v_={-1.0,-0.75,-6.5};hi_=he_=ho_=hg_=0;
         solve(0,true);vPrev_=v_;
         const double w=taper()*v_[2]+(1-taper())*rail_;
-        hi_=gi_*v_[0];he_=-ge_*v_[1];ho_=-go_*w;
+        hi_=gc_in_*v_[0];he_=-ge_*v_[1];ho_=-go_*w;
+        source_.reset();
         hs_=-gs_*rail_;supplyCurrent_=0;output_=0;failures_=0;
     }
     void setBoost(float x) noexcept { boost_=std::clamp(x,0.f,1.f); }
@@ -35,6 +37,16 @@ public:
         load_=std::max(double(r),100.0);stopper_=std::max(double(stopper),0.0);
         cap_=std::max(double(cap),0.0);updateLoad();
     }
+    /// The pedal in front of this one (its output network); nullptr = an ideal source (the guitar).
+    void setSource(const OutputPort* port) noexcept {
+        if (!hasSource_ && port == nullptr) return;
+        if(hasSource_!=(port!=nullptr))source_.reset();
+        hasSource_=port!=nullptr;
+        if(hasSource_)source_.set(*port,rate_);
+        updateInput();
+    }
+    /// Output network: BOOST pot (collector load), 10 nF.
+    OutputPort getOutputPort() const noexcept {return {10000*taper(),10e-9,1e12};}
     std::array<double,3> getNodeVoltages() const noexcept {return v_;}
     /// Largest node current error (A) of the last sample's solution (diagnostic).
     double getResidual() const noexcept {
@@ -45,7 +57,11 @@ public:
     }
     unsigned getSolverFailures() const noexcept {return failures_;}
     double getSupplyCapCurrent() const noexcept {return supplyCurrent_;}
-    float processSample(float input) noexcept {
+    float processSample(float vJack) noexcept {
+        // Behind another pedal: its output network in series with the 5 nF input capacitor.
+        const double hc=hi_;
+        const double input=hasSource_?source_.effective(double(vJack)):double(vJack);
+        if(hasSource_)hi_=hc*gi_/gc_in_;
         // Start from the linear extrapolation of the last two samples.
         const auto last=v_;
         std::array<double,3> d;for(int j=0;j<3;++j)d[j]=v_[j]-vPrev_[j];
@@ -57,7 +73,11 @@ public:
         const double w=wC_*v_[2]+wS_;
         const double jack=(go_*w+ho_-qGrid_)/(go_+yJack_);
         const double grid=(jack-stopper_*hg_)/(1+stopper_*gg_);
-        hi_=-2*gi_*(input_-v_[0])-hi_;
+        if(hasSource_){
+            const double i=gi_*(input_-v_[0])+hi_;
+            source_.commit(i);
+            hi_=-2*gc_in_*(input_-i*source_.r()-v_[0])-hc;
+        } else hi_=-2*gi_*(input_-v_[0])-hi_;
         he_=-2*ge_*v_[1]-he_;
         ho_=-2*go_*(w-jack)-ho_;
         hg_=-2*gg_*grid-hg_;
@@ -68,6 +88,7 @@ public:
     }
 private:
     double taper() const noexcept {double w=getWiper();return w*(.4+.6*w);}
+    void updateInput() noexcept {gi_=hasSource_?1/(1/gc_in_+source_.r()):gc_in_;}
     void updateLoad() noexcept {gg_=2*rate_*cap_;}
     void network(bool dc) noexcept {
         double y=0,q=0;
@@ -132,6 +153,9 @@ private:
     static constexpr double rail_=-9,vt_=.02585*1.05,isf_=2e-8,isr_=2e-6;
     static constexpr double af_=85.0/86,ar_=af_*isf_/isr_;
     double rate_=48000,load_=1e6,stopper_=0,cap_=0;
+    SourcePort source_;
+    bool hasSource_=false;
+    double gc_in_=0; // 5 nF companion; gi_ includes the source resistance
     double gi_=0,ge_=0,go_=0,gs_=0,gg_=0,hi_=0,he_=0,ho_=0,hs_=0,hg_=0;
     double wC_=0,wS_=0,gc_=0,sc_=0,yJack_=0,qGrid_=0;
     double input_=0,output_=0,supplyCurrent_=0,residual_=0;

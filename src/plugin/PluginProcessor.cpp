@@ -14,16 +14,15 @@ VintampedAudioProcessor::VintampedAudioProcessor(plugin_edition::Edition edition
 {
     // Cache raw atomic parameter pointers for real-time safe lock-free access
     rigPresetParam_ = apvts_.getRawParameterValue("rig_preset");
-    pedalTypeParam_ = apvts_.getRawParameterValue("pedal_type");
-    pedalBypassParam_ = apvts_.getRawParameterValue("pedal_bypass");
+    for (int k = 0; k < plugin_memory::kNumPedalSlots; ++k) {
+        auto& slot = pedalSlotParams_[static_cast<size_t>(k)];
+        slot.type = apvts_.getRawParameterValue(plugin_memory::slotParamId(k, "pedal_type"));
+        slot.bypass = apvts_.getRawParameterValue(plugin_memory::slotParamId(k, "pedal_bypass"));
+        for (size_t i = 0; i < slot.controls.size(); ++i)
+            slot.controls[i] = apvts_.getRawParameterValue(plugin_memory::slotPedalParams(k)[i]);
+    }
+    pedalOrderParam_ = apvts_.getRawParameterValue(plugin_memory::kPedalOrderParam);
     britLeadModelParam_ = apvts_.getRawParameterValue("jcm800_model");
-    pedalDriveParam_ = apvts_.getRawParameterValue("pedal_drive");
-    pedalToneParam_ = apvts_.getRawParameterValue("pedal_tone");
-    pedalLevelParam_ = apvts_.getRawParameterValue("pedal_level");
-    pedalGreenOD9ModParam_ = apvts_.getRawParameterValue("pedal_ts9_mod");
-    bbVersionParam_ = apvts_.getRawParameterValue("pedal_bb_version");
-    fuzzVersionParam_ = apvts_.getRawParameterValue("pedal_fuzz_version");
-    sustainVersionParam_ = apvts_.getRawParameterValue("pedal_sustain_version");
     tremoloSpeedParam_=apvts_.getRawParameterValue("tremolo_speed");
     tremoloIntensityParam_=apvts_.getRawParameterValue("tremolo_intensity");
     tremoloEnabledParam_=apvts_.getRawParameterValue("tremolo_enabled");
@@ -64,22 +63,27 @@ VintampedAudioProcessor::VintampedAudioProcessor(plugin_edition::Edition edition
     // A fresh instance starts with the factory settings of its amp and pedal.
     modelMemory_.loadFactorySettingsForActiveModels();
     apvts_.addParameterListener("rig_preset", this);
-    apvts_.addParameterListener("pedal_type", this);
     for (const char* id : plugin_memory::kAmpParams) apvts_.addParameterListener(id, this);
-    for (const char* id : plugin_memory::kPedalParams) apvts_.addParameterListener(id, this);
+    for (int k = 0; k < plugin_memory::kNumPedalSlots; ++k) {
+        apvts_.addParameterListener(plugin_memory::slotParamId(k, "pedal_type"), this);
+        for (const auto& id : plugin_memory::slotPedalParams(k)) apvts_.addParameterListener(id, this);
+    }
 }
 
 VintampedAudioProcessor::~VintampedAudioProcessor() {
     apvts_.removeParameterListener("rig_preset", this);
-    apvts_.removeParameterListener("pedal_type", this);
     for (const char* id : plugin_memory::kAmpParams) apvts_.removeParameterListener(id, this);
-    for (const char* id : plugin_memory::kPedalParams) apvts_.removeParameterListener(id, this);
+    for (int k = 0; k < plugin_memory::kNumPedalSlots; ++k) {
+        apvts_.removeParameterListener(plugin_memory::slotParamId(k, "pedal_type"), this);
+        for (const auto& id : plugin_memory::slotPedalParams(k)) apvts_.removeParameterListener(id, this);
+    }
     cancelPendingUpdate();
 }
 
 void VintampedAudioProcessor::parameterChanged(const juce::String& parameterID, float) {
     if (restoringState_.load()) return;
-    if (parameterID != "rig_preset" && parameterID != "pedal_type") {
+    const bool pedalType = parameterID.startsWith("pedal") && parameterID.endsWith("_type");
+    if (parameterID != "rig_preset" && !pedalType) {
         modelMemory_.controlChanged(parameterID); // lock-free; may be the audio thread
         return;
     }
@@ -354,6 +358,33 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"middle_normal",1}, "Normal Middle", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bright",1}, "Bright Switch", false));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bright_normal",1}, "Normal Bright Switch", false));
+    // Append only: pedal slots 2 to 4 (issue #162), each with a copy of every control of the
+    // first slot, and the signal order of the four slots.
+    const size_t firstSlotEnd = params.size();
+    for (int k = 1; k < plugin_memory::kNumPedalSlots; ++k) {
+        for (size_t i = 0; i < firstSlotEnd; ++i) {
+            const auto* first = params[i].get();
+            if (!plugin_edition::isPedalParam(first->getParameterID().toStdString())) continue;
+            const juce::ParameterID id(plugin_memory::slotParamId(k, first->getParameterID().toRawUTF8()), 1);
+            const juce::String base = first->getName(64);
+            const auto name = "Pedal " + juce::String(k + 1) + " " + (base.startsWith("Pedal ") ? base.substring(6) : base);
+            if (const auto* c = dynamic_cast<const juce::AudioParameterChoice*>(first))
+                params.push_back(std::make_unique<juce::AudioParameterChoice>(id, name, c->choices, 0));
+            else if (dynamic_cast<const juce::AudioParameterBool*>(first) != nullptr)
+                params.push_back(std::make_unique<juce::AudioParameterBool>(id, name, false));
+            else
+                params.push_back(std::make_unique<juce::AudioParameterFloat>(id, name, first->getNormalisableRange(),
+                                                                             first->convertFrom0to1(first->getDefaultValue())));
+        }
+    }
+    juce::StringArray orders;
+    for (int i = 0; i < dsp::circuits::pedal_order::kCount; ++i) {
+        juce::StringArray slots;
+        for (const int slot : dsp::circuits::pedal_order::fromIndex(i)) slots.add(juce::String(slot + 1));
+        orders.add(slots.joinIntoString("-"));
+    }
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ plugin_memory::kPedalOrderParam, 1 }, "Pedal Order", orders, 0));
     // The pedal and amp plugins (issue #139) keep only their own controls, with the same
     // IDs, ranges and defaults as the full plugin.
     params.erase(std::remove_if(params.begin(), params.end(), [edition](const auto& p) {
@@ -415,24 +446,11 @@ bool VintampedAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts)
 namespace {
 void applyParamsToRig(dsp::circuits::RigManager& rig,
                       bool oversamplingEnabled,
-                      dsp::circuits::PedalType pedalType,
-                      bool pedalBypass,
-                      float pedalDrive, float pedalTone, float pedalLevel,
-                      bool pedalGreenOD9Mod, bool bbFirstVersion, bool fuzzSilicon, bool sustain73,
                       float gain, float bass, float middle, float treble,
                       float presence, float sagAmount, float master,
                       bool cabBypass, dsp::circuits::CabType cabType,
                       float reverbMix) noexcept {
     rig.setOversamplingEnabled(oversamplingEnabled);
-    rig.setPedalType(pedalType);
-    rig.setPedalBypass(pedalBypass);
-    rig.setTargetPedalDrive(pedalDrive);
-    rig.setTargetPedalTone(pedalTone);
-    rig.setTargetPedalLevel(pedalLevel);
-    rig.setGreenOD9CleanMod(pedalGreenOD9Mod);
-    rig.setBritBluesODFirstVersion(bbFirstVersion);
-    rig.setRoundFuzzSilicon(fuzzSilicon);
-    rig.setSustainFuzzVersion73(sustain73);
     rig.setTargetGain(gain);
     rig.setTargetBass(bass);
     rig.setTargetMiddle(middle);
@@ -445,6 +463,33 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
     rig.setTargetReverbMix(reverbMix);
 }
 } // namespace
+
+template <typename Rig>
+void VintampedAudioProcessor::applyPedalChain(Rig& rig) noexcept {
+    using plugin_memory::pedalParamIndex;
+    if (pedalOrderParam_ == nullptr) return; // the amp plugin has no pedals
+    rig.setPedalOrder(static_cast<int>(std::round(pedalOrderParam_->load(std::memory_order_relaxed))));
+    for (int k = 0; k < plugin_memory::kNumPedalSlots; ++k) {
+        const auto& slot = pedalSlotParams_[static_cast<size_t>(k)];
+        const int type = static_cast<int>(std::round(slot.type->load(std::memory_order_relaxed)));
+        // Between a pedal change and the message thread loading its controls the DSP already
+        // uses the controls the pedal is about to get (issues #67, #68).
+        const bool pending = modelMemory_.pedalWithControls(k) != type;
+        auto control = [&](int index) {
+            return pending && !modelMemory_.pedalControlAutomated(index, k)
+                ? modelMemory_.pedalTarget(type, index, k) : slot.controls[static_cast<size_t>(index)]->load(std::memory_order_relaxed);
+        };
+        rig.setPedalType(static_cast<dsp::circuits::PedalType>(std::clamp(type, 0, plugin_memory::kNumPedals)), k);
+        rig.setPedalBypass(slot.bypass->load(std::memory_order_relaxed) > 0.5f, k);
+        rig.setTargetPedalDrive(control(plugin_memory::kIdx<pedalParamIndex("pedal_drive")>), k);
+        rig.setTargetPedalTone(control(plugin_memory::kIdx<pedalParamIndex("pedal_tone")>), k);
+        rig.setTargetPedalLevel(control(plugin_memory::kIdx<pedalParamIndex("pedal_level")>), k);
+        rig.setGreenOD9CleanMod(control(plugin_memory::kIdx<pedalParamIndex("pedal_ts9_mod")>) > 0.5f, k);
+        rig.setBritBluesODFirstVersion(control(plugin_memory::kIdx<pedalParamIndex("pedal_bb_version")>) > 0.5f, k);
+        rig.setRoundFuzzSilicon(control(plugin_memory::kIdx<pedalParamIndex("pedal_fuzz_version")>) > 0.5f, k);
+        rig.setSustainFuzzVersion73(control(plugin_memory::kIdx<pedalParamIndex("pedal_sustain_version")>) > 0.5f, k);
+    }
+}
 
 void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& /*midiMessages*/) {
     juce::ScopedNoDenormals noDenormals;
@@ -469,36 +514,19 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
 
     // Read cached atomic parameters (zero locks, zero heap allocations)
     const int rigPresetIdx = static_cast<int>(std::round(rigPresetParam_->load(std::memory_order_relaxed)));
-    // The amp plugin has no pedal: its parameters are absent (pedal "None").
-    const int pedalTypeIdx = pedalTypeParam_ != nullptr ? static_cast<int>(std::round(pedalTypeParam_->load(std::memory_order_relaxed))) : 0;
-    // Between an amp/pedal change and the message thread loading that model's
+    // Between an amp change and the message thread loading that model's
     // controls (host automation, offline render), the DSP already runs the new model
     // with the controls it is about to get: its remembered settings, else factory
     // (issues #67, #68). The parameters themselves are set on the message thread.
     using plugin_memory::ampParamIndex;
-    using plugin_memory::pedalParamIndex;
     const bool ampPending = modelMemory_.ampWithControls() != rigPresetIdx;
-    const bool pedalPending = modelMemory_.pedalWithControls() != pedalTypeIdx;
     auto amp = [&](std::atomic<float>* param, int index) {
         return ampPending && !modelMemory_.ampControlAutomated(index)
             ? modelMemory_.ampTarget(rigPresetIdx, index) : param->load(std::memory_order_relaxed);
     };
-    auto pedal = [&](std::atomic<float>* param, int index) {
-        if (param == nullptr) return 0.0f;
-        return pedalPending && !modelMemory_.pedalControlAutomated(index)
-            ? modelMemory_.pedalTarget(pedalTypeIdx, index) : param->load(std::memory_order_relaxed);
-    };
     const int britLeadModel = static_cast<int>(std::round(amp(britLeadModelParam_, plugin_memory::kIdx<ampParamIndex("jcm800_model")>)));
     const int cabTypeIdx = static_cast<int>(std::round(amp(cabTypeParam_, plugin_memory::kIdx<ampParamIndex("cab_type")>)));
 
-    const bool pedalBypass = pedalBypassParam_ != nullptr && pedalBypassParam_->load(std::memory_order_relaxed) > 0.5f;
-    const float pedalDrive = pedal(pedalDriveParam_, plugin_memory::kIdx<pedalParamIndex("pedal_drive")>);
-    const float pedalTone = pedal(pedalToneParam_, plugin_memory::kIdx<pedalParamIndex("pedal_tone")>);
-    const float pedalLevel = pedal(pedalLevelParam_, plugin_memory::kIdx<pedalParamIndex("pedal_level")>);
-    const bool pedalGreenOD9Mod = pedal(pedalGreenOD9ModParam_, plugin_memory::kIdx<pedalParamIndex("pedal_ts9_mod")>) > 0.5f;
-    const bool bbFirstVersion = pedal(bbVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_bb_version")>) > 0.5f;
-    const bool fuzzSilicon = pedal(fuzzVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_fuzz_version")>) > 0.5f;
-    const bool sustain73 = pedal(sustainVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_sustain_version")>) > 0.5f;
     const float gain = amp(gainParam_, plugin_memory::kIdx<ampParamIndex("gain")>);
     const float bass = amp(bassParam_, plugin_memory::kIdx<ampParamIndex("bass")>);
     const float middle = amp(middleParam_, plugin_memory::kIdx<ampParamIndex("middle")>);
@@ -520,7 +548,6 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     }
 
     const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
-    const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, static_cast<int>(dsp::circuits::PedalType::SustainFuzz)));
     const auto powerampType = plugin_amp::powerampFor(rigPreset, britLeadModel);
     const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, static_cast<int>(dsp::circuits::CabType::SolidState1x10)));
 
@@ -561,11 +588,11 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
                               amp(normalBrightParam_, plugin_memory::kIdx<ampParamIndex("bright_normal")>) > .5f);
     }
     auto& mainRig = rigManagers_[0];
-    applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
-                     pedalDrive, pedalTone, pedalLevel, pedalGreenOD9Mod, bbFirstVersion, fuzzSilicon, sustain73,
+    applyParamsToRig(mainRig, oversamplingEnabled,
                      gain, bass, middle, treble, presence, sagAmount,
                      master, cabBypass, cabType,
                      reverbMix);
+    applyPedalChain(mainRig);
 
     // A guitar amp has one input. A stereo track (e.g. a mono guitar input on a
     // REAPER track) used to run one full rig per channel on the same signal, which
@@ -605,32 +632,17 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
 }
 
 void VintampedAudioProcessor::processPedalsEdition(juce::AudioBuffer<float>& buffer) {
-    // Same controls and memory handling as the pedal of the full plugin.
+    // Same controls and memory handling as the pedals of the full plugin.
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    const int pedalTypeIdx = static_cast<int>(std::round(pedalTypeParam_->load(std::memory_order_relaxed)));
-    using plugin_memory::pedalParamIndex;
-    const bool pedalPending = modelMemory_.pedalWithControls() != pedalTypeIdx;
-    auto pedal = [&](std::atomic<float>* param, int index) {
-        return pedalPending && !modelMemory_.pedalControlAutomated(index)
-            ? modelMemory_.pedalTarget(pedalTypeIdx, index) : param->load(std::memory_order_relaxed);
-    };
     const bool oversamplingEnabled = oversamplingParam_->load(std::memory_order_relaxed) > 0.5f;
     pedalRig_.setOversamplingEnabled(oversamplingEnabled);
     if (oversamplingEnabled != lastOversamplingEnabled_) {
         setLatencySamples(pedalRig_.getLatencyInSamples());
         lastOversamplingEnabled_ = oversamplingEnabled;
     }
-    pedalRig_.setPedalType(static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, static_cast<int>(dsp::circuits::PedalType::SustainFuzz))));
-    pedalRig_.setPedalBypass(pedalBypassParam_->load(std::memory_order_relaxed) > 0.5f);
-    pedalRig_.setTargetPedalDrive(pedal(pedalDriveParam_, plugin_memory::kIdx<pedalParamIndex("pedal_drive")>));
-    pedalRig_.setTargetPedalTone(pedal(pedalToneParam_, plugin_memory::kIdx<pedalParamIndex("pedal_tone")>));
-    pedalRig_.setTargetPedalLevel(pedal(pedalLevelParam_, plugin_memory::kIdx<pedalParamIndex("pedal_level")>));
-    pedalRig_.setGreenOD9CleanMod(pedal(pedalGreenOD9ModParam_, plugin_memory::kIdx<pedalParamIndex("pedal_ts9_mod")>) > 0.5f);
-    pedalRig_.setBritBluesODFirstVersion(pedal(bbVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_bb_version")>) > 0.5f);
-    pedalRig_.setRoundFuzzSilicon(pedal(fuzzVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_fuzz_version")>) > 0.5f);
-    pedalRig_.setSustainFuzzVersion73(pedal(sustainVersionParam_, plugin_memory::kIdx<pedalParamIndex("pedal_sustain_version")>) > 0.5f);
+    applyPedalChain(pedalRig_);
 
     // One guitar signal, as in the full plugin: the left channel, or L + R when they differ.
     float* outL = buffer.getWritePointer(0);
@@ -690,6 +702,18 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
                 parameter.setProperty("value",entry.second,nullptr);
                 state.appendChild(parameter,nullptr);
             }
+        }
+        // Projects saved with one pedal (before #162): slots 2 to 4 empty, order 1-2-3-4.
+        for (auto* parameter : getParameters()) {
+            const auto* p = dynamic_cast<juce::RangedAudioParameter*>(parameter);
+            if (p == nullptr) continue;
+            const auto id = p->getParameterID();
+            const bool chain = id == plugin_memory::kPedalOrderParam || (id.startsWith("pedal") && !id.startsWith("pedal_"));
+            if (!chain || state.getChildWithProperty("id", id).isValid()) continue;
+            juce::ValueTree added("PARAM");
+            added.setProperty("id", id, nullptr);
+            added.setProperty("value", p->convertFrom0to1(p->getDefaultValue()), nullptr);
+            state.appendChild(added, nullptr);
         }
         if (edition_ == plugin_edition::Edition::Full) migrateLegacyAmpSelection(state);
         // The loaded values belong to the loaded amp and pedal; no memory is stored

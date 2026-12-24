@@ -121,6 +121,9 @@
         "name": "sustain_fuzz_tests"
       },
       {
+        "name": "pedal_chain_tests"
+      },
+      {
         "name": "brit_kt66_tremolo_tests"
       },
       {
@@ -178,6 +181,9 @@
       },
       {
         "name": "split_plugins_tests"
+      },
+      {
+        "name": "pedal_chain_plugin_tests"
       },
       {
         "name": "split_plugins_matrix_tests"

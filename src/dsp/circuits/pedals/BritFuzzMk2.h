@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/Double4.h"
 
@@ -62,6 +63,7 @@ public:
         x_ = dc_;
         xPrev_ = dc_;
         // Capacitor histories at the DC point (no capacitor current).
+        source_.reset();
         hJack_ = 0.0;                                    // jack 0.01 uF at 0 V
         hIn_ = gIn_ * dc_[kB1];                          // 5 uF: v(J - B1) = -B1
         hCpl_ = -gCpl_ * (dc_[kC1] - dc_[kB2]);          // 0.1 uF: v(C1 - B2)
@@ -100,6 +102,20 @@ public:
         updateOutputNetwork();
     }
 
+    /// The pedal in front of this one (its output network); nullptr = the guitar.
+    void setSource(const OutputPort* port) noexcept {
+        if (!hasSource_ && port == nullptr) return;
+        if (hasSource_ != (port != nullptr)) source_.reset();
+        hasSource_ = port != nullptr;
+        if (hasSource_) source_.set(*port, sampleRate_);
+        updateParameters();
+    }
+    /// Output network: 470 ohm tap, 0.01 uF, LEVEL pot.
+    [[nodiscard]] OutputPort getOutputPort() const noexcept {
+        const double r = taper::audio(level_);
+        return {kRTop + (1.0 - r) * kRLevel, kCOut, r * kRLevel};
+    }
+
     /// Output impedance at the LEVEL wiper (470 ohm tap through the 100k pot).
     [[nodiscard]] float getOutputImpedance() const noexcept {
         const double r = taper::audio(level_);
@@ -116,9 +132,9 @@ public:
     [[nodiscard]] std::uint32_t getSolverRetries() const noexcept { return retries_; }
 
     [[nodiscard]] float processSample(float input) noexcept {
-        const double vIn = static_cast<double>(input);
+        const double vIn = hasSource_ ? source_.effective(static_cast<double>(input)) : static_cast<double>(input);
         // Jack node eliminated: current through the 5 uF into B1 = iIn0 - gInEq * B1.
-        const double n = vIn * kGSrc - hJack_ - hIn_;
+        const double n = vIn * gSrc_ - hJack_ - hIn_;
         const double iIn0 = gIn_ * n * invDJack_ + hIn_;
 
         // Start from the linear extrapolation of the last two samples.
@@ -134,6 +150,7 @@ public:
 
         // Companion updates.
         const double vJ = (n + gIn_ * x[kB1]) * invDJack_;
+        if (hasSource_) source_.commit((vIn - vJ) * gSrc_);
         const double iJack = gJack_ * vJ + hJack_;
         hJack_ = -gJack_ * vJ - iJack;
         const double vInCap = vJ - x[kB1];
@@ -317,7 +334,8 @@ private:
         gJack_ = 2.0 * kCJack / T;
         gIn_ = 2.0 * kCIn / T;
         gCpl_ = 2.0 * kCCpl / T;
-        const double d = kGSrc + gJack_ + gIn_;
+        gSrc_ = hasSource_ ? 1.0 / source_.r() : kGSrc;
+        const double d = gSrc_ + gJack_ + gIn_;
         invDJack_ = 1.0 / d;
         gInEq_ = gIn_ * (d - gIn_) * invDJack_;
 
@@ -397,6 +415,9 @@ private:
     static constexpr Transistor kQ3{3.0e-7, 100.0 / 101.0, 0.2, kIcbo};
 
     double sampleRate_ = 48000.0;
+    SourcePort source_;
+    bool hasSource_ = false;
+    double gSrc_ = kGSrc;
     double attack_ = 0.5;
     double level_ = 0.5;
     double rLeak_ = 1.0e6, rStopper_ = 34000.0, cIn_ = 200.0e-12;

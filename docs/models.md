@@ -39,11 +39,11 @@ to identify the source circuit.
 
 Every amp is one original circuit with a fixed preamp and power-amp path
 (`src/plugin/AmpModels.h`). Amps with several factory variants choose them in their own panel;
-currently the Brit Lead '81 (switch MODEL: 2204 = default, 2203). Pedal and cabinet are freely
-selectable.
+currently the Brit Lead '81 (switch MODEL: 2204 = default, 2203). Pedals (up to four in
+a row) and cabinet are freely selectable.
 
 The amp menu changes the amp controls, the amp's original cabinet and the reverb, never the
-pedal. The plugin remembers the last settings per amp and per pedal in its state; RESET
+pedals. The plugin remembers the last settings per amp and, in each pedal slot, per pedal; RESET
 buttons return only the active amp or pedal to its factory settings. Factory values are applied
 on the message thread; until then the audio thread uses the target values lock-free, so
 automated switches render like menu switches.
@@ -458,6 +458,27 @@ and the two diode pairs. The linear part is reduced to those ports when a pot mo
 sample solves the ten port voltages by Newton's method with SPICE junction limiting. A junction
 whose exponential is negligible (reverse-biased) drops out of the elimination, and once the steps
 are below 0.1 mV the factored Jacobian of the previous iteration is reused.
+
+## Pedal-to-pedal coupling
+
+In a chain every pedal sees the output network of the pedal before it and is loaded by the input
+of the pedal after it (`src/dsp/circuits/pedals/PedalPort.h`):
+
+- **Output:** series resistance and coupling capacitor with the resistance to ground behind
+  them, at the present pot positions, for each pedal.
+- **Round Fuzz, Brit Fuzz MkII and Treble Booster** have low-impedance transistor inputs. Their
+  first stage is solved together with that network, as with the guitar's 6.5 k. The Round Fuzz
+  behind a buffered pedal gets about 19 dB more signal at very low level than from the guitar.
+- **All other pedals** have high-impedance inputs (Green OD 9 511 k, Yellow Asym OD 480 k, Brit
+  Blues OD 1 M, Plus Dist and Black Op Dist with 1 nF to ground, Gold Transparent OD 1.01 M).
+  They load the pedal before them; the Sustain Fuzz enters with its small-signal input
+  resistance (44 k '77, 36 k '73).
+- **Bypass:** Green OD 9, Yellow Asym OD, Orange Dist 1 and Gold Transparent OD have a buffered
+  bypass. Switched off they stay in the chain as a unity-gain buffer between other pedals; the
+  others are true bypass and connect their neighbours directly.
+
+Simplifications: the diode clipper at the output of the Plus Dist counts as a voltage source for
+the next pedal, and the amp sees the guitar when no pedal is on, also behind a buffered bypass.
 
 ## Pedal-to-amp coupling
 
