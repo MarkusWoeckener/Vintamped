@@ -114,7 +114,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
 
 Pedals: Treble Booster (boost); Yellow Asym OD, Green OD 9, Brit Blues OD, Gold Transparent OD
-(overdrive); Plus Dist, Black Op Dist, Orange Dist 1 (distortion); Brit Fuzz MkII, Round Fuzz
+(overdrive); Plus Dist, Black Op Dist, Orange Dist 1, Brit Drive (distortion); Brit Fuzz MkII, Round Fuzz
 (germanium or silicon), Sustain Fuzz ('77 or '73) (fuzz). The menus list the amps by family and
 the pedals by type, in the order of the tables here. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
@@ -272,6 +272,7 @@ names appear here only to describe which circuit was studied (see the
 | Plus Dist | MXR Distortion+ |
 | Black Op Dist | ProCo RAT |
 | Orange Dist 1 | Boss DS-1 |
+| Brit Drive | Marshall Drive Master |
 | Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966) |
 | Round Fuzz | Arbiter/Dallas Fuzz Face (germanium; silicon BC108 version) |
 | Sustain Fuzz | Electro-Harmonix Big Muff Pi |

@@ -94,6 +94,8 @@ public:
     void updateContextualUI();
     [[nodiscard]] juce::Slider& getTrebleBoosterBoostSlider() noexcept { return trebleBoosterKnob_.slider; }
     [[nodiscard]] juce::Slider& getPedalToneSlider() noexcept { return pedalToneKnob_.slider; }
+    [[nodiscard]] juce::Slider& getPedalBassSlider() noexcept { return pedalBassKnob_.slider; }
+    [[nodiscard]] juce::Slider& getPedalMiddleSlider() noexcept { return pedalMiddleKnob_.slider; }
     [[nodiscard]] juce::String getReleaseIdentity() const;
     [[nodiscard]] juce::String getBuildBadge() const;
     // Issue #78: licence, trademark disclaimer and third-party notices shown by the INFO button.
@@ -231,6 +233,8 @@ private:
     KnobControl pedalDriveKnob_;
     KnobControl pedalToneKnob_;
     KnobControl pedalLevelKnob_;
+    KnobControl pedalBassKnob_;   // pedals with a tone stack
+    KnobControl pedalMiddleKnob_;
 
     // Preamp Controls
     KnobControl gainKnob_;

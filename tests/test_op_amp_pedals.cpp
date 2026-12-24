@@ -6,6 +6,7 @@
 #include "dsp/circuits/pedals/BlackOpDist.h"
 #include "dsp/circuits/pedals/GoldTransparentOD.h"
 #include "dsp/circuits/pedals/OrangeDist.h"
+#include "dsp/circuits/pedals/BritDrive.h"
 #include "dsp/circuits/pedals/PotTaper.h"
 
 #include <algorithm>
@@ -744,6 +745,155 @@ void testOrangeClipping() {
     report("Orange Dist 1: hard clipping, bounded output, silence", ok, m.str());
 }
 
+// ---------------------------------------------------------------------------
+// Brit Drive: the whole netlist (docs/pedal-references.md) as one complex nodal system.
+// ---------------------------------------------------------------------------
+using BD = dsp::circuits::pedals::BritDrive;
+
+struct DriveSet { double gain, bass, middle, treble, volume, rLeak = 1.0e6, rStop = 0.0, cIn = 0.0; };
+
+/// Tone stack from the clip node to the jack; the caller supplies the node numbers' offset.
+enum DriveNode { BD_D, BD_N, BD_B, BD_T1, BD_MW, BD_MX, BD_MT, BD_T3, BD_W, BD_L, BD_O, BD_GR, BD_STACK };
+
+void addDriveStack(AcNet& net, cd s, const DriveSet& p, double volumePot) {
+    auto R = [](double r) { return cd(1.0 / std::max(r, 1.0), 0.0); };
+    const double w = dsp::circuits::pedals::taper::audio(p.volume);
+    net.add(BD_D, BD_N, R(1500.0));
+    net.add(BD_D, BD_T3, s * 4.7e-9);
+    net.add(BD_N, BD_MW, s * 220.0e-9);
+    net.add(BD_MW, -1, R(p.middle * 1.0e4)); net.add(BD_MW, BD_MT, R((1.0 - p.middle) * 1.0e4));
+    net.add(BD_MT, BD_MX, R(100.0)); net.add(BD_MX, BD_T3, s * 10.0e-9);
+    net.add(BD_N, BD_B, s * 100.0e-9); net.add(BD_B, -1, R(680.0));
+    net.add(BD_N, BD_T1, R(680.0)); net.add(BD_T1, -1, s * 68.0e-9);
+    net.add(BD_T1, BD_B, R(p.bass * 1.0e4)); net.add(BD_B, -1, R((1.0 - p.bass) * 1.0e4));
+    net.add(BD_T1, BD_W, R(p.treble * 1.0e4)); net.add(BD_W, BD_T3, R((1.0 - p.treble) * 1.0e4));
+    net.add(BD_W, BD_L, R((1.0 - w) * volumePot)); net.add(BD_L, -1, R(w * volumePot));
+    net.add(BD_L, BD_O, R(22000.0)); net.add(BD_O, -1, s * 470.0e-12); net.add(BD_O, -1, R(1.0e6));
+    net.add(BD_O, -1, R(p.rLeak));
+    if (p.cIn > 0.0) { net.add(BD_O, BD_GR, R(p.rStop)); net.add(BD_GR, -1, s * p.cIn); }
+    else net.add(BD_GR, -1, 1.0);
+}
+
+cd driveResponse(double f, const DriveSet& p) {
+    const cd s(0.0, 2.0 * kPi * f);
+    const double wt = 2.0 * kPi * 3.0e6, wp = wt / 2.0e5;
+    const cd A = wt / (s + wp);
+    enum { IN = BD_STACK, P3, M2, G3, Y1, X1, X2, X3, M6, Y2, K, NUM };
+    AcNet net(NUM);
+    addDriveStack(net, s, p, 20000.0);
+    net.add(IN, -1, 1000.0); net.rhs[IN] = 1000.0;
+    net.add(IN, P3, s * 10.0e-9); net.add(P3, -1, 1.0e-6);
+    net.opamp(Y1, P3, M2, A);
+    net.add(M2, Y1, 1.0 / std::max(p.gain * 1.0e5, 1.0)); net.add(M2, Y1, s * 100.0e-12);
+    net.add(M2, G3, 1.0 / 2200.0); net.add(G3, -1, s * 100.0e-9);
+    net.add(Y1, X1, 1.0 / std::max((1.0 - p.gain) * 1.0e5, 1.0));
+    net.add(X1, X2, s * 220.0e-9); net.add(X2, X3, 1.0 / 10000.0); net.add(X3, M6, s * 100.0e-9);
+    net.opamp(Y2, -1, M6, A);
+    net.add(M6, Y2, 1.0 / 680000.0); net.add(M6, Y2, s * 220.0e-12);
+    net.add(Y2, K, s * 220.0e-9); net.add(K, BD_D, 1.0 / 1000.0);
+    const auto v = net.solve();
+    return p.cIn > 0.0 ? v[BD_GR] : v[BD_O];
+}
+
+void setDrive(BD& p, const DriveSet& s, double fs) {
+    p.setLoadParameters(float(s.rLeak), float(s.rStop), float(s.cIn));
+    p.setGain(float(s.gain)); p.setBass(float(s.bass)); p.setMiddle(float(s.middle));
+    p.setTreble(float(s.treble)); p.setVolume(float(s.volume));
+    p.prepare(fs);
+}
+
+void testDriveSmallSignal() {
+    const double fs = 192000.0;
+    const DriveSet sets[] = {{0.0, 0.5, 0.5, 0.5, 1.0}, {0.5, 0.5, 0.5, 0.5, 0.5}, {1.0, 0.5, 0.5, 0.5, 1.0},
+                             {0.5, 0.0, 0.5, 0.5, 1.0}, {0.5, 1.0, 0.5, 0.5, 1.0}, {0.5, 0.5, 0.0, 0.5, 1.0},
+                             {0.5, 0.5, 1.0, 0.5, 1.0}, {0.5, 0.5, 0.5, 0.0, 1.0}, {0.5, 0.5, 0.5, 1.0, 1.0},
+                             {0.3, 0.7, 0.2, 0.8, 0.6, 1.0e6, 34000.0, 120.0e-12}, {0.6, 0.2, 0.9, 0.3, 0.8, 22000.0}};
+    double worst = 0.0, worstHf = 0.0;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(3);
+    for (const auto& st : sets) for (double fr : {50.0, 200.0, 700.0, 1500.0, 3000.0, 10000.0}) {
+        BD p;
+        setDrive(p, st, fs);
+        const double g = measureGain([&](float x) { return p.processSample(x); }, fs, fr, 1.0e-5, 96000);
+        const double fw = fs / kPi * std::tan(kPi * fr / fs); // frequency of the trapezoidal rule
+        const double err = std::abs(20.0 * std::log10(g / std::abs(driveResponse(fw, st))));
+        double& limit = fr > 5000.0 ? worstHf : worst;
+        limit = std::max(limit, err);
+    }
+    m << "11 settings: worst 50 Hz .. 3 kHz " << worst << " dB (< 0.05), 10 kHz " << worstHf << " dB (< 0.15)";
+    report("Brit Drive: small-signal response matches the netlist", worst < 0.05 && worstHf < 0.15, m.str());
+}
+
+void testDrivePublishedCurves() {
+    // Tone control plots of the ElectroSmash analysis of the same tone stack, values read off the
+    // curves. The analysis does not state the load at the TREBLE wiper; the plots fit 10 kohm.
+    // This checks the netlist the other tests compare against. TREBLE 0..1 as on the knob.
+    struct Point { double f; DriveSet p; double db; const char* name; };
+    const Point points[] = {{20.0, {0, 1.0, 0.5, 0.5, 1.0, 1e9}, -6.2, "bass 10, 20 Hz"},
+                            {20.0, {0, 0.0, 0.5, 0.5, 1.0, 1e9}, -15.8, "bass 0, 20 Hz"},
+                            {3300.0, {0, 1.0, 0.5, 0.5, 1.0, 1e9}, -20.0, "bass 10, 3.3 kHz"},
+                            {20.0, {0, 0.5, 0.5, 1.0, 1.0, 1e9}, -9.6, "treble 10, 20 Hz"},
+                            {20.0, {0, 0.5, 0.5, 0.0, 1.0, 1e9}, -4.1, "treble 0, 20 Hz"},
+                            {20000.0, {0, 0.5, 0.5, 1.0, 1.0, 1e9}, -2.0, "treble 10, 20 kHz"},
+                            {20000.0, {0, 0.5, 0.5, 0.5, 1.0, 1e9}, -9.2, "treble 5, 20 kHz"},
+                            {10000.0, {0, 0.5, 0.5, 0.0, 1.0, 1e9}, -22.0, "treble 0, 10 kHz"},
+                            {1500.0, {0, 0.5, 0.0, 0.5, 1.0, 1e9}, -26.5, "middle 0, 1.5 kHz"},
+                            {1500.0, {0, 0.5, 1.0, 0.5, 1.0, 1e9}, -14.5, "middle 10, 1.5 kHz"}};
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(1);
+    double worst = 0.0;
+    for (const auto& pt : points) {
+        AcNet net(BD_STACK);
+        addDriveStack(net, cd(0.0, 2.0 * kPi * pt.f), pt.p, 10000.0);
+        net.add(BD_D, -1, 1.0e6); net.rhs[BD_D] = 1.0e6;
+        const double got = 20.0 * std::log10(std::abs(net.solve()[BD_W]));
+        worst = std::max(worst, std::abs(got - pt.db));
+        m << pt.name << " " << got << " (" << pt.db << "); ";
+    }
+    m << "worst " << worst << " dB (< 2)";
+    report("Brit Drive: tone stack against the published curves", worst < 2.0, m.str());
+}
+
+void testDriveClipping() {
+    const double fs = 192000.0;
+    // Gain range 1 .. 46.5 and 6.2 .. 68.
+    BD p;
+    p.setGain(1.0f);
+    const double a1 = p.getFirstStageGain(), a2 = p.getSecondStageGain();
+    p.setGain(0.0f);
+    const double b1 = p.getFirstStageGain(), b2 = p.getSecondStageGain();
+    const bool range = std::abs(a1 - 46.45) < 0.05 && std::abs(a2 - 68.0) < 0.05 && std::abs(b1 - 1.0) < 1e-3 && std::abs(b2 - 6.18) < 0.02;
+
+    // LED data-sheet point: 2.0 V at 20 mA leaves 1.7 V at 1 mA.
+    const double led = BD::kLedNVt * std::log(1.0e-3 / BD::kLedIs);
+
+    const DriveSet full{1.0, 0.5, 0.5, 0.5, 1.0};
+    double peak = 0.0, trough = 0.0, residual = 0.0;
+    bool finite = true;
+    for (double amp : {0.01, 0.1, 1.0, 4.0}) for (double fr : {82.0, 1000.0, 6000.0}) {
+        setDrive(p, full, fs);
+        for (int i = 0; i < 24000; ++i) {
+            const double y = p.processSample(static_cast<float>(amp * std::sin(2.0 * kPi * fr * i / fs)));
+            finite = finite && std::isfinite(y);
+            peak = std::max(peak, y); trough = std::min(trough, y);
+        }
+    }
+    // After the note the pedal returns to silence.
+    for (int i = 0; i < 192000; ++i) residual = std::abs(double(p.processSample(0.0f)));
+    const auto quiet = [&] { setDrive(p, full, fs); return measureGain([&](float x) { return p.processSample(x); }, fs, 1000.0, 1.0e-5, 48000); }();
+    const auto loud = [&] { setDrive(p, full, fs); return measureGain([&](float x) { return p.processSample(x); }, fs, 1000.0, 0.5, 48000); }();
+    const double compression = 20.0 * std::log10(quiet / loud);
+    setDrive(p, {1.0, 0.5, 0.5, 0.5, 0.0}, fs);
+    double off = 0.0;
+    for (int i = 0; i < 4800; ++i) off = std::max(off, std::abs(double(p.processSample(static_cast<float>(0.5 * std::sin(0.02 * i))))));
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(3) << "stage gains " << b1 << " x " << b2 << " .. " << a1 << " x " << a2 << "; LED " << led
+      << " V at 1 mA; up to 4 V in: " << trough << " .. " << peak << " V (inside +-3.5); compression " << compression
+      << " dB (> 40); residual " << residual << " V; VOLUME 0 max " << off;
+    report("Brit Drive: gain range, LED clipping, bounded output, silence",
+           range && std::abs(led - 1.715) < 0.01 && finite && peak < 3.5 && trough > -3.5 && peak > 0.2 && compression > 40.0 && residual < 1.0e-6 && off == 0.0, m.str());
+}
+
 } // namespace
 
 int main() {
@@ -763,6 +913,9 @@ int main() {
     testOrangeSmallSignal();
     testOrangeClipping();
     testOrangeConvergence();
+    testDriveSmallSignal();
+    testDrivePublishedCurves();
+    testDriveClipping();
     std::cout << "\nOP-AMP PEDALS: " << g_passed << " passed, " << g_failed << " failed\n";
     return g_failed == 0 ? 0 : 1;
 }

@@ -1,10 +1,10 @@
-# Pedal references: Brit Blues OD, Green OD 9, Round Fuzz
+# Pedal references: Brit Blues OD, Green OD 9, Round Fuzz, Brit Drive
 
 One reference drawing per pedal and the assignment of every part to the model. The
 references are independent traces and redrawings of the original
 units. The drawings are linked, not stored in the repository; size and SHA-256 are listed in
 [third-party-sources.md](reference-data/third-party-sources.md). Tests: `tests/test_pedals.cpp`
-(`pedals_tests`) and `tests/test_round_fuzz_versions.cpp`.
+(`pedals_tests`), `tests/test_round_fuzz_versions.cpp` and `tests/test_op_amp_pedals.cpp`.
 
 Parts marked "ideal" are part of the circuit but not solved: they set a DC bias, sit across an
 ideal source or have no effect in the audio band, as noted.
@@ -126,3 +126,52 @@ Germanium operating point of the model: Q1 base -0.19 V, Q1 collector -0.94 V, Q
 
 A 15 kHz low-pass after the output tap stands for the transistors' transit frequency and
 collector-base capacitance.
+
+## Brit Drive (after the Drive Master schematic)
+
+Code: `src/dsp/circuits/pedals/BritDrive.h`.
+
+Reference: "Marshall Drive Master" stripboard layout with part values (IvIark, December 2012),
+https://tagboardeffects.blogspot.com/2012/12/marshall-drive-master.html, confirmed as working by
+its builders. The connections agree with two drawings: the Drive Master schematic of Handmakers
+Brasil (https://www.scribd.com/document/680600633/Marshall-Drive-Master) and the Guv'nor
+schematic of the ElectroSmash analysis
+(https://electrosmash.com/posts/marshall-guvnor-analysis/). The Aion FX Equinox documentation
+(https://aionfx.com/app/files/docs/equinox_legacy_documentation.pdf) finds both pedals identical
+except for the effects loop of the Guv'nor.
+
+| Part | Reference | Model |
+| :--- | :--- | :--- |
+| R1 | 2M2 input pull-down | loads the pedal in front |
+| C1, R2 | 10 nF, 1M to the bias | same, 15.9 Hz high-pass |
+| IC1 | TL072 | 3 MHz, 13 V/us, output +-3.0 V around the bias |
+| R3, C3 | 2k2 and 100 nF from pin 2 to ground | same |
+| GAIN | 100k linear: wiper on pin 1, one end on pin 2, other end to stage 2 | same, both track parts change together |
+| C2 | 100 pF, pin 1 to pin 2 | same |
+| C4, R4, C5 | 220 nF, 10k, 100 nF in series into pin 6 | 68.75 nF and 10k in series |
+| R5, C6 | 680k, 220 pF | same |
+| C7, R6 | 220 nF, 1k | same |
+| D1, D2 | two red LEDs, anti-parallel to ground | 2.0 V at 20 mA (Vishay TLUR5400), 1.715 V at 1 mA |
+| R7, C9 | 1k5 into the stack, 4n7 to the TREBLE pot | same |
+| BASS, C8, R9 | 10k linear, 100 nF to the wiper, 680 ohm to ground | same |
+| R8, C12 | 680 ohm, 68 nF to ground | same |
+| MIDDLE, C10, C11, R10 | 10k linear, 220 nF to the wiper, 10 nF + 100 ohm to the TREBLE pot | same |
+| TREBLE | 10k linear | same |
+| VOLUME | 20k log | same, 10 % of the track at mid position |
+| R11, C13, R12 | 22k, 470 pF and 1M at the jack | same |
+| bias, supply | 47k / 47k, 47 uF, 100 uF | ideal 4.5 V bias |
+
+Values that differ between the sources; the model uses the reference:
+
+| Part | Reference | Handmakers Brasil | ElectroSmash (Guv'nor) | Aion FX |
+| :--- | :--- | :--- | :--- | :--- |
+| R3 | 2k2 | 3k3 | 2k2 | 2k2 |
+| C2 | 100 pF | 100 pF | 120 pF | 120 pF |
+| C4, C5 | 220 nF, 100 nF | 100 nF only | 220 nF, 100 nF | 220 nF, 100 nF |
+| C9 | 4n7 | 3n9 | 4n7 | 4n7 |
+| R11, C13 | 22k, 470 pF | 33k, 330 pF | 22k, 470 pF | 22k, 470 pF |
+| VOLUME | 20k | 20k | 100k | 100k |
+| LEDs | red, red | - | red, green | red, red |
+
+ElectroSmash draws C1 as 9.6 nF. Its tone control plots fit the same netlist with a load of 10k at the TREBLE
+wiper within 2 dB (values read off the plots); the load of the plots is not stated there.

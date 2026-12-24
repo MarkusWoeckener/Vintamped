@@ -384,7 +384,7 @@ void testGroupedMenusKeepIndices() {
         "[USA Solid State] | Solid State '85 1x10 | [UK Class-A] | Class-A 15 '60 | Class-A 30 Treble '63 | "
         "[UK Brit] | Brit KT66 Tremolo '62 | Brit KT66 '65 Head | Brit EL34 '69 | Brit Lead '81";
     const juce::String pedalExpected = "None | [Boost] | Treble Booster | [Overdrive] | Yellow Asym OD | Green OD 9 | "
-        "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | "
+        "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | Brit Drive | "
         "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz";
     reportResult("AMP menu grouped by family", menuText(*ampBox) == ampExpected, menuText(*ampBox).toStdString());
     reportResult("PEDAL menu grouped by type", menuText(*pedalBox) == pedalExpected, menuText(*pedalBox).toStdString());
@@ -415,7 +415,7 @@ void testGroupedMenusKeepIndices() {
     bool restored = true;
     juce::String detail;
     for (int amp = 0; amp < plugin_amp::kNumAmps; ++amp) {
-        const int pedal = amp % (int(dsp::circuits::PedalType::SustainFuzz) + 1);
+        const int pedal = amp % (int(dsp::circuits::PedalType::BritDrive) + 1);
         juce::XmlElement xml("Parameters");
         auto add = [&xml](const char* id, float v) { auto* x = xml.createNewChildElement("PARAM"); x->setAttribute("id", id); x->setAttribute("value", v); };
         add("rig_preset", float(amp));
@@ -779,6 +779,32 @@ void testContextualLabelsAndStyling() {
                  editor->getLevelKnobLabel() == "VOLUME" &&
                  editor->getPedalToneSlider().isVisible(),
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // Brit Drive: five original knobs, GAIN / BASS / MIDDLE / TREBLE / VOLUME
+    reportResult("Pedals without a tone stack hide BASS and MIDDLE",
+                 !editor->getPedalBassSlider().isVisible() && !editor->getPedalMiddleSlider().isVisible());
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::BritDrive));
+    reportResult("Brit Drive Contextual Labels and five knobs",
+                 editor->getDriveKnobLabel() == "GAIN" &&
+                 editor->getToneKnobLabel() == "TREBLE" &&
+                 editor->getLevelKnobLabel() == "VOLUME" &&
+                 editor->getPedalToneSlider().isVisible() &&
+                 editor->getPedalBassSlider().isVisible() && editor->getPedalMiddleSlider().isVisible(),
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+    {
+        auto renderDrive = [](const char* id, float value) {
+            const auto pOwner = std::make_unique<VintampedAudioProcessor>(); auto& p = *pOwner;
+            auto set = [&](const char* name, float v) { auto* x = p.getAPVTS().getParameter(name); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+            set("pedal_type", float(dsp::circuits::PedalType::BritDrive));
+            p.flushPendingModelSwitch();
+            if (id != nullptr) set(id, value);
+            return renderPeak(p);
+        };
+        const float noon = renderDrive(nullptr, 0.0f), bass = renderDrive("pedal_bass", 0.0f), middle = renderDrive("pedal_middle", 0.0f);
+        reportResult("Brit Drive: BASS and MIDDLE reach the DSP",
+                     std::abs(bass - noon) > 1.0e-4f && std::abs(middle - noon) > 1.0e-4f,
+                     "peak noon " + std::to_string(noon) + ", bass 0 " + std::to_string(bass) + ", middle 0 " + std::to_string(middle));
+    }
 
     // Orange Dist 1: DIST / TONE / LEVEL
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::OrangeDist));

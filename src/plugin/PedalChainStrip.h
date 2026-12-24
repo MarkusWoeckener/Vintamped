@@ -127,6 +127,7 @@ private:
             case PedalType::OrangeDist: return {"ORANGE", "DIST", 0xffffb347};
             case PedalType::BritFuzzMk2: return {"BRIT", "FUZZ", 0xffd8d2c4};
             case PedalType::SustainFuzz: return {"SUSTAIN", "FUZZ", 0xffe0453a};
+            case PedalType::BritDrive: return {"BRIT", "DRIVE", 0xffe2583a};
             case PedalType::None: break;
         }
         return {"EMPTY", "", 0xff60646c};
