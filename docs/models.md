@@ -34,6 +34,7 @@ to identify the source circuit.
 | Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966, OC81D) | - |
 | Round Fuzz | Arbiter/Dallas Fuzz Face (germanium, silicon BC108) | - |
 | Sustain Fuzz | Electro-Harmonix Big Muff Pi ('77 "V3", '73 "Ram's Head") | - |
+| Orange Phase | MXR Phase 90 ('74 "script logo", '77 "block logo") | - |
 
 ## Amp selection in the plugin
 
@@ -459,12 +460,54 @@ sample solves the ten port voltages by Newton's method with SPICE junction limit
 whose exponential is negligible (reverse-biased) drops out of the elimination, and once the steps
 are below 0.1 mV the factored Jacobian of the previous iteration is reused.
 
+## Orange Phase (after the Phase 90 schematic)
+
+Four-stage JFET phaser in two factory versions (VERSION switch on the pedal). Netlist, values and
+designators from the General Guitar Gadgets drawing "MXR Phase 90", version 2015June30
+(https://generalguitargadgets.com/pdf/ggg_p90_sc.pdf, see
+`docs/reference-data/third-party-sources.md`):
+
+- '74 (default): the first production ("script logo"), without R15.
+- '77: the later production ("block logo") with R15 22k from the last stage into the summing node
+  of the second. The sweep gets a resonant peak and the upper notch becomes shallower.
+
+SPEED is the only control. Supply 9 V, reference 5.1 V from the zener D2 (R16 10k, C6 10u).
+
+- Input: R1 10k, C1 10n, R2 470k to the reference, op-amp follower.
+- Four equal stages: 10k / 10k around the op-amp, 47n into the + input, from there 22k in parallel
+  with the channel of a 2N5952 to the reference. Each stage turns the phase by 0 to 180 degrees
+  around 1 / (2 pi R 47n), 154 Hz with the channel closed and about 3.4 kHz at the top of the sweep.
+- Mixer: 2N4125 PNP with its emitter at the reference, 150k each from the dry and the wet signal
+  into the base, 150k from collector to base, 56k collector load; 47n, 150k to ground and 10k in
+  series to the jack. Operating point: collector 3.29 V.
+- LFO: 15u charged from the op-amp output through 4.7k + SPEED (500k reverse log), thresholds from
+  470k / 150k, 150k + 10n around the op-amp against switching clicks. The sweep follows the
+  exponential charging curve and spends more time rising than falling: 0.13 Hz to 9.8 Hz, 1.1 Hz at noon.
+- Gates: 3.9M from the 15u capacitor, 1M from the 250k bias trimmer, 47n to the reference. This is
+  a 4 Hz low-pass, so the sweep gets shallower at high SPEED.
+
+The JFETs follow the Shichman-Hodges law in all regions, including negative channel voltage, with
+the values measured on a 2N5952 in "Wave Digital Model of the MXR Phase 90 Based on a Time-Varying
+Resistor Approximation of JFET Elements" (DAFx24, paper 13, table 1,
+https://www.dafx.de/paper-archive/2024/papers/DAFx24_paper_13.pdf): pinch-off -2.021 V, saturation
+current 5.367 mA, lambda 0.004. The channel resistance depends on the signal, which causes the
+pedal's slight distortion. The trimmer is set so that the gates reach 3.10 V at the low end of a
+slow sweep, the low point of the gate signal in the same paper (3.25 V offset, 0.15 V amplitude);
+the model gives 3.28 V and 0.16 V at the paper's 2 Hz.
+
+Assumptions: matched JFETs, ideal op-amps with 1 V to 8 V output swing on 9 V, a stiff reference
+voltage, 2N4125 with Is 1e-14 A and forward beta 100 (data sheet 50 to 150).
+
+Every sample solves each stage as one implicit equation (Newton, trapezoidal capacitor). In the '77
+an outer Newton iteration closes the feedback loop over stages two to four. The mixer is solved
+together with the output network and the amp's input network.
+
 ## Pedal-to-amp coupling
 
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
 Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD and Brit Fuzz MkII from their volume, OUTPUT, LEVEL or BOOST
 pot position, Orange Dist 1 from its output follower and R22 (1.1 k), Sustain Fuzz from R6 and its VOLUME
-pot position. Pedals that load their own output solve against the amp's input network (grid
+pot position, Orange Phase from its mixer transistor, R29 and R30. Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
 Thevenin source enters the original jack and grid network of V1 directly. For the others
 RigManager applies

@@ -36,11 +36,11 @@ inline constexpr std::array<const char*, 32> kAmpParams{
 
 /// Controls that belong to a pedal. The footswitch (pedal_bypass) is not a pedal
 /// setting: it stays as it is when the pedal changes.
-inline constexpr std::array<const char*, 7> kPedalParams{
+inline constexpr std::array<const char*, 8> kPedalParams{
     "pedal_drive", "pedal_tone", "pedal_level", "pedal_ts9_mod", "pedal_bb_version", "pedal_fuzz_version",
-    "pedal_sustain_version"};
+    "pedal_sustain_version", "pedal_phase_version"};
 
-inline constexpr int kNumPedals = 11; // PedalType::BritBluesOD .. PedalType::SustainFuzz
+inline constexpr int kNumPedals = 12; // PedalType::BritBluesOD .. PedalType::OrangePhase
 
 template <size_t N>
 [[nodiscard]] constexpr int indexIn(const std::array<const char*, N>& ids, std::string_view id) noexcept {

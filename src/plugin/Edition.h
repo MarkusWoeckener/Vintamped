@@ -21,7 +21,8 @@ inline constexpr Edition kBuildEdition = static_cast<Edition>(VINTAMPED_EDITION)
 [[nodiscard]] constexpr bool isPedalParam(std::string_view id) noexcept {
     return id == "pedal_type" || id == "pedal_drive" || id == "pedal_tone" || id == "pedal_level" ||
            id == "pedal_bypass" || id == "pedal_ts9_mod" || id == "pedal_bb_version" ||
-           id == "pedal_fuzz_version" || id == "pedal_sustain_version";
+           id == "pedal_fuzz_version" || id == "pedal_sustain_version" ||
+           id == "pedal_phase_version";
 }
 
 /// Plugin settings every edition has.

@@ -6,10 +6,11 @@
 
 namespace {
 
-/// Pedals with two original knobs (drive-like and level-like); the tone slot stays hidden.
+/// Pedals with at most two original knobs (drive-like and level-like); the tone slot stays hidden.
 [[nodiscard]] bool isTwoKnobPedal(dsp::circuits::PedalType p) noexcept {
     return p == dsp::circuits::PedalType::RoundFuzzGe || p == dsp::circuits::PedalType::TrebleBooster ||
-           p == dsp::circuits::PedalType::PlusDist || p == dsp::circuits::PedalType::BritFuzzMk2;
+           p == dsp::circuits::PedalType::PlusDist || p == dsp::circuits::PedalType::BritFuzzMk2 ||
+           p == dsp::circuits::PedalType::OrangePhase;
 }
 // Product name on the amp nameplate (product name decided in #73).
 constexpr const char* kProductPlateText = "VINTAMPED";
@@ -1021,6 +1022,14 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     addChildComponent(sustainVersionToggle_);
     sustainVersionAttachment_ = attachButton("pedal_sustain_version", sustainVersionToggle_);
 
+    // Orange Phase factory version switch (issue #154): without or with the feedback resistor.
+    phaseVersionToggle_.setButtonText("PHASE VERSION");
+    phaseVersionToggle_.setName("Orange Phase Version");
+    phaseVersionToggle_.setLabels("'74", "'77");
+    phaseVersionToggle_.setTooltip("Factory version: '74 (no feedback) or '77 (22k feedback into the second stage)");
+    addChildComponent(phaseVersionToggle_);
+    phaseVersionAttachment_ = attachButton("pedal_phase_version", phaseVersionToggle_);
+
     // Register APVTS listener for bypass state updates and contextual styling
     processor_.getAPVTS().addParameterListener("pedal_bypass", this);
     processor_.getAPVTS().addParameterListener("pedal_type", this);
@@ -2000,6 +2009,8 @@ void VintampedAudioProcessorEditor::resized()
 
     if (pedalType == dsp::circuits::PedalType::TrebleBooster) {
         layoutPedalKnob(trebleBoosterKnob_, pBayX + pBayW * 0.25f, pBayW * 0.5f);
+    } else if (pedalType == dsp::circuits::PedalType::OrangePhase) {
+        layoutPedalKnob(pedalDriveKnob_, pBayX + pBayW * 0.25f, pBayW * 0.5f); // SPEED only
     } else if (isTwoKnob) {
         // Centered 2-knob layout: Drive (Left) and Level (Right)
         const float k2KnobW = (pBayW - 16.0f * scale) / 2.0f;
@@ -2067,6 +2078,16 @@ void VintampedAudioProcessorEditor::resized()
                                         static_cast<int>(modW), static_cast<int>(modH));
     } else {
         sustainVersionToggle_.setBounds(0, 0, 0, 0);
+    }
+
+    if (pedalType == dsp::circuits::PedalType::OrangePhase) {
+        const float modW = 68.0f * scale;
+        const float modH = 20.0f * scale;
+        phaseVersionToggle_.setBounds(static_cast<int>(cardPedalX + cardPedalW - modW - 12.0f * scale),
+                                      static_cast<int>(lowerCardY + pTabH + 3.0f * scale),
+                                      static_cast<int>(modW), static_cast<int>(modH));
+    } else {
+        phaseVersionToggle_.setBounds(0, 0, 0, 0);
     }
 
     // Section 2: Unified Amplifier Chassis (Proportional vintage chassis with focused control strip)
@@ -2378,7 +2399,7 @@ void VintampedAudioProcessorEditor::resized()
 
 dsp::circuits::PedalType VintampedAudioProcessorEditor::getCurrentPedalType() const noexcept {
     const int idx = pedalTypeBox_.comboBox.getSelectedId() - 1; // item ID = parameter index + 1
-    if (idx >= 0 && idx <= static_cast<int>(dsp::circuits::PedalType::SustainFuzz)) {
+    if (idx >= 0 && idx <= static_cast<int>(dsp::circuits::PedalType::OrangePhase)) {
         return static_cast<dsp::circuits::PedalType>(idx);
     }
     return dsp::circuits::PedalType::None;
@@ -2471,7 +2492,8 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
     const bool trebleBooster = pedalType == dsp::circuits::PedalType::TrebleBooster;
     trebleBoosterKnob_.slider.setVisible(trebleBooster); trebleBoosterKnob_.label.setVisible(trebleBooster);
     pedalDriveKnob_.slider.setVisible(!trebleBooster); pedalDriveKnob_.label.setVisible(!trebleBooster);
-    pedalLevelKnob_.slider.setVisible(!trebleBooster); pedalLevelKnob_.label.setVisible(!trebleBooster);
+    const bool hasLevel = !trebleBooster && pedalType != dsp::circuits::PedalType::OrangePhase; // SPEED only
+    pedalLevelKnob_.slider.setVisible(hasLevel); pedalLevelKnob_.label.setVisible(hasLevel);
     syncTrebleBoosterControl();
     pedalBypassButton_.repaint();
 
@@ -2487,6 +2509,9 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
     const bool isSustain = (pedalType == dsp::circuits::PedalType::SustainFuzz);
     sustainVersionToggle_.setVisible(isSustain);
     sustainVersionToggle_.setEnabled(isSustain);
+    const bool isPhase = (pedalType == dsp::circuits::PedalType::OrangePhase);
+    phaseVersionToggle_.setVisible(isPhase);
+    phaseVersionToggle_.setEnabled(isPhase);
 
     resized();
     repaint();
@@ -2506,6 +2531,7 @@ juce::String VintampedAudioProcessorEditor::getDriveKnobLabel() const {
         case dsp::circuits::PedalType::OrangeDist: return "DIST";
         case dsp::circuits::PedalType::BritFuzzMk2: return "ATTACK";
         case dsp::circuits::PedalType::SustainFuzz: return "SUSTAIN";
+        case dsp::circuits::PedalType::OrangePhase: return "SPEED";
         case dsp::circuits::PedalType::None:
         default: return "DRIVE";
     }
@@ -2524,6 +2550,7 @@ juce::String VintampedAudioProcessorEditor::getToneKnobLabel() const {
         case dsp::circuits::PedalType::OrangeDist: return "TONE";
         case dsp::circuits::PedalType::BritFuzzMk2: return "-";
         case dsp::circuits::PedalType::SustainFuzz: return "TONE";
+        case dsp::circuits::PedalType::OrangePhase: return "-";
         case dsp::circuits::PedalType::None:
         default: return "TONE";
     }
@@ -2542,6 +2569,7 @@ juce::String VintampedAudioProcessorEditor::getLevelKnobLabel() const {
         case dsp::circuits::PedalType::OrangeDist: return "LEVEL";
         case dsp::circuits::PedalType::BritFuzzMk2: return "LEVEL";
         case dsp::circuits::PedalType::SustainFuzz: return "VOLUME";
+        case dsp::circuits::PedalType::OrangePhase: return "-";
         case dsp::circuits::PedalType::None:
         default: return "LEVEL";
     }
@@ -2596,6 +2624,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionTitle() const {
         case dsp::circuits::PedalType::OrangeDist: return "1. PEDAL: ORANGE DIST 1";
         case dsp::circuits::PedalType::BritFuzzMk2: return "1. PEDAL: BRIT FUZZ MKII";
         case dsp::circuits::PedalType::SustainFuzz: return "1. PEDAL: SUSTAIN FUZZ";
+        case dsp::circuits::PedalType::OrangePhase: return "1. PEDAL: ORANGE PHASE";
         case dsp::circuits::PedalType::None:
         default: return "1. STOMPBOX PEDAL";
     }
@@ -2657,6 +2686,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalSectionAccent() const {
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffffb347);
         case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xffd8d2c4);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xffe0453a);
+        case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xffff9a3c);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff60646c);
     }
@@ -2711,6 +2741,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgTop() const noexcept {
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffe8741c); // Orange
         case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xff8e8a80); // Hammered grey
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xffd9d4ca); // Off-white
+        case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xffef7d1a); // Orange
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff181a1d);
     }
@@ -2729,6 +2760,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgBottom() const noexcept {
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffa84a0c);
         case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xff4a4740);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xff9c968a);
+        case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xffb4540a);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff101114);
     }
@@ -2747,6 +2779,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillTop() const noexcept {
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xff5c2a08);
         case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xff33312c);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xff4a1414);
+        case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xff2b1c10);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff1c1e22);
     }
@@ -2765,6 +2798,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillBottom() const noexcept 
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xff331704);
         case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xff1c1b18);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xff2a0b0b);
+        case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xff160e08);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff141518);
     }
@@ -2783,6 +2817,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBorderColour() const noexcep
         case dsp::circuits::PedalType::OrangeDist: return juce::Colour(0xffffc07a);
         case dsp::circuits::PedalType::BritFuzzMk2: return juce::Colour(0xffb8b2a4);
         case dsp::circuits::PedalType::SustainFuzz: return juce::Colour(0xffeeeae2);
+        case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xffffb066);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff363a42);
     }
@@ -2993,6 +3028,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionSubtitle() const {
         case dsp::circuits::PedalType::OrangeDist: return "DISTORTION";
         case dsp::circuits::PedalType::BritFuzzMk2: return "3-TRANSISTOR GE FUZZ";
         case dsp::circuits::PedalType::SustainFuzz: return "FOUR-TRANSISTOR FUZZ";
+        case dsp::circuits::PedalType::OrangePhase: return "FOUR-STAGE JFET PHASER";
         case dsp::circuits::PedalType::None:
         default: return "BYPASSED";
     }
@@ -3434,6 +3470,7 @@ KnobStyle VintampedAudioProcessorEditor::getPedalKnobStyle() const noexcept {
         case dsp::circuits::PedalType::OrangeDist: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::BritFuzzMk2: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::SustainFuzz: return KnobStyle::PedalKnurled;
+        case dsp::circuits::PedalType::OrangePhase: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::None:
         default: return KnobStyle::Standard;
     }
@@ -3481,7 +3518,8 @@ bool VintampedAudioProcessorEditor::isPedalComponent(const juce::Component* c) c
            c == &pedalLevelKnob_.slider || c == &pedalLevelKnob_.label ||
            c == &trebleBoosterKnob_.slider || c == &trebleBoosterKnob_.label ||
            c == &pedalBypassButton_ || c == &pedalResetButton_ || c == &greenOD9ModToggle_ ||
-           c == &bbVersionToggle_ || c == &fuzzVersionToggle_ || c == &sustainVersionToggle_;
+           c == &bbVersionToggle_ || c == &fuzzVersionToggle_ || c == &sustainVersionToggle_ ||
+           c == &phaseVersionToggle_;
 }
 
 void VintampedAudioProcessorEditor::applyEditionVisibility() {

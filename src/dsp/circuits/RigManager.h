@@ -395,6 +395,7 @@ public:
     inline void setRoundFuzzSilicon(bool silicon) noexcept { pedals_.setRoundFuzzSilicon(silicon); }
     /// Sustain Fuzz factory version: false = '77, true = '73.
     inline void setSustainFuzzVersion73(bool v73) noexcept { pedals_.setSustainFuzzVersion73(v73); }
+    inline void setOrangePhaseVersion77(bool v77) noexcept { pedals_.setOrangePhaseVersion77(v77); }
     [[nodiscard]] inline bool getRoundFuzzSilicon() const noexcept { return pedals_.getRoundFuzzSilicon(); }
 
     inline void setPreampType(PreampType preamp) noexcept {

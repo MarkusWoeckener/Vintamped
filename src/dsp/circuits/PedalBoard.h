@@ -10,6 +10,7 @@
 #include "dsp/circuits/pedals/OrangeDist.h"
 #include "dsp/circuits/pedals/BritFuzzMk2.h"
 #include "dsp/circuits/pedals/SustainFuzz.h"
+#include "dsp/circuits/pedals/OrangePhase.h"
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/utils/SmoothedValue.h"
 
@@ -37,7 +38,7 @@ public:
         return p == PedalType::RoundFuzzGe || p == PedalType::YellowAsymOD || p == PedalType::GreenOD9 ||
                p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist ||
                p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
-               p == PedalType::BritFuzzMk2 || p == PedalType::SustainFuzz;
+               p == PedalType::BritFuzzMk2 || p == PedalType::SustainFuzz || p == PedalType::OrangePhase;
     }
 
     void prepare(double rate) noexcept {
@@ -52,6 +53,7 @@ public:
         orangeDist_.prepare(rate);
         britFuzzMk2_.prepare(rate);
         sustainFuzz_.prepare(rate);
+        orangePhase_.prepare(rate);
     }
 
     void prepareSmoothing(double sampleRate, double rampSeconds) noexcept {
@@ -72,6 +74,7 @@ public:
         orangeDist_.reset();
         britFuzzMk2_.reset();
         sustainFuzz_.reset();
+        orangePhase_.reset();
     }
 
     // --- Selection and footswitch ---
@@ -111,6 +114,7 @@ public:
             case PedalType::OrangeDist:        orangeDist_.setDist(val); break;
             case PedalType::BritFuzzMk2:       britFuzzMk2_.setAttack(val); break;
             case PedalType::SustainFuzz:       sustainFuzz_.setSustain(val); break;
+            case PedalType::OrangePhase:       orangePhase_.setSpeed(val); break;
         }
         return true;
     }
@@ -143,6 +147,7 @@ public:
             case PedalType::OrangeDist:        orangeDist_.setLevel(val); break;
             case PedalType::BritFuzzMk2:       britFuzzMk2_.setLevel(val); break;
             case PedalType::SustainFuzz:       sustainFuzz_.setVolume(val); break;
+            case PedalType::OrangePhase:       return false;
         }
         return true;
     }
@@ -160,6 +165,9 @@ public:
     [[nodiscard]] bool getRoundFuzzSilicon() const noexcept { return roundFuzzGe_.getSilicon(); }
     void setSustainFuzzVersion73(bool v73) noexcept {
         sustainFuzz_.setVersion(v73 ? pedals::SustainFuzz::Version::V73 : pedals::SustainFuzz::Version::V77);
+    }
+    void setOrangePhaseVersion77(bool v77) noexcept {
+        orangePhase_.setVersion(v77 ? pedals::OrangePhase::Version::V77 : pedals::OrangePhase::Version::V74);
     }
 
     // --- Electrical interface to the amp input ---
@@ -179,6 +187,7 @@ public:
             case PedalType::OrangeDist:        return orangeDist_.getOutputImpedance();
             case PedalType::BritFuzzMk2:       return britFuzzMk2_.getOutputImpedance();
             case PedalType::SustainFuzz:       return sustainFuzz_.getOutputImpedance();
+            case PedalType::OrangePhase:       return orangePhase_.getOutputImpedance();
         }
         return kGuitarSourceOhms;
     }
@@ -195,6 +204,7 @@ public:
         orangeDist_.setLoadParameters(rLeak, rStopper, cIn);
         britFuzzMk2_.setLoadParameters(rLeak, rStopper, cIn);
         sustainFuzz_.setLoadParameters(rLeak, rStopper, cIn);
+        orangePhase_.setLoadParameters(rLeak, rStopper, cIn);
     }
 
     /// One sample in volts at the guitar jack; returns the pedal output in volts.
@@ -213,6 +223,7 @@ public:
             case PedalType::OrangeDist:        return orangeDist_.processSample(vIn);
             case PedalType::BritFuzzMk2:       return britFuzzMk2_.processSample(vIn);
             case PedalType::SustainFuzz:       return sustainFuzz_.processSample(vIn);
+            case PedalType::OrangePhase:       return orangePhase_.processSample(vIn);
         }
         return vIn;
     }
@@ -235,6 +246,7 @@ public:
     [[nodiscard]] pedals::OrangeDist& orangeDist() noexcept { return orangeDist_; }
     [[nodiscard]] pedals::BritFuzzMk2& britFuzzMk2() noexcept { return britFuzzMk2_; }
     [[nodiscard]] pedals::SustainFuzz& sustainFuzz() noexcept { return sustainFuzz_; }
+    [[nodiscard]] pedals::OrangePhase& orangePhase() noexcept { return orangePhase_; }
 
 private:
     PedalType type_ = PedalType::None;
@@ -251,6 +263,7 @@ private:
     pedals::OrangeDist orangeDist_;
     pedals::BritFuzzMk2 britFuzzMk2_;
     pedals::SustainFuzz sustainFuzz_;
+    pedals::OrangePhase orangePhase_;
 
     utils::SmoothedValue<float> drive_{0.5f};
     utils::SmoothedValue<float> tone_{0.5f};

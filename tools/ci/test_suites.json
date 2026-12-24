@@ -121,6 +121,9 @@
         "name": "sustain_fuzz_tests"
       },
       {
+        "name": "orange_phase_tests"
+      },
+      {
         "name": "brit_kt66_tremolo_tests"
       },
       {

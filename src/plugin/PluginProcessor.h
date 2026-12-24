@@ -88,6 +88,7 @@ private:
     std::atomic<float>* bbVersionParam_ = nullptr;
     std::atomic<float>* fuzzVersionParam_ = nullptr;
     std::atomic<float>* sustainVersionParam_ = nullptr;
+    std::atomic<float>* phaseVersionParam_ = nullptr;
     std::atomic<float>* tremoloSpeedParam_=nullptr;
     std::atomic<float>* tremoloIntensityParam_=nullptr;
     std::atomic<float>* tremoloEnabledParam_=nullptr;
