@@ -282,7 +282,7 @@ Coupled Q1/Q2 KCL, fuzz, volume (500k A) and loaded output. The guitar is a fixe
 impedance. A switch on the pedal selects the factory version:
 
 - GE (default): germanium PNP pair, positive ground, 470 ohm + 8.2 k in the Q2 collector;
-  germanium parameters are nominal.
+  hFE 70 (Q1) and 120 (Q2), collectors at -0.69 V and -4.80 V (`docs/pedal-references.md`).
 - SI: the silicon version with BC108C NPN transistors and negative ground. The only other part
   change is 470 ohm to 330 ohm in the Q2 collector split
   (https://fuzzcentral.ssguitar.com/fuzzface.php). The NPN circuit is the mirror image of the

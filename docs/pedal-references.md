@@ -117,12 +117,27 @@ drawings carry no designators; the parts are named by position.
 | FUZZ wiper capacitor | 20 uF to ground | same |
 | Output capacitor | 0.01 uF | same |
 | VOLUME | 500k A | same, 10 % of the track at mid position |
-| Q1, Q2 (GE) | NKT275, AC128 or SFT363E, no gain given | Ebers-Moll, hFE 40 / 100, leakage 0.5 / 1 uA |
+| Q1, Q2 (GE) | NKT275, AC128 or SFT363E, no gain given | Ebers-Moll, hFE 70 / 120, leakage 0.5 / 1 uA |
 | Q1, Q2 (SI) | BC108C, BC109, BC109C, BC183L or BC209C | Ebers-Moll, BC108C, hFE 500 |
 
-Germanium operating point of the model: Q1 base -0.19 V, Q1 collector -0.94 V, Q2 emitter
--0.72 V, Q2 collector -2.74 V. The ElectroSmash parts list
+Germanium operating point of the model: Q1 base -0.19 V, Q1 collector -0.69 V, Q2 emitter
+-0.48 V, Q2 collector -4.80 V. The ElectroSmash parts list
 (https://electrosmash.com/posts/fuzz-face-analysis/) has the same values as the GE drawing.
+
+Germanium gain: the drawing gives none, and the originals varied from unit to unit. The model
+uses the usual selection for this circuit, hFE 70 for Q1 and 120 for Q2, which gives the bias
+the sources name:
+
+| Source | hFE Q1 / Q2 | Collector Q1 / Q2 |
+| :--- | :--- | :--- |
+| Fuzz Central (https://fuzzcentral.ssguitar.com/fuzzface.php) | 70 / 120 | Q2 -4.5 to -5 V |
+| ElectroSmash | 70-80 / 110-130 | -0.5 to -0.7 V / -4.5 V |
+| R. G. Keen (http://www.geofex.com/article_folders/fuzzface/fftech.htm) | 70-100 / 90-130 | Q1 about half a volt |
+| Small Bear (https://diy.smallbearelec.com/HowTos/FuzzFaceFAQ/FFFAQ.htm) | 70-85 / 120-140 | - |
+| Model | 70 / 120 | -0.69 V / -4.80 V |
+
+One first-year unit with NKT275 is reported with -5 V at the Q2 collector
+(https://vero-p2p.blogspot.com/2022/05/fuzz-face-schematic-and-component-table.html).
 
 A 15 kHz low-pass after the output tap stands for the transistors' transit frequency and
 collector-base capacitance.
