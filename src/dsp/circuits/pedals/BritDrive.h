@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <utility>
 
@@ -91,11 +92,58 @@ public:
     [[nodiscard]] double getFirstStageGain() const noexcept { return 1.0 + rFeedback_ / kR3; }
     [[nodiscard]] double getSecondStageGain() const noexcept { return kR5 / rSeries_; }
 
+    /// Magnitude at 500 Hz (LEDs off).
     [[nodiscard]] float getOutputImpedance() const noexcept {
-        const double rs = seriesOhms();
-        return static_cast<float>(rs * kR12 / (rs + kR12));
+        const auto p = getOutputPort();
+        std::complex<double> z = p.rs;
+        for (const auto& x : p.sections) z += x.r / std::complex<double>(1.0, 2.0 * kPi * 500.0 * x.r * x.c);
+        return static_cast<float>(std::abs(1.0 / (1.0 / z + 1.0 / kR12)));
     }
-    [[nodiscard]] OutputPort getOutputPort() const noexcept { return {seriesOhms(), 0.0, kR12, kC13}; }
+
+    /**
+     * The network behind the jack (LEDs off) as an impedance with real poles, exact for its six
+     * capacitors: Z(s) = d + c' (s C + H)^-1 c. With every capacitor replaced by the conductance
+     * s0 C, the matrix S = sqrt(s0 C) (s0 C + H)^-1 sqrt(s0 C) is symmetric; its eigenvalues
+     * mu = s0 / (s0 + pole) and the capacitor voltages x for 1 A at the jack give one R || C
+     * section each. C13 and R12 lie at the jack.
+     */
+    [[nodiscard]] OutputPort getOutputPort() const noexcept {
+        constexpr double s0 = 2.0 * kPi * 700.0;
+        constexpr size_t n = OutputPort::kSections;
+        static_assert(n == kOut);
+        std::array<double, n> gc{}, g{}, x{};
+        Matrix G{};
+        for (size_t k = 0; k < n; ++k) {
+            const auto& b = kBranches[k];
+            gc[k] = s0 * b.c;
+            g[k] = gc[k] / (1.0 + b.r * gc[k]);
+            connect(G, b.a, b.b, g[k]);
+        }
+        addResistors(G);
+        connect(G, O, kNodes, kProbe);
+        invert(G);
+        auto z = [&G](size_t a, size_t c) { return a == kNodes || c == kNodes ? 0.0 : G[a][c]; };
+        std::array<std::array<double, n>, n> S{};
+        for (size_t k = 0; k < n; ++k) {
+            const auto& a = kBranches[k];
+            x[k] = g[k] / std::sqrt(gc[k]) * (z(a.a, O) - z(a.b, O));
+            for (size_t j = 0; j < n; ++j) {
+                const auto& b = kBranches[j];
+                S[k][j] = (z(a.a, b.a) - z(a.a, b.b) - z(a.b, b.a) + z(a.b, b.b)) * g[k] * g[j] / std::sqrt(gc[k] * gc[j]);
+            }
+            S[k][k] += 1.0 - g[k] / gc[k];
+        }
+        diagonalize(S, x);
+        OutputPort port{G[O][O], 0.0, kR12, kC13, {}};
+        for (size_t k = 0; k < n; ++k) {
+            const double mu = std::clamp(S[k][k], 1.0e-9, 1.0 - 1.0e-9), part = x[k] * x[k] / mu;
+            port.rs -= part;
+            if (part < 1.0e-6) continue;
+            const double r = part / (1.0 - mu); // pole at s0 (1 - mu) / mu
+            port.sections[k] = {r, mu / (s0 * (1.0 - mu) * r)};
+        }
+        return port;
+    }
     [[nodiscard]] static InputLoad getInputLoad() noexcept { return {static_cast<float>(kR1 * kR2 / (kR1 + kR2)), 0.0f}; }
 
     [[nodiscard]] inline float processSample(float vIn) noexcept {
@@ -152,12 +200,17 @@ private:
     static constexpr double kC8 = 100.0e-9, kC9 = 4.7e-9, kC10 = 220.0e-9, kC11 = 10.0e-9, kC12 = 68.0e-9;
     static constexpr double kTonePot = 10.0e3, kVolumePot = 20.0e3;
     static constexpr double kR11 = 22.0e3, kC13 = 470.0e-12, kR12 = 1.0e6;
+    static constexpr double kPi = 3.14159265358979323846;
     static constexpr double kMinTrack = 1.0; // wiper contact
 
     enum Node : size_t { D, N, B, T1, MW, MT, T3, W, L, O, kNodes };
     /// Capacitor branches (series resistor included): C7, C9, C10, C11, C8, C12, C13, C_in.
     static constexpr size_t kCaps = 8, kOut = 6, kGrid = 7;
     using Matrix = std::array<std::array<double, kNodes>, kNodes>;
+    struct Branch { size_t a, b; double r, c; };
+    static constexpr std::array<Branch, kCaps> kBranches{{
+        {D, kNodes, kR6, kC7}, {D, T3, 0.0, kC9}, {N, MW, 0.0, kC10}, {T3, MT, kR10, kC11},
+        {N, B, 0.0, kC8}, {T1, kNodes, 0.0, kC12}, {O, kNodes, 0.0, kC13}, {O, kNodes, 0.0, 0.0}}};
 
     static bool store(float& pot, float v) noexcept {
         const float c = std::clamp(v, 0.0f, 1.0f);
@@ -181,14 +234,28 @@ private:
         return open < 0.0 ? -v : v;
     }
 
-    /// Series resistance at the wiper of VOLUME plus R11. The tone stack at the
-    /// TREBLE wiper counts with its impedance at 500 Hz (10 k at 10, 1 k at 0).
-    [[nodiscard]] double seriesOhms() const noexcept {
-        const double w = taper::audio(static_cast<double>(volume_)), t = static_cast<double>(treble_);
-        const double source = 1000.0 + 8700.0 * t;
-        const double lower = track(w * kVolumePot), upper = track((1.0 - w) * kVolumePot) + source;
-        return kR11 + lower * upper / (lower + upper);
+    /// Jacobi rotations: the symmetric matrix becomes diagonal, x moves to its eigenvectors.
+    template <size_t n>
+    static void diagonalize(std::array<std::array<double, n>, n>& S, std::array<double, n>& x) noexcept {
+        for (int sweep = 0; sweep < 12; ++sweep) {
+            double off = 0.0;
+            for (size_t p = 0; p + 1 < n; ++p) for (size_t q = p + 1; q < n; ++q) {
+                const double m = S[p][q];
+                off += m * m;
+                if (std::abs(m) < 1.0e-18) continue;
+                const double theta = (S[q][q] - S[p][p]) / (2.0 * m);
+                const double t = (theta < 0.0 ? -1.0 : 1.0) / (std::abs(theta) + std::sqrt(theta * theta + 1.0));
+                const double c = 1.0 / std::sqrt(t * t + 1.0), s = t * c;
+                for (size_t k = 0; k < n; ++k) { const double a = S[k][p], b = S[k][q]; S[k][p] = c * a - s * b; S[k][q] = s * a + c * b; }
+                for (size_t k = 0; k < n; ++k) { const double a = S[p][k], b = S[q][k]; S[p][k] = c * a - s * b; S[q][k] = s * a + c * b; }
+                const double a = x[p], b = x[q];
+                x[p] = c * a - s * b; x[q] = s * a + c * b;
+            }
+            if (off < 1.0e-24) break;
+        }
     }
+
+    static constexpr double kProbe = 1.0e-9; // keeps the node matrix regular
 
     void updateGain() noexcept {
         const double x = static_cast<double>(gain_);
@@ -203,41 +270,47 @@ private:
         alpha2_ = gf2 * invG2_;
     }
 
+    static void connect(Matrix& G, size_t a, size_t b, double g) noexcept {
+        G[a][a] += g;
+        if (b == kNodes) return; // ground
+        G[b][b] += g; G[a][b] -= g; G[b][a] -= g;
+    }
+
+    /// Resistors and pots from the clip node to the jack; R12 and the load are not included.
+    void addResistors(Matrix& G) const noexcept {
+        constexpr size_t gnd = kNodes;
+        const double b = static_cast<double>(bass_), m = static_cast<double>(middle_), t = static_cast<double>(treble_);
+        const double w = taper::audio(static_cast<double>(volume_));
+        connect(G, D, N, 1.0 / kR7);
+        connect(G, N, T1, 1.0 / kR8);
+        connect(G, B, gnd, 1.0 / kR9);
+        connect(G, T1, B, 1.0 / track(b * kTonePot));
+        connect(G, B, gnd, 1.0 / track((1.0 - b) * kTonePot));
+        connect(G, MW, gnd, 1.0 / track(m * kTonePot));
+        connect(G, MT, MW, 1.0 / track((1.0 - m) * kTonePot));
+        connect(G, T1, W, 1.0 / track(t * kTonePot));
+        connect(G, W, T3, 1.0 / track((1.0 - t) * kTonePot));
+        connect(G, W, L, 1.0 / track((1.0 - w) * kVolumePot));
+        connect(G, L, gnd, 1.0 / track(w * kVolumePot));
+        connect(G, L, O, 1.0 / kR11);
+    }
+
     void updateNetwork() noexcept {
         constexpr size_t gnd = kNodes;
-        struct Branch { size_t a, b; double r, c; };
         useGridPole_ = cIn_ >= 1.0e-13;
-        const std::array<Branch, kCaps> caps{{
-            {D, gnd, kR6, kC7}, {D, T3, 0.0, kC9}, {N, MW, 0.0, kC10}, {T3, MT, kR10, kC11},
-            {N, B, 0.0, kC8}, {T1, gnd, 0.0, kC12}, {O, gnd, 0.0, kC13}, {O, gnd, rStopper_, cIn_}}};
+        auto caps = kBranches;
+        caps[kGrid].r = rStopper_;
+        caps[kGrid].c = cIn_;
         Matrix G{};
-        auto add = [&G](size_t a, size_t b, double g) {
-            G[a][a] += g;
-            if (b == gnd) return;
-            G[b][b] += g; G[a][b] -= g; G[b][a] -= g;
-        };
         for (size_t k = 0; k < kCaps; ++k) {
             const bool on = k != kGrid || useGridPole_;
             rc_[k] = on ? 1.0 / (2.0 * sampleRate_ * caps[k].c) : 0.0;
             g_[k] = on ? 1.0 / (caps[k].r + rc_[k]) : 0.0;
             if (!on) s_[k] = 0.0;
-            add(caps[k].a, caps[k].b, g_[k]);
+            connect(G, caps[k].a, caps[k].b, g_[k]);
         }
-        const double b = static_cast<double>(bass_), m = static_cast<double>(middle_), t = static_cast<double>(treble_);
-        const double w = taper::audio(static_cast<double>(volume_));
-        add(D, N, 1.0 / kR7);
-        add(N, T1, 1.0 / kR8);
-        add(B, gnd, 1.0 / kR9);
-        add(T1, B, 1.0 / track(b * kTonePot));
-        add(B, gnd, 1.0 / track((1.0 - b) * kTonePot));
-        add(MW, gnd, 1.0 / track(m * kTonePot));
-        add(MT, MW, 1.0 / track((1.0 - m) * kTonePot));
-        add(T1, W, 1.0 / track(t * kTonePot));
-        add(W, T3, 1.0 / track((1.0 - t) * kTonePot));
-        add(W, L, 1.0 / track((1.0 - w) * kVolumePot));
-        add(L, gnd, 1.0 / track(w * kVolumePot));
-        add(L, O, 1.0 / kR11);
-        add(O, gnd, 1.0 / kR12 + 1.0 / rLeak_);
+        addResistors(G);
+        connect(G, O, gnd, 1.0 / kR12 + 1.0 / rLeak_);
         invert(G);
         auto z = [&G](size_t a, size_t c) { return a == gnd || c == gnd ? 0.0 : G[a][c]; };
         zD_ = G[D][D];

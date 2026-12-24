@@ -499,8 +499,9 @@ of the pedal after it (`src/dsp/circuits/pedals/PedalPort.h`):
   bypass. Switched off they stay in the chain as a unity-gain buffer between other pedals; the
   others are true bypass and connect their neighbours directly.
 
-Simplifications: the tone stack of the Brit Drive counts with its impedance at 500 Hz for a
-low-impedance pedal behind it (within 0.1 dB); the diode clipper at the output of the Plus Dist counts as a voltage source for
+Simplifications: the output network of the Brit Drive in front of a low-impedance pedal is exact
+while its LEDs are off; when they conduct it deviates by up to about 1 % (VOLUME and GAIN full).
+The diode clipper at the output of the Plus Dist counts as a voltage source for
 the next pedal, and the amp sees the guitar when no pedal is on, also behind a buffered bypass.
 
 ## Pedal-to-amp coupling
