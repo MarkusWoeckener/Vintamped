@@ -1101,7 +1101,7 @@ void testYellowAsymOD() {
 
         auto yellowAsymODPhysicalTransfer = [&](double fs, double f, float drive, float tone, float level) -> C {
             const C s(0.0, 2.0 * fs * std::tan(std::numbers::pi * f / fs));
-            const double rf = 33000.0 + dsp::circuits::pedals::taper::audio(static_cast<double>(drive)) * 1000000.0;
+            const double rf = 33000.0 + static_cast<double>(drive) * 1000000.0; // VR1 1MB
             constexpr double gd = 2.52e-9 * (1.0 / (2.0 * 1.752 * 0.02585) + 1.0 / (1.752 * 0.02585));
             const C core = (1.0 + (rf / (1.0 + rf * gd)) / (4700.0 + 1.0 / (s * 47.0e-9))) * toneReference(s, tone);
             const C h1 = 480000.0 / (480000.0 + 1.0 / (s * 47.0e-9));
@@ -1361,7 +1361,7 @@ void testYellowAsymOD() {
                     const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
 
                     const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
-                    const double rf = 33000.0 + dsp::circuits::pedals::taper::audio(0.5) * 1000000.0;
+                    const double rf = 33000.0 + 0.5 * 1000000.0; // VR1 1MB
                     constexpr double gd = 2.52e-9 * (1.0 / (2.0 * 1.752 * 0.02585) + 1.0 / (1.752 * 0.02585));
                     const C core = (1.0 + (rf / (1.0 + rf * gd)) / (4700.0 + 1.0 / (s * 47.0e-9))) * toneReference(s, 0.5f);
                     const C h1 = 480000.0 / (480000.0 + 1.0 / (s * 47.0e-9));

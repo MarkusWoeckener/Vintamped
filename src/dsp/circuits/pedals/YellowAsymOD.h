@@ -25,7 +25,7 @@ namespace dsp::circuits::pedals {
  *    - Ground branch: Series combination of R6 = 4.7k and C3 = 47nF (fc = 720.5 Hz).
  *      Discretized via trapezoidal companion model with state sCz.
  *    - Feedback branch: Parallel combination of:
- *      - Variable feedback resistance Rfb = R7 (33k) + 1M audio (A) Drive pot VR1
+ *      - Variable feedback resistance Rfb = R5 (33k) + 1M linear (B) Drive pot VR1
  *      - Asymmetric 3-diode clipping (D4 forward, D5+D6 series reverse 1S2473/1N4148 -> +1.3V / -0.65V)
  *      - Note: BOSS SD-1 schematic does NOT include a 100 pF clipping cap (unlike TS9);
  *        high-frequency roll-off is instead handled post-clipping by R7 (10k) and C4 (18nF).
@@ -208,8 +208,8 @@ private:
         c2_.setCutoff(R4 * C2, sampleRate_);
 
         // --- 1. Clipping Stage Components ---
-        // VR1 1M A (log), as in the GGG SD-1 replica parts list ("1M log").
-        rFeedback_ = 33000.0 + taper::audio(static_cast<double>(drive_)) * 1000000.0;
+        // VR1 is marked 1MB (linear) in the service notes, wiper tied to pin 3.
+        rFeedback_ = 33000.0 + static_cast<double>(drive_) * 1000000.0;
         clipper_.setPortResistance(static_cast<float>(rFeedback_));
 
         constexpr double Cz = 47.0e-9;

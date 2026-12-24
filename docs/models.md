@@ -274,7 +274,10 @@ with the drive pot to 4.7 k. Reference drawing and part table:
 ## Yellow Asym OD (after the SD-1 schematic)
 
 Roland service notes 03.03.1981, sheet 2. Coupling, asymmetric diodes, tone and load network.
-Drive 1M A, tone 20k W. Buffers and op-amp are idealised.
+Drive 1M linear (marked 1MB), tone 20k W (marked 20kW), level 10k linear (marked 10kB). Buffers
+and op-amp are idealised. Copy read:
+https://stompboxelectronics.com/wp-content/uploads/2023/01/BOSS-SD1_Schematic.pdf (size and
+SHA-256 in [third-party-sources.md](reference-data/third-party-sources.md)).
 
 ## Round Fuzz (after the Fuzz Face schematic)
 
