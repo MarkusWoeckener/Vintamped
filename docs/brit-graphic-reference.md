@@ -98,5 +98,5 @@ plywood are those of the current PPC412; driver data and estimates are in
 `research/speaker-116/params/`.
 
 The strong motor of the G12H (Bl 16 T*m) damps the resonance more than the G12M or the Vintage 30
-do: driven by the same voltage, the close microphone gives 5 to 8 dB less at 63 Hz against
+do: driven by the same voltage, the close microphone gives 6 to 8 dB less at 63 Hz against
 1 kHz than the other two closed 4x12 boxes. This depends on the estimated Bl and moving mass.
