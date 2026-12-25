@@ -131,6 +131,7 @@ private:
             case PedalType::OrangePhase: return {"ORANGE", "PHASE", 0xffff9a3c};
             case PedalType::BlueChorus: return {"BLUE", "CHORUS", 0xff6fb7e6};
             case PedalType::AnalogEcho: return {"ANALOG", "ECHO", 0xffe58aa8};
+            case PedalType::RedComp: return {"RED", "COMP", 0xffff6a5c};
             case PedalType::None: break;
         }
         return {"EMPTY", "", 0xff60646c};

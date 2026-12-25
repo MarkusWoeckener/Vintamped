@@ -38,6 +38,7 @@ to identify the source circuit.
 | Orange Phase | MXR Phase 90 ('74 "script logo", '77 "block logo") | - |
 | Blue Chorus | Boss CE-2 | - |
 | Analog Echo | Boss DM-2 (first version, MN3005) | - |
+| Red Comp | MXR Dyna Comp | - |
 
 ## Amp selection in the plugin
 
@@ -598,6 +599,37 @@ Assumptions as for the Blue Chorus; also the output swing of the NE570 from 0.7 
 as in the service procedure (symmetric clipping, no clock residue at the output). Switching the pedal
 on starts with an empty delay line.
 
+## Red Comp (after the Dyna Comp schematic)
+
+Compressor around the transconductance amplifier CA3080 with the two original knobs SENSITIVITY
+and OUTPUT. Netlist and values from the ElectroSmash drawing; the drawing of General Guitar Gadgets
+has the same circuit (files and hashes in `docs/reference-data/third-party-sources.md`). Supply 9 V.
+
+- Input: 10n, 10k, follower Q1 with 1M to the 2.5 V reference and 10k at the emitter.
+- OTA input: 1u to the inverting input, the 2k trimmer to the other one, there 15k || 10n and 1u to
+  ground. The OTA amplifies the drop across the trimmer, 2 / 17 of the signal at low frequencies
+  and more above 1 kHz. The 1n at the output takes the treble back.
+- OTA: output current = control current x tanh(v / 2 V_T) into 150k, so large signals distort.
+- Phase splitter Q2 (10k / 10k). Both outputs drive a detector (10n, 1M, 1N914, transistor) that
+  discharges the 10u capacitor C8; 150k charges it again (1.5 s).
+- Q5 turns the voltage of C8 into the control current through 27k and SENSITIVITY (500k linear).
+  At full SENSITIVITY the current without a signal is 271 uA, at zero 15 uA (25 dB less gain).
+- Output from the emitter of Q2 through 50n and 10k to OUTPUT (50k audio).
+
+At full SENSITIVITY the output stays within 1 dB for inputs from 20 mV to 320 mV peak. The control
+current needs some milliseconds to fall after a loud attack; in that time the OTA runs into its limits and the
+attack is clipped, as in the original. Quiet passages, and with them noise and hum of the guitar,
+come up when C8 charges again.
+
+Where the two drawings differ, the ElectroSmash values are used: reference divider 56k / 22k (56k / 27k in
+the other drawing), 50n at the output (47n), transistors 2N3904 (2N5089), no 1.5M resistor at the input jack.
+The tapers of the pots come from the part list of General Guitar Gadgets.
+
+Assumptions: published SPICE values of the 2N3904 without Early effect and junction capacitances;
+CA3080 after its data sheet (Intersil FN475: transconductance, 2 uA input bias current and 0.71 V at the control
+input for 500 uA, output limits), with its offset trimmed out; the supply
+and reference capacitors are charged when the pedal is selected.
+
 ## Pedal-to-pedal coupling
 
 In a chain every pedal sees the output network of the pedal before it and is loaded by the input
@@ -610,7 +642,7 @@ of the pedal after it (`src/dsp/circuits/pedals/PedalPort.h`):
   behind a buffered pedal gets about 19 dB more signal at very low level than from the guitar.
 - **All other pedals** have high-impedance inputs (Green OD 9 511 k, Yellow Asym OD 480 k, Brit
   Blues OD 1 M, Plus Dist and Black Op Dist with 1 nF to ground, Gold Transparent OD 1.01 M, Brit Drive 688 k, Orange Phase 480 k,
-  Blue Chorus 396 k, Analog Echo 405 k).
+  Blue Chorus 396 k, Analog Echo 405 k, Red Comp 430 k).
   They load the pedal before them; the Sustain Fuzz enters with its small-signal input
   resistance (44 k '77, 36 k '73).
 - **Bypass:** Green OD 9, Yellow Asym OD, Orange Dist 1, Gold Transparent OD, Blue Chorus and Analog Echo have a buffered
@@ -627,7 +659,7 @@ the next pedal, and the amp sees the guitar when no pedal is on, also behind a b
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9, Blue Chorus and Analog Echo 470 ohm,
 Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Brit Drive and Brit Fuzz MkII from their volume, OUTPUT, LEVEL or BOOST
 pot position, Orange Dist 1 from its output follower and R22 (1.1 k), Sustain Fuzz from R6 and its VOLUME
-pot position, Orange Phase from its mixer transistor, R29 and R30. Pedals that load their own output solve against the amp's input network (grid
+pot position, Orange Phase from its mixer transistor, R29 and R30, Red Comp from R14 and its OUTPUT pot position. Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
 Thevenin source enters the original jack and grid network of V1 directly. For the others
 RigManager applies

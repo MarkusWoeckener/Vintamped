@@ -439,7 +439,7 @@ void testGroupedMenusKeepIndices() {
         "[USA Blackface] | Blackface '65 1x10 | Blackface '65 Reverb | Blackface '65 2x12 | "
         "[USA Solid State] | Solid State '85 1x10 | [UK Class-A] | Class-A 15 '60 | Class-A 30 Treble '63 | "
         "[UK Brit] | Brit KT66 Tremolo '62 | Brit KT66 '65 Head | Brit EL34 '69 | Brit Lead '81";
-    const juce::String pedalExpected = "None | [Boost] | Treble Booster | [Overdrive] | Yellow Asym OD | Green OD 9 | "
+    const juce::String pedalExpected = "None | [Compressor] | Red Comp | [Boost] | Treble Booster | [Overdrive] | Yellow Asym OD | Green OD 9 | "
         "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | Brit Drive | "
         "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz | [Modulation] | Orange Phase | Blue Chorus | [Delay] | Analog Echo";
     reportResult("AMP menu grouped by family", menuText(*ampBox) == ampExpected, menuText(*ampBox).toStdString());
@@ -471,7 +471,7 @@ void testGroupedMenusKeepIndices() {
     bool restored = true;
     juce::String detail;
     for (int amp = 0; amp < plugin_amp::kNumAmps; ++amp) {
-        const int pedal = amp % (int(dsp::circuits::PedalType::AnalogEcho) + 1);
+        const int pedal = amp % (int(dsp::circuits::PedalType::RedComp) + 1);
         juce::XmlElement xml("Parameters");
         auto add = [&xml](const char* id, float v) { auto* x = xml.createNewChildElement("PARAM"); x->setAttribute("id", id); x->setAttribute("value", v); };
         add("rig_preset", float(amp));
@@ -910,6 +910,13 @@ void testContextualLabelsAndStyling() {
                  editor->getLevelKnobLabel() == "INTENSITY" &&
                  editor->getPedalToneSlider().isVisible() && editor->getPedalLevelSlider().isVisible(),
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // Red Comp: SENSITIVITY and OUTPUT
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::RedComp));
+    reportResult("Red Comp: SENSITIVITY and OUTPUT",
+                 editor->getDriveKnobLabel() == "SENSITIVITY" && editor->getLevelKnobLabel() == "OUTPUT" &&
+                 !editor->getPedalToneSlider().isVisible() && editor->getPedalLevelSlider().isVisible(),
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
     // Orange Dist 1: DIST / TONE / LEVEL
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::OrangeDist));

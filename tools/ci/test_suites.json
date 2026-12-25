@@ -133,6 +133,9 @@
         "name": "analog_echo_tests"
       },
       {
+        "name": "red_comp_tests"
+      },
+      {
         "name": "brit_kt66_tremolo_tests"
       },
       {

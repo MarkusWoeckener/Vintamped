@@ -44,8 +44,9 @@ inline constexpr std::array<Entry, plugin_amp::kNumAmps> kAmpMenu{{
 }};
 
 /// Pedals by type, within a type by the year of the original. "None" stays first.
-inline constexpr std::array<Entry, static_cast<int>(PedalType::AnalogEcho) + 1> kPedalMenu{{
+inline constexpr std::array<Entry, static_cast<int>(PedalType::RedComp) + 1> kPedalMenu{{
     { nullptr, static_cast<int>(PedalType::None) },
+    { "Compressor", static_cast<int>(PedalType::RedComp) },
     { "Boost", static_cast<int>(PedalType::TrebleBooster) },
     { "Overdrive", static_cast<int>(PedalType::YellowAsymOD) },
     { nullptr, static_cast<int>(PedalType::GreenOD9) },
