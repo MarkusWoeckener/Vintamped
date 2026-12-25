@@ -2122,7 +2122,7 @@ void VintampedAudioProcessorEditor::resized()
         const float modW = 68.0f * scale;
         const float modH = 20.0f * scale;
         phaseVersionToggle_.setBounds(static_cast<int>(cardPedalX + cardPedalW - modW - 12.0f * scale),
-                                      static_cast<int>(lowerCardY + pTabH + 3.0f * scale),
+                                      static_cast<int>(pedalCardY + pTabH + 3.0f * scale),
                                       static_cast<int>(modW), static_cast<int>(modH));
     } else {
         phaseVersionToggle_.setBounds(0, 0, 0, 0);
