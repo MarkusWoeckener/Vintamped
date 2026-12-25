@@ -349,6 +349,7 @@ private:
         Dense G{};
         fixedResistors(G);
         for (int k = 0; k < 8; ++k) stamp(G, kVariable[k].a, kVariable[k].b, kReference[k]);
+        caps_[kFacCap].c = facCapacitance(0);   // updateControls() applies the selected position
         for (int c = 0; c < kCaps; ++c) {
             gc_[c] = 2.0 * caps_[c].c * rate_;
             stamp(G, caps_[c].a == kRail ? -1 : caps_[c].a, caps_[c].b == kRail ? -1 : caps_[c].b, gc_[c]);

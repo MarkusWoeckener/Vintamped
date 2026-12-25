@@ -255,6 +255,24 @@ void testStability() {
 }
 } // namespace
 
+// The host and the oversampling switch prepare a playing amp again, at the same or another rate.
+void testPrepareAgain() {
+    double worst = 0.0;
+    unsigned failed = 0;
+    for (int fac = 0; fac < Amp::kFacPositions; ++fac) for (double before : {48000.0, kRate}) {
+        const Settings s{.volume = 0.6, .boost = 0.5, .fac = fac};
+        auto fresh = makeAmp(s), again = makeAmp(s, before);
+        auto in = [](int k) { return static_cast<float>(0.05 * std::sin(2.0 * kPi * 440.0 * k / kRate)); };
+        for (int k = 0; k < 4000; ++k) (void)again->processSample(in(k));
+        again->prepare(kRate);
+        for (int k = 0; k < 4000; ++k)
+            worst = std::max(worst, std::abs(static_cast<double>(again->processSample(in(k))) - fresh->processSample(in(k))));
+        failed += again->getFailures();
+    }
+    report("Prepared again while playing", worst < 1.0e-6 && failed == 0,
+           fmt("largest difference to a new amp %.2g V, %.0f solver failures, all F.A.C. positions", worst, static_cast<double>(failed)));
+}
+
 int main() {
     testIdle();
     testPassiveNetworks();
@@ -262,6 +280,7 @@ int main() {
     testPower();
     testControls();
     testStability();
+    testPrepareAgain();
     std::printf("%s (%d failures)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;
 }
