@@ -200,7 +200,6 @@ private:
     [[nodiscard]] juce::String pedalParam(const char* id) const {
         return plugin_memory::slotParamId(processor_.editedPedalSlot, id);
     }
-    void syncTweedSwitchLabels();
     // Issue #78: licence, trademark disclaimer and third-party notices.
     juce::TextButton legalInfoButton_{"INFO / LICENCE"};
     // Issue #68: reset only the active amp / pedal to its factory settings.
@@ -253,9 +252,6 @@ private:
     // Class-A 30 Normal and Vib/Trem channels (issue #93)
     KnobControl classA30NormalVolumeKnob_, classA30VibTremVolumeKnob_;
     ComboBoxControl classA30InputBox_, classA30SpeedBox_, classA30ModeBox_;
-    juce::TextButton tweedPowerButton_, tweedStandbyButton_;
-    std::unique_ptr<ButtonAttachment> tweedPowerAttachment_, tweedStandbyAttachment_;
-    ComboBoxControl tweedGroundBox_;
     KnobControl bassKnob_;
     KnobControl middleKnob_;
     KnobControl trebleKnob_;

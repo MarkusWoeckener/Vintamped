@@ -91,9 +91,6 @@ private:
     std::atomic<float>* tremoloSpeedParam_=nullptr;
     std::atomic<float>* tremoloIntensityParam_=nullptr;
     std::atomic<float>* tremoloEnabledParam_=nullptr;
-    std::atomic<float>* tweedPowerParam_=nullptr;
-    std::atomic<float>* tweedStandbyPlayParam_=nullptr;
-    std::atomic<float>* tweedGroundParam_=nullptr;
     std::atomic<float>* normalVolumeParam_ = nullptr;
     std::atomic<float>* inputChannelParam_ = nullptr;
     std::atomic<float>* britLeadInputParam_ = nullptr;
