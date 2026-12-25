@@ -84,9 +84,10 @@ Component positions, sources and assumed values (tank, neon/LDR, replacement tra
 ## Tweed '59 4x10 (after the 5F6-A schematic)
 
 Both V1 channels (12AY7 from the GE table), original input and output networks, the six
-controls and POWER/STANDBY/GROUND, coupled V2/phase inverter (GE 12AX7 table), coupled 5881
-pair (Tung-Sol table), GZ34 supply with choke, filter and bias network, output transformer into
-four parallel speakers. All 85 printed schematic positions are mapped.
+controls, coupled V2/phase inverter (GE 12AX7 table), coupled 5881 pair (Tung-Sol table), GZ34
+supply with choke, filter and bias network, output transformer into four parallel speakers. All
+85 printed schematic positions are mapped. The amp always runs with POWER on, STANDBY at PLAY
+and GROUND at the AC switch side; the plugin shows no switches for them.
 
 The output transformer uses the Hammond 1750K values (replacement for the original 45249) plus
 an estimated winding capacitance (500 pF per half) and core loss (100 k plate to plate), see
