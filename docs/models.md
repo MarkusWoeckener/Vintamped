@@ -675,7 +675,8 @@ In a chain every pedal sees the output network of the pedal before it and is loa
 of the pedal after it (`src/dsp/circuits/pedals/PedalPort.h`):
 
 - **Output:** series resistance and coupling capacitor with the resistance and capacitance to
-  ground behind them, at the present pot positions, for each pedal.
+  ground behind them, at the present pot positions, for each pedal. The mixer of the Photo Vibe also gets
+  the current that a low-impedance pedal behind it draws, because part of it returns through the phase stages.
 - **Round Fuzz, Brit Fuzz MkII and Treble Booster** have low-impedance transistor inputs. Their
   first stage is solved together with that network, as with the guitar's 6.5 k. The Round Fuzz
   behind a buffered pedal gets about 19 dB more signal at very low level than from the guitar.
@@ -691,8 +692,6 @@ of the pedal after it (`src/dsp/circuits/pedals/PedalPort.h`):
 
 Simplifications: the output network of the Brit Drive in front of a low-impedance pedal is exact
 while its LEDs are off; when they conduct it deviates by up to about 1 % (VOLUME and GAIN full).
-The output network of the Photo Vibe leaves out the part of the load current that comes back through
-its phase stages: up to 1.7 % in front of 5 k and 0.7 % in front of 60 k at full VOLUME.
 The diode clipper at the output of the Plus Dist counts as a voltage source for
 the next pedal, and the amp sees the guitar when no pedal is on, also behind a buffered bypass.
 

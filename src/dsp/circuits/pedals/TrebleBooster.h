@@ -46,6 +46,8 @@ public:
         updateInput();
     }
     /// Output network: BOOST pot (collector load), 10 nF.
+    /// Current this input draws from the pedal in front (A).
+    [[nodiscard]] double getSourceCurrent() const noexcept { return hasSource_ ? source_.current() : 0.0; }
     OutputPort getOutputPort() const noexcept {return {10000*taper(),10e-9,1e12};}
     std::array<double,3> getNodeVoltages() const noexcept {return v_;}
     /// Largest node current error (A) of the last sample's solution (diagnostic).

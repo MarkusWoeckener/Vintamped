@@ -81,7 +81,7 @@ public:
         setCapacitors(0.0);
         s_ = {};
         sC_ = sL_ = jB_ = {};
-        jDec_ = jE2_ = jC4_ = eCin_ = 0.0;
+        jDec_ = jE2_ = jC4_ = eCin_ = iOut_ = 0.0;
         pOld_ = p_;
         qOld_ = q_;
         fOld_ = f_;
@@ -159,6 +159,9 @@ public:
         port.sections[0] = {0.5 * kR37, 4.0 * kC1u};
         return port;
     }
+    /// Current a pedal behind getOutputPort() draws. It passes the emitters of Q3 and Q10, the
+    /// collector of Q3 feeds its share into the phase stages again.
+    void setOutputCurrent(double amps) noexcept { iOut_ = amps; }
     [[nodiscard]] float getOutputImpedance() const noexcept {
         const double up = (mode_ == Mode::Chorus ? 0.5 * kR35 : 0.5 * kR37) + upper(), lo = std::max(lower(), 1.0);
         return static_cast<float>(up * lo / (up + lo));
@@ -289,7 +292,7 @@ private:
 
         const double vSource = vIn * kR3 / (kR2 + kR3) - s_[S1];
         // Mixer: each emitter sees its own side exactly and the other one extrapolated.
-        const double vPot = eCin_ * gStop_ * rJ_ * gPot_;
+        const double vPot = (eCin_ * gStop_ - iOut_) * rJ_ * gPot_;
         const double jN = chorus() ? vPot : 0.0, jW = chorus() ? 0.0 : vPot / (1.0 + kR37 * gTap_);
         const double jDry = gDry_ * (s_[SD] + iNN_ * (jN - gDry_ * s_[SD]) + iNW_ * (g17_ * (f_[1] - s_[SF]) + jW));
         const double jWet = g17_ * (s_[SF] + iWW_ * (jW - g17_ * s_[SF]) + iNW_ * (gDry_ * (p_[E3] - s_[SD]) + jN));
@@ -560,7 +563,7 @@ private:
     alignas(32) std::array<double, kJunctions> x_{};
 
     double rCin_ = 0.0, gStop_ = 0.0, rJ_ = 1.0, gPot_ = 0.0, gTap_ = 0.0, iNN_ = 0.0, iWW_ = 0.0, iNW_ = 0.0;
-    double eCin_ = 0.0;
+    double eCin_ = 0.0, iOut_ = 0.0;
     long long failed_ = 0, iterations_ = 0;
 };
 

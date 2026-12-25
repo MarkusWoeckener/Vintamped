@@ -132,6 +132,7 @@ void testOutputPorts() {
                 const float x = guitar(i) * 0.2f;
                 const double i_in = port.effective(open.processSample(x)) / (port.r() + ohms);
                 port.commit(i_in);
+                if (open.feelsOutputCurrent()) open.setOutputCurrent(port.current());   // as the chain does
                 const double want = divider * loaded.processSample(x);
                 if (i > 2000) { err += (i_in * ohms - want) * (i_in * ohms - want); ref += want * want; }
             }
@@ -140,10 +141,7 @@ void testOutputPorts() {
         // Plus Dist: the diodes at the OUTPUT pot are taken as the source (documented), so its
         // loaded voltage is not a linear divider; only reported.
         const bool gated = pedal(p) != PedalType::PlusDist;
-        // Photo Vibe: the current its mixer draws from the preamp also passes the collector of Q3 and
-        // comes back through the moving phase stages. No fixed network has that part (documented).
-        const double limit = pedal(p) == PedalType::PhotoVibe ? 0.005 : 0.002;
-        report("Output network of pedal " + std::to_string(p) + (gated ? "" : " (reported only)"), !gated || worst < limit,
+        report("Output network of pedal " + std::to_string(p) + (gated ? "" : " (reported only)"), !gated || worst < 0.002,
                text("deviation from the pedal's own loaded solution %.4f %%", 100.0 * worst));
     }
 }

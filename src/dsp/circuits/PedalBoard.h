@@ -278,6 +278,19 @@ public:
             default: break;
         }
     }
+    /// Current drawn from the pedal in front (inputs that solve their source).
+    [[nodiscard]] double getSourceCurrent() const noexcept {
+        switch (type_) {
+            case PedalType::RoundFuzzGe:   return roundFuzzGe_.getSourceCurrent();
+            case PedalType::BritFuzzMk2:   return britFuzzMk2_.getSourceCurrent();
+            case PedalType::TrebleBooster: return trebleBooster_.getSourceCurrent();
+            default: return 0.0;
+        }
+    }
+    /// True when the current drawn at the output also changes the signal inside the pedal.
+    [[nodiscard]] bool feelsOutputCurrent() const noexcept { return type_ == PedalType::PhotoVibe; }
+    /// Current the next pedal draws while this one runs unloaded behind getOutputPort().
+    void setOutputCurrent(double amps) noexcept { photoVibe_.setOutputCurrent(amps); }
     /// The selected pedal's input as a load (inputs that do not solve their source).
     [[nodiscard]] pedals::InputLoad getInputLoad() const noexcept {
         switch (type_) {

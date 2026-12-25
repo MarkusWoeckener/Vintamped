@@ -210,6 +210,9 @@ public:
                 continue;
             }
             const bool solvesSource = s.solvesItsSource();
+            const bool feedsBack = solvesSource && stages > 0 && !bufferAtOutput_ && stage(stages - 1).feelsOutputCurrent();
+            feedsBack_[static_cast<size_t>(stages)] = feedsBack;
+            if (stages > 0 && !feedsBack) stage(stages - 1).setOutputCurrent(0.0);
             if (stages > 0 && !bufferAtOutput_) {
                 if (solvesSource) unload(stages - 1);
                 else link(stages - 1, s.getInputLoad());
@@ -223,6 +226,7 @@ public:
             bufferAtOutput_ = false;
         }
         count_ = stages;
+        if (count_ > 0) stage(count_ - 1).setOutputCurrent(0.0);
         outputOhms_ = count_ == 0 ? PedalBoard::kGuitarSourceOhms
                     : bufferAtOutput_ ? static_cast<float>(source.rs) : stage(count_ - 1).getOutputImpedance();
         if (count_ > 0 && !bufferAtOutput_) stage(count_ - 1).setLoad(ampLoad_[0], ampLoad_[1], ampLoad_[2]);
@@ -242,7 +246,9 @@ public:
     [[nodiscard]] inline float processSample(float v) noexcept {
         for (int k = 0; k < count_; ++k) {
             const auto n = static_cast<size_t>(k);
-            v = slots_[static_cast<size_t>(stages_[n])].processSample(v);
+            auto& s = slots_[static_cast<size_t>(stages_[n])];
+            v = s.processSample(v);
+            if (feedsBack_[n]) slots_[static_cast<size_t>(stages_[n - 1])].setOutputCurrent(s.getSourceCurrent());
             Link& l = links_[n];
             if (l.active) {
                 const float y = l.b0 * v + l.s1;
@@ -311,6 +317,7 @@ private:
 
     std::array<PedalBoard, kSlots> slots_;
     std::array<int, kSlots> stages_{};   // slots in the signal path, in signal order
+    std::array<bool, kSlots> feedsBack_{};   // stage k reports its input current to stage k - 1
     std::array<Link, kSlots> links_{};   // links_[k]: behind stage k
     int count_ = 0;
     int orderIndex_ = 0;
