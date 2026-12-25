@@ -42,6 +42,7 @@ MARKS = [
     'tonebender', 'tone_bender', 'solasound', 'sola_sound', 'muff', 'electroharmonix', 'electro_harmonix', 'ehx',
     'sidekick', 'drivemaster', 'drive_master', 'guvnor', 'phase90', 'phase_90',
     '(?<![a-z])ce_?2(?![0-9a-z])', '(?<![a-z])dm_?2(?![0-9a-z])', 'dyna[ _]?comp',
+    'uni[ _]?vibe', 'univox', 'shin[ _]?ei',
 ]
 MARK_RE = re.compile('|'.join(MARKS), re.I)
 # Parameter IDs from before the rename. They are stored in hosts' projects and

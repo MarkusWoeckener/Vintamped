@@ -15,6 +15,7 @@
 #include "dsp/circuits/pedals/BlueChorus.h"
 #include "dsp/circuits/pedals/AnalogEcho.h"
 #include "dsp/circuits/pedals/RedComp.h"
+#include "dsp/circuits/pedals/PhotoVibe.h"
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/utils/SmoothedValue.h"
 
@@ -44,7 +45,8 @@ public:
                p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
                p == PedalType::BritFuzzMk2 || p == PedalType::SustainFuzz || p == PedalType::BritDrive ||
                p == PedalType::OrangePhase || p == PedalType::BlueChorus ||
-               p == PedalType::AnalogEcho || p == PedalType::RedComp;
+               p == PedalType::AnalogEcho || p == PedalType::RedComp ||
+               p == PedalType::PhotoVibe;
     }
 
     void prepare(double rate) noexcept {
@@ -64,6 +66,7 @@ public:
         blueChorus_.prepare(rate);
         analogEcho_.prepare(rate);
         redComp_.prepare(rate);
+        photoVibe_.prepare(rate);
     }
 
     void prepareSmoothing(double sampleRate, double rampSeconds) noexcept {
@@ -91,18 +94,22 @@ public:
         blueChorus_.reset();
         analogEcho_.reset();
         redComp_.reset();
+        photoVibe_.reset();
     }
 
     // --- Selection and footswitch ---
     [[nodiscard]] PedalType getType() const noexcept { return type_; }
     /// Sets the type without applying the pots (the caller applies them).
-    void setTypeRaw(PedalType t) noexcept { type_ = t; clearDelayLine(); applyLoad(); }
+    void setTypeRaw(PedalType t) noexcept { type_ = t; clearDelayLine(); photoVibe_.setCancel(bypass_); applyLoad(); }
     [[nodiscard]] bool isBypassed() const noexcept { return bypass_; }
-    void setBypassRaw(bool b) noexcept { bypass_ = b; if (!b) clearDelayLine(); }
+    void setBypassRaw(bool b) noexcept { bypass_ = b; photoVibe_.setCancel(b); if (!b) clearDelayLine(); }
+    /// Pedals whose footswitch does not take them out of the signal path: the CANCEL switch of
+    /// the Photo Vibe only turns its lamp off.
+    [[nodiscard]] bool staysInPath() const noexcept { return type_ == PedalType::PhotoVibe; }
     /// True when the selected pedal is in the signal path.
-    [[nodiscard]] bool isActive() const noexcept { return !bypass_ && type_ != PedalType::None; }
-    /// True when the selected, switched-on pedal returns the voltage across its load.
-    [[nodiscard]] bool isInternallyLoaded() const noexcept { return !bypass_ && loadsItsOutput(type_); }
+    [[nodiscard]] bool isActive() const noexcept { return type_ != PedalType::None && (!bypass_ || staysInPath()); }
+    /// True when the selected pedal is in the signal path and returns the voltage across its load.
+    [[nodiscard]] bool isInternallyLoaded() const noexcept { return isActive() && loadsItsOutput(type_); }
 
     // --- Pots (immediate, target, smoothed) ---
     [[nodiscard]] utils::SmoothedValue<float>& drive() noexcept { return drive_; }
@@ -138,6 +145,7 @@ public:
             case PedalType::BlueChorus:        blueChorus_.setRate(val); break;
             case PedalType::AnalogEcho:        analogEcho_.setRepeatRate(val); break;
             case PedalType::RedComp:           redComp_.setSensitivity(val); break;
+            case PedalType::PhotoVibe:         photoVibe_.setSpeed(val); break;
         }
         return true;
     }
@@ -153,6 +161,7 @@ public:
             case PedalType::SustainFuzz:       sustainFuzz_.setTone(val); break;
             case PedalType::BritDrive:         britDrive_.setTreble(val); break;
             case PedalType::AnalogEcho:        analogEcho_.setEcho(val); break;
+            case PedalType::PhotoVibe:         photoVibe_.setIntensity(val); break;
             default:                           return false;
         }
         return true;
@@ -177,6 +186,7 @@ public:
             case PedalType::BlueChorus:        blueChorus_.setDepth(val); break;
             case PedalType::AnalogEcho:        analogEcho_.setIntensity(val); break;
             case PedalType::RedComp:           redComp_.setOutput(val); break;
+            case PedalType::PhotoVibe:         photoVibe_.setVolume(val); break;
         }
         return true;
     }
@@ -214,10 +224,17 @@ public:
         orangePhase_.setVersion(v77 ? pedals::OrangePhase::Version::V77 : pedals::OrangePhase::Version::V74);
     }
 
+    void setPhotoVibeVibrato(bool vibrato) noexcept {
+        photoVibe_.setMode(vibrato ? pedals::PhotoVibe::Mode::Vibrato : pedals::PhotoVibe::Mode::Chorus);
+    }
+    [[nodiscard]] bool getPhotoVibeVibrato() const noexcept {
+        return photoVibe_.getMode() == pedals::PhotoVibe::Mode::Vibrato;
+    }
+
     // --- Electrical interface to the amp input ---
     /// Thevenin source resistance at the pedal output jack (the guitar when off or none).
     [[nodiscard]] float getOutputImpedance() const noexcept {
-        if (bypass_) return kGuitarSourceOhms;
+        if (!isActive()) return kGuitarSourceOhms;
         switch (type_) {
             case PedalType::None:              return kGuitarSourceOhms;
             case PedalType::BritBluesOD:       return britBluesOD_.getOutputImpedance();
@@ -236,6 +253,7 @@ public:
             case PedalType::BlueChorus:        return pedals::BlueChorus::getOutputImpedance();
             case PedalType::AnalogEcho:        return pedals::AnalogEcho::getOutputImpedance();
             case PedalType::RedComp:           return redComp_.getOutputImpedance();
+            case PedalType::PhotoVibe:         return photoVibe_.getOutputImpedance();
         }
         return kGuitarSourceOhms;
     }
@@ -276,6 +294,7 @@ public:
             case PedalType::BlueChorus:        return pedals::BlueChorus::getInputLoad();
             case PedalType::AnalogEcho:        return pedals::AnalogEcho::getInputLoad();
             case PedalType::RedComp:           return pedals::RedComp::getInputLoad();
+            case PedalType::PhotoVibe:         return pedals::PhotoVibe::getInputLoad();
             default:                           return {};
         }
     }
@@ -299,6 +318,7 @@ public:
             case PedalType::BlueChorus:        return pedals::BlueChorus::getOutputPort();
             case PedalType::AnalogEcho:        return pedals::AnalogEcho::getOutputPort();
             case PedalType::RedComp:           return redComp_.getOutputPort();
+            case PedalType::PhotoVibe:         return photoVibe_.getOutputPort();
         }
         return {static_cast<double>(kGuitarSourceOhms), 0.0, 1.0e12};
     }
@@ -315,7 +335,7 @@ public:
 
     /// One sample in volts at the guitar jack; returns the pedal output in volts.
     [[nodiscard]] inline float processSample(float vIn) noexcept {
-        if (bypass_) return vIn;
+        if (bypass_ && !staysInPath()) return vIn;
         switch (type_) {
             case PedalType::None:              return vIn;
             case PedalType::BritBluesOD:       return britBluesOD_.processSample(vIn);
@@ -334,6 +354,7 @@ public:
             case PedalType::BlueChorus:        return blueChorus_.processSample(vIn);
             case PedalType::AnalogEcho:        return analogEcho_.processSample(vIn);
             case PedalType::RedComp:           return redComp_.processSample(vIn);
+            case PedalType::PhotoVibe:         return photoVibe_.processSample(vIn);
         }
         return vIn;
     }
@@ -361,6 +382,7 @@ public:
     [[nodiscard]] pedals::BlueChorus& blueChorus() noexcept { return blueChorus_; }
     [[nodiscard]] pedals::AnalogEcho& analogEcho() noexcept { return analogEcho_; }
     [[nodiscard]] pedals::RedComp& redComp() noexcept { return redComp_; }
+    [[nodiscard]] pedals::PhotoVibe& photoVibe() noexcept { return photoVibe_; }
 
 private:
     /// A pedal is not processed while it is off: its delay line must not bring back old sound.
@@ -390,6 +412,7 @@ private:
             case PedalType::BlueChorus:        blueChorus_.setLoadParameters(r, stop, c); break;
             case PedalType::AnalogEcho:        analogEcho_.setLoadParameters(r, stop, c); break;
             case PedalType::RedComp:           redComp_.setLoadParameters(r, stop, c); break;
+            case PedalType::PhotoVibe:         photoVibe_.setLoadParameters(r, stop, c); break;
         }
     }
 
@@ -413,6 +436,7 @@ private:
     pedals::BlueChorus blueChorus_;
     pedals::AnalogEcho analogEcho_;
     pedals::RedComp redComp_;
+    pedals::PhotoVibe photoVibe_;
 
     utils::SmoothedValue<float> drive_{0.5f};
     utils::SmoothedValue<float> tone_{0.5f};

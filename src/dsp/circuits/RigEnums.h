@@ -43,7 +43,8 @@ enum class PedalType {
     OrangePhase,       // after the MXR Phase 90, '74 and '77 versions (#154)
     BlueChorus,        // after the Boss CE-2 (#157)
     AnalogEcho,        // after the Boss DM-2, MN3005 version (#158)
-    RedComp            // after the MXR Dyna Comp (#155)
+    RedComp,           // after the MXR Dyna Comp (#155)
+    PhotoVibe          // after the Shin-ei Uni-Vibe (#156)
 };
 
 /**

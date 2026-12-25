@@ -293,6 +293,8 @@ private:
     std::unique_ptr<ButtonAttachment> sustainVersionAttachment_;
     GreenOD9ModToggleSwitch phaseVersionToggle_;
     std::unique_ptr<ButtonAttachment> phaseVersionAttachment_;
+    GreenOD9ModToggleSwitch vibeModeToggle_;
+    std::unique_ptr<ButtonAttachment> vibeModeAttachment_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VintampedAudioProcessorEditor)
 };

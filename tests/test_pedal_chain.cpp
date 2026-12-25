@@ -40,7 +40,7 @@ std::string text(const char* format, auto... args) {
     return b;
 }
 
-constexpr int kLastPedal = static_cast<int>(PedalType::RedComp);
+constexpr int kLastPedal = static_cast<int>(PedalType::PhotoVibe);
 PedalType pedal(int i) { return static_cast<PedalType>(i); }
 
 std::unique_ptr<PedalChain> makeChain() {
@@ -140,7 +140,10 @@ void testOutputPorts() {
         // Plus Dist: the diodes at the OUTPUT pot are taken as the source (documented), so its
         // loaded voltage is not a linear divider; only reported.
         const bool gated = pedal(p) != PedalType::PlusDist;
-        report("Output network of pedal " + std::to_string(p) + (gated ? "" : " (reported only)"), !gated || worst < 0.002,
+        // Photo Vibe: the current its mixer draws from the preamp also passes the collector of Q3 and
+        // comes back through the moving phase stages. No fixed network has that part (documented).
+        const double limit = pedal(p) == PedalType::PhotoVibe ? 0.005 : 0.002;
+        report("Output network of pedal " + std::to_string(p) + (gated ? "" : " (reported only)"), !gated || worst < limit,
                text("deviation from the pedal's own loaded solution %.4f %%", 100.0 * worst));
     }
 }

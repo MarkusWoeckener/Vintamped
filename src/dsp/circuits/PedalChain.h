@@ -85,10 +85,11 @@ private:
  *  - A pedal with a buffered bypass (Green OD 9, Yellow Asym OD, Orange Dist 1, Gold
  *    Transparent OD, Blue Chorus, Analog Echo) keeps its buffer in the path when it is switched off next to a pedal
  *    that is on: it loads the pedal in front and is a low-impedance source for the next.
- *    The buffer passes the voltage unchanged. All other pedals are wires when switched off.
- *  - With no pedal switched on the amp sees the guitar.
+ *    The buffer passes the voltage unchanged. All other pedals are wires when switched off,
+ *    except the Photo Vibe, whose CANCEL switch only stops the sweep: it stays in the path.
+ *  - With no pedal in the path the amp sees the guitar.
  *
- * Empty and switched-off slots are not processed.
+ * Slots that are not in the path are not processed.
  */
 class PedalChain {
 public:
@@ -160,6 +161,11 @@ public:
     void setSustainFuzzVersion73(int i, bool v73) noexcept {
         if (slot(i).getSustainFuzzVersion73() == v73) return;
         slot(i).setSustainFuzzVersion73(v73);
+        updateLinks();
+    }
+    void setPhotoVibeVibrato(int i, bool vibrato) noexcept {
+        if (slot(i).getPhotoVibeVibrato() == vibrato) return;
+        slot(i).setPhotoVibeVibrato(vibrato);
         updateLinks();
     }
     /// Advances the pot ramps; returns true when a pot was written.
