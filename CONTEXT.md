@@ -71,8 +71,9 @@
   `bassman_ground`, `treble_normal`, `bass_normal`, `reverb_footswitch`, `brit_lead_input`.
   Pedal slots 2 to 4 repeat the pedal IDs with the slot number (`pedal2_type` to
   `pedal4_sustain_version`); `pedal_order` holds the signal order of the slots.
-  `reverb_dwell` and `reverb_type` have no effect; they stay registered so that saved
-  projects load and the host parameter list keeps its order.
+  `reverb_dwell`, `reverb_type`, `bassman_power`, `bassman_standby_play` and
+  `bassman_ground` have no effect; they stay registered so that saved projects load and the
+  host parameter list keeps its order.
   IDs are stored by hosts and are never renamed, even where they carry old working names
   (`jcm800_model`, `pedal_ts9_mod`, `bassman_*`); `tools/check_trademarks.py` allows exactly
   these.
