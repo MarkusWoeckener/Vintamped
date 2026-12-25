@@ -267,7 +267,7 @@ and part table: [pedal-references.md](pedal-references.md).
 ## Green OD 9 (after the TS9 schematic)
 
 Clipping stage with the 1N4148 pair in the feedback, tone and output network, ideal buffers,
-simplified op-amp. Drive 500k A and level 100k A with audio taper (10 % at mid position). The
+simplified op-amp. Drive 500k A (10 % at mid position), level 100k linear, tone 20k W. The
 CLEAN MOD switch (agreed exception to the original-controls rule) changes the 51 k in series
 with the drive pot to 4.7 k. Reference drawing and part table:
 [pedal-references.md](pedal-references.md).

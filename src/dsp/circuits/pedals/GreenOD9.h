@@ -35,7 +35,7 @@ namespace dsp::circuits::pedals {
  *    - Discretized via bilinear transform into Direct Form II Transposed biquad.
  * 
  * 4. Output Level & Buffer Stage (Q2):
- *    - 100k audio log volume potentiometer.
+ *    - 100k linear level potentiometer.
  *    - Active BJT emitter-follower buffer driving series stopper R14 = 470 Ohm,
  *      coupling capacitor C9 = 10 uF, shunt pull-down R15 = 100k, and preamp grid load.
  *    - Discretized via Direct Form II Transposed biquad with double-precision states.
@@ -266,9 +266,8 @@ private:
         constexpr double Rbias = 10000.0;
         constexpr double kin = 1.0 + R5 / Rbias; // 1.10
 
-        const double delta = static_cast<double>(tone_) - 0.5;
-        const double sign = (delta >= 0.0) ? 1.0 : -1.0;
-        const double w = std::clamp(0.5 + 0.5 * sign * std::pow(std::abs(2.0 * delta), 1.6), 0.0001, 0.9999);
+        // VR2 20k W (TS9 trace, docs/pedal-references.md).
+        const double w = std::clamp(taper::w(static_cast<double>(tone_)), 0.0001, 0.9999);
 
         const double p1 = w * P_tone;
         const double p2 = (1.0 - w) * P_tone;
@@ -308,8 +307,8 @@ private:
         constexpr double Rb = 510000.0;    // R13 (510 k)
 
         const double l = static_cast<double>(level_);
-        // VR3 100k A (log).
-        const double w = std::clamp(taper::audio(l), 1.0e-4, 0.9999);
+        // VR3 100k B (linear; TS9 trace, docs/pedal-references.md).
+        const double w = std::clamp(l, 1.0e-4, 0.9999);
 
         const double R1 = (1.0 - w) * Rpot;
         const double R2 = w * Rpot;
