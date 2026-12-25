@@ -70,6 +70,7 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `green-od9/ggg_its8_sc.pdf` | https://generalguitargadgets.com/pdf/ggg_its8_sc.pdf (cross-check, TS808 replica) | 85776 | `db30f4e3473782acdfead628243f1de33e3d67946805462d482ab4d9c96d6636` |
 | `round-fuzz/fuzzfacepnpschematic.gif` | https://fuzzcentral.ssguitar.com/fuzzface/fuzzfacepnpschematic.gif (reference drawing of the Round Fuzz GE) | 5130 | `d50bb72791cd949f71e317170f9179671320368310a2a15df6769cb23d78f6ef` |
 | `round-fuzz/fuzzfacenpnschematic.gif` | https://fuzzcentral.ssguitar.com/fuzzface/fuzzfacenpnschematic.gif (reference drawing of the Round Fuzz SI) | 5358 | `57e73e15c047075eef0570e254b507f47b7a62bc5237efd1a0b278992c9de660` |
+| `yellow-asym-od/BOSS-SD1_Schematic.pdf` | https://stompboxelectronics.com/wp-content/uploads/2023/01/BOSS-SD1_Schematic.pdf (Roland service notes 3 March 1981, sheet 2; reference drawing of the Yellow Asym OD) | 534380 | `6d38fedc43569163432fac686006ce081c099344899b0d561912c9ab5fd14b61` |
 
 The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
 `tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the

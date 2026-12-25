@@ -1101,7 +1101,7 @@ void testYellowAsymOD() {
 
         auto yellowAsymODPhysicalTransfer = [&](double fs, double f, float drive, float tone, float level) -> C {
             const C s(0.0, 2.0 * fs * std::tan(std::numbers::pi * f / fs));
-            const double rf = 33000.0 + dsp::circuits::pedals::taper::audio(static_cast<double>(drive)) * 1000000.0;
+            const double rf = 33000.0 + static_cast<double>(drive) * 1000000.0; // VR1 1MB
             constexpr double gd = 2.52e-9 * (1.0 / (2.0 * 1.752 * 0.02585) + 1.0 / (1.752 * 0.02585));
             const C core = (1.0 + (rf / (1.0 + rf * gd)) / (4700.0 + 1.0 / (s * 47.0e-9))) * toneReference(s, tone);
             const C h1 = 480000.0 / (480000.0 + 1.0 / (s * 47.0e-9));
@@ -1361,7 +1361,7 @@ void testYellowAsymOD() {
                     const C meas = C(0.0, 2.0) * sum / (static_cast<double>(totalSamples - startSamples) * ampIn);
 
                     const C s(0.0, 2.0 * fsVal * std::tan(std::numbers::pi * fVal / fsVal));
-                    const double rf = 33000.0 + dsp::circuits::pedals::taper::audio(0.5) * 1000000.0;
+                    const double rf = 33000.0 + 0.5 * 1000000.0; // VR1 1MB
                     constexpr double gd = 2.52e-9 * (1.0 / (2.0 * 1.752 * 0.02585) + 1.0 / (1.752 * 0.02585));
                     const C core = (1.0 + (rf / (1.0 + rf * gd)) / (4700.0 + 1.0 / (s * 47.0e-9))) * toneReference(s, 0.5f);
                     const C h1 = 480000.0 / (480000.0 + 1.0 / (s * 47.0e-9));
@@ -1421,11 +1421,11 @@ void testRoundFuzzGe() {
 
         const auto dc = fuzz.getDCState();
         // Analytical DC KCL reference values derived from physical 4-node Ebers-Moll circuit equations
-        constexpr float expVb1 = -0.193995f;
-        constexpr float expVc1 = -0.935363f;
-        constexpr float expVe2 = -0.722576f;
-        constexpr float expVc2 = -2.741165f;
-        constexpr float expVTap = -8.660709f;
+        constexpr float expVb1 = -0.194915f;
+        constexpr float expVc1 = -0.685675f;
+        constexpr float expVe2 = -0.483867f;
+        constexpr float expVc2 = -4.803941f;
+        constexpr float expVTap = -8.772532f;
 
         const bool passNodes = (std::abs(dc.vb1 - expVb1) < 1.0e-3f) &&
                                (std::abs(dc.vc1 - expVc1) < 1.0e-3f) &&
@@ -1604,7 +1604,8 @@ void testRoundFuzzGe() {
             double tol;
         };
 
-        // Derived from small-signal linearization across Fuzz & Volume. Volume = 0.5 rows follow
+        // Volume = 1 rows: ngspice transient of the same netlist and transistor equations
+        // (hFE 70 / 120), 1 mV sine at 1 kHz, fundamental. Volume = 0.5 rows follow
         // from the Volume = 1 rows through the 500k A pot divider (wiper at 10 %, issue #60):
         // 470R + 10nF into the pot, lower leg loaded by the default 1M || 200 pF grid load.
         const auto volumeTransfer = [](double r) {
@@ -1616,12 +1617,12 @@ void testRoundFuzzGe() {
         };
         const double volHalf = volumeTransfer(dsp::circuits::pedals::taper::audio(0.5)) / volumeTransfer(1.0);
         const std::vector<FuzzPoint> matrix = {
-            { 0.0f, 0.5f,   4.79 * volHalf, 0.40 * volHalf },
-            { 0.0f, 1.0f,   4.79, 0.40 },
-            { 0.5f, 0.5f,   9.18 * volHalf, 0.60 * volHalf },
-            { 0.5f, 1.0f,   9.18, 0.60 },
-            { 1.0f, 0.5f, 112.97 * volHalf, 8.00 * volHalf },
-            { 1.0f, 1.0f, 112.97, 8.00 }
+            { 0.0f, 0.5f,   5.02 * volHalf, 0.40 * volHalf },
+            { 0.0f, 1.0f,   5.02, 0.40 },
+            { 0.5f, 0.5f,   9.74 * volHalf, 0.60 * volHalf },
+            { 0.5f, 1.0f,   9.74, 0.60 },
+            { 1.0f, 0.5f, 176.44 * volHalf, 8.00 * volHalf },
+            { 1.0f, 1.0f, 176.44, 8.00 }
         };
 
         bool passMatrix = true;
@@ -1655,9 +1656,9 @@ void testRoundFuzzGe() {
             }
         }
 
-        const double fuzzBoostDb = 20.0 * std::log10(112.97 / 4.79);
+        const double fuzzBoostDb = 20.0 * std::log10(176.44 / 5.02);
         msgMat << "Verified 6-point small-signal matrix across Fuzz & Volume; Emitter bypass boost = "
-               << std::fixed << std::setprecision(2) << fuzzBoostDb << " dB (+27.4 dB expected)";
+               << std::fixed << std::setprecision(2) << fuzzBoostDb << " dB (+30.9 dB expected)";
         reportResult("Fuzz Face Small-Signal Transfer Matrix (Fuzz x Volume)", passMatrix, msgMat.str());
     }
 
@@ -1754,10 +1755,10 @@ void testRoundFuzzGe() {
     // 7. Mutation Rejection Verification
     {
         // Confirmed against actual executed source mutations in Codex verification suite:
-        // 1. Rf = 10k mutation: collapses loop gain to ~15.0 (rejected by matrix check pt.expGain = 116.01 +/- 8.0).
+        // 1. Rf = 10k mutation: collapses loop gain to ~15.0 (rejected by matrix check pt.expGain = 176.44 +/- 8.0).
         // 2. Rc2_top = 4.7k mutation: shifts tapRatio to 0.3643 and Zout(1.0) to 4700 Ohm (rejected by Zout check).
         // 3. Old 0 Ohm getter: rejected by passReject0OhmBug (zoutFull > 400.0).
-        constexpr double expGainMax = 112.97;
+        constexpr double expGainMax = 176.44;
         constexpr double tolMax = 8.00;
         constexpr double corruptGainRf10k = 15.0;
         const bool rfMutationRejected = std::abs(corruptGainRf10k - expGainMax) > tolMax;

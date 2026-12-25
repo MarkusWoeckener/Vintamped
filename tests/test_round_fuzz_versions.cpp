@@ -46,6 +46,20 @@ void testGermaniumDefaultUnchanged() {
     report("Round Fuzz: germanium is the default and is restored bit-exactly", same, same ? "identical" : "differs");
 }
 
+// The germanium pair sits at the bias of a well-selected Fuzz Face: Q1 collector -0.5 to -0.7 V
+// (ElectroSmash), Q2 collector -4.5 to -5 V (Fuzz Central).
+void testGermaniumBias() {
+    RoundFuzzGe f;
+    f.setFuzz(1.0f);
+    f.prepare(192000.0);
+    run(f, 192000, 0.0, 440.0, 192000.0);
+    const auto d = f.getDCState();
+    const bool ok = d.vc1 <= -0.5f && d.vc1 >= -0.7f && d.vc2 <= -4.5f && d.vc2 >= -5.0f;
+    std::ostringstream m;
+    m << std::fixed << std::setprecision(3) << "Q1 collector " << d.vc1 << " V, Q2 collector " << d.vc2 << " V";
+    report("Round Fuzz Ge: collector voltages at the documented bias", ok, m.str());
+}
+
 // Silicon DC operating point satisfies KCL of the factory netlist (independent Ebers-Moll in double).
 void testSiliconOperatingPoint() {
     RoundFuzzGe f;
@@ -138,6 +152,7 @@ void testSiliconSilentAtRest() {
 int main() {
     std::cout << "=== Round Fuzz version tests ===\n";
     testGermaniumDefaultUnchanged();
+    testGermaniumBias();
     testSiliconOperatingPoint();
     testSiliconRobustAndHotter();
     testSiliconSilentAtRest();

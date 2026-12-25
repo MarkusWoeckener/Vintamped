@@ -37,6 +37,8 @@ namespace dsp::circuits::pedals {
  * 3. Physical Germanium BJT Model (Coupled 4-Node Ebers-Moll):
  *    - Authentic low Germanium threshold Vbe ~ 0.20V - 0.28V, reverse leakage Icbo,
  *      and physical collector-base saturation conductance (Vce,sat ~ 0.12V).
+ *    - Q1 hFE 70, Q2 hFE 120: the usual selection for this circuit. It puts the collectors at
+ *      -0.69 V and -4.80 V (docs/pedal-references.md).
  *    - Solves all 4 coupled nodes (Vb1, Vc1, Ve2, Vc2) simultaneously via Newton-Raphson
  *      with exact analytical Jacobian and Schur complement reduction.
  *    - Fully C^infinity smooth transitions with zero artificial jump discontinuities.
@@ -515,8 +517,10 @@ private:
     static constexpr float kSiIs = 2.741144e-13f;            // 2 mA * exp(-0.62 V / Vt_): VBE 0.62 V at 2 mA
     float Is1_ = 2.0e-7f;
     float Is2_ = 3.0e-7f;
-    float alpha1_ = 40.0f / 41.0f;
-    float alpha2_ = 100.0f / 101.0f;
+    static constexpr float kGeAlpha1 = 70.0f / 71.0f;   // Q1 hFE 70
+    static constexpr float kGeAlpha2 = 120.0f / 121.0f; // Q2 hFE 120
+    float alpha1_ = kGeAlpha1;
+    float alpha2_ = kGeAlpha2;
     float alphaR1_ = 0.20f;
     float alphaR2_ = 0.20f;
     float Icbo1_ = 0.5e-6f;
@@ -541,8 +545,8 @@ private:
             Rc2_top_ = 470.0f;
             Is1_ = 2.0e-7f;
             Is2_ = 3.0e-7f;
-            alpha1_ = 40.0f / 41.0f;
-            alpha2_ = 100.0f / 101.0f;
+            alpha1_ = kGeAlpha1;
+            alpha2_ = kGeAlpha2;
             alphaR1_ = alphaR2_ = 0.20f;
             Icbo1_ = 0.5e-6f;
             Icbo2_ = 1.0e-6f;
@@ -632,19 +636,19 @@ private:
     }
 
     // DC operating points (vb1, vc1, ve2, vc2) in PNP coordinates.
-    static constexpr std::array<float, 4> kDcGermanium{-0.1939947f, -0.9353632f, -0.7225757f, -2.7411655f};
+    static constexpr std::array<float, 4> kDcGermanium{-0.1949145f, -0.6856752f, -0.4838673f, -4.8039408f};
     std::array<float, 4> dcSilicon_{};
     std::array<float, 4> dc_ = kDcGermanium;
 
     // Dynamic state
-    double x1_ = -0.1939947;
-    double x2_ = -0.9353632;
-    double x3_ = -0.7225757;
-    double x4_ = -2.7411655;
+    double x1_ = -0.1949145;
+    double x2_ = -0.6856752;
+    double x3_ = -0.4838673;
+    double x4_ = -4.8039408;
     std::array<double, 4> xPrev_{}; // the same nodes one sample earlier
-    float vTap_ = -8.660709f;
-    double outputReference_ = -8.660709;
-    double s_cin_ = 0.1939947;
+    float vTap_ = -8.772532f;
+    double outputReference_ = -8.772532;
+    double s_cin_ = 0.1949145;
     double s_p_ = 0.0;
     bool hasFuzzCap_ = true;
 

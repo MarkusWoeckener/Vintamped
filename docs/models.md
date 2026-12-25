@@ -275,7 +275,10 @@ with the drive pot to 4.7 k. Reference drawing and part table:
 ## Yellow Asym OD (after the SD-1 schematic)
 
 Roland service notes 03.03.1981, sheet 2. Coupling, asymmetric diodes, tone and load network.
-Drive 1M A, tone 20k W. Buffers and op-amp are idealised.
+Drive 1M linear (marked 1MB), tone 20k W (marked 20kW), level 10k linear (marked 10kB). Buffers
+and op-amp are idealised. Copy read:
+https://stompboxelectronics.com/wp-content/uploads/2023/01/BOSS-SD1_Schematic.pdf (size and
+SHA-256 in [third-party-sources.md](reference-data/third-party-sources.md)).
 
 ## Round Fuzz (after the Fuzz Face schematic)
 
@@ -283,7 +286,7 @@ Coupled Q1/Q2 KCL, fuzz, volume (500k A) and loaded output. The guitar is a fixe
 impedance. A switch on the pedal selects the factory version:
 
 - GE (default): germanium PNP pair, positive ground, 470 ohm + 8.2 k in the Q2 collector;
-  germanium parameters are nominal.
+  hFE 70 (Q1) and 120 (Q2), collectors at -0.69 V and -4.80 V (`docs/pedal-references.md`).
 - SI: the silicon version with BC108C NPN transistors and negative ground. The only other part
   change is 470 ohm to 330 ohm in the Q2 collector split
   (https://fuzzcentral.ssguitar.com/fuzzface.php). The NPN circuit is the mirror image of the
