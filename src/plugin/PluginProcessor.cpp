@@ -693,22 +693,18 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
         auto state=juce::ValueTree::fromXml(*xmlState);
-        // Loading an older project into an already switched-off instance must
-        // restore the playable defaults too, not retain that instance's values.
-        for (const auto& entry : {std::pair{"bassman_power",1.f},
-                                 std::pair{"bassman_standby_play",1.f},
-                                 std::pair{"bassman_ground",0.f},
-                                 std::pair{"pedal_fuzz_version",0.f}, // before #115: germanium only
-                                 std::pair{"pedal_sustain_version",0.f}}) { // before #110
-            if (!plugin_edition::hasParam(edition_, entry.first)) continue;
-            if (!state.getChildWithProperty("id",entry.first).isValid()) {
-                juce::ValueTree parameter("PARAM");
-                parameter.setProperty("id",entry.first,nullptr);
-                parameter.setProperty("value",entry.second,nullptr);
-                state.appendChild(parameter,nullptr);
-            }
-        }
         if (edition_ == plugin_edition::Edition::Full) migrateLegacyAmpSelection(state);
+        // replaceState() leaves a parameter the state does not contain at the value this
+        // instance has. A state from before a control existed must load the same way into
+        // every instance, so such a control gets its default.
+        for (auto* p : getParameters()) {
+            const auto* param = dynamic_cast<juce::RangedAudioParameter*>(p);
+            if (param == nullptr || state.getChildWithProperty("id", param->paramID).isValid()) continue;
+            juce::ValueTree parameter("PARAM");
+            parameter.setProperty("id", param->paramID, nullptr);
+            parameter.setProperty("value", param->convertFrom0to1(param->getDefaultValue()), nullptr);
+            state.appendChild(parameter, nullptr);
+        }
         // The loaded values belong to the loaded amp and pedal; no memory is stored
         // or loaded while the parameters follow the new state. Projects saved before
         // issue #68 have no MODEL_MEMORY: the other models then start at factory.
