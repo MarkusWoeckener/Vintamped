@@ -1,4 +1,4 @@
-# Celestion Blue / G12M Greenback / Vintage 30: physical parameters for FEM/FDTD/magnetostatic model
+# Celestion Blue / G12M Greenback / Vintage 30 / G12H: physical parameters for FEM/FDTD/magnetostatic model
 
 Research date 2026-12-14. Tags: **P** = published by Celestion, **P3** = published by a third party (measured or quoted), **E** = estimated (reasoning given).
 
@@ -148,10 +148,25 @@ Common estimation basis (used below as "E-common"):
 | Cone depth | ~75-78 mm | E: the chassis is 6 mm deeper than the G12M |
 | Dust cap | ~57 mm paper or felt dome | E |
 
+## 4. Celestion G12H 30 W (T1217, 75 Hz cone, 8 ohm version)
+
+| Parameter | Value | Source / estimate |
+|---|---|---|
+| Power / sensitivity / Fs | 30 W / 100 dB / 75 Hz | P Heritage G12H(75), https://celestion.com/product/heritage-series-g12h75/; T1217 = 15 ohm, 75 Hz, 30 W, 100 dB in the T-number list on bygonetones.com |
+| Re | 6.53 ohm | P Heritage G12H(75) |
+| Le | 0.65 mH | E: as the G12M |
+| Bl | 16.0 T*m | E: from the G12H(55) measured in [S6] (same motor), scaled to 8 ohm |
+| Mms / Cms | 37 g / 0.122 mm/N | E: from Fs 75 Hz and 100 dB with this Bl |
+| Qms | 12.9 | E: mean of the two samples in [S6] |
+| Magnet | ceramic 50 oz (1.42 kg), 168 mm | P Heritage page, [S6] |
+| Voice coil, gap, plates, Xmax | 44.5 mm, 8 mm, 8 mm, 0.7 mm | P3 [S6] |
+| Chassis depth incl. gasket | 97 mm | P G12H Anniversary |
+| Cone, edge, dust cap | as the G12M | E: same frame and cone family |
+
 ---
 
 ## Open gaps
-1. **No Celestion-published T/S for any of the three.** Only the V30 has a coherent set, and it comes from a Celestion support email quoted on a forum, for the 16 ohm version. Blue and Greenback Bl, Mms, Qms, Qes, Vas and Le here are estimates.
+1. **No Celestion-published T/S for any of them.** Only the V30 has a coherent set, and it comes from a Celestion support email quoted on a forum, for the 16 ohm version. Blue and Greenback Bl, Mms, Qms, Qes, Vas and Le here are estimates.
 2. **Le (and Le(f), R2/L2 semi-inductance) not found for any model.** It needs an impedance measurement, or can be fitted to the impedance curve if the project has one.
 3. **Motor internals are not published:** magnet ring OD/ID/height, plate diameters, pole diameter, gap width and winding height. The G12H plate thickness (8 mm) and Xmax (0.7 mm) [S6] are the only measured anchors. There is a conflict on the 50 oz magnet diameter: 156 mm (Celestion structure diameter) vs 168 mm ([S6]).
 4. **The Blue alnico slug geometry and mass are unknown.** Celestion lists magnet weight as "n/a"; the 30 oz retailer figure is unverified.

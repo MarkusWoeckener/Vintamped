@@ -57,6 +57,7 @@ VintampedAudioProcessor::VintampedAudioProcessor(plugin_edition::Edition edition
     normalMiddleParam_ = apvts_.getRawParameterValue("middle_normal");
     brightParam_ = apvts_.getRawParameterValue("bright");
     normalBrightParam_ = apvts_.getRawParameterValue("bright_normal");
+    graphicFacParam_ = apvts_.getRawParameterValue("graphic_fac");
 
     // A fresh instance starts with the factory settings of its amp and pedal.
     modelMemory_.loadFactorySettingsForActiveModels();
@@ -104,7 +105,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "rig_preset", 1 },
         "Rig Preset",
-        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10", "Blackface '65 2x12", "Solid State '85 1x10", "Brit KT66 '65 Head" },
+        juce::StringArray{ "Blackface '65 Reverb", "Tweed '59 4x10", "Brit KT66 Tremolo '62", "Class-A 30 Treble '63", "Brit Lead '81", "Tweed '58 1x8", "Class-A 15 '60", "Brit EL34 '69", "Tweed '57 1x12", "Blackface '65 1x10", "Blackface '65 2x12", "Solid State '85 1x10", "Brit KT66 '65 Head", "Brit Graphic 120 '72" },
         0
     ));
 
@@ -136,7 +137,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "cab_type", 1 },
         "Cab Type",
-        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12", "Solid State 1x10" },
+        juce::StringArray{ "Blackface 1x12", "Tweed 4x10", "Brit 25W 4x12", "Brit Alnico 2x12", "Brit 60W 4x12", "2x12 Alnico Open Back", "Tweed 1x8", "Brit Alnico 1x12", "Tweed 1x12", "Blackface 1x10", "Blackface 2x12", "Solid State 1x10", "Brit 30W 4x12" },
         0
     ));
 
@@ -354,6 +355,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"middle_normal",1}, "Normal Middle", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bright",1}, "Bright Switch", false));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bright_normal",1}, "Normal Bright Switch", false));
+    // Append only: F.A.C. switch of the Brit Graphic 120 '72 (#177), position 1 = full bass.
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"graphic_fac",1}, "Brit Graphic F.A.C.",
+        juce::StringArray{"1", "2", "3", "4", "5", "6"}, 0));
     // The pedal and amp plugins (issue #139) keep only their own controls, with the same
     // IDs, ranges and defaults as the full plugin.
     params.erase(std::remove_if(params.begin(), params.end(), [edition](const auto& p) {
@@ -522,7 +526,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
     const auto pedalType = static_cast<dsp::circuits::PedalType>(std::clamp(pedalTypeIdx, 0, static_cast<int>(dsp::circuits::PedalType::SustainFuzz)));
     const auto powerampType = plugin_amp::powerampFor(rigPreset, britLeadModel);
-    const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, static_cast<int>(dsp::circuits::CabType::SolidState1x10)));
+    const auto cabType = static_cast<dsp::circuits::CabType>(std::clamp(cabTypeIdx, 0, static_cast<int>(dsp::circuits::CabType::BritG12H4x12)));
 
     // The controls of a newly selected amp are loaded on the message thread
     // (ModelMemory); the audio thread only switches the circuit.
@@ -556,6 +560,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
                                 amp(classA30VibTremModeParam_, plugin_memory::kIdx<ampParamIndex("classa30_vibtrem_mode")>)>.5f);
         rig.setBrilliance(amp(brillianceParam_, plugin_memory::kIdx<ampParamIndex("brilliance")>)>.5f);
         rig.setBritEL34Fifty(std::lround(amp(britEL34ModelParam_, plugin_memory::kIdx<ampParamIndex("brit_el34_model")>)) == plugin_amp::kBritEL341987);
+        rig.setFac(static_cast<int>(std::round(amp(graphicFacParam_, plugin_memory::kIdx<ampParamIndex("graphic_fac")>))));
         rig.setNormalMiddle(amp(normalMiddleParam_, plugin_memory::kIdx<ampParamIndex("middle_normal")>));
         rig.setBrightSwitches(amp(brightParam_, plugin_memory::kIdx<ampParamIndex("bright")>) > .5f,
                               amp(normalBrightParam_, plugin_memory::kIdx<ampParamIndex("bright_normal")>) > .5f);

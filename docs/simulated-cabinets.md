@@ -3,7 +3,7 @@
 Every factory cabinet is a physical simulation of its drivers in its enclosure: voice coil and
 magnet, cone, suspension, enclosure and air. There is no measured, licensed or curve-fitted IR.
 Code: `src/dsp/convolver/SimCabinet.h` with the generated table `SimCabinetData.h`. The
-simulation itself (Python, CuPy/CUDA) lives in `research/speaker-116/`.
+simulation itself (Python; the air field on CuPy/CUDA or, with `--cpu`, on OpenMP) lives in `research/speaker-116/`.
 
 ## Model
 
@@ -55,6 +55,7 @@ itself with one simulated P10Q per driver. The load is nonlinear and heats up
 | Jensen P12R | 3.0 / 2.25 | 2.5 / 3.75 | 1.06 / 0.60 | 5.4, 5 s | 1.8, 14 min | 25 W |
 | Jensen C10R | 2.75 / 2.25 | 2.5 / 3.75 | 1.46 / 0.53 | 5.1, 5 s | 2.1, 11 min | 25 W |
 | Celestion G12M | 3.25 / 2.5 | 2.25 / 3.5 | 1.14 / 0.69 | 5.4, 9 s | 1.8, 49 min | 25 W |
+| Celestion G12H 30 W | 3.25 / 2.5 | 2.25 / 3.5 | 1.22 / 0.74 | 4.7, 11 s | 1.3, 45 min | 30 W |
 | Celestion Vintage 30 | 3.25 / 2.5 | 2.25 / 3.5 | 1.28 / 0.77 | 2.3, 4 s | 0.7, 21 min | 60 W |
 | Celestion Blue | 3.25 / 2.75 | 2.25 / 3.5 | 1.04 / 0.71 | 9.4, 18 s | 2.6, 99 min | 15 W |
 
@@ -77,7 +78,8 @@ is part of the voice coil in the Blackface 2x12 and the Class-A 30 (`poweramps/V
 Each IR's mean power over 200 Hz-5 kHz equals that of the driver's published on-axis curve
 normalised to 0 dB at 1 kHz, minus 6.5 dB headroom for all cabinets: the close positions carry
 5-9 dB of near-field bass around 200 Hz that the far-field curves do not. The absolute level
-then follows the published 1 kHz sensitivity and the driver count
+then follows the published 1 kHz sensitivity and the driver count. There is no published curve
+of the G12H 30 W; it uses the curve shape of the G12M (same cone and frame) and its own 100 dB
 (`RigManager::cabAcoustics`, `tests/test_output_calibration.cpp`).
 
 ## Agreement with the manufacturer data
@@ -94,7 +96,7 @@ in dB (positive = simulation louder):
 | Jensen C10R | +0.1 | +1.4 | -4.5 | -0.9 | 102 / 95 Hz |
 
 Simulated 1 kHz sensitivity of the Celestions against the data sheet: G12M 98.0 / 98 dB,
-Vintage 30 99.7 / 100 dB, Blue 100.0 / 100 dB (Bl partly estimated from the sensitivity).
+Vintage 30 99.7 / 100 dB, G12H 99.7 / 100 dB, Blue 100.0 / 100 dB (Bl partly estimated from the sensitivity).
 
 Known limits: the Jensens are 3-7 dB quiet between 1 and 3 kHz (the axisymmetric cone has no
 non-axisymmetric modes, ribs or corrugations). The P8R curve is probably 1 W into 4 ohm, which

@@ -3,7 +3,7 @@
 python3 -I nl_params.py <motor json dir> <out json>
 
 Bl(x), Le(x): motor_nl.py field solves (normalised; absolute Bl, Le from the spec sheets).
-Kms(x): no driver in the plugin has a published Kms(x). The shape is the Klippel LSI measurement of the
+Kms(x): the shape is the Klippel LSI measurement of the
   Celestion G12H(55) (Voice Coil, Feb 2015; g12h_klippel_reference.json), the only published Kms(x) of a
   paper-cone guitar driver with an integral paper roll edge and cloth spider found. It is applied to the
   suspension part of every driver's Kms (the closed-box air spring stays linear), with the excursion axis
@@ -32,7 +32,7 @@ drv = json.load(open(here.parent / "config/drivers.json"))
 mot = json.load(open(here / "motors.json"))
 ref = json.load(open(here / "g12h_klippel_reference.json"))
 RHO_CU, RES_CU, CP_CU = 8960.0, 1.72e-8, 385.0
-P_RATED = {"C12N": 50, "P10Q": 40, "P8R": 25, "P12R": 25, "C10R": 25, "G12M": 25, "V30": 60, "Blue": 15}
+P_RATED = {"C12N": 50, "P10Q": 40, "P8R": 25, "P12R": 25, "C10R": 25, "G12M": 25, "G12H": 30, "V30": 60, "Blue": 15}
 DT_MAX = 180.0
 G12H_EDGE_MM = 7.5
 K_AIR = 0.026

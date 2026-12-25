@@ -6,7 +6,7 @@ velocity (identical drivers on one signal; mutual coupling of the cone velocitie
 ring superposition p = sum_k V_k H_k of make_ir still holds. Cone = thin rigid sheet carrying v_n on
 both faces (front and back radiation). Anechoic. Pausable per ring (Ctrl+C), resumable.
 
-python fdtd_cab_general.py --cab Tweed4x10 --out DIR [--gpu] [--dx 0.004] [--rings 12]
+python fdtd_cab_general.py --cab Tweed4x10 --out DIR [--gpu | --fast | --cpu] [--dx 0.004] [--rings 12]
 """
 import argparse, json, pathlib, time, signal
 import numpy as np, sys
@@ -19,7 +19,10 @@ ap.add_argument("--tlen", type=float, default=0.035); ap.add_argument("--fmax", 
 ap.add_argument("--pad", type=float, default=0.20); ap.add_argument("--front", type=float, default=1.10)
 ap.add_argument("--only", type=int, default=-1); ap.add_argument("--geom_only", action="store_true")
 ap.add_argument("--fast", action="store_true", help="fused CUDA kernel (fdtd_kernel.py), implies --gpu")
+ap.add_argument("--cpu", action="store_true", help="OpenMP loop on the host (fdtd_cpu.py), half domain for symmetric cabinets")
 args = ap.parse_args()
+use_cpu = args.cpu
+if args.cpu: args.fast = True   # same host-side geometry arrays as the fused kernel
 if args.fast: args.gpu = False   # geometry/arrays on the host; the kernel module moves them to the GPU
 cab = json.load(open(here / "config/cabs.json"))[args.cab]; drv = json.load(open(here / "config/drivers.json"))[cab["driver"]]
 xp = __import__("cupy") if args.gpu else np
@@ -135,7 +138,10 @@ for k in (range(args.rings) if args.only < 0 else [args.only]):
     src = None if args.fast else [xp.asarray(np.where(pre[a]["ring"] == k, pre[a]["w"], 0).astype(f32)) for a in range(3)]
     area = float(sum(np.abs(np.where(pre[a]["ring"] == k, pre[a]["w"], 0)).sum() for a in range(3)) * dx * dx)
     t1 = time.time()
-    if args.fast:
+    if use_cpu:
+        import fdtd_cpu
+        rec = fdtd_cpu.run_ring(pre, k, air, pulse, sx, sy, sz, dvx, dvy, dvz, dt, cv, cp, mic_idx, (nx, ny, nz), xc)
+    elif args.fast:
         import fdtd_kernel
         rec, _ = fdtd_kernel.run_ring(pre, k, air, pulse, damp, dvx, dvy, dvz, cv, cp, mic_idx, (nx, ny, nz), dx)
     else: rec = run_ring(src)
