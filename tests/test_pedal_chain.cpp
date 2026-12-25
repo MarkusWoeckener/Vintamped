@@ -40,7 +40,7 @@ std::string text(const char* format, auto... args) {
     return b;
 }
 
-constexpr int kLastPedal = static_cast<int>(PedalType::BritDrive);
+constexpr int kLastPedal = static_cast<int>(PedalType::OrangePhase);
 PedalType pedal(int i) { return static_cast<PedalType>(i); }
 
 std::unique_ptr<PedalChain> makeChain() {

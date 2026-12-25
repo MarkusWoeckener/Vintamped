@@ -46,6 +46,8 @@
   (default) and the silicon one (BC108C NPN, 330 ohm in the Q2 collector).
 * **Sustain Fuzz version:** `pedal_sustain_version` switches between the '77 values (default)
   and the '73 values of the same four-transistor circuit.
+* **Orange Phase version:** `pedal_phase_version` switches between the '74 circuit (default)
+  and the '77 circuit with a feedback resistor from the last to the second phase stage.
 * **Oversampling:** the nonlinear amp chain runs at 176.4/192 kHz (4x at 44.1/48 kHz, 2x at
   88.2/96 kHz) with minimum-phase IIR half-band filters.
 * **Sub-sampled parameter smoothing:** control values are smoothed; WDF port resistances and
@@ -64,7 +66,7 @@
 * **Flat APVTS parameter scheme:** flat parameter IDs for DAW compatibility: `rig_preset`,
   `pedal_type`, `jcm800_model`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`,
   `pedal_bass`, `pedal_middle` (pedals with a tone stack; `pedal_tone` is their TREBLE),
-  `pedal_bypass`, `pedal_ts9_mod`, `pedal_bb_version`, `pedal_fuzz_version`, `pedal_sustain_version`, `gain`, `bass`, `middle`, `treble`,
+  `pedal_bypass`, `pedal_ts9_mod`, `pedal_bb_version`, `pedal_fuzz_version`, `pedal_sustain_version`, `pedal_phase_version`, `gain`, `bass`, `middle`, `treble`,
   `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`, `reverb_mix`,
   `reverb_dwell`, `reverb_type`, `output_db`, `volume_normal`, `amp_input`, `tremolo_speed`,
   `tremolo_intensity`, `tremolo_enabled`, `bassman_power`, `bassman_standby_play`,

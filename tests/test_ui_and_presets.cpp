@@ -441,7 +441,7 @@ void testGroupedMenusKeepIndices() {
         "[UK Brit] | Brit KT66 Tremolo '62 | Brit KT66 '65 Head | Brit EL34 '69 | Brit Lead '81";
     const juce::String pedalExpected = "None | [Boost] | Treble Booster | [Overdrive] | Yellow Asym OD | Green OD 9 | "
         "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | Brit Drive | "
-        "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz";
+        "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz | [Modulation] | Orange Phase";
     reportResult("AMP menu grouped by family", menuText(*ampBox) == ampExpected, menuText(*ampBox).toStdString());
     reportResult("PEDAL menu grouped by type", menuText(*pedalBox) == pedalExpected, menuText(*pedalBox).toStdString());
 
@@ -471,7 +471,7 @@ void testGroupedMenusKeepIndices() {
     bool restored = true;
     juce::String detail;
     for (int amp = 0; amp < plugin_amp::kNumAmps; ++amp) {
-        const int pedal = amp % (int(dsp::circuits::PedalType::BritDrive) + 1);
+        const int pedal = amp % (int(dsp::circuits::PedalType::OrangePhase) + 1);
         juce::XmlElement xml("Parameters");
         auto add = [&xml](const char* id, float v) { auto* x = xml.createNewChildElement("PARAM"); x->setAttribute("id", id); x->setAttribute("value", v); };
         add("rig_preset", float(amp));
@@ -810,6 +810,33 @@ void testContextualLabelsAndStyling() {
                      v73Instance.getAPVTS().getRawParameterValue("pedal_sustain_version")->load() == 0.0f);
     }
 
+    // Orange Phase: the '74 / '77 switch reaches the DSP ('74 default); old states load as '74.
+    {
+        auto renderPhase = [](float version) {
+            const auto pOwner = std::make_unique<VintampedAudioProcessor>(); auto& p = *pOwner;
+            auto set = [&](const char* id, float v) { auto* x = p.getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+            set("pedal_type", float(dsp::circuits::PedalType::OrangePhase));
+            set("pedal_phase_version", version);
+            return renderPeak(p);
+        };
+        const auto freshOwner = std::make_unique<VintampedAudioProcessor>(); auto& fresh = *freshOwner;
+        const float v74 = renderPhase(0.0f), v77 = renderPhase(1.0f);
+        reportResult("Orange Phase version switch: '74 default, '77 reaches the DSP",
+                     fresh.getAPVTS().getRawParameterValue("pedal_phase_version")->load() == 0.0f &&
+                     std::abs(v77 - v74) > 1.0e-4f,
+                     "peak '74 " + std::to_string(v74) + ", '77 " + std::to_string(v77));
+        juce::MemoryBlock block, oldState;
+        fresh.getStateInformation(block);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
+        auto tree = juce::ValueTree::fromXml(*xml);
+        tree.removeChild(tree.getChildWithProperty("id", "pedal_phase_version"), nullptr);
+        juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), oldState);
+        fresh.getAPVTS().getParameter("pedal_phase_version")->setValueNotifyingHost(1.0f);
+        fresh.setStateInformation(oldState.getData(), static_cast<int>(oldState.getSize()));
+        reportResult("Orange Phase: a state from before the version switch loads as '74",
+                     fresh.getAPVTS().getRawParameterValue("pedal_phase_version")->load() == 0.0f);
+    }
+
     // Plus Dist: DISTORTION / - / OUTPUT, two original knobs only
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::PlusDist));
     reportResult("Plus Dist Contextual Labels and two knobs",
@@ -861,6 +888,13 @@ void testContextualLabelsAndStyling() {
                      std::abs(bass - noon) > 1.0e-4f && std::abs(middle - noon) > 1.0e-4f,
                      "peak noon " + std::to_string(noon) + ", bass 0 " + std::to_string(bass) + ", middle 0 " + std::to_string(middle));
     }
+
+    // Orange Phase: SPEED is the only original knob
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::OrangePhase));
+    reportResult("Orange Phase: one SPEED knob",
+                 editor->getDriveKnobLabel() == "SPEED" &&
+                 !editor->getPedalToneSlider().isVisible() && !editor->getPedalLevelSlider().isVisible(),
+                 editor->getDriveKnobLabel().toStdString());
 
     // Orange Dist 1: DIST / TONE / LEVEL
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::OrangeDist));

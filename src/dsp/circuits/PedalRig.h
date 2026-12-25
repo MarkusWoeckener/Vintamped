@@ -78,6 +78,7 @@ public:
     void setBritBluesODFirstVersion(bool first, int slot = 0) noexcept { pedals_.slot(slot).setBritBluesODFirstVersion(first); }
     void setRoundFuzzSilicon(bool si, int slot = 0) noexcept { pedals_.setRoundFuzzSilicon(slot, si); }
     void setSustainFuzzVersion73(bool v73, int slot = 0) noexcept { pedals_.setSustainFuzzVersion73(slot, v73); }
+    void setOrangePhaseVersion77(bool v77, int slot = 0) noexcept { pedals_.slot(slot).setOrangePhaseVersion77(v77); }
 
     /// Changes the rate the pedal circuits run at (re-prepares, no allocation once prepared).
     void setOversamplingEnabled(bool on) noexcept {

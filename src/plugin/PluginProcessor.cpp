@@ -116,7 +116,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "pedal_type", 1 },
         "Pedal Type",
-        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII", "Sustain Fuzz", "Brit Drive" },
+        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII", "Sustain Fuzz", "Brit Drive", "Orange Phase" },
         0
     ));
 
@@ -392,6 +392,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
                 juce::ParameterID{plugin_memory::slotParamId(k, id), 1},
                 (k == 0 ? juce::String("Pedal ") : "Pedal " + juce::String(k + 1) + " ") + name,
                 juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f));
+    // Append only: Orange Phase factory version (issue #154), every slot: '74 without or '77
+    // with the feedback resistor into the second stage.
+    for (int k = 0; k < plugin_memory::kNumPedalSlots; ++k)
+        params.push_back(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{plugin_memory::slotParamId(k, "pedal_phase_version"), 1},
+            (k == 0 ? juce::String() : "Pedal " + juce::String(k + 1) + " ") + "Orange Phase Version",
+            juce::StringArray{"'74", "'77"}, 0));
     // The pedal and amp plugins (issue #139) keep only their own controls, with the same
     // IDs, ranges and defaults as the full plugin.
     params.erase(std::remove_if(params.begin(), params.end(), [edition](const auto& p) {
@@ -497,6 +504,7 @@ void VintampedAudioProcessor::applyPedalChain(Rig& rig) noexcept {
         rig.setBritBluesODFirstVersion(control(plugin_memory::kIdx<pedalParamIndex("pedal_bb_version")>) > 0.5f, k);
         rig.setRoundFuzzSilicon(control(plugin_memory::kIdx<pedalParamIndex("pedal_fuzz_version")>) > 0.5f, k);
         rig.setSustainFuzzVersion73(control(plugin_memory::kIdx<pedalParamIndex("pedal_sustain_version")>) > 0.5f, k);
+        rig.setOrangePhaseVersion77(control(plugin_memory::kIdx<pedalParamIndex("pedal_phase_version")>) > 0.5f, k);
     }
 }
 
@@ -705,7 +713,8 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
                                  std::pair{"pedal_fuzz_version",0.f}, // before #115: germanium only
                                  std::pair{"pedal_sustain_version",0.f}, // before #110
                                  std::pair{"pedal_bass",.5f}, // before the Brit Drive
-                                 std::pair{"pedal_middle",.5f}}) {
+                                 std::pair{"pedal_middle",.5f},
+                                 std::pair{"pedal_phase_version",0.f}}) { // before #154
             if (!plugin_edition::hasParam(edition_, entry.first)) continue;
             if (!state.getChildWithProperty("id",entry.first).isValid()) {
                 juce::ValueTree parameter("PARAM");

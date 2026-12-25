@@ -385,6 +385,8 @@ public:
     inline void setRoundFuzzSilicon(bool silicon, int slot = 0) noexcept { pedals_.setRoundFuzzSilicon(slot, silicon); }
     /// Sustain Fuzz factory version: false = '77, true = '73.
     inline void setSustainFuzzVersion73(bool v73, int slot = 0) noexcept { pedals_.setSustainFuzzVersion73(slot, v73); }
+    /// Orange Phase factory version: false = '74, true = '77 (issue #154).
+    inline void setOrangePhaseVersion77(bool v77, int slot = 0) noexcept { pedals_.slot(slot).setOrangePhaseVersion77(v77); }
     [[nodiscard]] inline bool getRoundFuzzSilicon(int slot = 0) const noexcept { return pedals_.slot(slot).getRoundFuzzSilicon(); }
 
     inline void setPreampType(PreampType preamp) noexcept {

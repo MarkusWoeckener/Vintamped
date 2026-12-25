@@ -73,6 +73,7 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `brit-drive/marshall-guvnor-schematic-parts.png` | https://electrosmash.com/posts/marshall-guvnor-analysis/images/marshall-guvnor-schematic-parts.png (cross-check, same circuit with effects loop) | 673014 | `37aa3c836d7a0ea8da77ba0ed4a01cb510e134ccecd7e4e91cf9607e7f2cdf61` |
 | `round-fuzz/fuzzfacepnpschematic.gif` | https://fuzzcentral.ssguitar.com/fuzzface/fuzzfacepnpschematic.gif (reference drawing of the Round Fuzz GE) | 5130 | `d50bb72791cd949f71e317170f9179671320368310a2a15df6769cb23d78f6ef` |
 | `round-fuzz/fuzzfacenpnschematic.gif` | https://fuzzcentral.ssguitar.com/fuzzface/fuzzfacenpnschematic.gif (reference drawing of the Round Fuzz SI) | 5358 | `57e73e15c047075eef0570e254b507f47b7a62bc5237efd1a0b278992c9de660` |
+| `orange-phase/ggg_p90_sc.pdf` | https://generalguitargadgets.com/pdf/ggg_p90_sc.pdf (netlist and values of the Orange Phase) | 181005 | `40053df3549d07a0ba7bfa09aef80f78752b044af4f0175390878d9c8efbd447` |
 
 The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
 `tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the

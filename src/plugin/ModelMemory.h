@@ -37,9 +37,9 @@ inline constexpr std::array<const char*, 32> kAmpParams{
 
 /// Controls that belong to a pedal. The footswitch (pedal_bypass) is not a pedal
 /// setting: it stays as it is when the pedal changes.
-inline constexpr std::array<const char*, 9> kPedalParams{
+inline constexpr std::array<const char*, 10> kPedalParams{
     "pedal_drive", "pedal_tone", "pedal_level", "pedal_ts9_mod", "pedal_bb_version", "pedal_fuzz_version",
-    "pedal_sustain_version", "pedal_bass", "pedal_middle"};
+    "pedal_sustain_version", "pedal_bass", "pedal_middle", "pedal_phase_version"};
 
 // Pedal chain (issue #162): the first slot keeps the historical IDs ("pedal_drive"), slots
 // 2 to 4 insert their number ("pedal2_drive").
@@ -61,7 +61,7 @@ inline constexpr const char* kPedalOrderParam = "pedal_order";
     return table[static_cast<size_t>(slot)];
 }
 
-inline constexpr int kNumPedals = 12; // PedalType::BritBluesOD .. PedalType::BritDrive
+inline constexpr int kNumPedals = 13; // PedalType::BritBluesOD .. PedalType::OrangePhase
 
 template <size_t N>
 [[nodiscard]] constexpr int indexIn(const std::array<const char*, N>& ids, std::string_view id) noexcept {
@@ -108,7 +108,7 @@ template <int I> requires (I >= 0) inline constexpr int kIdx = I;
     if (id == "pedal_drive" || id == "pedal_tone" || id == "pedal_level" ||
         id == "pedal_bass" || id == "pedal_middle") return 0.5f;
     return 0.0f; // pedal_ts9_mod off, pedal_bb_version = production, pedal_fuzz_version = germanium,
-                     // pedal_sustain_version = '77
+                     // pedal_sustain_version = '77, pedal_phase_version = '74
 }
 
 class ModelMemory {

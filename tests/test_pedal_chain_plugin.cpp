@@ -81,17 +81,20 @@ void load(VintampedAudioProcessor& p, const juce::MemoryBlock& state) {
 
 void testParameters(Edition edition, const std::string& tag) {
     const auto p = make(edition);
-    int firstChain = -1, lastChain = -1, lastOther = -1, firstPot = 1 << 20, chain = 0, base = 0;
+    int firstChain = -1, lastChain = -1, lastOther = -1, firstPot = 1 << 20, lastPot = -1, phase = -1, chain = 0, base = 0;
     for (auto* parameter : p->getParameters()) {
         const auto id = dynamic_cast<juce::RangedAudioParameter*>(parameter)->getParameterID();
         const int index = parameter->getParameterIndex();
         if (isChainParam(id)) { ++chain; if (firstChain < 0) firstChain = index; lastChain = index; }
+        else if (id == "pedal_phase_version") phase = index;
         else if (id == "pedal_bass" || id == "pedal_middle") firstPot = std::min(firstPot, index);
         else lastOther = index;
         if (id.startsWith("pedal_") && !isChainParam(id)) ++base;
+        if (id.endsWith("_bass") || id.endsWith("_middle")) if (id.startsWith("pedal")) lastPot = index;
     }
     report(tag + "chain parameters follow the existing ones (host numbering unchanged)", firstChain > lastOther);
     report(tag + "the BASS and MIDDLE pots of slot 1 follow the first chain parameters", firstPot > firstChain && firstPot < (1 << 20), std::to_string(firstPot) + ", chain " + std::to_string(firstChain) + " to " + std::to_string(lastChain));
+    report(tag + "the Orange Phase version follows the pots of every slot", phase == lastPot + 1, std::to_string(phase));
     report(tag + "every control exists in every slot", chain == 3 * base + 1 && base == static_cast<int>(plugin_memory::kPedalParams.size()) + 2,
            std::to_string(base) + " per slot, " + std::to_string(chain) + " new");
     report(tag + "chain parameters can be automated", [&] {

@@ -96,6 +96,7 @@ public:
     [[nodiscard]] juce::Slider& getPedalToneSlider() noexcept { return pedalToneKnob_.slider; }
     [[nodiscard]] juce::Slider& getPedalBassSlider() noexcept { return pedalBassKnob_.slider; }
     [[nodiscard]] juce::Slider& getPedalMiddleSlider() noexcept { return pedalMiddleKnob_.slider; }
+    [[nodiscard]] juce::Slider& getPedalLevelSlider() noexcept { return pedalLevelKnob_.slider; }
     [[nodiscard]] juce::String getReleaseIdentity() const;
     [[nodiscard]] juce::String getBuildBadge() const;
     // Issue #78: licence, trademark disclaimer and third-party notices shown by the INFO button.
@@ -290,6 +291,8 @@ private:
     std::unique_ptr<ButtonAttachment> fuzzVersionAttachment_;
     GreenOD9ModToggleSwitch sustainVersionToggle_;
     std::unique_ptr<ButtonAttachment> sustainVersionAttachment_;
+    GreenOD9ModToggleSwitch phaseVersionToggle_;
+    std::unique_ptr<ButtonAttachment> phaseVersionAttachment_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VintampedAudioProcessorEditor)
 };
