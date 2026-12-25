@@ -19,6 +19,8 @@
 //   split  the separate plugins (#139, not in the default kinds): the pedal
 //          plugin alone with each pedal, and the amp plugin alone with each amp;
 //          their sum compares with the "chain" runs of the full plugin
+//   full_chain  (#162, not in the default kinds) four active pedals in front of every
+//          amp: the most expensive pedal in slot 1, slots 2 to 4 with the next three
 //
 // This is NOT a realtime qualification: CI runners have no ASIO driver, share
 // CPUs with other jobs and run at unknown clocks. The output is meant for
@@ -101,6 +103,10 @@ constexpr size_t kChainAmp = 1;  // Tweed '59 4x10 (5F6-A)
 
 // Amps whose solver work grows most with drive level (#66): full drive runs.
 constexpr std::array<size_t, 2> kHotAmps = {1, 0};  // Tweed '59 4x10 (5F6-A), Blackface AB763
+
+// Pedals of the "full_chain" scenarios, slots 1 to 4.
+constexpr std::array<PedalType, 4> kFullChain = {PedalType::SustainFuzz, PedalType::BritFuzzMk2,
+                                                 PedalType::RoundFuzzGe, PedalType::OrangeDist};
 
 constexpr int kBlock = 128;
 
@@ -272,6 +278,11 @@ RunStats runOnce(const Scenario& sc, const std::vector<float>& input) {
         }
     }
 
+    if (sc.kind == "full_chain")
+        for (size_t k = 0; k < kFullChain.size(); ++k)
+            setParam(*proc, ("pedal" + (k == 0 ? std::string() : std::to_string(k + 1)) + "_type").c_str(),
+                     static_cast<float>(static_cast<int>(kFullChain[k])));
+
     // Warm-up (~1.07 s at any rate): settle preset change, parameter smoothing
     // and supply start-up.
     const int warmupBlocks = static_cast<int>(std::ceil(400.0 * sr / 48000.0));
@@ -388,6 +399,10 @@ int main(int argc, char* argv[]) {
                 scenarios.push_back({tag + "/chain/" + kPedals[p].id,
                                      std::string(kPedals[p].name) + " > " + kModels[kChainAmp].name, "chain",
                                      kChainAmp, static_cast<int>(p), sr});
+        if (wanted("full_chain"))
+            for (size_t i = 0; i < kModels.size(); ++i)
+                scenarios.push_back({tag + "/full_chain/" + kModels[i].id, std::string("four pedals > ") + kModels[i].name,
+                                     "full_chain", i, -1, sr});
         if (wanted("events"))
             for (size_t i = 0; i < kModels.size(); ++i)
                 scenarios.push_back({tag + "/events/" + kModels[i].id, kModels[i].name, "events", i, -1, sr});

@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/Double4.h"
 
@@ -109,6 +110,7 @@ public:
         x4_ = dc_[3];
         xPrev_ = {x1_, x2_, x3_, x4_};
         s_cin_ = -dc_[0];
+        source_.reset();
         
         const float R_pot_p = fuzz_ * 1000.0f;
         const float i_e_dc = -dc_[2] / 1000.0f;
@@ -158,6 +160,20 @@ public:
         rStopper_ = std::max(rStopper, 0.0f);
         cIn_ = std::max(cIn, 1.0e-13f);
         updateOutputNetwork();
+    }
+
+    /// The pedal in front of this one (its output network); nullptr = the guitar.
+    void setSource(const OutputPort* port) noexcept {
+        if (!hasSource_ && port == nullptr) return;
+        if (hasSource_ != (port != nullptr)) source_.reset();
+        hasSource_ = port != nullptr;
+        if (hasSource_) source_.set(*port, sampleRate_);
+        updateParameters();
+    }
+    /// Output network: collector tap, 10 nF, VOLUME pot.
+    [[nodiscard]] OutputPort getOutputPort() const noexcept {
+        const double r = taper::audio(static_cast<double>(volume_));
+        return {static_cast<double>(Rc2_top_) + (1.0 - r) * 500000.0, 10.0e-9, r * 500000.0};
     }
 
     [[nodiscard]] inline float getFuzz() const noexcept { return fuzz_; }
@@ -351,17 +367,18 @@ private:
         return false;
     }
 
-    [[nodiscard]] inline float processCore(float vIn) noexcept {
+    [[nodiscard]] inline float processCore(float vJack) noexcept {
+        const double vIn = hasSource_ ? source_.effective(static_cast<double>(vJack)) : static_cast<double>(vJack);
         // 1. Solve coupled 4-node system (x1 = vb1, x2 = vc1, x3 = ve2, x4 = vc2)
         // using Newton-Raphson with exact analytical Jacobian and Schur complement reduction on x4
         // Start from the linear extrapolation of the last two samples.
         double x1 = 2.0 * x1_ - xPrev_[0], x2 = 2.0 * x2_ - xPrev_[1];
         double x3 = 2.0 * x3_ - xPrev_[2], x4 = 2.0 * x4_ - xPrev_[3];
         xPrev_ = {x1_, x2_, x3_, x4_};
-        if (!solveNodes(static_cast<double>(vIn), x1, x2, x3, x4)) [[unlikely]] {
+        if (!solveNodes(vIn, x1, x2, x3, x4)) [[unlikely]] {
             // A jump the extrapolation missed: once more from the previous sample.
             x1 = x1_; x2 = x2_; x3 = x3_; x4 = x4_;
-            (void)solveNodes(static_cast<double>(vIn), x1, x2, x3, x4);
+            (void)solveNodes(vIn, x1, x2, x3, x4);
         }
         x1_ = x1;
         x2_ = x2;
@@ -375,6 +392,7 @@ private:
         // 3. Companion state updates
         const double i_in = (vIn - s_cin_ - x1) * invReqIn_;
         s_cin_ += twoRcin_ * i_in;
+        if (hasSource_) source_.commit(i_in);
 
         if (hasFuzzCap_) {
             const double i_e_branch = (- s_p_ - x3) * invReTot_;
@@ -430,7 +448,8 @@ private:
         // In physical pedals, the input jack connects directly to Cin (Rin_pedal = 0).
         // When driven by an ideal DAW voltage source, Rin models the Thévenin output impedance of a passive guitar pickup (~8.2k).
         constexpr double Cin = 2.2e-6;
-        constexpr double Rin = 8200.0;
+        // Behind another pedal the source is that pedal's output network instead.
+        const double Rin = hasSource_ ? source_.r() : 8200.0;
         const double Rcin = 1.0 / (2.0 * Cin * sampleRate_);
         twoRcin_ = 2.0 * Rcin;
         invReqIn_ = 1.0 / (Rin + Rcin);
@@ -491,6 +510,8 @@ private:
     }
 
     double sampleRate_ = 48000.0;
+    SourcePort source_;
+    bool hasSource_ = false;
     double outPrev_ = 0.0;
     float fuzz_ = 0.7f;
     float volume_ = 0.5f;

@@ -18,11 +18,11 @@
 namespace dsp::circuits {
 
 /**
- * @brief The pedal slot: every pedal circuit, the selected pedal, its footswitch and the
+ * @brief One pedal slot: every pedal circuit, the selected pedal, its footswitch and the
  * smoothed DRIVE / TONE / LEVEL pots.
  *
- * Used by RigManager (pedal in front of the amp, one plugin) and by PedalRig (the pedal
- * plugin on its own). Signals are volts at the guitar jack; the digital level maps
+ * PedalChain puts several slots in series, in front of the amp (RigManager) or in the pedal
+ * plugin (PedalRig). Signals are volts at the guitar jack; the digital level maps
  * 1.0 full scale to kVoltsPerFullScale volts in every plugin.
  */
 class PedalBoard {
@@ -77,7 +77,7 @@ public:
     // --- Selection and footswitch ---
     [[nodiscard]] PedalType getType() const noexcept { return type_; }
     /// Sets the type without applying the pots (the caller applies them).
-    void setTypeRaw(PedalType t) noexcept { type_ = t; }
+    void setTypeRaw(PedalType t) noexcept { type_ = t; applyLoad(); }
     [[nodiscard]] bool isBypassed() const noexcept { return bypass_; }
     void setBypassRaw(bool b) noexcept { bypass_ = b; }
     /// True when the selected pedal is in the signal path.
@@ -158,6 +158,9 @@ public:
     }
     void setRoundFuzzSilicon(bool silicon) noexcept { roundFuzzGe_.setSilicon(silicon); }
     [[nodiscard]] bool getRoundFuzzSilicon() const noexcept { return roundFuzzGe_.getSilicon(); }
+    [[nodiscard]] bool getSustainFuzzVersion73() const noexcept {
+        return sustainFuzz_.getVersion() == pedals::SustainFuzz::Version::V73;
+    }
     void setSustainFuzzVersion73(bool v73) noexcept {
         sustainFuzz_.setVersion(v73 ? pedals::SustainFuzz::Version::V73 : pedals::SustainFuzz::Version::V77);
     }
@@ -183,18 +186,66 @@ public:
         return kGuitarSourceOhms;
     }
 
-    /// The amp input the internally loaded pedals drive (grid leak, stopper, input C).
+    /// The input the selected pedal drives: the amp (grid leak, stopper, input C) or the next pedal.
     void setLoad(float rLeak, float rStopper, float cIn) noexcept {
-        trebleBooster_.setLoadParameters(rLeak, rStopper, cIn);
-        roundFuzzGe_.setLoadParameters(rLeak, rStopper, cIn);
-        yellowAsymOD_.setLoadParameters(rLeak, rStopper, cIn);
-        greenOD9_.setLoadParameters(rLeak, rStopper, cIn);
-        plusDist_.setLoadParameters(rLeak, rStopper, cIn);
-        blackOpDist_.setLoadParameters(rLeak, rStopper, cIn);
-        goldOD_.setLoadParameters(rLeak, rStopper, cIn);
-        orangeDist_.setLoadParameters(rLeak, rStopper, cIn);
-        britFuzzMk2_.setLoadParameters(rLeak, rStopper, cIn);
-        sustainFuzz_.setLoadParameters(rLeak, rStopper, cIn);
+        load_ = {rLeak, rStopper, cIn};
+        applyLoad();
+    }
+
+    // --- Electrical interface between pedals (PedalChain) ---
+    /// Low-impedance inputs that are solved together with the source in front of them.
+    [[nodiscard]] bool solvesItsSource() const noexcept {
+        return type_ == PedalType::RoundFuzzGe || type_ == PedalType::BritFuzzMk2 || type_ == PedalType::TrebleBooster;
+    }
+    /// The pedal in front (its output network), nullptr = the guitar.
+    void setSource(const pedals::OutputPort* source) noexcept {
+        switch (type_) {
+            case PedalType::RoundFuzzGe:   roundFuzzGe_.setSource(source); break;
+            case PedalType::BritFuzzMk2:   britFuzzMk2_.setSource(source); break;
+            case PedalType::TrebleBooster: trebleBooster_.setSource(source); break;
+            default: break;
+        }
+    }
+    /// The selected pedal's input as a load (inputs that do not solve their source).
+    [[nodiscard]] pedals::InputLoad getInputLoad() const noexcept {
+        switch (type_) {
+            case PedalType::BritBluesOD:       return britBluesOD_.getInputLoad();
+            case PedalType::GreenOD9:          return greenOD9_.getInputLoad();
+            case PedalType::YellowAsymOD:      return yellowAsymOD_.getInputLoad();
+            case PedalType::PlusDist:          return plusDist_.getInputLoad();
+            case PedalType::BlackOpDist:       return blackOpDist_.getInputLoad();
+            case PedalType::GoldTransparentOD: return goldOD_.getInputLoad();
+            case PedalType::OrangeDist:        return orangeDist_.getInputLoad();
+            case PedalType::SustainFuzz:       return sustainFuzz_.getInputLoad();
+            default:                           return {};
+        }
+    }
+    /// The selected pedal's output network while it is on.
+    [[nodiscard]] pedals::OutputPort getOutputPort() const noexcept {
+        switch (type_) {
+            case PedalType::None:              break;
+            case PedalType::BritBluesOD:       return britBluesOD_.getOutputPort();
+            case PedalType::GreenOD9:          return greenOD9_.getOutputPort();
+            case PedalType::YellowAsymOD:      return yellowAsymOD_.getOutputPort();
+            case PedalType::RoundFuzzGe:       return roundFuzzGe_.getOutputPort();
+            case PedalType::TrebleBooster:     return trebleBooster_.getOutputPort();
+            case PedalType::PlusDist:          return plusDist_.getOutputPort();
+            case PedalType::BlackOpDist:       return blackOpDist_.getOutputPort();
+            case PedalType::GoldTransparentOD: return goldOD_.getOutputPort();
+            case PedalType::OrangeDist:        return orangeDist_.getOutputPort();
+            case PedalType::BritFuzzMk2:       return britFuzzMk2_.getOutputPort();
+            case PedalType::SustainFuzz:       return sustainFuzz_.getOutputPort();
+        }
+        return {static_cast<double>(kGuitarSourceOhms), 0.0, 1.0e12};
+    }
+    /// Pedals that keep a buffer in the signal path when their footswitch is off.
+    [[nodiscard]] bool hasBufferedBypass() const noexcept {
+        return type_ == PedalType::GreenOD9 || type_ == PedalType::YellowAsymOD ||
+               type_ == PedalType::OrangeDist || type_ == PedalType::GoldTransparentOD;
+    }
+    /// Output network of that buffer.
+    [[nodiscard]] pedals::OutputPort getBypassPort() const noexcept {
+        return type_ == PedalType::GoldTransparentOD ? pedals::GoldTransparentOD::getBypassPort() : getOutputPort();
     }
 
     /// One sample in volts at the guitar jack; returns the pedal output in volts.
@@ -237,6 +288,27 @@ public:
     [[nodiscard]] pedals::SustainFuzz& sustainFuzz() noexcept { return sustainFuzz_; }
 
 private:
+    struct Load { float rLeak = 1.0e6f, rStopper = 34000.0f, cIn = 200.0e-12f; };
+    /// Only the selected pedal is written; the others get the load when they are selected.
+    void applyLoad() noexcept {
+        const auto& [r, stop, c] = load_;
+        switch (type_) {
+            case PedalType::None:
+            case PedalType::BritBluesOD:       break; // its load is a divider behind the pedal
+            case PedalType::GreenOD9:          greenOD9_.setLoadParameters(r, stop, c); break;
+            case PedalType::YellowAsymOD:      yellowAsymOD_.setLoadParameters(r, stop, c); break;
+            case PedalType::RoundFuzzGe:       roundFuzzGe_.setLoadParameters(r, stop, c); break;
+            case PedalType::TrebleBooster:     trebleBooster_.setLoadParameters(r, stop, c); break;
+            case PedalType::PlusDist:          plusDist_.setLoadParameters(r, stop, c); break;
+            case PedalType::BlackOpDist:       blackOpDist_.setLoadParameters(r, stop, c); break;
+            case PedalType::GoldTransparentOD: goldOD_.setLoadParameters(r, stop, c); break;
+            case PedalType::OrangeDist:        orangeDist_.setLoadParameters(r, stop, c); break;
+            case PedalType::BritFuzzMk2:       britFuzzMk2_.setLoadParameters(r, stop, c); break;
+            case PedalType::SustainFuzz:       sustainFuzz_.setLoadParameters(r, stop, c); break;
+        }
+    }
+
+    Load load_;
     PedalType type_ = PedalType::None;
     bool bypass_ = false;
 
