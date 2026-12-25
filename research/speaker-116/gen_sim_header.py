@@ -6,7 +6,8 @@ here = pathlib.Path(__file__).parent
 root, outp = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 cabs = json.load(open(here / "config/cabs.json")); drv = json.load(open(here / "config/drivers.json"))
 order = ["Blackface1x12", "Tweed4x10", "Brit25W4x12", "BlueAlnico2x12", "Brit60W4x12", "OpenBackAlnico2x12",
-         "Tweed1x8", "BlueAlnico1x12", "Tweed1x12", "Blackface1x10", "Blackface2x12", "SolidState1x10"]   # CabType order
+         "Tweed1x8", "BlueAlnico1x12", "Tweed1x12", "Blackface1x10", "Blackface2x12", "SolidState1x10",
+         "BritG12H4x12"]   # CabType order
 mics = ["close_2.5cm_r4cm", "close_2.5cm_axis", "front_1m"]
 rho, c = 1.204, 343.2
 def F(x):
@@ -42,6 +43,6 @@ for cab in order:
     else:
         ents.append(f"    Entry{{false,{load},{{}}}}")
     print(cab, "IR" if "true" in ents[-1][:20] else "load only", load)
-L.append("inline const std::array<Entry,12> kEntries{{\n" + ",\n".join(ents) + "\n}};")
+L.append("inline const std::array<Entry,13> kEntries{{\n" + ",\n".join(ents) + "\n}};")
 L.append("}")
 outp.write_text("\n".join(L) + "\n")

@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains thirteen amps, eleven pedals, twelve cabinets and the spring reverbs of the
+Vintamped contains fourteen amps, eleven pedals, thirteen cabinets and the spring reverbs of the
 reverb combos. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -22,6 +22,7 @@ to identify the source circuit.
 | Brit KT66 Tremolo '62 | Marshall 1962 "Bluesbreaker" combo | 2x12 Alnico open back (Celestion Blue) |
 | Brit KT66 '65 Head | Marshall JTM45 head (drawing for types 1961, 1962, 1987/T, without tremolo) | Brit 25W 4x12 (Celestion G12M Greenback) |
 | Brit EL34 '69 (1959 / 1987) | Marshall 1959 / 1987 (Unicord 70-6-11 / 70-19-11) | Brit 25W 4x12 (Celestion G12M Greenback) |
+| Brit Graphic 120 '72 | Orange Graphic MKII 120 W ("Pics Only", drawing of 1972) | Brit 30W 4x12 (Celestion G12H 30 W) |
 | Brit Lead '81 (2204 / 2203) | Marshall JCM800 2204 / 2203 | Brit 60W 4x12 (Celestion Vintage 30) |
 | Treble Booster | Dallas Rangemaster (OC44) | - |
 | Yellow Asym OD | Boss SD-1 Super OverDrive | - |
@@ -156,6 +157,19 @@ PRESENCE network. MODEL 1959 (default): 4x EL34 with grid stoppers and screen re
 EL34, 3.2k, centre-tap full-wave supply, about 57 W. Fixed bias at 17.5 W anode dissipation.
 Controls: PRESENCE, BASS, MIDDLE, TREBLE, LOUDNESS I, LOUDNESS II and the four inputs. No
 master, as in the original.
+
+## Brit Graphic 120 '72 (after the 1972 Graphic MK II drawing)
+
+Factory drawing of the 120 W head, 1972; values and assumptions in
+[brit-graphic-reference.md](brit-graphic-reference.md). One channel with two equal input jacks:
+V1a, the BASS / TREBLE network, VOLUME, V1b, the six-position F.A.C. switch (each step puts a
+smaller capacitor in series and removes more bass), V2a with BOOST in its cathode, V2b as
+cathodyne phase inverter, 4x EL34 with the fixed bias of the drawing, 1850 ohm output
+transformer. 15k feedback from the 16 ohm tap to the V2a cathode. The whole path including the
+feedback loop is one network solved per sample, without a delay. BOOST removes the feedback in
+the upper range and so lifts it by up to 13 dB. About 72 W below 5 % distortion, 122 W at full
+drive. Controls: BASS, TREBLE, VOLUME, F.A.C., BOOST. No middle, presence or master, as in the
+original.
 
 ## Brit Lead '81 (after the JCM800 2204 / 2203 schematics)
 
@@ -479,8 +493,8 @@ as a latency-free one-pole low-pass before the first tube stage.
 All factory cabinets are physical simulations of driver, cabinet and air, not measured or
 licensed IRs (`docs/simulated-cabinets.md`): Jensen P10Q (Tweed 4x10), P8R (Tweed 1x8), P12R
 (Tweed 1x12), C10R (Blackface 1x10, Solid State 1x10), C12N (Blackface 1x12, Blackface 2x12), Celestion Blue 15 ohm
-(Brit Alnico 2x12, Brit Alnico 1x12, 2x12 Alnico open back), G12M Greenback (Brit 25W 4x12, closed)
-and Vintage 30 (Brit 60W 4x12, closed). Each cabinet has three microphone positions (MIC POSITION):
+(Brit Alnico 2x12, Brit Alnico 1x12, 2x12 Alnico open back), G12M Greenback (Brit 25W 4x12, closed),
+G12H 30 W (Brit 30W 4x12, closed) and Vintage 30 (Brit 60W 4x12, closed). Each cabinet has three microphone positions (MIC POSITION):
 Close (2.5 cm in front, 4 cm off axis at the dust cap edge, default), Close Axis (dust cap centre)
 and Room 1 m (on axis). The IRs are mono, 48 kHz, resampled to the host rate in `prepare`. The
 output stage sees the speaker load of the same simulation (the drivers as wired, with Bl(x), Kms(x),

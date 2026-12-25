@@ -20,6 +20,7 @@ enum class RigPreset {
     Blackface65_2x12, // after the AB763 2x12 drawing (#106)
     SolidState85_1x10, // after the June 1985 solid-state reverb combo drawing (#133)
     BritKT66_65,      // KT66 head without tremolo, after the drtube trem-chassis drawing (#159)
+    BritGraphic120_72, // 120 W graphic head, after the 1972 factory drawing (#177)
     Custom
 };
 
@@ -58,7 +59,8 @@ enum class PreampType {
     Blackface1x10,    // complete AA1164 path (preamp, reverb, tremolo, PI) lives in Blackface1x10Amplifier
     Blackface2x12,    // complete AB763 2x12 path (both channels, reverb, vibrato, PI) lives in Blackface2x12Amplifier
     SolidState25,     // complete solid-state path (op-amp preamp, reverb, power amp) lives in SolidState25Amplifier
-    BritKT66Head      // '65 KT66 head preamp (two channels, no tremolo); always solved with its own output stage (#159)
+    BritKT66Head,     // '65 KT66 head preamp (two channels, no tremolo); always solved with its own output stage (#159)
+    BritGraphic       // complete 1972 graphic head (tone network, F.A.C., boost, cathodyne) lives in BritGraphicAmplifier (#177)
 };
 
 /**
@@ -81,7 +83,8 @@ enum class PowerampType {
     PushPull6V6_1x10,  // AA1164: 2x 6V6GT, fixed bias with bias-vary tremolo, 2.7k feedback (#106)
     PushPull6L6_2x12,  // AB763 2x12: 4x 6L6GC, fixed bias, 820 R feedback into the PI tail (#106)
     SolidState25W,     // discrete transistor class AB, quasi-complementary, unregulated +/- rails (#133)
-    KT66_Head65        // '65 KT66 head: 2x KT66, GZ34, 8k OT, 27k feedback (#159)
+    KT66_Head65,       // '65 KT66 head: 2x KT66, GZ34, 8k OT, 27k feedback (#159)
+    EL34_Graphic72     // 1972 graphic head: 4x EL34, fixed bias, 15k feedback into the V2a cathode (#177)
 };
 
 /**
@@ -99,7 +102,8 @@ enum class CabType {
     Tweed1x12,          // appended (#105): Jensen P12R proxy
     Blackface1x10,      // appended (#106): Jensen C10R proxy
     Blackface2x12,      // appended (#106): two Jensen C12N in parallel, 4 ohm
-    SolidState1x10      // appended (#116): Jensen C10R in the 1985 solid-state 1x10 combo box
+    SolidState1x10,     // appended (#116): Jensen C10R in the 1985 solid-state 1x10 combo box
+    BritG12H4x12        // appended (#177): four 30 W ceramic G12H drivers, closed back
 };
 
 /**
@@ -243,6 +247,15 @@ struct PresetConfig {
                 .preamp = PreampType::BritKT66Head,
                 .poweramp = PowerampType::KT66_Head65,
                 .cab = CabType::Brit25W4x12,
+                .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
+                .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
+            };
+        case RigPreset::BritGraphic120_72:
+            return {
+                .pedal = PedalType::None,
+                .preamp = PreampType::BritGraphic,
+                .poweramp = PowerampType::EL34_Graphic72,
+                .cab = CabType::BritG12H4x12,
                 .gain = 0.50f, .bass = 0.50f, .middle = 0.50f, .treble = 0.50f,
                 .presence = 0.50f, .sag = 0.50f, .powerampMaster = 0.80f, .masterDb = 0.0f
             };
