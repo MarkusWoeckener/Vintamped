@@ -9,6 +9,35 @@
 
 namespace dsp::circuits::preamps {
 
+/// Component values that differ between the two drawings.
+struct ClassAVibTremValues {
+    double anodeUpper;    // V7a anode to the take-off J (0 = J is the anode itself)
+    double anodeLower;    // J to node B
+    double cathodeK2;     // V7b cathode to X
+    double phase2C;       // coupling into the second phase network
+    double modFeed;       // node A to node B
+    double modFilterC;    // across the 47k between Q and A
+    double outputC;       // each of the four output filter capacitors
+    double lfoSeries;     // series resistor into D
+    double lfoShuntC;     // D to 0V
+    double depthPreset;   // depth preset (setting not printed on either drawing)
+    double nominalNodeB;  // V
+
+    /// JMI OS/065 issue 4. Depth preset 500k: at 100k the V8 grids stay out of grid current
+    /// at the slowest speed (largest LFO swing) with about 0.3 V left for the audio signal on
+    /// the grids, as a factory preset would be set. At 250k the grids conduct on every LFO
+    /// peak, which gives an audible knock at 2x the LFO rate.
+    static constexpr ClassAVibTremValues classA30() noexcept {
+        return {47.0e3, 100.0e3, 2.2e3, 0.0022e-6, 15.0e3, 0.047e-6, 0.0047e-6, 750.0e3, 0.022e-6, 100.0e3, 218.0};
+    }
+    /// JMI OA/031 (29-4-60, changes 7-2-61): R31 150k from the V5a anode, R38 1k5, C28 .002,
+    /// R30 12k, C42 .033, C13-C16 .005, R59 1M, C39 .02, node B 210 V. Depth preset
+    /// VR4 500k: 180k gives the same 0.3 V margin to grid current as above.
+    static constexpr ClassAVibTremValues classA15() noexcept {
+        return {0.0, 150.0e3, 1.5e3, 0.002e-6, 12.0e3, 0.033e-6, 0.005e-6, 1.0e6, 0.02e-6, 180.0e3, 210.0};
+    }
+};
+
 /**
  * @brief Class-A 30 Vib/Trem channel: V7 ECC83 preamp + cathodyne, V8 ECC82 modulator,
  *        V9 ECC83 phase-shift oscillator, JMI OS/065 issue 4 (11-9-64).
@@ -47,13 +76,18 @@ namespace dsp::circuits::preamps {
  * capacitor value is hidden on the scan (25 uF, the value the drawing's other cathode
  * capacitors carry); V8 uses the Koren ECC82 law (no ECC82 manufacturer table in the project);
  * the VR4 wiper load (C7 into the phase inverter) is not fed back into this network.
+ *
+ * The Class-A 15 (JMI OA/031) has the same channel with other values (V5/V6/V7 there); see
+ * Values::classA15(). The designators above are those of OS/065.
  */
 class ClassA30VibTrem {
 public:
     enum class Speed { Slow = 0, Medium = 1, Fast = 2 };
 
-    ClassA30VibTrem() noexcept
-        : lut12ax7_(wdf::makeDataSheet12AX7Params()), lut12au7_(make12AU7Params()) {
+    using Values = ClassAVibTremValues;
+
+    explicit ClassA30VibTrem(const Values& values = Values::classA30()) noexcept
+        : val_(values), lut12ax7_(wdf::makeDataSheet12AX7Params()), lut12au7_(make12AU7Params()) {
         prepare(192000.0);
     }
 
@@ -70,7 +104,8 @@ public:
     }
 
     /// Operating point at the given node-B voltage; the oscillator gets a small start kick.
-    void reset(double vb = kNominalNodeB) noexcept {
+    void reset() noexcept { reset(val_.nominalNodeB); }
+    void reset(double vb) noexcept {
         vb_ = vb;
         buildAudio(true);
         audio_.solveOperatingPoint(audioSources(0.0, 0.0, 0.0));
@@ -136,7 +171,7 @@ public:
 
     /// DC current drawn from node B (A), from the present node voltages.
     [[nodiscard]] double supplyCurrent() const noexcept {
-        return (vb_ - audio_.v(J)) / 100.0e3 + (vb_ - audio_.v(A7B)) / 22.0e3 + (vb_ - audio_.v(A)) / 15.0e3
+        return (vb_ - audio_.v(J)) / val_.anodeLower + (vb_ - audio_.v(A7B)) / 22.0e3 + (vb_ - audio_.v(A)) / val_.modFeed
              + (vb_ - lfo_.v(A9A)) / 270.0e3 + (vb_ - lfo_.v(A9B)) / 22.0e3;
     }
 
@@ -159,7 +194,7 @@ public:
     [[nodiscard]] int audioIterations() const noexcept { return audio_.lastIterations(); }
     [[nodiscard]] bool lfoConverged() const noexcept { return lfo_.lastConverged(); }
 
-    static constexpr double kNominalNodeB = 218.0;
+    static constexpr double kNominalNodeB = Values::classA30().nominalNodeB;
 
 private:
     // audio network nodes
@@ -176,10 +211,10 @@ private:
         n.begin();
         n.resistor(G7A, -1, 68.0e3);                     // R31/R32 from the jack (source in b)
         n.resistor(K7A, -1, 2.2e3);
-        n.resistor(A7A, J, 47.0e3);                      // R38
-        n.resistor(J, -1, 100.0e3);                      // R39 to B (source in b)
+        n.resistor(A7A, J, val_.anodeUpper > 0.0 ? val_.anodeUpper : 1.0); // R38
+        n.resistor(J, -1, val_.anodeLower);              // R39 to B (source in b)
         n.resistor(G7B, X, 1.0e6);                       // R45
-        n.resistor(K7B, X, 2.2e3);                       // R47
+        n.resistor(K7B, X, val_.cathodeK2);              // R47
         n.resistor(X, -1, 22.0e3);                       // R46
         n.resistor(A7B, -1, 22.0e3);                     // R48 to B
         n.resistor(N26, M1, 68.0e3);                     // R58
@@ -194,7 +229,7 @@ private:
         n.resistor(P8A, Q, 10.0e3);                      // R43
         n.resistor(P8B, Q, 10.0e3);                      // R44
         n.resistor(Q, A, 47.0e3);                        // R41
-        n.resistor(A, -1, 15.0e3);                       // R40 to B
+        n.resistor(A, -1, val_.modFeed);                 // R40 to B
         n.resistor(H1, -1, 1.0e6);                       // R35
         n.resistor(H2, -1, 1.0e6);                       // R36
         n.resistor(H3, -1, 1.0e6);                       // R37
@@ -202,7 +237,7 @@ private:
         n.capacitor(K7A, -1, 25.0e-6);                   // 0 C17
         n.capacitor(J, G7B, 0.01e-6);                    // 1 C18
         n.capacitor(A7B, N26, 500.0e-12);                // 2 C26
-        n.capacitor(A7B, N27, 0.0022e-6);                // 3 C27
+        n.capacitor(A7B, N27, val_.phase2C);             // 3 C27
         n.capacitor(X, M1, 100.0e-12);                   // 4 C23
         n.capacitor(M1, -1, 200.0e-12);                  // 5 C22
         n.capacitor(X, M2, 500.0e-12);                   // 6 C25
@@ -210,11 +245,11 @@ private:
         n.capacitor(M1, G8A, 0.1e-6);                    // 8 C20
         n.capacitor(M2, G8B, 0.1e-6);                    // 9 C21
         n.capacitor(M2, -1, tremolo_ ? 0.1e-6 : 1.0e-15); // 10 C38 via SW3
-        n.capacitor(Q, A, 0.047e-6);                     // 11 C41
-        n.capacitor(A, H1, 0.0047e-6);                   // 12 C12
-        n.capacitor(H1, H2, 0.0047e-6);                  // 13 C13
-        n.capacitor(H2, H3, 0.0047e-6);                  // 14 C14
-        n.capacitor(H3, T4, 0.0047e-6);                  // 15 C15
+        n.capacitor(Q, A, val_.modFilterC);              // 11 C41
+        n.capacitor(A, H1, val_.outputC);                   // 12 C12
+        n.capacitor(H1, H2, val_.outputC);                  // 13 C13
+        n.capacitor(H2, H3, val_.outputC);                  // 14 C14
+        n.capacitor(H3, T4, val_.outputC);                  // 15 C15
         n.addTriode(G7A, K7A, A7A, &lut12ax7_, 1000.0);
         n.addTriode(G7B, K7B, A7B, &lut12ax7_, 1000.0);
         n.addTriode(G8A, K8, P8A, &lut12au7_, 1000.0);
@@ -225,9 +260,9 @@ private:
     std::array<double, NA> audioSources(double vIn, double la, double lb) const noexcept {
         std::array<double, NA> b{};
         b[G7A] = vIn / 68.0e3;
-        b[J] = vb_ / 100.0e3;
+        b[J] = vb_ / val_.anodeLower;
         b[A7B] = vb_ / 22.0e3;
-        b[A] = vb_ / 15.0e3;
+        b[A] = vb_ / val_.modFeed;
         b[G8A] = la / 470.0e3;
         b[G8B] = lb / 470.0e3;
         return b;
@@ -252,8 +287,8 @@ private:
         n.resistor(RET, -1, footswitch_ ? 10.0 : 1.0e10); // SW2
         n.resistor(K9A, -1, 3.9e3);                      // R68
         n.resistor(A9A, L, 220.0e3);                     // R61
-        n.resistor(C33N, D, 750.0e3);                    // R69
-        n.resistor(D, -1, 150.0e3 + kDepthPreset);       // R73 + VR5
+        n.resistor(C33N, D, val_.lfoSeries);             // R69
+        n.resistor(D, -1, 150.0e3 + val_.depthPreset);   // R73 + VR5
         n.resistor(G9B, X9, 560.0e3);                    // R71
         n.resistor(K9B, X9, 1.5e3);                      // R70
         n.resistor(X9, -1, 22.0e3);                      // R72
@@ -270,7 +305,7 @@ private:
         n.capacitor(K9A, -1, 25.0e-6);                   // 3 V9a cathode
         n.capacitor(L, -1, 0.1e-6);                      // 4 C32
         n.capacitor(L, C33N, 0.1e-6);                    // 5 C33
-        n.capacitor(D, -1, 0.022e-6);                    // 6 C36
+        n.capacitor(D, -1, val_.lfoShuntC);              // 6 C36
         n.capacitor(D, G9B, 0.1e-6);                     // 7 C35
         n.capacitor(A9B, TA, 0.1e-6);                    // 8 C34
         n.capacitor(X9, TB, 0.1e-6);                     // 9 C37
@@ -289,13 +324,7 @@ private:
         return b;
     }
 
-    // VR5 depth preset (500k, setting not printed): 100k keeps the V8 grids out of grid
-    // current at the slowest speed (largest LFO swing) with about 0.3 V left for the audio
-    // signal on the grids, as a factory preset would be set.
-    // At 250k the grids conduct on every LFO peak, which gives an audible knock at 2x the
-    // LFO rate.
-    static constexpr double kDepthPreset = 100.0e3;
-
+    Values val_;
     wdf::Triode2DLUT lut12ax7_;
     wdf::Triode2DLUT lut12au7_;
     TriodeNodalNetwork<NA, 4, 16> audio_;

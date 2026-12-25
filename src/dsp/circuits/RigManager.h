@@ -617,7 +617,7 @@ public:
         applyGain(val);
     }
     inline void setTremolo(float speed,float intensity,bool enabled) noexcept {
-        preampBritKT66_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); preampClassA30_.setVibTremFootswitch(enabled);
+        preampBritKT66_.setTremolo(speed,intensity,enabled); preampBlackface_.setTremolo(speed,intensity,enabled); preampClassA30_.setVibTremFootswitch(enabled); classA15_.setVibTremFootswitch(enabled);
         // 1x10: SPEED and INTENSITY pots; the VIBRATO pedal (open = running) follows the footswitch.
         blackface1x10Amplifier_.setSpeed(speed); blackface1x10Amplifier_.setIntensity(intensity); blackface1x10Amplifier_.setVibratoPedal(enabled);
         blackface2x12Amplifier_.setSpeed(speed); blackface2x12Amplifier_.setIntensity(intensity); blackface2x12Amplifier_.setVibratoPedal(enabled);
@@ -639,6 +639,21 @@ public:
         if (static_cast<double>(vibTremVolume) != preampClassA30_.getVibTrem().getVolume()) preampClassA30_.setVibTremVolume(vibTremVolume);
         preampClassA30_.setVibTremSpeed(static_cast<preamps::ClassA30VibTrem::Speed>(std::clamp(speed, 0, 2)));
         preampClassA30_.setVibTremTremolo(tremolo);
+    }
+    /**
+     * Class-A 15 Vib/Trem channel controls (OA/031): input jack(s) (0 Normal, 1 Vib/Trem,
+     * 2 Y into both), Vib/Trem volume VR2, speed switch SW1 (0 slow .. 2 fast), Vib/Trem
+     * switch SW3. The footswitch SW2 follows setTremolo()'s enabled flag.
+     */
+    inline void setClassA15Channels(int input, float vibTremVolume, int speed, bool tremolo) noexcept {
+        const auto in = static_cast<poweramps::PowerampClassA15::Input>(std::clamp(input, 0, 2));
+        if (in != classA15_.getInput()) {
+            classA15_.setInput(in);
+            updateInputCoupling();
+        }
+        if (static_cast<double>(vibTremVolume) != classA15_.getVibTremVolume()) classA15_.setVibTremVolume(vibTremVolume);
+        classA15_.setVibTremSpeed(static_cast<preamps::ClassA30VibTrem::Speed>(std::clamp(speed, 0, 2)));
+        classA15_.setVibTremTremolo(tremolo);
     }
     // AB763 Normal channel tone controls (issue #30); the Normal volume shares setNormalVolume().
     inline void setNormalTreble(float val) noexcept { preampBlackface_.setNormalTreble(val); blackface2x12Amplifier_.setNormalTreble(val); }
@@ -827,8 +842,9 @@ public:
                 // Cin: V1a Miller capacitance, Cgk + Cgp (1 + |A|) with |A| ~ 33 (1.5k unbypassed).
                 return { inputChannel_>=3 ? 136000.0f : 1000000.0f, 34000.0f, 60.0e-12f };
             case PreampType::ClassA15EF86:
-                // R7 1M across input 1; the 68k || 68k grid feed is in ClassA15Network.
-                return { 1000000.0f, 0.0f, 200.0e-12f };
+                // One input: 1M (R7 or R28); Y cable into both channels: two 1M in parallel.
+                // The 68k || 68k grid feeds are in ClassA15Network and ClassA30VibTrem.
+                return { classA15_.getInput() == poweramps::PowerampClassA15::Input::Both ? 500000.0f : 1000000.0f, 0.0f, 200.0e-12f };
             case PreampType::BritEL34:
                 // Input I: 1M, 68k || 68k (34k, in BritEL34Preamp); input II: 68k / 68k divider;
                 // Y cable into both input I jacks: two 1M in parallel.
@@ -942,7 +958,7 @@ public:
             case PreampType::Tweed5F1:
                 break; // always the complete 1x8 path (isCompleteTweed1x8)
             case PreampType::ClassA15EF86:
-                vPreamp = vGrid; // the input jack: the whole channel is solved in PowerampClassA15
+                vPreamp = vGrid; // the input jack: both channels are solved in PowerampClassA15
                 break;
             case PreampType::BritEL34:
                 break; // always the complete BritEL34 path (isCompleteBritEL34)

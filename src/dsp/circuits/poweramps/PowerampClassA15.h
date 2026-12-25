@@ -3,6 +3,7 @@
 #include "ClassA15Network.h"
 #include "ClassA15PowerSupply.h"
 #include "EL84DataSheet.h"
+#include "dsp/circuits/preamps/ClassA30VibTrem.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,11 +11,14 @@
 namespace dsp::circuits::poweramps {
 
 /**
- * @brief Class-A 15 complete Normal channel, JMI drawing OA/031 "AC.15 amplifier
+ * @brief Class-A 15 complete amplifier (Normal and Vib/Trem channel), JMI drawing OA/031 "AC.15 amplifier
  *        circuit No.3" (29-4-60).
  *
  *  - EF86 stage, Volume/Brilliance, ECC83 long-tailed pair, grid coupling and Cut:
  *    ClassA15Network (one nodal network, see there).
+ *  - Vib/Trem channel: V5 preamp and splitter, V6 phase modulator, V7 oscillator
+ *    (ClassA30VibTrem with the OA/031 values) into VR2 and the second phase-inverter
+ *    grid. Its supply node B is R33 22k from the 315 V node into C20 32 uF (210 V printed).
  *  - 2x EL84 (V3, V4), each with its 1k5 grid stopper (R21, R23) and 100 R screen
  *    resistor (R24, R25) from the 315 V node, which is also the output-transformer
  *    centre tap (plates 310 V printed).
@@ -32,11 +36,16 @@ namespace dsp::circuits::poweramps {
  *  - Speaker load: voice coil Re/Le of the selected cabinet with the back-EMF,
  *    solved together with the valves.
  *
- * Controls (all original): Volume (VR1), Brilliance switch (SW5), Cut (VR3).
- * Input: the voltage at the input jack (V).
+ * Controls (all original): Volume (VR1), Brilliance switch (SW5), Cut (VR3),
+ * Vib/Trem volume (VR2), Vib/Trem speed (SW1), Vib/Trem switch (SW3), footswitch (SW2).
+ * Input: the voltage at the input jack (V); setInput() selects the channel(s) it is
+ * plugged into. The jacks of an unused channel short its grid to ground, as drawn.
  */
 class PowerampClassA15 {
 public:
+    enum class Input { Normal = 0, VibTrem = 1, Both = 2 };   // Both: Y cable into J1 and J3
+    using VibTrem = preamps::ClassA30VibTrem;
+
     static constexpr double kZaa = 8000.0;
     static constexpr double kTap = 15.0;       // the combo's 15 R speaker sits on the 15 R tap
     static constexpr double kRk = 130.0;       // R22
@@ -45,11 +54,15 @@ public:
     static constexpr double kPrimaryCaa = 200.0e-12;
     static constexpr double kPrimaryRcore = 100.0 * (kZaa / 8.0); // 100 R referred to the 8 R tap
 
+    static constexpr double kR33 = 22000.0;    // HT node to the Vib/Trem node B
+    static constexpr double kC20 = 32.0e-6;    // node B
+
     PowerampClassA15() noexcept { a_ = 0.5 * std::sqrt(kZaa / kTap); prepare(48000.0); }
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         net_.prepare(sampleRate_);
+        vibTrem_.prepare(sampleRate_);
         supplyDiv_ = std::max(1, static_cast<int>(std::lround(sampleRate_ / 48000.0)));
         supply_.prepare(sampleRate_ / supplyDiv_);
         reset();
@@ -58,12 +71,16 @@ public:
     void reset() noexcept {
         supply_.resetState();
         double vHt = 315.0, vk = 9.0;
-        ClassA15PowerSupply::Loads loads{0.075, 0.008, 2.5e-3};
+        ClassA15PowerSupply::Loads loads{0.075, 0.008, 7.5e-3};
+        double iVib = 5.0e-3;
         for (int round = 0; round < 5; ++round) {
             net_.resetToOperatingPoint(vHt, vk);
             const auto& o = net_.last();
             vk = solveDc(o.gridPin1, o.gridPin2, o.gridCurrent1, o.gridCurrent2, vHt);
-            loads = {plateCurrent_, screenCurrent_, o.supplyCurrent};
+            vVibNode_ = vHt - kR33 * iVib;
+            vibTrem_.reset(vVibNode_);
+            iVib = vibTrem_.supplyCurrent();
+            loads = {plateCurrent_, screenCurrent_, o.supplyCurrent + (vHt - vVibNode_) / kR33};
             supply_.settle(loads, round == 0 ? 0.8 : 0.3);
             vHt = supply_.getRails().ht;
         }
@@ -83,6 +100,18 @@ public:
     /// Cut [0..1]: 0 = open (VR3 at 250k), 1 = maximum cut.
     inline void setCut(float c) noexcept { cut_ = std::clamp(c, 0.0f, 1.0f); net_.setCut(cut_); }
     inline void setBrilliance(bool on) noexcept { net_.setBrilliance(on); }
+    inline void setInput(Input in) noexcept { input_ = in; }
+    [[nodiscard]] Input getInput() const noexcept { return input_; }
+    inline void setVibTremVolume(float v) noexcept { net_.setVibTremVolume(v); }
+    [[nodiscard]] double getVibTremVolume() const noexcept { return net_.getVibTremVolume(); }
+    inline void setVibTremSpeed(VibTrem::Speed s) noexcept { vibTrem_.setSpeed(s); }
+    /// Vib/Trem switch SW3: false = vibrato, true = tremolo.
+    inline void setVibTremTremolo(bool trem) noexcept { vibTrem_.setTremolo(trem); }
+    /// Footswitch SW2: true = effect running.
+    inline void setVibTremFootswitch(bool on) noexcept { vibTrem_.setFootswitch(on); }
+    [[nodiscard]] const VibTrem& getVibTrem() const noexcept { return vibTrem_; }
+    /// Supply node B of the Vib/Trem channel (C20), V.
+    [[nodiscard]] double getVibTremNode() const noexcept { return vVibNode_; }
     inline void setSpeakerLoad(double re, double le) noexcept { re_ = std::max(0.5, re); le_ = std::max(0.0, le); }
 
     [[nodiscard]] float getVolume() const noexcept { return volume_; }
@@ -110,9 +139,15 @@ public:
      * @return secondary (speaker terminal) voltage
      */
     [[nodiscard]] inline float processSample(float vIn, float backEMF = 0.0f) noexcept {
-        const auto& o = net_.process(static_cast<double>(vIn), rails_.ht, vk_);
+        // The Vib/Trem channel runs at every volume, as in the amp: its capacitors must follow
+        // the moving LFO and supply, or raising the volume later would give a transient.
+        vibTrem_.setSupplyVoltage(vVibNode_);
+        const double vVib = vibTrem_.processSample(input_ != Input::Normal ? static_cast<double>(vIn) : 0.0);
+        const double iR33 = (rails_.ht - vVibNode_) / kR33;
+        vVibNode_ += (iR33 - vibTrem_.supplyCurrent()) / (kC20 * sampleRate_);
+        const auto& o = net_.process(input_ != Input::VibTrem ? static_cast<double>(vIn) : 0.0, vVib, rails_.ht, vk_);
         solveOutput(o, rails_.ht, static_cast<double>(backEMF));
-        loads_ = {plateCurrent_, screenCurrent_, o.supplyCurrent};
+        loads_ = {plateCurrent_, screenCurrent_, o.supplyCurrent + iR33};
         stepSupply();
         return static_cast<float>(vs_);
     }
@@ -253,6 +288,9 @@ private:
     double re_ = 6.2, le_ = 0.0004;
 
     ClassA15Network net_;
+    VibTrem vibTrem_{VibTrem::Values::classA15()};
+    Input input_ = Input::Normal;
+    double vVibNode_ = VibTrem::Values::classA15().nominalNodeB;
     ClassA15PowerSupply supply_;
     ClassA15PowerSupply::Rails rails_{};
     ClassA15PowerSupply::Loads loads_{};

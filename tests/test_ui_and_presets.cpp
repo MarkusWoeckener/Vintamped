@@ -577,6 +577,9 @@ void testLegacyStateMigration() {
                      processor->getAPVTS().getRawParameterValue("rig_preset")->load() ==
                          float(dsp::circuits::RigPreset::ClassA15EF86) &&
                      processor->getAPVTS().getRawParameterValue("brilliance")->load() == 1.0f);
+        reportResult("Class-A 15 state without Vib/Trem settings: Normal input, Vib/Trem volume 0",
+                     processor->getAPVTS().getRawParameterValue("classa15_input")->load() == 0.0f &&
+                     processor->getAPVTS().getRawParameterValue("classa15_vibtrem_volume")->load() == 0.0f);
     }
 
     // A new-format state keeps its own model switch.

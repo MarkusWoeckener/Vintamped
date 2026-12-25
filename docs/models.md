@@ -126,9 +126,13 @@ JMI OA/031 "AC.15 amplifier circuit No.3" (29-4-60); values and model boundaries
 (fitted to the Philips sheet, `reference-data/ef86-philips/`), Volume and Brilliance, ECC83
 long-tailed pair, Cut and the EL84 grid coupling as one nodal network; 2x EL84 with common
 cathode bias 130 R || 50 uF and no negative feedback, speaker on the 15 R tap; EZ81 supply
-(`reference-data/ez81-philips/`) with choke and the DC load of the Vib/Trem channel. Quiescent
-voltages within 10 % of the printed values (cathodes within 15 %). Controls: Volume, Cut
-(Middle slot) and the BRILLIANCE switch. No master, as in the original.
+(`reference-data/ez81-philips/`) with choke. Vib/Trem channel: V5 ECC83 preamp and splitter, V6
+ECC82 phase modulator, V7 ECC83 phase-shift oscillator, on its own R33/C20 supply node, into the
+second phase-inverter grid. Quiescent anode and supply voltages within 10 % of the printed values
+(EF86 and phase-inverter cathodes within 15 %, V6 and V7 cathodes reported only). Controls: Normal
+and Vib/Trem volume, Cut (Middle slot), the BRILLIANCE switch, Vib/Trem speed (3 positions),
+Vib/Trem switch, footswitch, input jack selection including a Y cable. No master, as in the
+original.
 
 ## Brit KT66 '65 Head (after the JTM 45 trem-amp drawing)
 
