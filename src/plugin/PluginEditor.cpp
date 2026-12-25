@@ -2008,7 +2008,8 @@ void VintampedAudioProcessorEditor::resized()
         // Never squeezed or cut: a name wider than its column gets a slightly smaller font.
         juce::Font labelFont(std::clamp(11.0f * scale, 9.0f, 14.0f), juce::Font::bold);
         const float textW = labelFont.getStringWidthFloat(knob.label.getText());
-        if (textW > kw) labelFont.setHeight(labelFont.getHeight() * kw / textW);
+        const float labelW = std::floor(kw) - 0.5f; // the label's bounds are whole pixels
+        if (textW > labelW) labelFont.setHeight(labelFont.getHeight() * labelW / textW);
         knob.label.setFont(labelFont);
         knob.label.setMinimumHorizontalScale(1.0f);
         knob.label.setBorderSize(juce::BorderSize<int>(0));
