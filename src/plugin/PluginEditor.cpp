@@ -944,29 +944,6 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     britLeadInputBox_.comboBox.setName("Brit Lead Input");
     britLeadInputBox_.comboBox.setTooltip("Original input jacks: High through the first preamp stage, "
                                         "Low straight onto the 470k/470p network before the Preamp Volume (first stage bypassed).");
-    for(auto* button : {&tweedPowerButton_, &tweedStandbyButton_}) {
-        button->setClickingTogglesState(true);
-        button->setColour(juce::TextButton::buttonColourId,juce::Colours::black);
-        button->setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xff153c28));
-        button->setColour(juce::TextButton::textColourOffId,juce::Colours::white);
-        button->setColour(juce::TextButton::textColourOnId,juce::Colours::white);
-        button->onStateChange=[this]{syncTweedSwitchLabels();};
-        addAndMakeVisible(button);
-    }
-    tweedPowerButton_.setName("Tweed Power");
-    tweedStandbyButton_.setName("Tweed Standby");
-    tweedPowerButton_.setTooltip("Original AC SWITCH: switches the primary supply of the Tweed 4x10 (5F6-A).");
-    tweedStandbyButton_.setTooltip("Original STANDBY: PLAY connects rectifier and reservoir; STANDBY disconnects them. Heaters and bias stay supplied while POWER is ON.");
-    tweedPowerAttachment_=attachButton("bassman_power", tweedPowerButton_);
-    tweedStandbyAttachment_=attachButton("bassman_standby_play", tweedStandbyButton_);
-    setupComboBox(tweedGroundBox_,"bassman_ground","GROUND",{"AC SWITCH SIDE","FUSE SIDE"});
-    tweedGroundBox_.comboBox.setName("Tweed Ground");
-    tweedGroundBox_.comboBox.setTooltip("Original GROUND: 0.05 uF to the upper mains lead before the AC SWITCH (default) or to the lower mains lead before the fuse. No extra centre position.");
-    tweedGroundBox_.comboBox.setColour(juce::ComboBox::backgroundColourId,juce::Colours::black);
-    tweedGroundBox_.comboBox.setColour(juce::ComboBox::textColourId,juce::Colours::white);
-    tweedGroundBox_.label.setColour(juce::Label::textColourId,juce::Colours::white);
-    tweedGroundBox_.label.setColour(juce::Label::backgroundColourId,juce::Colours::black);
-    syncTweedSwitchLabels();
     setupKnob(bassKnob_, "bass", "BASS");
     setupKnob(middleKnob_, "middle", "MIDDLE");
     setupKnob(trebleKnob_, "treble", "TREBLE");
@@ -2233,20 +2210,6 @@ void VintampedAudioProcessorEditor::resized()
     britEL34ModelBox_.label.setFont(juce::Font(13.0f*scale, juce::Font::bold));
     britEL34ModelBox_.label.setBounds(int(faceX + 420*scale), int(faceY + faceH + 12*scale), int(90*scale), int(28*scale));
     britEL34ModelBox_.comboBox.setBounds(int(faceX + 515*scale), int(faceY + faceH + 12*scale), int(200*scale), int(28*scale));
-    const bool tweedSwitches=preamp==dsp::circuits::PreampType::Tweed5F6A &&
-        getCurrentPowerampType()==dsp::circuits::PowerampType::_6L6_45W;
-    tweedPowerButton_.setVisible(tweedSwitches);
-    tweedStandbyButton_.setVisible(tweedSwitches);
-    tweedGroundBox_.comboBox.setVisible(tweedSwitches);
-    tweedGroundBox_.label.setVisible(tweedSwitches);
-    const float switchGap=12*scale, switchWidth=(faceW-2*switchGap)/3;
-    const float switchY=faceY+faceH+72*scale;
-    const int switchHeight=std::max(36,int(42*scale));
-    tweedPowerButton_.setBounds(int(faceX),int(switchY),int(switchWidth),switchHeight);
-    tweedStandbyButton_.setBounds(int(faceX+switchWidth+switchGap),int(switchY),int(switchWidth),switchHeight);
-    tweedGroundBox_.label.setFont(juce::Font(std::max(14.f,16*scale),juce::Font::bold));
-    tweedGroundBox_.label.setBounds(int(faceX+2*(switchWidth+switchGap)),int(switchY-24*scale),int(switchWidth),int(24*scale));
-    tweedGroundBox_.comboBox.setBounds(int(faceX+2*(switchWidth+switchGap)),int(switchY),int(switchWidth),switchHeight);
 
     if (solidState) {
         // --- 8-Slot Layout: solid-state reverb combo, controls of the June 1985 drawing ---
@@ -3463,11 +3426,7 @@ void VintampedAudioProcessorEditor::syncTrebleBoosterControl() {
         trebleBoosterKnob_.slider.setValue(wiper, juce::dontSendNotification);
     }
 }
-void VintampedAudioProcessorEditor::syncTweedSwitchLabels() {
-    tweedPowerButton_.setButtonText(tweedPowerButton_.getToggleState()?"POWER: ON":"POWER: OFF");
-    tweedStandbyButton_.setButtonText(tweedStandbyButton_.getToggleState()?"STANDBY: PLAY":"STANDBY: STANDBY");
-}
-void VintampedAudioProcessorEditor::timerCallback() { syncTrebleBoosterControl(); syncTweedSwitchLabels(); }
+void VintampedAudioProcessorEditor::timerCallback() { syncTrebleBoosterControl(); }
 
 float VintampedAudioProcessorEditor::editionBaseWidth() const noexcept {
     // Design canvas width; every layout coordinate is in these units (height 586).

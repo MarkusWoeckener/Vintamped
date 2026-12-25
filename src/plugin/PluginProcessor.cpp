@@ -27,9 +27,6 @@ VintampedAudioProcessor::VintampedAudioProcessor(plugin_edition::Edition edition
     tremoloSpeedParam_=apvts_.getRawParameterValue("tremolo_speed");
     tremoloIntensityParam_=apvts_.getRawParameterValue("tremolo_intensity");
     tremoloEnabledParam_=apvts_.getRawParameterValue("tremolo_enabled");
-    tweedPowerParam_=apvts_.getRawParameterValue("bassman_power");
-    tweedStandbyPlayParam_=apvts_.getRawParameterValue("bassman_standby_play");
-    tweedGroundParam_=apvts_.getRawParameterValue("bassman_ground");
     normalVolumeParam_ = apvts_.getRawParameterValue("volume_normal");
     inputChannelParam_ = apvts_.getRawParameterValue("amp_input");
     britLeadInputParam_ = apvts_.getRawParameterValue("brit_lead_input");
@@ -326,7 +323,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"tremolo_enabled",1}, "Tremolo Footswitch", false));
     // Class-A 15 brilliance switch SW5 (original control; off shorts C5 250 pF).
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"brilliance",1}, "Brilliance", false));
-    // Append only: the original Bassman switches keep existing host indices intact.
+    // bassman_power, bassman_standby_play and bassman_ground have no effect: the Tweed
+    // '59 4x10 always runs with POWER on, STANDBY at PLAY and GROUND at the AC switch
+    // side. They stay registered so that saved projects load and the host parameter
+    // list keeps its order.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_power",1}, "Tweed Power", true));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bassman_standby_play",1}, "Tweed Standby Play", true));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"bassman_ground",1}, "Tweed Ground", juce::StringArray{"AC SWITCH SIDE", "FUSE SIDE"}, 0));
@@ -536,9 +536,9 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     }
 
     for (auto& rig : rigManagers_) {
-        rig.setTweedPowerSwitches(amp(tweedPowerParam_, plugin_memory::kIdx<ampParamIndex("bassman_power")>)>.5f,
-                                   amp(tweedStandbyPlayParam_, plugin_memory::kIdx<ampParamIndex("bassman_standby_play")>)>.5f,
-                                   static_cast<int>(std::round(amp(tweedGroundParam_, plugin_memory::kIdx<ampParamIndex("bassman_ground")>))));
+        // POWER on, STANDBY at PLAY, GROUND at the AC switch side: the plugin has no switches
+        // for them, and the values of the three registered parameters are ignored.
+        rig.setTweedPowerSwitches(true, true, 0);
         rig.setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
         rig.setCabMic(static_cast<int>(std::round(cabMicParam_->load(std::memory_order_relaxed))));
         rig.setLevelMatch(levelMatchParam_->load(std::memory_order_relaxed) > 0.5f);
