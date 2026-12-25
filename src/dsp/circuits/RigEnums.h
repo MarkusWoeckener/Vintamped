@@ -39,6 +39,7 @@ enum class PedalType {
     OrangeDist,        // Orange Dist 1, after the Boss DS-1 (#111)
     BritFuzzMk2,      // after the Sola Sound Tone Bender MkII 1966 (#114)
     SustainFuzz,       // after the Electro-Harmonix Big Muff Pi, '77 and '73 versions (#110)
+    BritDrive,         // after the Marshall Drive Master
     OrangePhase        // after the MXR Phase 90, '74 and '77 versions (#154)
 };
 

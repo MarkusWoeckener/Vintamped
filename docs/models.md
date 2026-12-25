@@ -1,6 +1,6 @@
 # Models
 
-Vintamped contains thirteen amps, eleven pedals, twelve cabinets and the spring reverbs of the
+Vintamped contains thirteen amps, thirteen pedals, twelve cabinets and the spring reverbs of the
 reverb combos. Every model follows a published schematic of an original circuit and has only
 the controls of that original (one agreed exception: CLEAN MOD on the Green OD 9).
 
@@ -31,6 +31,7 @@ to identify the source circuit.
 | Plus Dist | MXR Distortion+ | - |
 | Black Op Dist | ProCo RAT (LM308) | - |
 | Orange Dist 1 | Boss DS-1 (NJM2904 revision) | - |
+| Brit Drive | Marshall Drive Master | - |
 | Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966, OC81D) | - |
 | Round Fuzz | Arbiter/Dallas Fuzz Face (germanium, silicon BC108) | - |
 | Sustain Fuzz | Electro-Harmonix Big Muff Pi ('77 "V3", '73 "Ram's Head") | - |
@@ -40,18 +41,18 @@ to identify the source circuit.
 
 Every amp is one original circuit with a fixed preamp and power-amp path
 (`src/plugin/AmpModels.h`). Amps with several factory variants choose them in their own panel;
-currently the Brit Lead '81 (switch MODEL: 2204 = default, 2203). Pedal and cabinet are freely
-selectable.
+currently the Brit Lead '81 (switch MODEL: 2204 = default, 2203). Pedals (up to four in
+a row) and cabinet are freely selectable.
 
 The amp menu changes the amp controls, the amp's original cabinet and the reverb, never the
-pedal. The plugin remembers the last settings per amp and per pedal in its state; RESET
+pedals. The plugin remembers the last settings per amp and, in each pedal slot, per pedal; RESET
 buttons return only the active amp or pedal to its factory settings. Factory values are applied
 on the message thread; until then the audio thread uses the target values lock-free, so
 automated switches render like menu switches.
 
 The amp menu groups the amps by family (USA Tweed, USA Blackface, USA Solid State, UK Class-A,
 UK Brit; small to large within a family), the pedal menu groups the pedals by type (Boost,
-Overdrive, Distortion, Fuzz; by year of the original within a type). The order lives in
+Overdrive, Distortion, Fuzz, Modulation; by year of the original within a type). The order lives in
 `src/plugin/MenuOrder.h` and is display only: the `rig_preset` / `pedal_type` parameters keep
 their index order, so projects, model memory and automation always select the same model, and
 new models are appended at the end of the parameter lists.
@@ -85,9 +86,10 @@ Component positions, sources and assumed values (tank, neon/LDR, replacement tra
 ## Tweed '59 4x10 (after the 5F6-A schematic)
 
 Both V1 channels (12AY7 from the GE table), original input and output networks, the six
-controls and POWER/STANDBY/GROUND, coupled V2/phase inverter (GE 12AX7 table), coupled 5881
-pair (Tung-Sol table), GZ34 supply with choke, filter and bias network, output transformer into
-four parallel speakers. All 85 printed schematic positions are mapped.
+controls, coupled V2/phase inverter (GE 12AX7 table), coupled 5881 pair (Tung-Sol table), GZ34
+supply with choke, filter and bias network, output transformer into four parallel speakers. All
+85 printed schematic positions are mapped. The amp always runs with POWER on, STANDBY at PLAY
+and GROUND at the AC switch side; the plugin shows no switches for them.
 
 The output transformer uses the Hammond 1750K values (replacement for the original 45249) plus
 an estimated winding capacitance (500 pF per half) and core loss (100 k plate to plate), see
@@ -396,6 +398,27 @@ https://thermionic-studios.com/wiki/images/5/50/Boss_DS-1Schematic2.png, see
 The 2SK30A switches Q6 and Q7 are on while the pedal is on and are modelled as their channel
 resistance at zero gate voltage, 1 / |Yfs| = 833 ohm (data-sheet minimum |Yfs| 1.2 mS).
 
+## Brit Drive (after the Drive Master schematic)
+
+Netlist, value table and source comparison: [pedal-references.md](pedal-references.md). Controls:
+GAIN, BASS, MIDDLE, TREBLE and VOLUME, as on the original.
+
+- Input: C1 10 nF into R2 1M (15.9 Hz), R1 2.2M across the jack.
+- IC1a non-inverting with R3 2.2k + C3 100 nF to ground. GAIN 100k has its wiper on the output:
+  one side of the track is the feedback resistor (100 pF across it), the other side lies in
+  series with R4 10k in front of the inverting second stage (R5 680k || C6 220 pF). The mid-band
+  gains run from 1.0 x 6.2 (GAIN 0) to 46.5 x 68 (GAIN 10). Both halves use the shared op-amp
+  model (`OpAmpStage.h`) with TL072 data (3 MHz, 13 V/us, output +-3 V around the bias).
+- Clipper: C7 220 nF and R6 1k into two anti-parallel red LEDs (n Vt 51.7 mV, 1.715 V at 1 mA,
+  from the 2.0 V at 20 mA of a standard red GaAsP LED).
+- Tone stack and VOLUME hang on the LEDs without a buffer. LEDs, R6/C7, the stack, VOLUME 20k
+  log, R11 22k, C13 470 pF, R12 1M and the amp's input network are one network of ten nodes: the
+  node matrix is inverted when a pot or the load changes, and the LED pair is solved by
+  Newton's method every sample.
+
+`tests/test_op_amp_pedals.cpp` compares the small-signal response with an independent complex
+node analysis of the netlist and the stack with the published tone control curves.
+
 ## Brit Fuzz MkII (after the Tone Bender MkII schematic)
 
 There is no factory drawing; the netlist follows the Fuzz Central drawing "ToneBender
@@ -502,10 +525,33 @@ Every sample solves each stage as one implicit equation (Newton, trapezoidal cap
 an outer Newton iteration closes the feedback loop over stages two to four. The mixer is solved
 together with the output network and the amp's input network.
 
+## Pedal-to-pedal coupling
+
+In a chain every pedal sees the output network of the pedal before it and is loaded by the input
+of the pedal after it (`src/dsp/circuits/pedals/PedalPort.h`):
+
+- **Output:** series resistance and coupling capacitor with the resistance and capacitance to
+  ground behind them, at the present pot positions, for each pedal.
+- **Round Fuzz, Brit Fuzz MkII and Treble Booster** have low-impedance transistor inputs. Their
+  first stage is solved together with that network, as with the guitar's 6.5 k. The Round Fuzz
+  behind a buffered pedal gets about 19 dB more signal at very low level than from the guitar.
+- **All other pedals** have high-impedance inputs (Green OD 9 511 k, Yellow Asym OD 480 k, Brit
+  Blues OD 1 M, Plus Dist and Black Op Dist with 1 nF to ground, Gold Transparent OD 1.01 M, Brit Drive 688 k, Orange Phase 480 k).
+  They load the pedal before them; the Sustain Fuzz enters with its small-signal input
+  resistance (44 k '77, 36 k '73).
+- **Bypass:** Green OD 9, Yellow Asym OD, Orange Dist 1 and Gold Transparent OD have a buffered
+  bypass. Switched off they stay in the chain as a unity-gain buffer between other pedals; the
+  others are true bypass and connect their neighbours directly.
+
+Simplifications: the output network of the Brit Drive in front of a low-impedance pedal is exact
+while its LEDs are off; when they conduct it deviates by up to about 1 % (VOLUME and GAIN full).
+The diode clipper at the output of the Plus Dist counts as a voltage source for
+the next pedal, and the amp sees the guitar when no pedal is on, also behind a buffered bypass.
+
 ## Pedal-to-amp coupling
 
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
-Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD and Brit Fuzz MkII from their volume, OUTPUT, LEVEL or BOOST
+Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Brit Drive and Brit Fuzz MkII from their volume, OUTPUT, LEVEL or BOOST
 pot position, Orange Dist 1 from its output follower and R22 (1.1 k), Sustain Fuzz from R6 and its VOLUME
 pot position, Orange Phase from its mixer transistor, R29 and R30. Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's

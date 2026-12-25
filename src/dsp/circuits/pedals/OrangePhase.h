@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/wdf/Double4.h"
+#include "dsp/circuits/pedals/PedalPort.h"
 #include "dsp/circuits/pedals/PotTaper.h"
 
 #include <algorithm>
@@ -124,12 +125,20 @@ public:
 
     /// Output impedance at the jack in the audio band: R30 + (R29 || Q5 collector node).
     [[nodiscard]] float getOutputImpedance() const noexcept {
-        const double ic = vCol0() / kR28;
-        const double gm = ic / kVt;
-        const double rB = 1.0 / (1.0 / kR24 + 1.0 / kR27 + gm / kBf);
-        const double gCol = 1.0 / kR28 + (1.0 + gm * rB) / (kR26 + rB);
-        return static_cast<float>(kR30 + 1.0 / (gCol + 1.0 / kR29));
+        return static_cast<float>(kR30 + 1.0 / (collectorConductance() + 1.0 / kR29));
     }
+
+    // --- Electrical interface in the pedal chain ---
+    /// R30 + R29 || (collector + C9), as a resistance in series with one R || C section.
+    [[nodiscard]] OutputPort getOutputPort() const noexcept {
+        const double rCol = 1.0 / collectorConductance();
+        const double high = rCol * kR29 / (rCol + kR29);
+        OutputPort port;
+        port.rs = kR30 + high;
+        port.sections[0] = {kR29 - high, (rCol + kR29) * kC9 / (kR29 - high)};
+        return port;
+    }
+    [[nodiscard]] static constexpr InputLoad getInputLoad() noexcept { return {static_cast<float>(kInputResistance), 0.0f}; }
 
     // --- Observers (tests) ---
     /// Gate voltage to ground (V); the JFET sources sit at vref().
@@ -234,6 +243,13 @@ public:
     }
 
 private:
+    /// Small-signal conductance of the Q5 collector node at the operating point.
+    [[nodiscard]] static constexpr double collectorConductance() noexcept {
+        const double gm = iCol0(vCol0()) / kVt;
+        const double rB = 1.0 / (1.0 / kR24 + 1.0 / kR27 + gm / kBf);
+        return 1.0 / kR28 + (1.0 + gm * rB) / (kR26 + rB);
+    }
+
     static constexpr double kVref = 5.1;
     static constexpr double kR1 = 10.0e3, kC1 = 10.0e-9, kR2 = 470.0e3;
     static constexpr double kRs = 22.0e3, kCs = 47.0e-9;                 // R3..R6, C2..C5
@@ -378,10 +394,12 @@ private:
         gOut_ = 1.0 / (rc9_ + rM_);
     }
 
+    /// Q5 collector current at the collector voltage vc: R28 less the current through R26.
+    [[nodiscard]] static constexpr double iCol0(double vc) noexcept { return vc / kR28 - (kVref - 0.58 - vc) / kR26; }
     /// Quiescent collector voltage (V_EB 0.58 V, base current from hFE).
     [[nodiscard]] static constexpr double vCol0() noexcept {
         double vc = 3.0;
-        for (int i = 0; i < 20; ++i) vc = kVref - 0.58 - kR26 * (0.58 / kR24 + 0.58 / kR27 + vc / kR28 / kBf);
+        for (int i = 0; i < 20; ++i) vc = kVref - 0.58 - kR26 * (0.58 / kR24 + 0.58 / kR27 + iCol0(vc) / kBf);
         return vc;
     }
 

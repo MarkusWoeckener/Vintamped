@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/WDFNonlinear.h"
 #include "dsp/circuits/pedals/OpAmpStage.h"
@@ -157,6 +158,11 @@ public:
     /// Emitter resistance re of the Q1 and Q3 followers at their operating points.
     [[nodiscard]] double getQ1Re() const noexcept { return re1_; }
     [[nodiscard]] double getQ3Re() const noexcept { return re3_; }
+    /// Q3 follower, R22, C14, R23 (behind the LEVEL pot: the same in bypass).
+    [[nodiscard]] OutputPort getOutputPort() const noexcept {
+        return {re3_ * kR21 / (re3_ + kR21) + kR22, kC14, kR23};
+    }
+    [[nodiscard]] InputLoad getInputLoad() const noexcept { return {static_cast<float>(kR1 + rIn1_), 0.0f}; }
     [[nodiscard]] float getOutputImpedance() const noexcept {
         return static_cast<float>(re3_ * kR21 / (re3_ + kR21) + kR22);
     }

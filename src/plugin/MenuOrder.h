@@ -54,6 +54,7 @@ inline constexpr std::array<Entry, static_cast<int>(PedalType::OrangePhase) + 1>
     { "Distortion", static_cast<int>(PedalType::PlusDist) },
     { nullptr, static_cast<int>(PedalType::BlackOpDist) },
     { nullptr, static_cast<int>(PedalType::OrangeDist) },
+    { nullptr, static_cast<int>(PedalType::BritDrive) },
     { "Fuzz", static_cast<int>(PedalType::BritFuzzMk2) },
     { nullptr, static_cast<int>(PedalType::RoundFuzzGe) },
     { nullptr, static_cast<int>(PedalType::SustainFuzz) },

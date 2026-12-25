@@ -645,6 +645,22 @@ if(BUILD_PLUGIN)
     )
     target_compile_features(split_plugins_matrix_tests PRIVATE cxx_std_20)
 
+    # Pedal chain (issue #162): parameters, old projects, per-slot memory, order, editor strip.
+    add_executable(pedal_chain_plugin_tests
+        tests/test_pedal_chain_plugin.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/PluginEditor.cpp
+    )
+    target_include_directories(pedal_chain_plugin_tests PRIVATE src src/dsp)
+    target_compile_options(pedal_chain_plugin_tests PRIVATE ${WDF_DSP_OPT_FLAGS})
+    target_link_libraries(pedal_chain_plugin_tests PRIVATE
+        wdf_build_info
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+    )
+    target_compile_features(pedal_chain_plugin_tests PRIVATE cxx_std_20)
+
     # Editor screenshots of every amp and pedal for UI reviews (not a test).
     add_executable(render_ui_screenshots
         tools/render_ui_screenshots.cpp
@@ -850,6 +866,7 @@ add_executable(round_fuzz_versions_tests tests/test_round_fuzz_versions.cpp)
 
 add_executable(brit_fuzz_mk2_tests tests/test_brit_fuzz_mk2.cpp)
 add_executable(sustain_fuzz_tests tests/test_sustain_fuzz.cpp)
+add_executable(pedal_chain_tests tests/test_pedal_chain.cpp)
 add_executable(orange_phase_tests tests/test_orange_phase.cpp)
 
 add_executable(brit_kt66_tremolo_tests tests/test_brit_kt66_tremolo.cpp)

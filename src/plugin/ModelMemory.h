@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "AmpModels.h"
+#include "dsp/circuits/PedalChain.h"
 #include "dsp/circuits/RigEnums.h"
 
 #include <array>
@@ -12,7 +13,7 @@
 
 // Issue #68: every amp and every pedal keeps its own last settings.
 //
-// The host parameters stay shared (one "gain", one "pedal_drive", ...), so automation
+// The host parameters stay shared (one "gain", one "pedal_drive" per pedal slot, ...), so automation
 // and old projects keep working: they always act on the active amp / pedal. On a
 // switch, the leaving model's values are written to its memory and the new model's
 // remembered values (or its factory settings on first use) are loaded. The memory is
@@ -36,11 +37,31 @@ inline constexpr std::array<const char*, 32> kAmpParams{
 
 /// Controls that belong to a pedal. The footswitch (pedal_bypass) is not a pedal
 /// setting: it stays as it is when the pedal changes.
-inline constexpr std::array<const char*, 8> kPedalParams{
+inline constexpr std::array<const char*, 10> kPedalParams{
     "pedal_drive", "pedal_tone", "pedal_level", "pedal_ts9_mod", "pedal_bb_version", "pedal_fuzz_version",
-    "pedal_sustain_version", "pedal_phase_version"};
+    "pedal_sustain_version", "pedal_bass", "pedal_middle", "pedal_phase_version"};
 
-inline constexpr int kNumPedals = 12; // PedalType::BritBluesOD .. PedalType::OrangePhase
+// Pedal chain (issue #162): the first slot keeps the historical IDs ("pedal_drive"), slots
+// 2 to 4 insert their number ("pedal2_drive").
+inline constexpr int kNumPedalSlots = dsp::circuits::pedal_order::kSlots;
+inline constexpr const char* kPedalOrderParam = "pedal_order";
+
+/// Parameter ID of a slot's control, from the ID of the first slot.
+[[nodiscard]] inline juce::String slotParamId(int slot, const char* id) {
+    return slot == 0 ? juce::String(id) : "pedal" + juce::String(slot + 1) + juce::String(id).substring(5);
+}
+/// The same for the pedal controls, without building a string.
+[[nodiscard]] inline const std::array<juce::String, kPedalParams.size()>& slotPedalParams(int slot) {
+    static const auto table = [] {
+        std::array<std::array<juce::String, kPedalParams.size()>, kNumPedalSlots> t;
+        for (int k = 0; k < kNumPedalSlots; ++k)
+            for (size_t i = 0; i < kPedalParams.size(); ++i) t[static_cast<size_t>(k)][i] = slotParamId(k, kPedalParams[i]);
+        return t;
+    }();
+    return table[static_cast<size_t>(slot)];
+}
+
+inline constexpr int kNumPedals = 13; // PedalType::BritBluesOD .. PedalType::OrangePhase
 
 template <size_t N>
 [[nodiscard]] constexpr int indexIn(const std::array<const char*, N>& ids, std::string_view id) noexcept {
@@ -84,9 +105,10 @@ template <int I> requires (I >= 0) inline constexpr int kIdx = I;
 /// level = 1 (one physical wiper, see PluginEditor), so its level starts at 1.
 [[nodiscard]] inline float pedalFactoryValue(dsp::circuits::PedalType pedal, std::string_view id) noexcept {
     if (id == "pedal_level" && pedal == dsp::circuits::PedalType::TrebleBooster) return 1.0f;
-    if (id == "pedal_drive" || id == "pedal_tone" || id == "pedal_level") return 0.5f;
+    if (id == "pedal_drive" || id == "pedal_tone" || id == "pedal_level" ||
+        id == "pedal_bass" || id == "pedal_middle") return 0.5f;
     return 0.0f; // pedal_ts9_mod off, pedal_bb_version = production, pedal_fuzz_version = germanium,
-                     // pedal_sustain_version = '77
+                     // pedal_sustain_version = '77, pedal_phase_version = '74
 }
 
 class ModelMemory {
@@ -95,7 +117,12 @@ public:
 
     explicit ModelMemory(juce::AudioProcessorValueTreeState& apvts) : apvts_(apvts) {
         for (size_t i = 0; i < kAmpParams.size(); ++i) ampBoundary_.raw[i] = apvts_.getRawParameterValue(kAmpParams[i]);
-        for (size_t i = 0; i < kPedalParams.size(); ++i) pedalBoundary_.raw[i] = apvts_.getRawParameterValue(kPedalParams[i]);
+        for (int k = 0; k < kNumPedalSlots; ++k) {
+            auto& slot = pedalSlots_[static_cast<size_t>(k)];
+            slot.type = apvts_.getRawParameterValue(slotParamId(k, "pedal_type"));
+            for (size_t i = 0; i < kPedalParams.size(); ++i)
+                slot.boundary.raw[i] = apvts_.getRawParameterValue(slotPedalParams(k)[i]);
+        }
     }
 
     // ---- Any thread (lock-free), from the processor's parameter listener -----
@@ -104,45 +131,51 @@ public:
     // at the switch itself, and controls changed afterwards belong to the incoming
     // model: they are neither saved for the old model nor overwritten by the memory.
 
-    /// rig_preset or pedal_type just changed (called before the switch is handled).
+    /// rig_preset or the pedal_type of a slot just changed (called before the switch is handled).
     void selectionChanged() {
         // Back on the model that still holds the controls (A -> B -> A before the
         // message thread ran): nothing to save or load, forget the boundary.
         if (activeAmpIndex() != lastAmp_.load(std::memory_order_acquire)) ampBoundary_.capture();
         else ampBoundary_.clear();
-        if (activePedalIndex() != lastPedal_.load(std::memory_order_acquire)) pedalBoundary_.capture();
-        else pedalBoundary_.clear();
+        for (auto& slot : pedalSlots_) {
+            if (slot.active() != slot.last.load(std::memory_order_acquire)) slot.boundary.capture();
+            else slot.boundary.clear();
+        }
     }
 
     /// A model control just changed (any thread).
     void controlChanged(const juce::String& id) {
         if (loading_.load(std::memory_order_acquire)) return;
         if (activeAmpIndex() != lastAmp_.load(std::memory_order_acquire)) ampBoundary_.markAutomated(kAmpParams, id);
-        if (activePedalIndex() != lastPedal_.load(std::memory_order_acquire)) pedalBoundary_.markAutomated(kPedalParams, id);
+        for (int k = 0; k < kNumPedalSlots; ++k) {
+            auto& slot = pedalSlots_[static_cast<size_t>(k)];
+            if (slot.active() != slot.last.load(std::memory_order_acquire)) slot.boundary.markAutomated(slotPedalParams(k), id);
+        }
     }
 
     /// True if a control of the incoming (not yet loaded) model was set after the switch.
     [[nodiscard]] bool ampControlAutomated(int index) const noexcept {
         return ampBoundary_.automated[static_cast<size_t>(index)].load(std::memory_order_relaxed);
     }
-    [[nodiscard]] bool pedalControlAutomated(int index) const noexcept {
-        return pedalBoundary_.automated[static_cast<size_t>(index)].load(std::memory_order_relaxed);
+    [[nodiscard]] bool pedalControlAutomated(int index, int slot = 0) const noexcept {
+        return pedalSlots_[static_cast<size_t>(slot)].boundary.automated[static_cast<size_t>(index)].load(std::memory_order_relaxed);
     }
 
     /// A fresh instance starts with the factory settings of its amp and pedal.
     void loadFactorySettingsForActiveModels() {
         writeFactory(kAmpParams, [amp = activeAmp()](const char* id) { return ampFactoryValue(amp, id); });
-        writeFactory(kPedalParams, [p = activePedal()](const char* id) { return pedalFactoryValue(p, id); });
+        for (int k = 0; k < kNumPedalSlots; ++k) writePedalFactory(k);
         refreshTargets();
         lastAmp_.store(activeAmpIndex());
-        lastPedal_.store(activePedalIndex());
+        for (auto& slot : pedalSlots_) slot.last.store(slot.active());
     }
 
     /// Call before a loaded state replaces the APVTS state: the loaded amp/pedal
     /// become the active ones without storing or loading any memory.
     void adoptLoadedSelection(const juce::ValueTree& loadedState) {
         lastAmp_.store(choiceIn(loadedState, "rig_preset", 0, plugin_amp::kNumAmps - 1));
-        lastPedal_.store(choiceIn(loadedState, "pedal_type", 0, kNumPedals));
+        for (int k = 0; k < kNumPedalSlots; ++k)
+            pedalSlots_[static_cast<size_t>(k)].last.store(choiceIn(loadedState, slotParamId(k, "pedal_type"), 0, kNumPedals));
     }
 
     /// Call after the loaded state is in place: publishes its memories to the audio thread.
@@ -158,21 +191,11 @@ public:
             if (last >= 0) store(ampKey(last), kAmpParams, ampBoundary_);
             refreshTargets();
             const auto newAmp = plugin_amp::ampFromIndex(amp);
-            load(ampKey(amp), kAmpParams, ampBoundary_, [newAmp](const char* id) { return ampFactoryValue(newAmp, id); });
+            load(ampKey(amp), kAmpParams, kAmpParams, ampBoundary_, [newAmp](const char* id) { return ampFactoryValue(newAmp, id); });
             ampBoundary_.clear();
             lastAmp_.store(amp, std::memory_order_release);
         }
-        const int pedal = activePedalIndex();
-        if (const int last = lastPedal_.load(); last != pedal) {
-            if (last > 0) store(pedalKey(last), kPedalParams, pedalBoundary_);
-            refreshTargets();
-            if (pedal > 0) {
-                const auto newPedal = static_cast<dsp::circuits::PedalType>(pedal);
-                load(pedalKey(pedal), kPedalParams, pedalBoundary_, [newPedal](const char* id) { return pedalFactoryValue(newPedal, id); });
-            }
-            pedalBoundary_.clear();
-            lastPedal_.store(pedal, std::memory_order_release);
-        }
+        for (int k = 0; k < kNumPedalSlots; ++k) syncPedalSlot(k);
     }
 
     /// Resets only the active amp to its factory settings; other amps keep theirs.
@@ -184,15 +207,14 @@ public:
         writeFactory(kAmpParams, [amp](const char* id) { return ampFactoryValue(amp, id); });
     }
 
-    /// Resets only the active pedal to its factory settings; other pedals keep theirs.
-    void resetActivePedal() {
+    /// Resets only the active pedal of a slot to its factory settings; other pedals keep theirs.
+    void resetActivePedal(int slot = 0) {
         syncActiveModels();
-        const int pedal = activePedalIndex();
+        const int pedal = pedalSlots_[static_cast<size_t>(slot)].active();
         if (pedal <= 0) return;
-        removeEntry(pedalKey(pedal));
+        removeEntry(pedalKey(pedal, slot));
         refreshTargets();
-        const auto type = static_cast<dsp::circuits::PedalType>(pedal);
-        writeFactory(kPedalParams, [type](const char* id) { return pedalFactoryValue(type, id); });
+        writePedalFactory(slot);
     }
 
     // ---- Audio thread (lock-free) --------------------------------------------
@@ -203,14 +225,14 @@ public:
 
     /// Amp / pedal whose controls the parameters currently hold.
     [[nodiscard]] int ampWithControls() const noexcept { return lastAmp_.load(std::memory_order_acquire); }
-    [[nodiscard]] int pedalWithControls() const noexcept { return lastPedal_.load(std::memory_order_acquire); }
+    [[nodiscard]] int pedalWithControls(int slot = 0) const noexcept { return pedalSlots_[static_cast<size_t>(slot)].last.load(std::memory_order_acquire); }
     /// Value a model's control gets when that model is selected (index into kAmpParams / kPedalParams).
     [[nodiscard]] float ampTarget(int amp, int index) const noexcept {
         return ampTargets_[static_cast<size_t>(juce::jlimit(0, plugin_amp::kNumAmps - 1, amp))][static_cast<size_t>(index)]
             .load(std::memory_order_relaxed);
     }
-    [[nodiscard]] float pedalTarget(int pedal, int index) const noexcept {
-        return pedalTargets_[static_cast<size_t>(juce::jlimit(0, kNumPedals, pedal))][static_cast<size_t>(index)]
+    [[nodiscard]] float pedalTarget(int pedal, int index, int slot = 0) const noexcept {
+        return pedalSlots_[static_cast<size_t>(slot)].targets[static_cast<size_t>(juce::jlimit(0, kNumPedals, pedal))][static_cast<size_t>(index)]
             .load(std::memory_order_relaxed);
     }
 
@@ -218,13 +240,15 @@ public:
     [[nodiscard]] bool rememberedAmpValue(int amp, const char* id, float& value) const {
         return remembered(ampKey(amp), id, value);
     }
-    [[nodiscard]] bool rememberedPedalValue(int pedal, const char* id, float& value) const {
-        return remembered(pedalKey(pedal), id, value);
+    [[nodiscard]] bool rememberedPedalValue(int pedal, const char* id, float& value, int slot = 0) const {
+        return remembered(pedalKey(pedal, slot), id, value);
     }
 
 private:
     [[nodiscard]] static juce::String ampKey(int amp) { return "AMP_" + juce::String(amp); }
-    [[nodiscard]] static juce::String pedalKey(int pedal) { return "PEDAL_" + juce::String(pedal); }
+    [[nodiscard]] static juce::String pedalKey(int pedal, int slot) {
+        return "PEDAL" + (slot == 0 ? juce::String() : juce::String(slot + 1)) + "_" + juce::String(pedal);
+    }
 
     [[nodiscard]] int choiceIndex(const char* id, int maxIndex) const {
         const auto* raw = apvts_.getRawParameterValue(id);
@@ -232,13 +256,9 @@ private:
         return juce::jlimit(0, maxIndex, index);
     }
     [[nodiscard]] int activeAmpIndex() const { return choiceIndex("rig_preset", plugin_amp::kNumAmps - 1); }
-    [[nodiscard]] int activePedalIndex() const { return choiceIndex("pedal_type", kNumPedals); }
     [[nodiscard]] dsp::circuits::RigPreset activeAmp() const { return plugin_amp::ampFromIndex(activeAmpIndex()); }
-    [[nodiscard]] dsp::circuits::PedalType activePedal() const {
-        return static_cast<dsp::circuits::PedalType>(activePedalIndex());
-    }
 
-    static int choiceIn(const juce::ValueTree& state, const char* id, int lo, int hi) {
+    static int choiceIn(const juce::ValueTree& state, const juce::String& id, int lo, int hi) {
         const auto p = state.getChildWithProperty("id", id);
         const int v = p.isValid() ? static_cast<int>(std::round(static_cast<float>(p.getProperty("value", 0.0f)))) : 0;
         return juce::jlimit(lo, hi, v);
@@ -280,7 +300,8 @@ private:
             }
             captured.store(true, std::memory_order_release);
         }
-        void markAutomated(const std::array<const char*, N>& ids, const juce::String& id) {
+        template <typename Ids>
+        void markAutomated(const Ids& ids, const juce::String& id) {
             for (size_t i = 0; i < N; ++i)
                 if (id == ids[i]) { automated[i].store(true, std::memory_order_relaxed); return; }
         }
@@ -306,8 +327,9 @@ private:
         }
     }
 
-    template <size_t N, typename Factory>
-    void load(const juce::String& key, const std::array<const char*, N>& ids, const Boundary<N>& boundary, Factory factory) {
+    /// ids name the values in the memory entry, params the parameters they are loaded into.
+    template <size_t N, typename Params, typename Factory>
+    void load(const juce::String& key, const std::array<const char*, N>& ids, const Params& params, const Boundary<N>& boundary, Factory factory) {
         const auto entry = node().getChildWithName(key);
         loading_.store(true, std::memory_order_release);
         for (size_t i = 0; i < N; ++i) {
@@ -315,7 +337,7 @@ private:
             const char* id = ids[i];
             const float value = entry.isValid() && entry.hasProperty(id)
                 ? static_cast<float>(entry.getProperty(id)) : factory(id);
-            set(id, value);
+            set(params[i], value);
         }
         loading_.store(false, std::memory_order_release);
     }
@@ -325,7 +347,28 @@ private:
         for (const char* id : ids) set(id, factory(id));
     }
 
-    void set(const char* id, float value) {
+    void writePedalFactory(int slot) {
+        const auto type = static_cast<dsp::circuits::PedalType>(pedalSlots_[static_cast<size_t>(slot)].active());
+        for (size_t i = 0; i < kPedalParams.size(); ++i) set(slotPedalParams(slot)[i], pedalFactoryValue(type, kPedalParams[i]));
+    }
+
+    void syncPedalSlot(int k) {
+        auto& slot = pedalSlots_[static_cast<size_t>(k)];
+        const int pedal = slot.active();
+        const int last = slot.last.load();
+        if (last == pedal) return;
+        if (last > 0) store(pedalKey(last, k), kPedalParams, slot.boundary);
+        refreshTargets();
+        if (pedal > 0) {
+            const auto newPedal = static_cast<dsp::circuits::PedalType>(pedal);
+            load(pedalKey(pedal, k), kPedalParams, slotPedalParams(k), slot.boundary,
+                 [newPedal](const char* id) { return pedalFactoryValue(newPedal, id); });
+        }
+        slot.boundary.clear();
+        slot.last.store(pedal, std::memory_order_release);
+    }
+
+    void set(const juce::String& id, float value) {
         auto* param = apvts_.getParameter(id);
         if (param == nullptr) return;
         const float normalised = param->convertTo0to1(value);
@@ -352,20 +395,29 @@ private:
         }
         for (int p = 0; p <= kNumPedals; ++p) {
             const auto type = static_cast<dsp::circuits::PedalType>(p);
-            fill(pedalTargets_[static_cast<size_t>(p)], pedalKey(p), kPedalParams,
-                 [type](const char* id) { return pedalFactoryValue(type, id); });
+            for (int k = 0; k < kNumPedalSlots; ++k)
+                fill(pedalSlots_[static_cast<size_t>(k)].targets[static_cast<size_t>(p)], pedalKey(p, k), kPedalParams,
+                     [type](const char* id) { return pedalFactoryValue(type, id); });
         }
         std::atomic_thread_fence(std::memory_order_release);
     }
 
     juce::AudioProcessorValueTreeState& apvts_;
     std::array<std::array<std::atomic<float>, kAmpParams.size()>, plugin_amp::kNumAmps> ampTargets_{};
-    std::array<std::array<std::atomic<float>, kPedalParams.size()>, kNumPedals + 1> pedalTargets_{};
     Boundary<kAmpParams.size()> ampBoundary_;
-    Boundary<kPedalParams.size()> pedalBoundary_;
+    /// One pedal slot: its selected pedal, the pedal its controls belong to, and their memory.
+    struct PedalSlot {
+        std::atomic<float>* type = nullptr;
+        std::atomic<int> last{0};
+        Boundary<kPedalParams.size()> boundary;
+        std::array<std::array<std::atomic<float>, kPedalParams.size()>, kNumPedals + 1> targets{};
+        [[nodiscard]] int active() const noexcept {
+            return type != nullptr ? juce::jlimit(0, kNumPedals, static_cast<int>(std::round(type->load()))) : 0;
+        }
+    };
+    std::array<PedalSlot, kNumPedalSlots> pedalSlots_;
     std::atomic<bool> loading_{false};
     std::atomic<int> lastAmp_{-1};
-    std::atomic<int> lastPedal_{0};
 };
 
 } // namespace plugin_memory

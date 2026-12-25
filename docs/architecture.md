@@ -7,14 +7,14 @@ models themselves are described in [models.md](models.md); the domain vocabulary
 ## Signal chain
 
 ```
-guitar in -> pedal -> preamp + tone stack -> phase inverter -> output stage + transformer + supply
+guitar in -> pedals (up to 4) -> preamp + tone stack -> phase inverter -> output stage + transformer + supply
                                                                      |  ^
                                                     (drive voltage)  v  | (back-EMF)
 line out  <- level match + OUTPUT <- cabinet convolver <- cone breakup <- speaker
 ```
 
 `RigManager` (`src/dsp/circuits/RigManager.h`) owns all stages. Every amp has a fixed preamp and
-power-amp path; pedal and cabinet are chosen independently. The speaker's back-EMF feeds back
+power-amp path; pedals and cabinet are chosen independently. The speaker's back-EMF feeds back
 into the output stage and its negative-feedback loop.
 
 ### Three plugins
@@ -23,16 +23,33 @@ The same sources build three plugins (`VINTAMPED_EDITION`, `src/plugin/Edition.h
 
 | Plugin | Contents | VST3 / standalone |
 |---|---|---|
-| Vintamped | pedal, amp, reverb, cabinet | `Vintamped.vst3`, `Vintamped.exe` |
-| Vintamped Pedals | the pedal | `Vintamped Pedals.vst3`, `Vintamped Pedals.exe` |
+| Vintamped | pedals, amp, reverb, cabinet | `Vintamped.vst3`, `Vintamped.exe` |
+| Vintamped Pedals | the pedals | `Vintamped Pedals.vst3`, `Vintamped Pedals.exe` |
 | Vintamped Amp | amp, its reverb, cabinet, LEVEL MATCH, OUTPUT | `Vintamped Amp.vst3`, `Vintamped Amp.exe` |
 
 With the two separate plugins other effects can sit between pedal and amp. Each plugin has
 only its own controls, with the same parameter IDs, ranges and defaults as Vintamped, and
 the same per-pedal / per-amp memory. Their saved states carry their own root tag
 (`VintampedPedals`, `VintampedAmp`), so a state is never applied to another plugin type.
-The pedal circuits live in `PedalBoard` (`src/dsp/circuits/PedalBoard.h`), used by
-`RigManager` and by `PedalRig` (`src/dsp/circuits/PedalRig.h`, the pedal plugin).
+Both use the same pedal chain, `PedalChain` (`src/dsp/circuits/PedalChain.h`): `RigManager` in
+Vintamped, `PedalRig` (`src/dsp/circuits/PedalRig.h`) in the pedal plugin.
+
+### Pedal chain
+
+`PedalChain` holds four slots, each a `PedalBoard` with all pedal circuits of which one is
+selected, and the signal order of the slots.
+
+- **Coupling:** every pedal drives the input of the next active one, the last pedal the amp's
+  input network. Pedals whose input loads or depends on the source are solved with the network
+  before them; see [models.md](models.md#pedal-to-pedal-coupling).
+- **Off or empty:** a slot that is off or empty is skipped and costs nothing. The buffered
+  bypass of the originals that have one stays in the signal path as source for the next pedal.
+- **Switching:** a change of pedal, footswitch or order leaves a step in the signal; its offset
+  decays with 2 ms (`SwitchDeclick`), so the output has no step.
+- **Parameters:** slot 1 uses the IDs `pedal_type`, `pedal_drive` and so on, slots 2 to 4 repeat
+  them as `pedal2_type`, `pedal2_drive`. `pedal_order` is one of the 24 orders ("1-2-3-4" to
+  "4-3-2-1"). Moving a pedal changes only `pedal_order`, so automation stays with its pedal. A
+  state without these parameters loads into slot 1 with the other slots empty.
 
 Interface between Vintamped Pedals and Vintamped Amp:
 
@@ -105,16 +122,19 @@ The APVTS uses flat parameter IDs (listed in `CONTEXT.md`) so hosts can automate
 without nesting. IDs are stored in host projects and are never renamed. Choice parameters are
 stored as indices, so their labels can change without breaking projects.
 
-Per-model settings (`src/plugin/ModelMemory.h`): the last settings of each amp and each pedal are
-kept as a child of the plugin state. The host parameters are shared; on an amp or pedal switch
+Per-model settings (`src/plugin/ModelMemory.h`): the last settings of each amp and of each
+pedal in each slot are kept as a child of the plugin state. The host parameters are shared by the models; on an amp or pedal
+switch
 the message thread loads the stored or factory values of the incoming model. Until then
 `processBlock` uses lock-free target tables, so an automated switch renders like a menu
 switch.
 
 ## User interface
 
-One view: pedal, amp front panel, cabinet and output (Vintamped Pedals: the pedal only, in a
+One view: pedals, amp front panel, cabinet and output (Vintamped Pedals: the pedals only, in a
 narrower window; Vintamped Amp: amp, cabinet and output). Each amp panel shows only the controls of
 its original circuit (plus the variant switch where the original existed in several versions).
+The strip above the pedal (`src/plugin/PedalChainStrip.h`) shows the four slots in signal order:
+click a tile to show its controls, click its lamp to switch it, drag it to move the pedal.
 Everything is drawn as vectors with `juce::Graphics` (`juce::Path`, gradients): no bitmaps,
 sharp at every display scaling, in the plugin's own neutral look without manufacturer logos.

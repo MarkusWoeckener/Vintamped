@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/WDFNode.h"
 #include "dsp/wdf/WDFNonlinear.h"
@@ -160,6 +161,9 @@ public:
     /**
      * @brief Output impedance of TS9 active BJT emitter-follower buffer (Ohms).
      */
+    /// Output buffer, R14, C9, R15 (behind the LEVEL pot: the same in bypass).
+    [[nodiscard]] static constexpr OutputPort getOutputPort() noexcept { return {470.0, 10.0e-6, 100000.0}; }
+    [[nodiscard]] static constexpr InputLoad getInputLoad() noexcept { return {511000.0f, 0.0f}; }
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
         return 470.0f; // Authentic TS9 R14 series stopper resistor (470 Ohm vs 100 Ohm in TS808)
     }

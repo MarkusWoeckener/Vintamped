@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/Double4.h"
 
@@ -97,6 +98,16 @@ public:
     [[nodiscard]] Version getVersion() const noexcept { return version_; }
 
     /// Thevenin resistance at the jack: R6 + upper volume track against the lower track.
+    /// R6, C2, VOLUME pot.
+    [[nodiscard]] OutputPort getOutputPort() const noexcept {
+        const Values& p = values();
+        const double v = static_cast<double>(volume_);
+        return {p.R6 + (1.0 - v) * kPot, p.C2, std::max(v * kPot, 1.0)};
+    }
+    /// Small-signal input resistance at 1 kHz: R2 into the feedback-biased Q4 base.
+    [[nodiscard]] InputLoad getInputLoad() const noexcept {
+        return {version_ == Version::V73 ? 36000.0f : 44000.0f, 0.0f};
+    }
     [[nodiscard]] float getOutputImpedance() const noexcept {
         const Values& p = values();
         const double v = static_cast<double>(volume_);

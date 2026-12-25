@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "MenuOrder.h"
+#include "PedalChainStrip.h"
 #include "PluginProcessor.h"
 
 #include <memory>
@@ -93,11 +94,18 @@ public:
     void updateContextualUI();
     [[nodiscard]] juce::Slider& getTrebleBoosterBoostSlider() noexcept { return trebleBoosterKnob_.slider; }
     [[nodiscard]] juce::Slider& getPedalToneSlider() noexcept { return pedalToneKnob_.slider; }
+    [[nodiscard]] juce::Slider& getPedalBassSlider() noexcept { return pedalBassKnob_.slider; }
+    [[nodiscard]] juce::Slider& getPedalMiddleSlider() noexcept { return pedalMiddleKnob_.slider; }
     [[nodiscard]] juce::Slider& getPedalLevelSlider() noexcept { return pedalLevelKnob_.slider; }
     [[nodiscard]] juce::String getReleaseIdentity() const;
     [[nodiscard]] juce::String getBuildBadge() const;
     // Issue #78: licence, trademark disclaimer and third-party notices shown by the INFO button.
     [[nodiscard]] static juce::String getLegalNotice();
+
+    /// Pedal slot whose controls are shown (issue #162).
+    void selectPedalSlot(int slot);
+    [[nodiscard]] int getSelectedPedalSlot() const noexcept { return processor_.editedPedalSlot; }
+    [[nodiscard]] PedalChainStrip& getPedalChainStrip() noexcept { return pedalChainStrip_; }
 
     // Contextual Potentiometer & Section Label Getters (Issue 22)
     [[nodiscard]] juce::String getDriveKnobLabel() const;
@@ -189,7 +197,12 @@ private:
     void timerCallback() override;
     void showLegalInfo();
     void syncTrebleBoosterControl();
-    void syncTweedSwitchLabels();
+    /// Connects the pedal menu, knobs and switches to the selected slot's parameters.
+    void bindPedalControls();
+    /// Parameter of the selected slot, from the ID of the first slot.
+    [[nodiscard]] juce::String pedalParam(const char* id) const {
+        return plugin_memory::slotParamId(processor_.editedPedalSlot, id);
+    }
     // Issue #78: licence, trademark disclaimer and third-party notices.
     juce::TextButton legalInfoButton_{"INFO / LICENCE"};
     // Issue #68: reset only the active amp / pedal to its factory settings.
@@ -215,10 +228,13 @@ private:
     ComboBoxControl cabTypeBox_;
     ComboBoxControl cabMicBox_;
 
-    // Pedal Controls
+    // Pedal Controls (of the selected slot)
+    PedalChainStrip pedalChainStrip_;
     KnobControl pedalDriveKnob_;
     KnobControl pedalToneKnob_;
     KnobControl pedalLevelKnob_;
+    KnobControl pedalBassKnob_;   // pedals with a tone stack
+    KnobControl pedalMiddleKnob_;
 
     // Preamp Controls
     KnobControl gainKnob_;
@@ -241,9 +257,6 @@ private:
     // Class-A 30 Normal and Vib/Trem channels (issue #93)
     KnobControl classA30NormalVolumeKnob_, classA30VibTremVolumeKnob_;
     ComboBoxControl classA30InputBox_, classA30SpeedBox_, classA30ModeBox_;
-    juce::TextButton tweedPowerButton_, tweedStandbyButton_;
-    std::unique_ptr<ButtonAttachment> tweedPowerAttachment_, tweedStandbyAttachment_;
-    ComboBoxControl tweedGroundBox_;
     KnobControl bassKnob_;
     KnobControl middleKnob_;
     KnobControl trebleKnob_;

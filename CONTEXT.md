@@ -28,6 +28,10 @@
 * **Pedal-to-amp impedance coupling:** the voltage divider $H_{div} = \frac{R_{leak}}{R_{out} + R_{leak}}$
   and low-pass time constant $\tau = (R_{stopper} + R_{out} \parallel R_{leak}) \cdot C_{in}$
   between the pedal's output impedance and the amp's first grid (`docs/models.md`).
+* **Pedal chain:** four slots (`PedalChain.h`), each with its own pedal, controls, footswitch and
+  model memory. A pedal is loaded by the next active pedal's input; Round Fuzz, Brit Fuzz MkII
+  and Treble Booster are solved with the output network of the pedal before them. Pedals that
+  are off or empty cost nothing.
 * **Green OD 9 CLEAN MOD:** switchable mode (`pedal_ts9_mod`). Stock: $R_3 = 51\,\text{k}\Omega$
   in series with the drive pot ($A_{v,\text{min}} \approx 11.85 / +21.5\,\text{dB}$). Clean mode:
   $R_3 = 4.7\,\text{k}\Omega$ ($A_{v,\text{min}} = 2.0 / +6\,\text{dB}$), so at drive 0 transients
@@ -52,22 +56,26 @@
   on both channels.
 
 ### Plugin architecture & UI
-* **Single-view rack UI:** pedal, amp front panel with the original controls, cabinet and
+* **Single-view rack UI:** pedal chain, amp front panel with the original controls, cabinet and
   reverb; the plugin's own neutral look, drawn as vectors (no bitmaps, no manufacturer logos).
 * **Amp switch:** choosing an amp sets its controls, its original cabinet and the reverb; the
-  pedal is never changed by an amp switch. Defaults are applied on the message thread; the
+  pedals are never changed by an amp switch. Defaults are applied on the message thread; the
   audio thread uses the target values lock-free until then.
-* **Model memory:** the last settings of each amp and each pedal are kept in the plugin state
+* **Model memory:** the last settings of each amp and of each pedal per slot are kept in the plugin state
   (`ModelMemory.h`); RESET returns only the active amp or pedal to its factory settings.
 * **Flat APVTS parameter scheme:** flat parameter IDs for DAW compatibility: `rig_preset`,
   `pedal_type`, `jcm800_model`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`,
+  `pedal_bass`, `pedal_middle` (pedals with a tone stack; `pedal_tone` is their TREBLE),
   `pedal_bypass`, `pedal_ts9_mod`, `pedal_bb_version`, `pedal_fuzz_version`, `pedal_sustain_version`, `pedal_phase_version`, `gain`, `bass`, `middle`, `treble`,
   `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`, `reverb_mix`,
   `reverb_dwell`, `reverb_type`, `output_db`, `volume_normal`, `amp_input`, `tremolo_speed`,
   `tremolo_intensity`, `tremolo_enabled`, `bassman_power`, `bassman_standby_play`,
   `bassman_ground`, `treble_normal`, `bass_normal`, `reverb_footswitch`, `brit_lead_input`.
-  `reverb_dwell` and `reverb_type` have no effect; they stay registered so that saved
-  projects load and the host parameter list keeps its order.
+  Pedal slots 2 to 4 repeat the pedal IDs with the slot number (`pedal2_type` to
+  `pedal4_sustain_version`); `pedal_order` holds the signal order of the slots.
+  `reverb_dwell`, `reverb_type`, `bassman_power`, `bassman_standby_play` and
+  `bassman_ground` have no effect; they stay registered so that saved projects load and the
+  host parameter list keeps its order.
   IDs are stored by hosts and are never renamed, even where they carry old working names
   (`jcm800_model`, `pedal_ts9_mod`, `bassman_*`); `tools/check_trademarks.py` allows exactly
   these.

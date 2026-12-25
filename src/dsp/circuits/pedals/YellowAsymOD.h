@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/WDFNode.h"
 #include "dsp/wdf/WDFNonlinear.h"
@@ -137,6 +138,9 @@ public:
     /**
      * @brief Output impedance of SD-1 active BJT emitter-follower buffer (Ohms).
      */
+    /// Output buffer, R16, C10, R17 (behind the LEVEL pot: the same in bypass).
+    [[nodiscard]] static constexpr OutputPort getOutputPort() noexcept { return {1000.0, 1.0e-6, 100000.0}; }
+    [[nodiscard]] static constexpr InputLoad getInputLoad() noexcept { return {480000.0f, 0.0f}; }
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
         return 1000.0f; // R16 (1k Ohm) series stopper resistor
     }

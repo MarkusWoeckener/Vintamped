@@ -48,9 +48,11 @@ schematic of an original circuit; the sources and every assumption are documente
      with physically simulated cabinet IRs (driver, cone, enclosure, air, three mic positions).
 - **Bidirectional coupling:** the speaker back-EMF feeds back into the output stage and its
   negative feedback loop.
-- **JUCE 7 APVTS:** VST3 and standalone; settings remembered per amp and per pedal; the plugin
+- **JUCE 7 APVTS:** VST3 and standalone; settings remembered per amp and per pedal slot; the plugin
   shows version, commit and build time of the loaded build.
-- **Three plugins:** Vintamped (pedal, amp and cabinet in one), and the pedal and the amp as
+- **Pedal chain:** four pedal slots in any order, each with its own pedal, controls and
+  footswitch; neighbouring pedals load each other like the originals.
+- **Three plugins:** Vintamped (pedals, amp and cabinet in one), and the pedals and the amp as
   separate plugins (Vintamped Pedals, Vintamped Amp) so other effects can go between them
   ([docs/architecture.md](docs/architecture.md#three-plugins)).
 
@@ -59,7 +61,7 @@ schematic of an original circuit; the sources and every assumption are documente
 ## Architecture & core technology
 
 ```
-[Guitar input] ──► [Pedal WDF] ──► [Preamp + tone stack WDF] ──► [Power amp + supply WDF]
+[Guitar input] ──► [1-4 pedals] ─► [Preamp + tone stack WDF] ──► [Power amp + supply WDF]
                                                                         │ ▲
                                                      (drive voltage)    │ │ (back-EMF feedback)
                                                                         ▼ │
@@ -92,14 +94,14 @@ Details: [docs/architecture.md](docs/architecture.md); the domain vocabulary is 
 
 Every amp is one original circuit with a fixed preamp and power-amp path. There are no free
 preamp/power-amp combinations; factory variants are chosen in the amp's own panel (Brit Lead
-'81: switch MODEL 2204/2203). Pedal and cabinet are freely selectable. Each amp has only the
+'81: switch MODEL 2204/2203). Pedals and cabinet are freely selectable. Each amp has only the
 controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 
 | Amp | Circuit | Output stage / supply | Factory cabinet (simulated) |
 | :--- | :--- | :--- | :--- |
 | **Tweed '58 1x8** | 5F1, one channel, VOLUME, inputs 1/2 | 1x 6V6GT single-ended, DC pre-magnetised output transformer, 5Y3 supply | Tweed 1x8 |
 | **Tweed '57 1x12** | 5E3, Normal and Bright channels, four inputs, interacting volumes, TONE | 2x 6V6GT cathode bias, no NFB, 5Y3 supply | Tweed 1x12 |
-| **Tweed '59 4x10** | 5F6-A, both channels, POWER/STANDBY/GROUND | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 |
+| **Tweed '59 4x10** | 5F6-A, both channels | 2x 5881, GZ34 supply, replacement-transformer proxy | Tweed 4x10 |
 | **Blackface '65 1x10** | AA1164, one channel, two inputs, spring reverb, bias-vary tremolo, REVERB and VIBRATO pedals | 2x 6V6GT fixed bias, 5U4GB supply | Blackface 1x10 |
 | **Blackface '65 Reverb** | AB763, both channels, tremolo V5, spring reverb type 4AB3C1B | 2x 6V6GT, 12AT7 PI, GZ34 supply | Blackface 1x12 |
 | **Blackface '65 2x12** | AB763 2x12, two channels with BRIGHT and MIDDLE, spring reverb, opto vibrato, REVERB and VIBRATO pedals | 4x 6L6GC fixed bias, silicon rectifier and choke | Blackface 2x12 |
@@ -112,7 +114,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 | **Brit Lead '81** | 2204 (default) or 2203 | 2x EL34 / 4x EL34, flux-dependent core saturation, 2203 supply from the drawing | Brit 60W 4x12 |
 
 Pedals: Treble Booster (boost); Yellow Asym OD, Green OD 9, Brit Blues OD, Gold Transparent OD
-(overdrive); Plus Dist, Black Op Dist, Orange Dist 1 (distortion); Brit Fuzz MkII, Round Fuzz
+(overdrive); Plus Dist, Black Op Dist, Orange Dist 1, Brit Drive (distortion); Brit Fuzz MkII, Round Fuzz
 (germanium or silicon), Sustain Fuzz ('77 or '73) (fuzz); Orange Phase ('74 or '77) (modulation). The menus list the amps by family and
 the pedals by type, in the order of the tables here. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
@@ -270,6 +272,7 @@ names appear here only to describe which circuit was studied (see the
 | Plus Dist | MXR Distortion+ |
 | Black Op Dist | ProCo RAT |
 | Orange Dist 1 | Boss DS-1 |
+| Brit Drive | Marshall Drive Master |
 | Brit Fuzz MkII | Sola Sound Tone Bender MkII (1966) |
 | Round Fuzz | Arbiter/Dallas Fuzz Face (germanium; silicon BC108 version) |
 | Sustain Fuzz | Electro-Harmonix Big Muff Pi |

@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
     using dsp::circuits::PedalType;
     using dsp::circuits::RigPreset;
     using plugin_edition::Edition;
-    struct Shot { const char* name; RigPreset rig; PedalType pedal; Edition edition = Edition::Full; };
+    struct Shot { const char* name; RigPreset rig; PedalType pedal; Edition edition = Edition::Full; bool chain = false; };
     // Every amp once and every pedal once.
     const Shot shots[] = {
         {"amp-blackface_pedal-green_od9", RigPreset::Blackface65, PedalType::GreenOD9},
@@ -72,6 +72,7 @@ int main(int argc, char** argv) {
         {"amp-brit_lead_pedal-orange_dist", RigPreset::BritLeadHighGain, PedalType::OrangeDist},
         {"amp-brit_el34_pedal-brit_fuzz_mk2", RigPreset::BritEL34_69, PedalType::BritFuzzMk2},
         {"amp-brit_el34_pedal-sustain_fuzz", RigPreset::BritEL34_69, PedalType::SustainFuzz},
+        {"amp-brit_lead_pedal-brit_drive", RigPreset::BritLeadHighGain, PedalType::BritDrive},
         {"amp-blackface_pedal-orange_phase", RigPreset::Blackface65, PedalType::OrangePhase},
         {"amp-blackface_pedal-none", RigPreset::Blackface65, PedalType::None},
         {"amp-class_a15_pedal-none", RigPreset::ClassA15EF86, PedalType::None},
@@ -88,6 +89,7 @@ int main(int argc, char** argv) {
         {"pedals-plugin_round_fuzz_ge", RigPreset::Blackface65, PedalType::RoundFuzzGe, Edition::Pedals},
         {"pedals-plugin_gold_od", RigPreset::Blackface65, PedalType::GoldTransparentOD, Edition::Pedals},
         {"pedals-plugin_sustain_fuzz", RigPreset::Blackface65, PedalType::SustainFuzz, Edition::Pedals},
+        {"pedals-plugin_brit_drive", RigPreset::Blackface65, PedalType::BritDrive, Edition::Pedals},
         {"pedals-plugin_none", RigPreset::Blackface65, PedalType::None, Edition::Pedals},
         {"amp-plugin_blackface", RigPreset::Blackface65, PedalType::None, Edition::Amp},
         {"amp-plugin_tweed", RigPreset::Tweed59, PedalType::None, Edition::Amp},
@@ -95,8 +97,11 @@ int main(int argc, char** argv) {
         {"amp-plugin_brit_lead", RigPreset::BritLeadHighGain, PedalType::None, Edition::Amp},
         {"amp-plugin_blackface_2x12", RigPreset::Blackface65_2x12, PedalType::None, Edition::Amp},
         {"amp-plugin_class_a15", RigPreset::ClassA15EF86, PedalType::None, Edition::Amp},
+        {"chain-tweed", RigPreset::Tweed59, PedalType::BlackOpDist, Edition::Full, true},
+        {"chain-pedals-plugin", RigPreset::Blackface65, PedalType::YellowAsymOD, Edition::Pedals, true},
     };
 
+    // Filled pedal chains (issue #162): slots 2 to 4, order 3-1-2-4, slot 2 off, slot 3 selected.
     int clipped = 0;
     for (const auto& s : shots) {
         VintampedAudioProcessor processor(s.edition);
@@ -108,6 +113,15 @@ int main(int argc, char** argv) {
         set("rig_preset", static_cast<float>(s.rig));
         editor->updateContextualUI();
         set("pedal_type", static_cast<float>(s.pedal));
+        if (s.chain) {
+            set("pedal2_type", static_cast<float>(PedalType::SustainFuzz));
+            set("pedal2_bypass", 1.0f);
+            set("pedal3_type", static_cast<float>(PedalType::TrebleBooster));
+            set("pedal4_type", static_cast<float>(PedalType::OrangeDist));
+            set("pedal_order", static_cast<float>(dsp::circuits::pedal_order::toIndex({2, 0, 1, 3})));
+            editor->selectPedalSlot(2);
+            editor->getPedalChainStrip().refresh();
+        }
         editor->updateContextualUI();
         editor->resized();
 

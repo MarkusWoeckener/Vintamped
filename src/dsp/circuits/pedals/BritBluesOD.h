@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/circuits/pedals/PedalPort.h"
 
 #include "dsp/wdf/WDFNode.h"
 #include "dsp/wdf/WDFNonlinear.h"
@@ -132,6 +133,9 @@ public:
      * - w = 1.0 (bright), v = 1.0: Zout = 100k || 7.8k ≈ 7.24 kOhm.
      * - w = 0.0 (dark), v = 1.0: Zout = 100k || 32.8k ≈ 24.70 kOhm.
      */
+    /// VOLUME pot behind the tone network; the series resistance is getOutputImpedance().
+    [[nodiscard]] OutputPort getOutputPort() const noexcept { return {static_cast<double>(getOutputImpedance()), 0.0, 1.0e12}; }
+    [[nodiscard]] static constexpr InputLoad getInputLoad() noexcept { return {1.0e6f, 0.0f}; }
     [[nodiscard]] inline float getOutputImpedance() const noexcept {
         constexpr float R9 = 1000.0f;
         constexpr float P = 25000.0f;

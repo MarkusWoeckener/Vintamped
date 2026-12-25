@@ -308,6 +308,62 @@ void testBritLeadInputJack() {
     reportResult("INPUT High/Low shown on the Brit Lead panel only", onBritLead && !shown(*e));
 }
 
+// The Tweed '59 4x10 has no POWER, STANDBY and GROUND switches in the plugin. Projects saved
+// with POWER off or on STANDBY must play exactly like any other.
+void testTweedAlwaysRuns() {
+    std::cout << "\n--- Tweed '59 4x10 always on and on PLAY ---\n";
+    using dsp::circuits::RigPreset;
+    auto set = [](VintampedAudioProcessor& p, const char* id, float v) {
+        auto* x = p.getAPVTS().getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+    auto render = [](VintampedAudioProcessor& p) {
+        p.setPlayConfigDetails(1, 2, 48000, 128);
+        p.prepareToPlay(48000, 128);
+        juce::AudioBuffer<float> buffer(2, 128);
+        juce::MidiBuffer midi;
+        std::vector<float> out;
+        for (int block = 0; block < 190; ++block) { // about 0.5 s
+            for (int i = 0; i < 128; ++i) {
+                const float x = 0.2f * std::sin(float(block * 128 + i) * 0.0288f);
+                buffer.setSample(0, i, x); buffer.setSample(1, i, 0.0f);
+            }
+            p.processBlock(buffer, midi);
+            for (int i = 0; i < 128; ++i) out.push_back(buffer.getSample(0, i));
+        }
+        p.releaseResources();
+        return out;
+    };
+    auto saved = [&](bool off) {
+        auto p = std::make_unique<VintampedAudioProcessor>();
+        set(*p, "rig_preset", float(int(RigPreset::Tweed59)));
+        if (off) { set(*p, "bassman_power", 0.0f); set(*p, "bassman_standby_play", 0.0f); set(*p, "bassman_ground", 1.0f); }
+        juce::MemoryBlock state; p->getStateInformation(state);
+        return state;
+    };
+    auto load = [](const juce::MemoryBlock& state) {
+        auto p = std::make_unique<VintampedAudioProcessor>();
+        p->setStateInformation(state.getData(), int(state.getSize()));
+        return p;
+    };
+    const auto on = load(saved(false)), off = load(saved(true));
+    reportResult("Project saved with POWER off / STANDBY loads",
+                 off->getAPVTS().getRawParameterValue("rig_preset")->load() == float(int(RigPreset::Tweed59)) &&
+                 off->getAPVTS().getRawParameterValue("bassman_power")->load() == 0.0f);
+    const auto a = render(*on), b = render(*off);
+    float tail = 0.0f;
+    for (size_t i = a.size() / 2; i < a.size(); ++i) tail = std::max(tail, std::abs(b[i]));
+    reportResult("It sounds exactly like a project saved with the amp on", tail > 1.0e-3f && a == b,
+                 "peak " + std::to_string(tail));
+
+    auto e = std::make_unique<VintampedAudioProcessorEditor>(*off);
+    e->updateContextualUI();
+    bool found = false;
+    for (auto* c : e->getChildren()) {
+        if (auto* b2 = dynamic_cast<juce::Button*>(c)) found |= b2->getButtonText().startsWith("POWER") || b2->getButtonText().startsWith("STANDBY");
+        if (auto* l = dynamic_cast<juce::Label*>(c)) found |= l->getText() == "GROUND";
+    }
+    reportResult("No POWER, STANDBY or GROUND control on the panel", !found);
+}
+
 // Issue #75: the visible model names are neutral (no trademarks). Hosts store choice
 // parameters by ID and index, so a project saved with the old labels must load the
 // same amp, pedal, cab and tank.
@@ -384,7 +440,7 @@ void testGroupedMenusKeepIndices() {
         "[USA Solid State] | Solid State '85 1x10 | [UK Class-A] | Class-A 15 '60 | Class-A 30 Treble '63 | "
         "[UK Brit] | Brit KT66 Tremolo '62 | Brit KT66 '65 Head | Brit EL34 '69 | Brit Lead '81";
     const juce::String pedalExpected = "None | [Boost] | Treble Booster | [Overdrive] | Yellow Asym OD | Green OD 9 | "
-        "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | "
+        "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | Brit Drive | "
         "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz | [Modulation] | Orange Phase";
     reportResult("AMP menu grouped by family", menuText(*ampBox) == ampExpected, menuText(*ampBox).toStdString());
     reportResult("PEDAL menu grouped by type", menuText(*pedalBox) == pedalExpected, menuText(*pedalBox).toStdString());
@@ -806,6 +862,32 @@ void testContextualLabelsAndStyling() {
                  editor->getLevelKnobLabel() == "VOLUME" &&
                  editor->getPedalToneSlider().isVisible(),
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // Brit Drive: five original knobs, GAIN / BASS / MIDDLE / TREBLE / VOLUME
+    reportResult("Pedals without a tone stack hide BASS and MIDDLE",
+                 !editor->getPedalBassSlider().isVisible() && !editor->getPedalMiddleSlider().isVisible());
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::BritDrive));
+    reportResult("Brit Drive Contextual Labels and five knobs",
+                 editor->getDriveKnobLabel() == "GAIN" &&
+                 editor->getToneKnobLabel() == "TREBLE" &&
+                 editor->getLevelKnobLabel() == "VOLUME" &&
+                 editor->getPedalToneSlider().isVisible() &&
+                 editor->getPedalBassSlider().isVisible() && editor->getPedalMiddleSlider().isVisible(),
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+    {
+        auto renderDrive = [](const char* id, float value) {
+            const auto pOwner = std::make_unique<VintampedAudioProcessor>(); auto& p = *pOwner;
+            auto set = [&](const char* name, float v) { auto* x = p.getAPVTS().getParameter(name); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+            set("pedal_type", float(dsp::circuits::PedalType::BritDrive));
+            p.flushPendingModelSwitch();
+            if (id != nullptr) set(id, value);
+            return renderPeak(p);
+        };
+        const float noon = renderDrive(nullptr, 0.0f), bass = renderDrive("pedal_bass", 0.0f), middle = renderDrive("pedal_middle", 0.0f);
+        reportResult("Brit Drive: BASS and MIDDLE reach the DSP",
+                     std::abs(bass - noon) > 1.0e-4f && std::abs(middle - noon) > 1.0e-4f,
+                     "peak noon " + std::to_string(noon) + ", bass 0 " + std::to_string(bass) + ", middle 0 " + std::to_string(middle));
+    }
 
     // Orange Phase: SPEED is the only original knob
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::OrangePhase));
@@ -1366,6 +1448,7 @@ int main() {
         std::cout << "Running testAmpSelectionWithoutCustom()..." << std::endl;
         testAmpSelectionWithoutCustom();
         testBritLeadInputJack();
+        testTweedAlwaysRuns();
         testLegacyStateMigration();
         testNeutralNamesKeepSavedState();
         testLegalNoticeVisible();

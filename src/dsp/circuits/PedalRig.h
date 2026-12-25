@@ -1,5 +1,5 @@
 #pragma once
-#include "dsp/circuits/PedalBoard.h"
+#include "dsp/circuits/PedalChain.h"
 #include "dsp/wdf/Oversampler4x.h"
 
 #include <algorithm>
@@ -11,9 +11,9 @@
 namespace dsp::circuits {
 
 /**
- * @brief The pedal on its own (the Vintamped Pedals plugin).
+ * @brief The pedal chain on its own (the Vintamped Pedals plugin).
  *
- * Same pedal circuits, pots and oversampling as the pedal stage of RigManager, but the
+ * Same pedal chain, pots and oversampling as the pedal stage of RigManager, but the last
  * pedal drives a fixed reference amp input instead of the amp that follows it in the
  * same plugin:
  *   - input: the guitar, 1.0 full scale = 0.35 V at the jack (PedalBoard::kVoltsPerFullScale)
@@ -21,14 +21,14 @@ namespace dsp::circuits {
  *     stopper and no input capacitance: the amp plugin adds its own stopper and input
  *     capacitance behind its jack.
  *   - output: the voltage across that load, same scale, unclipped float.
- * Pedal off or "None": the dry input delayed by the reported latency (bit-identical).
+ * No pedal switched on: the dry input delayed by the reported latency (bit-identical).
  */
 class PedalRig {
 public:
     static constexpr float kReferenceLoadOhms = 1.0e6f;
     static constexpr size_t kSubsampleInterval = 16;
 
-    PedalRig() noexcept { pedals_.setLoad(kReferenceLoadOhms, 0.0f, 0.0f); }
+    PedalRig() noexcept { pedals_.setAmpLoad(kReferenceLoadOhms, 0.0f, 0.0f); }
 
     void prepare(double sampleRate, size_t maxBlockSize) {
         sampleRate_ = std::max(sampleRate, 1000.0);
@@ -36,10 +36,12 @@ public:
         oversampler_.prepare(sampleRate_, maxBlockSize_);
         const double rate = oversamplingEnabled_ ? sampleRate_ * dsp::wdf::Oversampler4x::factorForRate(sampleRate_) : sampleRate_;
         pedals_.prepare(rate);
-        pedals_.setLoad(kReferenceLoadOhms, 0.0f, 0.0f);
+        pedals_.setAmpLoad(kReferenceLoadOhms, 0.0f, 0.0f);
         pedals_.prepareSmoothing(sampleRate_, 0.020);
+        declick_.prepare(sampleRate_);
         wet_.assign(maxBlockSize_, 0.0f);
-        applyAll();
+        pedals_.applyPots();
+        updateCoupling();
         reset();
         prepared_ = true;
     }
@@ -50,30 +52,33 @@ public:
         delay_.fill(0.0f);
         delayPos_ = 0;
         subBlockPhase_ = 0;
+        wasActive_ = pedals_.isActive();
+        declick_.reset();
     }
 
     // --- Controls (same meaning as the RigManager pedal controls) ---
-    void setPedalType(PedalType t) noexcept {
-        if (pedals_.getType() == t) return;
-        pedals_.setTypeRaw(t);
-        applyAll();
-    }
-    [[nodiscard]] PedalType getPedalType() const noexcept { return pedals_.getType(); }
-    void setPedalBypass(bool b) noexcept { if (pedals_.isBypassed() != b) { pedals_.setBypassRaw(b); updateCoupling(); } }
-    [[nodiscard]] bool getPedalBypass() const noexcept { return pedals_.isBypassed(); }
+    void setPedalType(PedalType t, int slot = 0) noexcept { if (pedals_.setType(slot, t)) updateCoupling(); }
+    [[nodiscard]] PedalType getPedalType(int slot = 0) const noexcept { return pedals_.slot(slot).getType(); }
+    void setPedalBypass(bool b, int slot = 0) noexcept { if (pedals_.setBypass(slot, b)) updateCoupling(); }
+    [[nodiscard]] bool getPedalBypass(int slot = 0) const noexcept { return pedals_.slot(slot).isBypassed(); }
+    void setPedalOrder(int orderIndex) noexcept { if (pedals_.setOrder(orderIndex)) updateCoupling(); }
 
-    void setPedalDrive(float v) noexcept { pedals_.drive().setCurrentAndTargetValue(v); if (pedals_.applyDrive(v)) updateCoupling(); }
-    void setPedalTone(float v) noexcept { pedals_.tone().setCurrentAndTargetValue(v); if (pedals_.applyTone(v)) updateCoupling(); }
-    void setPedalLevel(float v) noexcept { pedals_.level().setCurrentAndTargetValue(v); if (pedals_.applyLevel(v)) updateCoupling(); }
-    void setTargetPedalDrive(float v) noexcept { pedals_.drive().setTargetValue(v); }
-    void setTargetPedalTone(float v) noexcept { pedals_.tone().setTargetValue(v); }
-    void setTargetPedalLevel(float v) noexcept { pedals_.level().setTargetValue(v); }
+    void setPedalDrive(float v, int slot = 0) noexcept { if (pedals_.setDrive(slot, v)) updateCoupling(); }
+    void setPedalTone(float v, int slot = 0) noexcept { if (pedals_.setTone(slot, v)) updateCoupling(); }
+    void setPedalLevel(float v, int slot = 0) noexcept { if (pedals_.setLevel(slot, v)) updateCoupling(); }
+    void setPedalBass(float v, int slot = 0) noexcept { if (pedals_.setBass(slot, v)) updateCoupling(); }
+    void setPedalMiddle(float v, int slot = 0) noexcept { if (pedals_.setMiddle(slot, v)) updateCoupling(); }
+    void setTargetPedalDrive(float v, int slot = 0) noexcept { pedals_.slot(slot).drive().setTargetValue(v); }
+    void setTargetPedalTone(float v, int slot = 0) noexcept { pedals_.slot(slot).tone().setTargetValue(v); }
+    void setTargetPedalLevel(float v, int slot = 0) noexcept { pedals_.slot(slot).level().setTargetValue(v); }
+    void setTargetPedalBass(float v, int slot = 0) noexcept { pedals_.slot(slot).bass().setTargetValue(v); }
+    void setTargetPedalMiddle(float v, int slot = 0) noexcept { pedals_.slot(slot).middle().setTargetValue(v); }
 
-    void setGreenOD9CleanMod(bool on) noexcept { pedals_.setGreenOD9CleanMod(on); }
-    void setBritBluesODFirstVersion(bool first) noexcept { pedals_.setBritBluesODFirstVersion(first); }
-    void setRoundFuzzSilicon(bool si) noexcept { pedals_.setRoundFuzzSilicon(si); }
-    void setSustainFuzzVersion73(bool v73) noexcept { pedals_.setSustainFuzzVersion73(v73); }
-    void setOrangePhaseVersion77(bool v77) noexcept { pedals_.setOrangePhaseVersion77(v77); }
+    void setGreenOD9CleanMod(bool on, int slot = 0) noexcept { pedals_.slot(slot).setGreenOD9CleanMod(on); }
+    void setBritBluesODFirstVersion(bool first, int slot = 0) noexcept { pedals_.slot(slot).setBritBluesODFirstVersion(first); }
+    void setRoundFuzzSilicon(bool si, int slot = 0) noexcept { pedals_.setRoundFuzzSilicon(slot, si); }
+    void setSustainFuzzVersion73(bool v73, int slot = 0) noexcept { pedals_.setSustainFuzzVersion73(slot, v73); }
+    void setOrangePhaseVersion77(bool v77, int slot = 0) noexcept { pedals_.slot(slot).setOrangePhaseVersion77(v77); }
 
     /// Changes the rate the pedal circuits run at (re-prepares, no allocation once prepared).
     void setOversamplingEnabled(bool on) noexcept {
@@ -90,7 +95,8 @@ public:
             : 0;
     }
 
-    [[nodiscard]] PedalBoard& getPedalBoard() noexcept { return pedals_; }
+    [[nodiscard]] PedalBoard& getPedalBoard(int slot = 0) noexcept { return pedals_.slot(slot); }
+    [[nodiscard]] PedalChain& getPedalChain() noexcept { return pedals_; }
     /// Gain of the output divider (pedal output resistance into the reference load); tests.
     [[nodiscard]] float getOutputDividerGain() const noexcept { return dividerGain_; }
 
@@ -98,7 +104,7 @@ public:
     void processBlock(float* io, size_t numSamples) noexcept {
         size_t done = 0;
         while (done < numSamples) {
-            if (subBlockPhase_ == 0 && pedals_.isSmoothing()) advanceSmoothing(kSubsampleInterval);
+            if (subBlockPhase_ == 0 && pedals_.isSmoothing() && pedals_.advanceSmoothing(kSubsampleInterval)) updateCoupling();
             const size_t room = kSubsampleInterval - subBlockPhase_;
             const size_t n = std::min({numSamples - done, room, maxBlockSize_});
             processChunk(io + done, n);
@@ -110,6 +116,11 @@ public:
 private:
     void processChunk(float* io, size_t n) noexcept {
         const bool active = pedals_.isActive();
+        if (active != wasActive_) {
+            wasActive_ = active;
+            pedals_.restartOutput();
+            declick_.setPending(true);
+        }
         const int latency = getLatencyInSamples();
         float* wet = wet_.data();
         if (active) {
@@ -140,21 +151,8 @@ private:
                 delay_[delayPos_] = x;
                 delayPos_ = (delayPos_ + 1) % kDelaySize;
             }
-            io[i] = active ? wet[i] : dry;
+            io[i] = declick_.process(active ? wet[i] : dry);
         }
-    }
-
-    void advanceSmoothing(size_t n) noexcept {
-        if (pedals_.drive().isSmoothing()) { pedals_.drive().skip(n); if (pedals_.applyDrive(pedals_.drive().getCurrentValue())) updateCoupling(); }
-        if (pedals_.tone().isSmoothing()) { pedals_.tone().skip(n); if (pedals_.applyTone(pedals_.tone().getCurrentValue())) updateCoupling(); }
-        if (pedals_.level().isSmoothing()) { pedals_.level().skip(n); if (pedals_.applyLevel(pedals_.level().getCurrentValue())) updateCoupling(); }
-    }
-
-    void applyAll() noexcept {
-        pedals_.applyDrive(pedals_.drive().getCurrentValue());
-        pedals_.applyTone(pedals_.tone().getCurrentValue());
-        pedals_.applyLevel(pedals_.level().getCurrentValue());
-        updateCoupling();
     }
 
     // Pedals that already return the voltage across their load pass straight through;
@@ -167,7 +165,9 @@ private:
     }
 
     static constexpr size_t kDelaySize = 8;
-    PedalBoard pedals_;
+    PedalChain pedals_;
+    SwitchDeclick declick_;   // between the dry path and the chain
+    bool wasActive_ = false;
     dsp::wdf::Oversampler4x oversampler_;
     bool oversamplingEnabled_ = true;
     double sampleRate_ = 48000.0;

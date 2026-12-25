@@ -3,8 +3,8 @@
 #include <string_view>
 
 // Vintamped ships as three plugins built from the same sources (issue #139):
-//   Full   - Vintamped: pedal -> amp -> cabinet in one plugin
-//   Pedals - Vintamped Pedals: the pedal only, so other effects can follow it
+//   Full   - Vintamped: pedals -> amp -> cabinet in one plugin
+//   Pedals - Vintamped Pedals: the pedals only, so other effects can follow it
 //   Amp    - Vintamped Amp: amp, its reverb and cabinet, played straight from the guitar
 // Every edition keeps the parameter IDs, ranges and defaults of the full plugin for the
 // controls it has. The edition of a plugin binary comes from VINTAMPED_EDITION.
@@ -17,13 +17,9 @@ enum class Edition { Full = 0, Pedals = 1, Amp = 2 };
 #endif
 inline constexpr Edition kBuildEdition = static_cast<Edition>(VINTAMPED_EDITION);
 
-/// Controls of the pedal slot (selection, pots, version switches, footswitch).
-[[nodiscard]] constexpr bool isPedalParam(std::string_view id) noexcept {
-    return id == "pedal_type" || id == "pedal_drive" || id == "pedal_tone" || id == "pedal_level" ||
-           id == "pedal_bypass" || id == "pedal_ts9_mod" || id == "pedal_bb_version" ||
-           id == "pedal_fuzz_version" || id == "pedal_sustain_version" ||
-           id == "pedal_phase_version";
-}
+/// Controls of the pedal chain: selection, pots, version switches and footswitch of every
+/// slot ("pedal_...", "pedal2_..." to "pedal4_...") and the order of the slots.
+[[nodiscard]] constexpr bool isPedalParam(std::string_view id) noexcept { return id.starts_with("pedal"); }
 
 /// Plugin settings every edition has.
 [[nodiscard]] constexpr bool isSharedParam(std::string_view id) noexcept {
