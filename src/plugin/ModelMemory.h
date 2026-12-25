@@ -37,9 +37,9 @@ inline constexpr std::array<const char*, 32> kAmpParams{
 
 /// Controls that belong to a pedal. The footswitch (pedal_bypass) is not a pedal
 /// setting: it stays as it is when the pedal changes.
-inline constexpr std::array<const char*, 10> kPedalParams{
+inline constexpr std::array<const char*, 11> kPedalParams{
     "pedal_drive", "pedal_tone", "pedal_level", "pedal_ts9_mod", "pedal_bb_version", "pedal_fuzz_version",
-    "pedal_sustain_version", "pedal_bass", "pedal_middle", "pedal_phase_version"};
+    "pedal_sustain_version", "pedal_bass", "pedal_middle", "pedal_phase_version", "pedal_vibe_mode"};
 
 // Pedal chain (issue #162): the first slot keeps the historical IDs ("pedal_drive"), slots
 // 2 to 4 insert their number ("pedal2_drive").
@@ -61,7 +61,7 @@ inline constexpr const char* kPedalOrderParam = "pedal_order";
     return table[static_cast<size_t>(slot)];
 }
 
-inline constexpr int kNumPedals = 16; // PedalType::BritBluesOD .. PedalType::RedComp
+inline constexpr int kNumPedals = 17; // PedalType::BritBluesOD .. PedalType::PhotoVibe
 
 template <size_t N>
 [[nodiscard]] constexpr int indexIn(const std::array<const char*, N>& ids, std::string_view id) noexcept {
@@ -103,12 +103,14 @@ template <int I> requires (I >= 0) inline constexpr int kIdx = I;
 /// Factory setting of one pedal control: all knobs at noon, mod switches off.
 /// The Treble Booster has one BOOST knob that the editor writes as drive with
 /// level = 1 (one physical wiper, see PluginEditor), so its level starts at 1.
+/// The Photo Vibe has an audio-taper VOLUME behind a gain of about 2: unity is near 0.9.
 [[nodiscard]] inline float pedalFactoryValue(dsp::circuits::PedalType pedal, std::string_view id) noexcept {
     if (id == "pedal_level" && pedal == dsp::circuits::PedalType::TrebleBooster) return 1.0f;
+    if (id == "pedal_level" && pedal == dsp::circuits::PedalType::PhotoVibe) return 0.9f;
     if (id == "pedal_drive" || id == "pedal_tone" || id == "pedal_level" ||
         id == "pedal_bass" || id == "pedal_middle") return 0.5f;
     return 0.0f; // pedal_ts9_mod off, pedal_bb_version = production, pedal_fuzz_version = germanium,
-                     // pedal_sustain_version = '77, pedal_phase_version = '74
+                     // pedal_sustain_version = '77, pedal_phase_version = '74, pedal_vibe_mode = chorus
 }
 
 class ModelMemory {

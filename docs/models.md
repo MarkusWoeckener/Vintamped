@@ -39,6 +39,7 @@ to identify the source circuit.
 | Blue Chorus | Boss CE-2 | - |
 | Analog Echo | Boss DM-2 (first version, MN3005) | - |
 | Red Comp | MXR Dyna Comp | - |
+| Photo Vibe | Uni-Vibe | - |
 
 ## Amp selection in the plugin
 
@@ -630,24 +631,64 @@ CA3080 after its data sheet (Intersil FN475: transconductance, 2 uA input bias c
 input for 500 uA, output limits), with its offset trimmed out; the supply
 and reference capacitors are charged when the pedal is selected.
 
+## Photo Vibe (after the Uni-Vibe schematic)
+
+Four phase stages whose shift follows the light of one lamp on four photocells, with the original
+controls SPEED, INTENSITY and VOLUME, the CHORUS / VIBRATO switch and the CANCEL footswitch.
+Netlist and values from R.G. Keen's drawing G1 of the original (2003) with its part list, both at
+General Guitar Gadgets (files and hashes in `docs/reference-data/third-party-sources.md`). The audio
+part runs on a regulated 15 V supply, the lamp part on the 19.9 V in front of the regulator.
+
+- Input: 22k / 47k divider and 1u, then the preamp Q1 to Q3 with feedback from the output emitter
+  and a 1.2M collector resistor at Q1.
+- Phase stages: Darlington splitter with 4.7k at collector and emitter. The collector feeds the next
+  base through C5 15n, C9 220n, C12 470p and C15 4.7n, the emitter through 1u, the photocell and 4.7k.
+  The base is biased through 100k with a 1u bootstrap, so the emitter gain is 0.98 and the collector gain 1.12.
+- Mixer: CHORUS adds the preamp output and the last stage through 100k each. VIBRATO takes only the
+  last stage through 47k / 100k, so the pitch moves and the frequency response stays nearly flat.
+  VOLUME is 100k audio, unity gain is at about 0.9 of its travel.
+- Oscillator: Q11 and Q12 with three 1u capacitors, SPEED as a double 100k reverse audio pot, 0.85 to 4.1 Hz.
+  INTENSITY (50k linear) feeds the lamp driver Q13. The swing grows with the speed, as in the original.
+- Lamp: tungsten filament, 12 V / 25 mA. Resistance, radiation and heat capacity follow from the
+  rating and the temperature of the filament, so the light is slower and more uneven than the current.
+- Photocells: `tau dn/dt = light - n^(1/gamma)` with gamma 0.7 and tau 11 ms, so they turn bright
+  faster than dark. Full light gives 15.6k, 8.7k, 10.3k and 8.4k for the four cells, fitted to the
+  minimum, average and maximum resistances and the slopes measured on an original
+  (DAFx 2019, paper 31, table 1). The averages are within 7 %, the
+  minima within 5 %, the maxima within a factor of 1.9.
+- CANCEL shorts the base of the lamp driver, as the original footswitch does: the lamp goes dark and
+  the signal still runs through preamp, phase stages and mixer. It is not a bypass.
+
+All transistors of the audio path are solved together at every sample, with moving photocells and
+the load of the next stages. The lamp part runs at about 6 kHz and the cell conductances between
+its steps are interpolated.
+
+Assumptions: transistors 2SC539 and 2SC828 with 10 fA saturation current and a current gain of 250
+(data sheet range 130 to 520), without Early effect and junction capacitances; diodes as 1N914; the
+first input jack is used and the second one is open; the emitter resistor of the lamp driver is
+200 ohm, as the notes of the drawing give it for a 12 V / 25 mA lamp (other units have 150 ohm); 100 M dark resistance of the cells. The top speed
+follows from the 4.7k resistors on the drawing. Units with 3.3k or 2.2k there run faster.
+
 ## Pedal-to-pedal coupling
 
 In a chain every pedal sees the output network of the pedal before it and is loaded by the input
 of the pedal after it (`src/dsp/circuits/pedals/PedalPort.h`):
 
 - **Output:** series resistance and coupling capacitor with the resistance and capacitance to
-  ground behind them, at the present pot positions, for each pedal.
+  ground behind them, at the present pot positions, for each pedal. The mixer of the Photo Vibe also gets
+  the current that a low-impedance pedal behind it draws, because part of it returns through the phase stages.
 - **Round Fuzz, Brit Fuzz MkII and Treble Booster** have low-impedance transistor inputs. Their
   first stage is solved together with that network, as with the guitar's 6.5 k. The Round Fuzz
   behind a buffered pedal gets about 19 dB more signal at very low level than from the guitar.
 - **All other pedals** have high-impedance inputs (Green OD 9 511 k, Yellow Asym OD 480 k, Brit
   Blues OD 1 M, Plus Dist and Black Op Dist with 1 nF to ground, Gold Transparent OD 1.01 M, Brit Drive 688 k, Orange Phase 480 k,
-  Blue Chorus 396 k, Analog Echo 405 k, Red Comp 430 k).
+  Blue Chorus 396 k, Analog Echo 405 k, Red Comp 430 k, Photo Vibe 68 k).
   They load the pedal before them; the Sustain Fuzz enters with its small-signal input
   resistance (44 k '77, 36 k '73).
 - **Bypass:** Green OD 9, Yellow Asym OD, Orange Dist 1, Gold Transparent OD, Blue Chorus and Analog Echo have a buffered
   bypass. Switched off they stay in the chain as a unity-gain buffer between other pedals; the
-  others are true bypass and connect their neighbours directly.
+  others are true bypass and connect their neighbours directly. The Photo Vibe has no bypass: switched
+  off (CANCEL) its circuit stays in the path with the lamp dark.
 
 Simplifications: the output network of the Brit Drive in front of a low-impedance pedal is exact
 while its LEDs are off; when they conduct it deviates by up to about 1 % (VOLUME and GAIN full).
@@ -659,7 +700,8 @@ the next pedal, and the amp sees the guitar when no pedal is on, also behind a b
 Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9, Blue Chorus and Analog Echo 470 ohm,
 Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Brit Drive and Brit Fuzz MkII from their volume, OUTPUT, LEVEL or BOOST
 pot position, Orange Dist 1 from its output follower and R22 (1.1 k), Sustain Fuzz from R6 and its VOLUME
-pot position, Orange Phase from its mixer transistor, R29 and R30, Red Comp from R14 and its OUTPUT pot position. Pedals that load their own output solve against the amp's input network (grid
+pot position, Orange Phase from its mixer transistor, R29 and R30, Red Comp from R14 and its OUTPUT pot position, Photo Vibe from its mixer and VOLUME
+pot position. Pedals that load their own output solve against the amp's input network (grid
 leak, grid stopper, input capacitance). For the Tweed 4x10 without such a pedal, the pedal's
 Thevenin source enters the original jack and grid network of V1 directly. For the others
 RigManager applies

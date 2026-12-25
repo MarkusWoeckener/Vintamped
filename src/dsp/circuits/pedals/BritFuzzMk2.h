@@ -111,6 +111,8 @@ public:
         updateParameters();
     }
     /// Output network: 470 ohm tap, 0.01 uF, LEVEL pot.
+    /// Current this input draws from the pedal in front (A).
+    [[nodiscard]] double getSourceCurrent() const noexcept { return hasSource_ ? source_.current() : 0.0; }
     [[nodiscard]] OutputPort getOutputPort() const noexcept {
         const double r = taper::audio(level_);
         return {kRTop + (1.0 - r) * kRLevel, kCOut, r * kRLevel};

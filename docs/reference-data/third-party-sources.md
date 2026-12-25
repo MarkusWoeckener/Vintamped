@@ -81,6 +81,11 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `red-comp/mxr-dyna-comp-schematic-parts.png` | https://www.electrosmash.com/posts/mxr-dyna-comp-analysis/images/mxr-dyna-comp-schematic-parts.png (netlist and values of the Red Comp) | 786918 | `4cc6a9f7d5c13b4ee0db727f8ef7b41be1606a90196020092b6174695d97a696` |
 | `red-comp/ggg_dnr_dc_sc-1.png` | https://generalguitargadgets.com/wp-content/uploads/ggcp/mxr-dynacomp/ggg_dnr_dc_sc-1.png (cross-check of the netlist) | 116102 | `e16ad0c26ed0346dc48c36de78dc44e958c1a5f8466fab1c1d2ffaebce69f5ff` |
 | `red-comp/ggg_dnr_dc_bom.pdf` | https://generalguitargadgets.com/pdf/ggg_dnr_dc_bom.pdf (pot tapers) | 140024 | `ceb7a26691279f30afbd6828d96127f14099d202e0a485edb8832bd67c3f88b8` |
+| `photo-vibe/univibeschm.pdf` | https://generalguitargadgets.com/pdf/univibeschm.pdf (netlist, values and voltages of the Photo Vibe) | 1272010 | `e4921d9dd72b31d32f450f302cb4c8f05ef9c904ac6590aba737900bec2fa79b` |
+| `photo-vibe/univibeupdate.pdf` | https://generalguitargadgets.com/pdf/univibeupdate.pdf (part list and notes) | 139469 | `ad36aa1ed981bd5395a12cdea457a9e712d0c749deb1a6a1e81a8583640c1d86` |
+
+The photocell and splitter measurements of the Photo Vibe come from table 1 of DAFx 2019 paper 31
+(https://ccrma.stanford.edu/~champ/files/DAFx2019_paper_31.pdf), read online without a local copy.
 
 The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
 `tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the

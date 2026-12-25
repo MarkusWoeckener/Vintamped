@@ -441,7 +441,7 @@ void testGroupedMenusKeepIndices() {
         "[UK Brit] | Brit KT66 Tremolo '62 | Brit KT66 '65 Head | Brit EL34 '69 | Brit Lead '81";
     const juce::String pedalExpected = "None | [Compressor] | Red Comp | [Boost] | Treble Booster | [Overdrive] | Yellow Asym OD | Green OD 9 | "
         "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | Brit Drive | "
-        "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz | [Modulation] | Orange Phase | Blue Chorus | [Delay] | Analog Echo";
+        "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz | [Modulation] | Photo Vibe | Orange Phase | Blue Chorus | [Delay] | Analog Echo";
     reportResult("AMP menu grouped by family", menuText(*ampBox) == ampExpected, menuText(*ampBox).toStdString());
     reportResult("PEDAL menu grouped by type", menuText(*pedalBox) == pedalExpected, menuText(*pedalBox).toStdString());
 
@@ -471,7 +471,7 @@ void testGroupedMenusKeepIndices() {
     bool restored = true;
     juce::String detail;
     for (int amp = 0; amp < plugin_amp::kNumAmps; ++amp) {
-        const int pedal = amp % (int(dsp::circuits::PedalType::RedComp) + 1);
+        const int pedal = amp % (int(dsp::circuits::PedalType::PhotoVibe) + 1);
         juce::XmlElement xml("Parameters");
         auto add = [&xml](const char* id, float v) { auto* x = xml.createNewChildElement("PARAM"); x->setAttribute("id", id); x->setAttribute("value", v); };
         add("rig_preset", float(amp));
@@ -917,6 +917,39 @@ void testContextualLabelsAndStyling() {
                  editor->getDriveKnobLabel() == "SENSITIVITY" && editor->getLevelKnobLabel() == "OUTPUT" &&
                  !editor->getPedalToneSlider().isVisible() && editor->getPedalLevelSlider().isVisible(),
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // Photo Vibe: SPEED, INTENSITY, VOLUME and the CHORUS / VIBRATO switch
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::PhotoVibe));
+    reportResult("Photo Vibe: SPEED, INTENSITY and VOLUME",
+                 editor->getDriveKnobLabel() == "SPEED" && editor->getToneKnobLabel() == "INTENSITY" &&
+                 editor->getLevelKnobLabel() == "VOLUME" &&
+                 editor->getPedalToneSlider().isVisible() && editor->getPedalLevelSlider().isVisible(),
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+    {
+        auto renderVibe = [](const char* id, float value) {
+            const auto pOwner = std::make_unique<VintampedAudioProcessor>(); auto& p = *pOwner;
+            auto set = [&](const char* name, float v) { auto* x = p.getAPVTS().getParameter(name); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+            set("pedal_type", float(dsp::circuits::PedalType::PhotoVibe));
+            p.flushPendingModelSwitch();
+            if (id != nullptr) set(id, value);
+            return renderPeak(p);
+        };
+        const float chorus = renderVibe(nullptr, 0.0f), vibrato = renderVibe("pedal_vibe_mode", 1.0f), cancel = renderVibe("pedal_bypass", 1.0f);
+        reportResult("Photo Vibe: the CHORUS / VIBRATO and CANCEL switches reach the DSP",
+                     std::abs(vibrato - chorus) > 1.0e-4f && std::abs(cancel - chorus) > 1.0e-4f,
+                     "peak chorus " + std::to_string(chorus) + ", vibrato " + std::to_string(vibrato) + ", cancelled " + std::to_string(cancel));
+        const auto freshOwner = std::make_unique<VintampedAudioProcessor>(); auto& fresh = *freshOwner;
+        juce::MemoryBlock block, oldState;
+        fresh.getStateInformation(block);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
+        auto tree = juce::ValueTree::fromXml(*xml);
+        tree.removeChild(tree.getChildWithProperty("id", "pedal_vibe_mode"), nullptr);
+        juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), oldState);
+        fresh.getAPVTS().getParameter("pedal_vibe_mode")->setValueNotifyingHost(1.0f);
+        fresh.setStateInformation(oldState.getData(), static_cast<int>(oldState.getSize()));
+        reportResult("Photo Vibe: a state from before the switch loads as CHORUS",
+                     fresh.getAPVTS().getRawParameterValue("pedal_vibe_mode")->load() == 0.0f);
+    }
 
     // Orange Dist 1: DIST / TONE / LEVEL
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::OrangeDist));

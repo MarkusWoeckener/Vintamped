@@ -40,7 +40,7 @@ std::string text(const char* format, auto... args) {
     return b;
 }
 
-constexpr int kLastPedal = static_cast<int>(PedalType::RedComp);
+constexpr int kLastPedal = static_cast<int>(PedalType::PhotoVibe);
 PedalType pedal(int i) { return static_cast<PedalType>(i); }
 
 std::unique_ptr<PedalChain> makeChain() {
@@ -132,6 +132,7 @@ void testOutputPorts() {
                 const float x = guitar(i) * 0.2f;
                 const double i_in = port.effective(open.processSample(x)) / (port.r() + ohms);
                 port.commit(i_in);
+                if (open.feelsOutputCurrent()) open.setOutputCurrent(port.current());   // as the chain does
                 const double want = divider * loaded.processSample(x);
                 if (i > 2000) { err += (i_in * ohms - want) * (i_in * ohms - want); ref += want * want; }
             }

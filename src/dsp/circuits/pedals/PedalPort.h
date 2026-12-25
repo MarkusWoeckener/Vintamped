@@ -50,7 +50,7 @@ public:
         if (gp_ == 0.0) j_ = 0.0;
     }
     void reset() noexcept {
-        h_ = j_ = 0.0;
+        h_ = j_ = i_ = 0.0;
         for (auto& x : sections_) x.j = 0.0;
     }
     /// Resistance in series with the input (ohms).
@@ -59,12 +59,15 @@ public:
     [[nodiscard]] double effective(double vOpen) const noexcept { return vOpen - r_ * g_ * held() - r_ * j_; }
     /// Input current of the solved sample (A, into the pedal).
     void commit(double i) noexcept {
+        i_ = i;
         const double held = this->held(), drop = r_ * (i + g_ * held + j_);
         const double series = (drop - held) * g_;
         h_ += 2.0 * rc_ * series;
         for (auto& x : sections_) x.j = 2.0 * x.g * x.r * (series + x.j) - x.j;
         j_ = 2.0 * gp_ * drop - j_;
     }
+    /// Input current of the last sample.
+    [[nodiscard]] double current() const noexcept { return i_; }
 
 private:
     /// Voltage the series capacitors hold at the start of the sample.
@@ -74,7 +77,7 @@ private:
         return v;
     }
 
-    double rc_ = 0.0, g_ = 1.0, r_ = 1.0, h_ = 0.0, gp_ = 0.0, j_ = 0.0;
+    double rc_ = 0.0, g_ = 1.0, r_ = 1.0, h_ = 0.0, gp_ = 0.0, j_ = 0.0, i_ = 0.0;
     struct Companion { double g = 0.0, r = 0.0, j = 0.0; };
     std::array<Companion, OutputPort::kSections> sections_{};
 };

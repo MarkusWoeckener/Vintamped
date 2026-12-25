@@ -53,6 +53,9 @@
   clock runs independently of the sample rate.
 * **OTA (transconductance amplifier):** amplifier whose output current is its control current times
   the hyperbolic tangent of the input voltage; the control current sets the gain (Red Comp).
+* **Photocell (LDR):** resistor whose value falls with light. It turns bright faster than dark
+  (`PhotoCell` in `src/dsp/circuits/pedals/LampModulator.h`, Photo Vibe).
+* **CANCEL:** footswitch of the Photo Vibe. It turns the lamp off; the signal still runs through the circuit.
 * **Oversampling:** the nonlinear amp chain runs at 176.4/192 kHz (4x at 44.1/48 kHz, 2x at
   88.2/96 kHz) with minimum-phase IIR half-band filters.
 * **Sub-sampled parameter smoothing:** control values are smoothed; WDF port resistances and

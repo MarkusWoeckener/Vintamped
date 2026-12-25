@@ -116,7 +116,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "pedal_type", 1 },
         "Pedal Type",
-        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII", "Sustain Fuzz", "Brit Drive", "Orange Phase", "Blue Chorus", "Analog Echo", "Red Comp" },
+        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII", "Sustain Fuzz", "Brit Drive", "Orange Phase", "Blue Chorus", "Analog Echo", "Red Comp", "Photo Vibe" },
         0
     ));
 
@@ -399,6 +399,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
             juce::ParameterID{plugin_memory::slotParamId(k, "pedal_phase_version"), 1},
             (k == 0 ? juce::String() : "Pedal " + juce::String(k + 1) + " ") + "Orange Phase Version",
             juce::StringArray{"'74", "'77"}, 0));
+    // Append only: CHORUS / VIBRATO switch of the Photo Vibe (issue #156), every slot.
+    for (int k = 0; k < plugin_memory::kNumPedalSlots; ++k)
+        params.push_back(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{plugin_memory::slotParamId(k, "pedal_vibe_mode"), 1},
+            (k == 0 ? juce::String() : "Pedal " + juce::String(k + 1) + " ") + "Photo Vibe Mode",
+            juce::StringArray{"Chorus", "Vibrato"}, 0));
     // The pedal and amp plugins (issue #139) keep only their own controls, with the same
     // IDs, ranges and defaults as the full plugin.
     params.erase(std::remove_if(params.begin(), params.end(), [edition](const auto& p) {
@@ -505,6 +511,7 @@ void VintampedAudioProcessor::applyPedalChain(Rig& rig) noexcept {
         rig.setRoundFuzzSilicon(control(plugin_memory::kIdx<pedalParamIndex("pedal_fuzz_version")>) > 0.5f, k);
         rig.setSustainFuzzVersion73(control(plugin_memory::kIdx<pedalParamIndex("pedal_sustain_version")>) > 0.5f, k);
         rig.setOrangePhaseVersion77(control(plugin_memory::kIdx<pedalParamIndex("pedal_phase_version")>) > 0.5f, k);
+        rig.setPhotoVibeVibrato(control(plugin_memory::kIdx<pedalParamIndex("pedal_vibe_mode")>) > 0.5f, k);
     }
 }
 
@@ -714,7 +721,8 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
                                  std::pair{"pedal_sustain_version",0.f}, // before #110
                                  std::pair{"pedal_bass",.5f}, // before the Brit Drive
                                  std::pair{"pedal_middle",.5f},
-                                 std::pair{"pedal_phase_version",0.f}}) { // before #154
+                                 std::pair{"pedal_phase_version",0.f}, // before #154
+                                 std::pair{"pedal_vibe_mode",0.f}}) { // before #156
             if (!plugin_edition::hasParam(edition_, entry.first)) continue;
             if (!state.getChildWithProperty("id",entry.first).isValid()) {
                 juce::ValueTree parameter("PARAM");

@@ -171,6 +171,8 @@ public:
         updateParameters();
     }
     /// Output network: collector tap, 10 nF, VOLUME pot.
+    /// Current this input draws from the pedal in front (A).
+    [[nodiscard]] double getSourceCurrent() const noexcept { return hasSource_ ? source_.current() : 0.0; }
     [[nodiscard]] OutputPort getOutputPort() const noexcept {
         const double r = taper::audio(static_cast<double>(volume_));
         return {static_cast<double>(Rc2_top_) + (1.0 - r) * 500000.0, 10.0e-9, r * 500000.0};

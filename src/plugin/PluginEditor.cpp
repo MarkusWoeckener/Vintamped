@@ -1006,6 +1006,11 @@ VintampedAudioProcessorEditor::VintampedAudioProcessorEditor(VintampedAudioProce
     phaseVersionToggle_.setLabels("'74", "'77");
     phaseVersionToggle_.setTooltip("Factory version: '74 (no feedback) or '77 (22k feedback into the second stage)");
     addChildComponent(phaseVersionToggle_);
+    vibeModeToggle_.setButtonText("VIBE MODE");
+    vibeModeToggle_.setName("Photo Vibe Mode");
+    vibeModeToggle_.setLabels("CHORUS", "VIBRATO");
+    vibeModeToggle_.setTooltip("CHORUS mixes the straight and the shifted signal, VIBRATO is the shifted signal alone");
+    addChildComponent(vibeModeToggle_);
 
     bindPedalControls();
 
@@ -1072,7 +1077,7 @@ void VintampedAudioProcessorEditor::bindPedalControls() {
     pedalTypeBox_.idAttachment.reset();
     for (auto* knob : {&pedalDriveKnob_, &pedalToneKnob_, &pedalLevelKnob_, &pedalBassKnob_, &pedalMiddleKnob_}) knob->attachment.reset();
     for (auto* button : {&pedalBypassAttachment_, &greenOD9ModAttachment_, &bbVersionAttachment_, &fuzzVersionAttachment_, &sustainVersionAttachment_,
-                         &phaseVersionAttachment_})
+                         &phaseVersionAttachment_, &vibeModeAttachment_})
         button->reset();
 
     pedalTypeBox_.idAttachment = std::make_unique<plugin_menu::ChoiceIdAttachment>(*type, pedalTypeBox_.comboBox);
@@ -1087,6 +1092,7 @@ void VintampedAudioProcessorEditor::bindPedalControls() {
     fuzzVersionAttachment_ = attachButton(pedalParam("pedal_fuzz_version"), fuzzVersionToggle_);
     sustainVersionAttachment_ = attachButton(pedalParam("pedal_sustain_version"), sustainVersionToggle_);
     phaseVersionAttachment_ = attachButton(pedalParam("pedal_phase_version"), phaseVersionToggle_);
+    vibeModeAttachment_ = attachButton(pedalParam("pedal_vibe_mode"), vibeModeToggle_);
     pedalTypeBox_.label.setText("PEDAL " + juce::String(processor_.editedPedalSlot + 1) + " TYPE", juce::dontSendNotification);
     pedalChainStrip_.setSelectedSlot(processor_.editedPedalSlot);
     updatePedalKnobDimming(pedalBypassButton_.getToggleState());
@@ -2130,6 +2136,16 @@ void VintampedAudioProcessorEditor::resized()
         phaseVersionToggle_.setBounds(0, 0, 0, 0);
     }
 
+    if (pedalType == dsp::circuits::PedalType::PhotoVibe) {
+        const float modW = 92.0f * scale; // room for VIBRATO, clear of the ON lamp
+        const float modH = 20.0f * scale;
+        vibeModeToggle_.setBounds(static_cast<int>(cardPedalX + cardPedalW - modW - 12.0f * scale),
+                                  static_cast<int>(pedalCardY + pTabH + 3.0f * scale),
+                                  static_cast<int>(modW), static_cast<int>(modH));
+    } else {
+        vibeModeToggle_.setBounds(0, 0, 0, 0);
+    }
+
     // Section 2: Unified Amplifier Chassis (Proportional vintage chassis with focused control strip)
     const float cardAmpW = !showAmp ? 0.0f : !showPedal ? topCardW : topCardW - cardPedalW - 14.0f * scale;
     const float cardAmpX = showPedal ? cardPedalX + cardPedalW + 14.0f * scale : topCardX;
@@ -2542,6 +2558,9 @@ void VintampedAudioProcessorEditor::updateContextualUI() {
     const bool isPhase = (pedalType == dsp::circuits::PedalType::OrangePhase);
     phaseVersionToggle_.setVisible(isPhase);
     phaseVersionToggle_.setEnabled(isPhase);
+    const bool isVibe = (pedalType == dsp::circuits::PedalType::PhotoVibe);
+    vibeModeToggle_.setVisible(isVibe);
+    vibeModeToggle_.setEnabled(isVibe);
 
     resized();
     repaint();
@@ -2566,6 +2585,7 @@ juce::String VintampedAudioProcessorEditor::getDriveKnobLabel() const {
         case dsp::circuits::PedalType::BlueChorus: return "RATE";
         case dsp::circuits::PedalType::AnalogEcho: return "REPEAT RATE";
         case dsp::circuits::PedalType::RedComp: return "SENSITIVITY";
+        case dsp::circuits::PedalType::PhotoVibe: return "SPEED";
         case dsp::circuits::PedalType::None:
         default: return "DRIVE";
     }
@@ -2589,6 +2609,7 @@ juce::String VintampedAudioProcessorEditor::getToneKnobLabel() const {
         case dsp::circuits::PedalType::BlueChorus: return "-";
         case dsp::circuits::PedalType::AnalogEcho: return "ECHO";
         case dsp::circuits::PedalType::RedComp: return "-";
+        case dsp::circuits::PedalType::PhotoVibe: return "INTENSITY";
         case dsp::circuits::PedalType::None:
         default: return "TONE";
     }
@@ -2612,6 +2633,7 @@ juce::String VintampedAudioProcessorEditor::getLevelKnobLabel() const {
         case dsp::circuits::PedalType::BlueChorus: return "DEPTH";
         case dsp::circuits::PedalType::AnalogEcho: return "INTENSITY";
         case dsp::circuits::PedalType::RedComp: return "OUTPUT";
+        case dsp::circuits::PedalType::PhotoVibe: return "VOLUME";
         case dsp::circuits::PedalType::None:
         default: return "LEVEL";
     }
@@ -2671,6 +2693,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionTitle() const {
         case dsp::circuits::PedalType::BlueChorus: return "1. PEDAL: BLUE CHORUS";
         case dsp::circuits::PedalType::AnalogEcho: return "1. PEDAL: ANALOG ECHO";
         case dsp::circuits::PedalType::RedComp: return "1. PEDAL: RED COMP";
+        case dsp::circuits::PedalType::PhotoVibe: return "1. PEDAL: PHOTO VIBE";
         case dsp::circuits::PedalType::None:
         default: return "1. STOMPBOX PEDAL";
     }
@@ -2737,6 +2760,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalSectionAccent() const {
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff6fb7e6);
         case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xffe58aa8);
         case dsp::circuits::PedalType::RedComp: return juce::Colour(0xffff6a5c);
+        case dsp::circuits::PedalType::PhotoVibe: return juce::Colour(0xffd8c27a);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff60646c);
     }
@@ -2796,6 +2820,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgTop() const noexcept {
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff3f86c4); // Blue
         case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xffb8466c); // Magenta
         case dsp::circuits::PedalType::RedComp: return juce::Colour(0xffc4232b); // Red
+        case dsp::circuits::PedalType::PhotoVibe: return juce::Colour(0xff5d6166); // Grey hammertone
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff181a1d);
     }
@@ -2819,6 +2844,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgBottom() const noexcept {
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff1f4f7c);
         case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xff6e2440);
         case dsp::circuits::PedalType::RedComp: return juce::Colour(0xff7a1016);
+        case dsp::circuits::PedalType::PhotoVibe: return juce::Colour(0xff33363a);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff101114);
     }
@@ -2842,6 +2868,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillTop() const noexcept {
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff101f2b);
         case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xff2b131c);
         case dsp::circuits::PedalType::RedComp: return juce::Colour(0xff2b1012);
+        case dsp::circuits::PedalType::PhotoVibe: return juce::Colour(0xff1f1f1c);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff1c1e22);
     }
@@ -2865,6 +2892,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillBottom() const noexcept 
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff081016);
         case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xff16090e);
         case dsp::circuits::PedalType::RedComp: return juce::Colour(0xff160708);
+        case dsp::circuits::PedalType::PhotoVibe: return juce::Colour(0xff10100e);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff141518);
     }
@@ -2888,6 +2916,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBorderColour() const noexcep
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff9ad0f2);
         case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xfff2aec4);
         case dsp::circuits::PedalType::RedComp: return juce::Colour(0xfff08a84);
+        case dsp::circuits::PedalType::PhotoVibe: return juce::Colour(0xffa9adb2);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff363a42);
     }
@@ -3103,6 +3132,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionSubtitle() const {
         case dsp::circuits::PedalType::BlueChorus: return "BUCKET-BRIGADE CHORUS";
         case dsp::circuits::PedalType::AnalogEcho: return "BUCKET-BRIGADE DELAY";
         case dsp::circuits::PedalType::RedComp: return "OTA COMPRESSOR";
+        case dsp::circuits::PedalType::PhotoVibe: return "LAMP AND PHOTOCELL PHASER";
         case dsp::circuits::PedalType::None:
         default: return "BYPASSED";
     }
@@ -3549,6 +3579,7 @@ KnobStyle VintampedAudioProcessorEditor::getPedalKnobStyle() const noexcept {
         case dsp::circuits::PedalType::BlueChorus: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::AnalogEcho: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::RedComp: return KnobStyle::PedalKnurled;
+        case dsp::circuits::PedalType::PhotoVibe: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::None:
         default: return KnobStyle::Standard;
     }
@@ -3595,7 +3626,7 @@ bool VintampedAudioProcessorEditor::isPedalComponent(const juce::Component* c) c
            c == &trebleBoosterKnob_.slider || c == &trebleBoosterKnob_.label ||
            c == &pedalBypassButton_ || c == &pedalResetButton_ || c == &greenOD9ModToggle_ ||
            c == &bbVersionToggle_ || c == &fuzzVersionToggle_ || c == &sustainVersionToggle_ ||
-           c == &phaseVersionToggle_;
+           c == &phaseVersionToggle_ || c == &vibeModeToggle_;
 }
 
 void VintampedAudioProcessorEditor::applyEditionVisibility() {

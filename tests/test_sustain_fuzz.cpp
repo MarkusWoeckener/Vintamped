@@ -429,7 +429,7 @@ void testRigRoutesEachPedalToItsOwnCircuit() {
     using dsp::circuits::PedalType;
     using dsp::circuits::RigManager;
     using dsp::circuits::RigPreset;
-    constexpr int kLast = static_cast<int>(PedalType::RedComp);
+    constexpr int kLast = static_cast<int>(PedalType::PhotoVibe);
     auto render = [](int type, float otherKnobs) {
         auto rig = std::make_unique<RigManager>();
         rig->prepare(48000.0, 128);
