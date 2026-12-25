@@ -130,6 +130,7 @@ private:
             case PedalType::BritDrive: return {"BRIT", "DRIVE", 0xffe2583a};
             case PedalType::OrangePhase: return {"ORANGE", "PHASE", 0xffff9a3c};
             case PedalType::BlueChorus: return {"BLUE", "CHORUS", 0xff6fb7e6};
+            case PedalType::AnalogEcho: return {"ANALOG", "ECHO", 0xffe58aa8};
             case PedalType::None: break;
         }
         return {"EMPTY", "", 0xff60646c};

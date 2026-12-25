@@ -83,7 +83,7 @@ private:
  *    with the output network of the pedal in front of it, which delivers its open-circuit
  *    voltage (pedals::SourcePort).
  *  - A pedal with a buffered bypass (Green OD 9, Yellow Asym OD, Orange Dist 1, Gold
- *    Transparent OD, Blue Chorus) keeps its buffer in the path when it is switched off next to a pedal
+ *    Transparent OD, Blue Chorus, Analog Echo) keeps its buffer in the path when it is switched off next to a pedal
  *    that is on: it loads the pedal in front and is a low-impedance source for the next.
  *    The buffer passes the voltage unchanged. All other pedals are wires when switched off.
  *  - With no pedal switched on the amp sees the guitar.

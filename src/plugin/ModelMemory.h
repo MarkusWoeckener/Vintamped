@@ -61,7 +61,7 @@ inline constexpr const char* kPedalOrderParam = "pedal_order";
     return table[static_cast<size_t>(slot)];
 }
 
-inline constexpr int kNumPedals = 14; // PedalType::BritBluesOD .. PedalType::BlueChorus
+inline constexpr int kNumPedals = 15; // PedalType::BritBluesOD .. PedalType::AnalogEcho
 
 template <size_t N>
 [[nodiscard]] constexpr int indexIn(const std::array<const char*, N>& ids, std::string_view id) noexcept {

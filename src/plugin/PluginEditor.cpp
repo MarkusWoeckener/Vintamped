@@ -2562,6 +2562,7 @@ juce::String VintampedAudioProcessorEditor::getDriveKnobLabel() const {
         case dsp::circuits::PedalType::BritDrive: return "GAIN";
         case dsp::circuits::PedalType::OrangePhase: return "SPEED";
         case dsp::circuits::PedalType::BlueChorus: return "RATE";
+        case dsp::circuits::PedalType::AnalogEcho: return "REPEAT RATE";
         case dsp::circuits::PedalType::None:
         default: return "DRIVE";
     }
@@ -2583,6 +2584,7 @@ juce::String VintampedAudioProcessorEditor::getToneKnobLabel() const {
         case dsp::circuits::PedalType::BritDrive: return "TREBLE";
         case dsp::circuits::PedalType::OrangePhase: return "-";
         case dsp::circuits::PedalType::BlueChorus: return "-";
+        case dsp::circuits::PedalType::AnalogEcho: return "ECHO";
         case dsp::circuits::PedalType::None:
         default: return "TONE";
     }
@@ -2604,6 +2606,7 @@ juce::String VintampedAudioProcessorEditor::getLevelKnobLabel() const {
         case dsp::circuits::PedalType::BritDrive: return "VOLUME";
         case dsp::circuits::PedalType::OrangePhase: return "-";
         case dsp::circuits::PedalType::BlueChorus: return "DEPTH";
+        case dsp::circuits::PedalType::AnalogEcho: return "INTENSITY";
         case dsp::circuits::PedalType::None:
         default: return "LEVEL";
     }
@@ -2661,6 +2664,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionTitle() const {
         case dsp::circuits::PedalType::BritDrive: return "1. PEDAL: BRIT DRIVE";
         case dsp::circuits::PedalType::OrangePhase: return "1. PEDAL: ORANGE PHASE";
         case dsp::circuits::PedalType::BlueChorus: return "1. PEDAL: BLUE CHORUS";
+        case dsp::circuits::PedalType::AnalogEcho: return "1. PEDAL: ANALOG ECHO";
         case dsp::circuits::PedalType::None:
         default: return "1. STOMPBOX PEDAL";
     }
@@ -2725,6 +2729,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalSectionAccent() const {
         case dsp::circuits::PedalType::BritDrive: return juce::Colour(0xffe2583a);
         case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xffff9a3c);
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff6fb7e6);
+        case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xffe58aa8);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff60646c);
     }
@@ -2782,6 +2787,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgTop() const noexcept {
         case dsp::circuits::PedalType::BritDrive: return juce::Colour(0xff2b2624); // Black, warm
         case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xffef7d1a); // Orange
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff3f86c4); // Blue
+        case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xffb8466c); // Magenta
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff181a1d);
     }
@@ -2803,6 +2809,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBgBottom() const noexcept {
         case dsp::circuits::PedalType::BritDrive: return juce::Colour(0xff141110);
         case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xffb4540a);
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff1f4f7c);
+        case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xff6e2440);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff101114);
     }
@@ -2824,6 +2831,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillTop() const noexcept {
         case dsp::circuits::PedalType::BritDrive: return juce::Colour(0xff4a1c12);
         case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xff2b1c10);
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff101f2b);
+        case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xff2b131c);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff1c1e22);
     }
@@ -2845,6 +2853,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalPillBottom() const noexcept 
         case dsp::circuits::PedalType::BritDrive: return juce::Colour(0xff260e09);
         case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xff160e08);
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff081016);
+        case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xff16090e);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff141518);
     }
@@ -2866,6 +2875,7 @@ juce::Colour VintampedAudioProcessorEditor::getPedalBorderColour() const noexcep
         case dsp::circuits::PedalType::BritDrive: return juce::Colour(0xffa8442c);
         case dsp::circuits::PedalType::OrangePhase: return juce::Colour(0xffffb066);
         case dsp::circuits::PedalType::BlueChorus: return juce::Colour(0xff9ad0f2);
+        case dsp::circuits::PedalType::AnalogEcho: return juce::Colour(0xfff2aec4);
         case dsp::circuits::PedalType::None:
         default: return juce::Colour(0xff363a42);
     }
@@ -3079,6 +3089,7 @@ juce::String VintampedAudioProcessorEditor::getPedalSectionSubtitle() const {
         case dsp::circuits::PedalType::BritDrive: return "OP-AMP / LED CLIPPING";
         case dsp::circuits::PedalType::OrangePhase: return "FOUR-STAGE JFET PHASER";
         case dsp::circuits::PedalType::BlueChorus: return "BUCKET-BRIGADE CHORUS";
+        case dsp::circuits::PedalType::AnalogEcho: return "BUCKET-BRIGADE DELAY";
         case dsp::circuits::PedalType::None:
         default: return "BYPASSED";
     }
@@ -3523,6 +3534,7 @@ KnobStyle VintampedAudioProcessorEditor::getPedalKnobStyle() const noexcept {
         case dsp::circuits::PedalType::BritDrive: return KnobStyle::Standard;
         case dsp::circuits::PedalType::OrangePhase: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::BlueChorus: return KnobStyle::PedalKnurled;
+        case dsp::circuits::PedalType::AnalogEcho: return KnobStyle::PedalKnurled;
         case dsp::circuits::PedalType::None:
         default: return KnobStyle::Standard;
     }

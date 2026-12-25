@@ -8,7 +8,7 @@
 
 namespace dsp::circuits::pedals {
 
-/// 2SC732TM-GR (hFE 200 .. 400) on 9 V, the transistor of all buffers in the Blue Chorus.
+/// 2SC732TM-GR (hFE 200 .. 400) on 9 V, the transistor of all buffers in the Blue Chorus and the Analog Echo.
 struct BufferTransistor {
     static constexpr double kVt = 0.02585, kHfe = 300.0;
     static constexpr double kIs = 1.0e-14;          ///< V_BE 0.63 V at 0.4 mA

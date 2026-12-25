@@ -76,6 +76,8 @@ with a pointer to this file when it is missing. Tests and the plugin build never
 | `orange-phase/ggg_p90_sc.pdf` | https://generalguitargadgets.com/pdf/ggg_p90_sc.pdf (netlist and values of the Orange Phase) | 181005 | `40053df3549d07a0ba7bfa09aef80f78752b044af4f0175390878d9c8efbd447` |
 | `blue-chorus/BossCE-2.gif` | https://generalguitargadgets.com/wp-content/uploads/BossCE-2.gif (factory schematic, netlist and values of the Blue Chorus) | 262953 | `bb8f1825f8413de811ce07552c55d326b181b00bea49a49e7db27df351e3b648` |
 | `blue-chorus/boss-ce-2-schematic-parts.png` | https://www.electrosmash.com/posts/boss-ce2-analysis/images/boss-ce-2-schematic-parts.png (cross-check, redrawn with part list) | 337526 | `bef65b3667ab00b37e0b9d48df34506416371e67a38c4a6515b611c7cbdabac3` |
+| `analog-echo/BossDM-2v1.gif` | https://generalguitargadgets.com/wp-content/uploads/BossDM-2v1.gif (factory schematic with MN3005, netlist and values of the Analog Echo) | 239152 | `daa47ef169edb095eac990a6f784925dafe85de9c1e3c4fc88b037d467933852` |
+| `analog-echo/BossDM-2v2.gif` | https://generalguitargadgets.com/wp-content/uploads/BossDM-2v2.gif (cross-check, later version with MN3205) | 316823 | `f85a172d7879cdc3ccadc9ad2df4dc9d9a28f5bc4f34c0192bac3fd7c96d8881` |
 
 The manifests (`bassman-cabinet/manifest.json`, `bassman-supply/manifest.json`,
 `tungsol5881/manifest.json`) and `source.json` files carry the same hashes and identify the

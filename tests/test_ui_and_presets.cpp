@@ -441,7 +441,7 @@ void testGroupedMenusKeepIndices() {
         "[UK Brit] | Brit KT66 Tremolo '62 | Brit KT66 '65 Head | Brit EL34 '69 | Brit Lead '81";
     const juce::String pedalExpected = "None | [Boost] | Treble Booster | [Overdrive] | Yellow Asym OD | Green OD 9 | "
         "Brit Blues OD | Gold Transparent OD | [Distortion] | Plus Dist | Black Op Dist | Orange Dist 1 | Brit Drive | "
-        "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz | [Modulation] | Orange Phase | Blue Chorus";
+        "[Fuzz] | Brit Fuzz MkII | Round Fuzz | Sustain Fuzz | [Modulation] | Orange Phase | Blue Chorus | [Delay] | Analog Echo";
     reportResult("AMP menu grouped by family", menuText(*ampBox) == ampExpected, menuText(*ampBox).toStdString());
     reportResult("PEDAL menu grouped by type", menuText(*pedalBox) == pedalExpected, menuText(*pedalBox).toStdString());
 
@@ -471,7 +471,7 @@ void testGroupedMenusKeepIndices() {
     bool restored = true;
     juce::String detail;
     for (int amp = 0; amp < plugin_amp::kNumAmps; ++amp) {
-        const int pedal = amp % (int(dsp::circuits::PedalType::BlueChorus) + 1);
+        const int pedal = amp % (int(dsp::circuits::PedalType::AnalogEcho) + 1);
         juce::XmlElement xml("Parameters");
         auto add = [&xml](const char* id, float v) { auto* x = xml.createNewChildElement("PARAM"); x->setAttribute("id", id); x->setAttribute("value", v); };
         add("rig_preset", float(amp));
@@ -902,6 +902,14 @@ void testContextualLabelsAndStyling() {
                  editor->getDriveKnobLabel() == "RATE" && editor->getLevelKnobLabel() == "DEPTH" &&
                  !editor->getPedalToneSlider().isVisible() && editor->getPedalLevelSlider().isVisible(),
                  editor->getDriveKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
+
+    // Analog Echo: REPEAT RATE, ECHO and INTENSITY
+    setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::AnalogEcho));
+    reportResult("Analog Echo: REPEAT RATE, ECHO and INTENSITY",
+                 editor->getDriveKnobLabel() == "REPEAT RATE" && editor->getToneKnobLabel() == "ECHO" &&
+                 editor->getLevelKnobLabel() == "INTENSITY" &&
+                 editor->getPedalToneSlider().isVisible() && editor->getPedalLevelSlider().isVisible(),
+                 editor->getDriveKnobLabel().toStdString() + "/" + editor->getToneKnobLabel().toStdString() + "/" + editor->getLevelKnobLabel().toStdString());
 
     // Orange Dist 1: DIST / TONE / LEVEL
     setChoice("pedal_type", static_cast<float>(dsp::circuits::PedalType::OrangeDist));
