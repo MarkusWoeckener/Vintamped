@@ -38,6 +38,10 @@ VintampedAudioProcessor::VintampedAudioProcessor(plugin_edition::Edition edition
     classA30VibTremVolumeParam_ = apvts_.getRawParameterValue("classa30_vibtrem_volume");
     classA30VibTremSpeedParam_ = apvts_.getRawParameterValue("classa30_vibtrem_speed");
     classA30VibTremModeParam_ = apvts_.getRawParameterValue("classa30_vibtrem_mode");
+    classA15InputParam_ = apvts_.getRawParameterValue("classa15_input");
+    classA15VibTremVolumeParam_ = apvts_.getRawParameterValue("classa15_vibtrem_volume");
+    classA15VibTremSpeedParam_ = apvts_.getRawParameterValue("classa15_vibtrem_speed");
+    classA15VibTremModeParam_ = apvts_.getRawParameterValue("classa15_vibtrem_mode");
     gainParam_ = apvts_.getRawParameterValue("gain");
     bassParam_ = apvts_.getRawParameterValue("bass");
     middleParam_ = apvts_.getRawParameterValue("middle");
@@ -354,6 +358,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"middle_normal",1}, "Normal Middle", juce::NormalisableRange<float>(0.f,1.f,.01f), .5f));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bright",1}, "Bright Switch", false));
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bright_normal",1}, "Normal Bright Switch", false));
+    // Append only: Class-A 15 Vib/Trem channel (#121). Defaults = Normal input, Vib/Trem volume
+    // at zero, so projects saved before keep their sound.
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"classa15_input",1}, "Class-A 15 Input",
+        juce::StringArray{"Normal", "Vib/Trem", "Normal + Vib/Trem (Y)"}, 0));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"classa15_vibtrem_volume",1}, "Class-A 15 Vib/Trem Volume", juce::NormalisableRange<float>(0.f,1.f,.01f), 0.f));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"classa15_vibtrem_speed",1}, "Class-A 15 Vib/Trem Speed",
+        juce::StringArray{"Slow", "Medium", "Fast"}, 1));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"classa15_vibtrem_mode",1}, "Class-A 15 Vib/Trem Switch",
+        juce::StringArray{"Vibrato", "Tremolo"}, 0));
     // The pedal and amp plugins (issue #139) keep only their own controls, with the same
     // IDs, ranges and defaults as the full plugin.
     params.erase(std::remove_if(params.begin(), params.end(), [edition](const auto& p) {
@@ -554,6 +567,10 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
                                 amp(classA30VibTremVolumeParam_, plugin_memory::kIdx<ampParamIndex("classa30_vibtrem_volume")>),
                                 static_cast<int>(std::round(amp(classA30VibTremSpeedParam_, plugin_memory::kIdx<ampParamIndex("classa30_vibtrem_speed")>))),
                                 amp(classA30VibTremModeParam_, plugin_memory::kIdx<ampParamIndex("classa30_vibtrem_mode")>)>.5f);
+        rig.setClassA15Channels(static_cast<int>(std::round(amp(classA15InputParam_, plugin_memory::kIdx<ampParamIndex("classa15_input")>))),
+                                amp(classA15VibTremVolumeParam_, plugin_memory::kIdx<ampParamIndex("classa15_vibtrem_volume")>),
+                                static_cast<int>(std::round(amp(classA15VibTremSpeedParam_, plugin_memory::kIdx<ampParamIndex("classa15_vibtrem_speed")>))),
+                                amp(classA15VibTremModeParam_, plugin_memory::kIdx<ampParamIndex("classa15_vibtrem_mode")>)>.5f);
         rig.setBrilliance(amp(brillianceParam_, plugin_memory::kIdx<ampParamIndex("brilliance")>)>.5f);
         rig.setBritEL34Fifty(std::lround(amp(britEL34ModelParam_, plugin_memory::kIdx<ampParamIndex("brit_el34_model")>)) == plugin_amp::kBritEL341987);
         rig.setNormalMiddle(amp(normalMiddleParam_, plugin_memory::kIdx<ampParamIndex("middle_normal")>));
@@ -676,22 +693,18 @@ void VintampedAudioProcessor::setStateInformation(const void* data, int sizeInBy
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
         auto state=juce::ValueTree::fromXml(*xmlState);
-        // Loading an older project into an already switched-off instance must
-        // restore the playable defaults too, not retain that instance's values.
-        for (const auto& entry : {std::pair{"bassman_power",1.f},
-                                 std::pair{"bassman_standby_play",1.f},
-                                 std::pair{"bassman_ground",0.f},
-                                 std::pair{"pedal_fuzz_version",0.f}, // before #115: germanium only
-                                 std::pair{"pedal_sustain_version",0.f}}) { // before #110
-            if (!plugin_edition::hasParam(edition_, entry.first)) continue;
-            if (!state.getChildWithProperty("id",entry.first).isValid()) {
-                juce::ValueTree parameter("PARAM");
-                parameter.setProperty("id",entry.first,nullptr);
-                parameter.setProperty("value",entry.second,nullptr);
-                state.appendChild(parameter,nullptr);
-            }
-        }
         if (edition_ == plugin_edition::Edition::Full) migrateLegacyAmpSelection(state);
+        // replaceState() leaves a parameter the state does not contain at the value this
+        // instance has. A state from before a control existed must load the same way into
+        // every instance, so such a control gets its default.
+        for (auto* p : getParameters()) {
+            const auto* param = dynamic_cast<juce::RangedAudioParameter*>(p);
+            if (param == nullptr || state.getChildWithProperty("id", param->paramID).isValid()) continue;
+            juce::ValueTree parameter("PARAM");
+            parameter.setProperty("id", param->paramID, nullptr);
+            parameter.setProperty("value", param->convertFrom0to1(param->getDefaultValue()), nullptr);
+            state.appendChild(parameter, nullptr);
+        }
         // The loaded values belong to the loaded amp and pedal; no memory is stored
         // or loaded while the parameters follow the new state. Projects saved before
         // issue #68 have no MODEL_MEMORY: the other models then start at factory.

@@ -577,6 +577,32 @@ void testLegacyStateMigration() {
                      processor->getAPVTS().getRawParameterValue("rig_preset")->load() ==
                          float(dsp::circuits::RigPreset::ClassA15EF86) &&
                      processor->getAPVTS().getRawParameterValue("brilliance")->load() == 1.0f);
+        reportResult("Class-A 15 state without Vib/Trem settings: Normal input, Vib/Trem volume 0",
+                     processor->getAPVTS().getRawParameterValue("classa15_input")->load() == 0.0f &&
+                     processor->getAPVTS().getRawParameterValue("classa15_vibtrem_volume")->load() == 0.0f);
+
+        // The same state gives the same controls in an instance that is already set up.
+        auto configured = std::make_unique<VintampedAudioProcessor>();
+        auto& used = configured->getAPVTS();
+        auto turn = [&used](const char* id, float v) { auto* x = used.getParameter(id); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+        turn("rig_preset", float(dsp::circuits::RigPreset::ClassA15EF86));
+        turn("classa15_input", 2.0f);
+        turn("classa15_vibtrem_volume", 0.8f);
+        turn("classa15_vibtrem_speed", 2.0f);
+        turn("classa15_vibtrem_mode", 1.0f);
+        turn("classa30_input", 1.0f);
+        turn("classa30_vibtrem_volume", 0.6f);
+        const bool wasSet = used.getRawParameterValue("classa15_input")->load() == 2.0f &&
+                            used.getRawParameterValue("classa15_vibtrem_mode")->load() == 1.0f;
+        configured->setStateInformation(block.getData(), int(block.getSize()));
+        std::string kept;
+        for (const auto* id : plugin_memory::kAmpParams) {
+            const float now = used.getRawParameterValue(id)->load();
+            const float fresh = processor->getAPVTS().getRawParameterValue(id)->load();
+            if (std::abs(now - fresh) > 1e-6f) kept += std::string(" ") + id;
+        }
+        reportResult("State without newer controls loads into a configured instance like into a fresh one",
+                     wasSet && kept.empty(), "kept old value:" + kept);
     }
 
     // A new-format state keeps its own model switch.

@@ -22,7 +22,7 @@
 namespace plugin_memory {
 
 /// Controls that belong to an amp (its panel, its built-in reverb and its cabinet).
-inline constexpr std::array<const char*, 32> kAmpParams{
+inline constexpr std::array<const char*, 36> kAmpParams{
     "gain", "bass", "middle", "treble", "presence", "sag_amount", "master",
     "volume_normal", "amp_input", "treble_normal", "bass_normal", "reverb_footswitch",
     "tremolo_speed", "tremolo_intensity", "tremolo_enabled",
@@ -32,7 +32,8 @@ inline constexpr std::array<const char*, 32> kAmpParams{
     "classa30_input", "classa30_normal_volume", "classa30_vibtrem_volume",
     "classa30_vibtrem_speed", "classa30_vibtrem_mode",
     "brilliance", "brit_el34_model",
-    "middle_normal", "bright", "bright_normal"};
+    "middle_normal", "bright", "bright_normal",
+    "classa15_input", "classa15_vibtrem_volume", "classa15_vibtrem_speed", "classa15_vibtrem_mode"};
 
 /// Controls that belong to a pedal. The footswitch (pedal_bypass) is not a pedal
 /// setting: it stays as it is when the pedal changes.
@@ -65,9 +66,10 @@ template <int I> requires (I >= 0) inline constexpr int kIdx = I;
     if (id == "amp_input" || id == "brit_lead_input") return 0.0f;
     if (id == "reverb_footswitch") return 1.0f;
     if (id == "tremolo_speed" || id == "tremolo_intensity") return 0.5f;
-    // The Class-A 30 Vib/Trem runs without a footswitch plugged in (SW2 closed).
-    if (id == "tremolo_enabled") return amp == dsp::circuits::RigPreset::ClassA30Chime ? 1.0f : 0.0f;
-    if (id == "classa30_vibtrem_speed") return 1.0f; // middle position of SW1
+    // The Vib/Trem of the Class-A 30 and Class-A 15 runs without a footswitch plugged in (SW2 closed).
+    if (id == "tremolo_enabled")
+        return amp == dsp::circuits::RigPreset::ClassA30Chime || amp == dsp::circuits::RigPreset::ClassA15EF86 ? 1.0f : 0.0f;
+    if (id == "classa30_vibtrem_speed" || id == "classa15_vibtrem_speed") return 1.0f; // middle position of SW1
     if (id == "classa30_input" || id == "classa30_normal_volume" || id == "classa30_vibtrem_volume"
         || id == "classa30_vibtrem_mode") return 0.0f;
     if (id == "bassman_power" || id == "bassman_standby_play") return 1.0f;

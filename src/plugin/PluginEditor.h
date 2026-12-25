@@ -239,6 +239,8 @@ private:
     // Class-A 30 Normal and Vib/Trem channels (issue #93)
     KnobControl classA30NormalVolumeKnob_, classA30VibTremVolumeKnob_;
     ComboBoxControl classA30InputBox_, classA30SpeedBox_, classA30ModeBox_;
+    KnobControl classA15VibTremVolumeKnob_;
+    ComboBoxControl classA15InputBox_, classA15SpeedBox_, classA15ModeBox_;
     KnobControl bassKnob_;
     KnobControl middleKnob_;
     KnobControl trebleKnob_;

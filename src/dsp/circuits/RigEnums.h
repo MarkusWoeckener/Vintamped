@@ -52,7 +52,7 @@ enum class PreampType {
     BritLead2203,
     BritLead = BritLead2203,
     Tweed5F1,          // V1a/V1b of the 1x8 combo; always solved with its own output stage
-    ClassA15EF86,    // complete Class-A 15 Normal channel lives in PowerampClassA15
+    ClassA15EF86,    // both Class-A 15 channels live in PowerampClassA15
     BritEL34,       // 1959 / 1987 preamp; always solved with its own output stage (#104)
     Tweed5E3,         // complete 5E3 path (preamp, tone, PI) lives in Tweed5E3Amplifier
     Blackface1x10,    // complete AA1164 path (preamp, reverb, tremolo, PI) lives in Blackface1x10Amplifier
@@ -75,7 +75,7 @@ enum class PowerampType {
     EL34_100W,       // Marshall JCM800 2203 (4x EL34, 1.75k OT)
     EL34_50W,        // Marshall JCM800 2204 (2x EL34, 3.2k OT), JCM800 reference (#24)
     SingleEnded6V6,   // 5F1: one 6V6GT, cathode bias, single-ended OT (#108)
-    EL84_15W_ClassA15, // Vox AC15 (2x EL84, EF86 Normal channel, OA/031)
+    EL84_15W_ClassA15, // Vox AC15 (2x EL84, EF86 Normal and Vib/Trem channel, OA/031)
     EL34_Brit69,        // Marshall 1959 (4x EL34) / 1987 (2x EL34), model switch on the panel (#104)
     PushPull6V6_5E3,   // 5E3: 2x 6V6GT, common cathode bias, no feedback (#105)
     PushPull6V6_1x10,  // AA1164: 2x 6V6GT, fixed bias with bias-vary tremolo, 2.7k feedback (#106)

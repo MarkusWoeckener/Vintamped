@@ -1,4 +1,4 @@
-// Class-A 15 '60 (EF86 Normal channel, 2x EL84, EZ81), issue #107.
+// Class-A 15 '60 (EF86 Normal and Vib/Trem channel, 2x EL84, EZ81), issues #107 and #121.
 //
 // References, all independent of the processing path:
 //  1. EF86 law against the Philips EF86 data sheet (4.4.1956): typical operating
@@ -18,6 +18,11 @@
 //  6. Rate independence: idle HT and EL84 cathode at 96 and 192 kHz agree.
 //  7. Picked notes at pedal level (4 V, clipped): the EF86 anode is slammed into its knee
 //     several times per note; every sample converges, within 40 steps.
+//  8. Vib/Trem channel: idle voltages with the footswitch open against OA/031 (the set of
+//     values printed without a dagger); node B carries the section's own current; oscillator
+//     speeds and footswitch; V6 grids stay out of grid current; tremolo modulates the level,
+//     vibrato the phase; input selection; no transient when the volume comes up from zero;
+//     every solve converges at pedal level.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -133,7 +138,6 @@ void testEz81() {
         p.windingOhm = row.rt;
         p.reservoirF = 50e-6;
         p.chokeOhm = 0.0;
-        p.vibTremCurrent = 0.0;
         supply.setParameters(p);
         supply.prepare(48000.0);
         supply.resetState();
@@ -305,6 +309,194 @@ void testPedalLevel() {
     report("Pedal level converges on every sample", finite && f == 0 && worst <= 40,
            fmt("%.0f failures, at most %.0f iterations", double(f), double(worst)));
 }
+// --- 8. Vib/Trem channel ----------------------------------------------------------
+using VibTrem = PowerampClassA15::VibTrem;
+using Input = PowerampClassA15::Input;
+constexpr double kVibRate = 96000.0;
+
+std::unique_ptr<PowerampClassA15> vibAmp(float volume, Input in = Input::VibTrem) {
+    auto amp = std::make_unique<PowerampClassA15>();
+    amp->setInput(in);
+    amp->setVolume(0.0f);
+    amp->setVibTremVolume(volume);
+    amp->prepare(kVibRate);
+    return amp;
+}
+
+void run(PowerampClassA15& amp, double seconds) {
+    for (int i = 0; i < int(kVibRate * seconds); ++i) (void)amp.processSample(0.0f);
+}
+
+void testVibTremIdle() {
+    auto amp = vibAmp(0.5f);
+    // Settled state with the footswitch open. Starting from the operating point skips the
+    // minutes the open V7a grid (R54/R55 lifted) needs to lose the charge left by the
+    // oscillation.
+    amp->setVibTremFootswitch(false);
+    amp->reset();
+    run(*amp, 1.0);
+    const auto& v = amp->getVibTrem();
+    struct Check { const char* name; double got, printed; bool gate; };
+    // Not gated: cathode voltages that contradict the printed anode voltage and resistors of
+    // the same valve. V5b: (210 - 190) V / 22k = 0.91 mA is 20 V on R37, 22 V printed.
+    // V6: (210 - 80) V / 64k = 2.0 mA is 3.0 V on R42, 3.8 V printed. V7a: (210 - 90) V / 270k
+    // = 0.44 mA is 1.7 V on R60, 2.2 V printed. V7b: 0.45 mA is 10.7 V, 18.5 V printed.
+    const Check checks[] = {
+        {"node B (C20)", amp->getVibTremNode(), 210, true},
+        {"V5b anode", v.v7bAnode(), 190, true},
+        {"V6 anode 1", v.v8Anode(0), 80, true},
+        {"V6 anode 2", v.v8Anode(1), 80, true},
+        {"V7a anode", v.v9aAnode(), 90, true},
+        {"V7b anode", v.v9bAnode(), 200, true},
+        {"V6 cathode", v.v8Cathode(), 3.8, false},
+        {"V7a cathode", v.v9aCathode(), 2.2, false},
+        {"V7b cathode", v.v9bCathode(), 18.5, false},
+    };
+    for (const auto& c : checks) {
+        const auto msg = fmt("%.2f V (printed %.1f V, %+.1f %%", c.got, c.printed, 100 * (c.got / c.printed - 1.0));
+        if (c.gate) report(std::string("OA/031 Vib/Trem idle ") + c.name, relErr(c.got, c.printed) < 0.10, msg + ", limit 10 %)");
+        else std::printf("[INFO] OA/031 Vib/Trem idle %s: %s)\n", c.name, msg.c_str());
+    }
+    const double iR33 = (amp->getRails().ht - amp->getVibTremNode()) / PowerampClassA15::kR33;
+    report("R33 carries the section's own valve current", std::abs(iR33 - v.supplyCurrent()) < 0.1e-3,
+           fmt("R33 %.2f mA, valves %.2f mA", iR33 * 1e3, v.supplyCurrent() * 1e3));
+}
+
+void testVibTremOscillator() {
+    double hz[3] = {}, margin = -1e9;
+    bool strong = true;
+    std::string d;
+    for (int sp = 0; sp < 3; ++sp) {
+        auto amp = vibAmp(0.6f);
+        amp->setVibTremSpeed(VibTrem::Speed(sp));
+        run(*amp, 4.0);
+        const auto& v = amp->getVibTrem();
+        double prev = v.lfoA(), lo = 1e9, hi = -1e9;
+        int first = -1, lastCross = 0, n = 0;
+        for (int i = 0; i < int(kVibRate * 2.0); ++i) {
+            (void)amp->processSample(0.0f);
+            const double a = v.lfoA();
+            if (prev < 0 && a >= 0) { if (first < 0) first = i; else ++n; lastCross = i; }
+            prev = a; lo = std::min(lo, a); hi = std::max(hi, a);
+            margin = std::max({margin, v.v8Grid(0) - v.v8Cathode(), v.v8Grid(1) - v.v8Cathode()});
+        }
+        hz[sp] = n > 0 ? n * kVibRate / (lastCross - first) : 0.0;
+        strong = strong && hi - lo > 2.0;
+        d += fmt("%.2f Hz (%.1f Vpp) ", hz[sp], hi - lo);
+    }
+    // No frequency is printed; the ladder (3x .01 uF with 1M / R51..R53 / 1M) sets it.
+    report("Oscillator: slow < medium < fast, 3..12 Hz",
+           strong && hz[0] > 3 && hz[0] < hz[1] && hz[1] < hz[2] && hz[2] < 12, d);
+    report("V6 grids stay out of grid current at every speed", margin < 0.0, fmt("largest Vgk %.2f V", margin));
+
+    auto amp = vibAmp(0.6f);
+    run(*amp, 1.0);
+    amp->setVibTremFootswitch(false);
+    run(*amp, 3.0);
+    double lo = 1e9, hi = -1e9;
+    for (int i = 0; i < int(kVibRate); ++i) {
+        (void)amp->processSample(0.0f);
+        lo = std::min(lo, amp->getVibTrem().lfoA()); hi = std::max(hi, amp->getVibTrem().lfoA());
+    }
+    report("Footswitch open stops the oscillator", hi - lo < 0.05, fmt("%.1f mVpp after 3 s", (hi - lo) * 1e3));
+}
+
+// Level and phase of a 1 kHz tone per period through the Vib/Trem channel.
+struct Modulation { double depth, phaseDeg, level; bool converged; };
+
+Modulation modulation(bool tremolo) {
+    auto amp = vibAmp(0.6f);
+    amp->setVibTremTremolo(tremolo);
+    const double w = 2.0 * std::numbers::pi * 1000.0 / kVibRate;
+    const int per = int(kVibRate / 1000.0), settle = 1000, periods = 1000;
+    std::vector<double> env, ph;
+    bool conv = true;
+    long idx = 0;
+    for (int p = 0; p < settle + periods; ++p) {
+        double re = 0, im = 0;
+        for (int k = 0; k < per; ++k, ++idx) {
+            const double y = amp->processSample(float(0.02 * std::sin(w * idx)));
+            conv = conv && amp->getVibTrem().audioConverged() && amp->getNetwork().lastConverged();
+            re += y * std::sin(w * idx); im += y * std::cos(w * idx);
+        }
+        if (p >= settle) { env.push_back(2.0 * std::hypot(re, im) / per); ph.push_back(std::atan2(im, re)); }
+    }
+    const double top = *std::max_element(env.begin(), env.end()), bottom = *std::min_element(env.begin(), env.end());
+    // The phase is read only where the level is above 30 % of its peak.
+    double ref = 0, lo = 0, hi = 0;
+    bool first = true;
+    for (size_t p = 0; p < env.size(); ++p) {
+        if (env[p] < 0.3 * top) continue;
+        if (first) { ref = ph[p]; first = false; }
+        const double x = std::remainder(ph[p] - ref, 2.0 * std::numbers::pi);
+        lo = std::min(lo, x); hi = std::max(hi, x);
+    }
+    return {(top - bottom) / top, (hi - lo) * 180.0 / std::numbers::pi, top, conv};
+}
+
+void testVibTremModulation() {
+    const auto t = modulation(true), v = modulation(false);
+    report("Tremolo (SW3 closed) modulates the level > 30 %", t.depth > 0.30,
+           fmt("%.0f %% level, %.0f deg phase, peak %.2f V", t.depth * 100, t.phaseDeg, t.level));
+    report("Vibrato (SW3 open) modulates the phase > 20 deg, more than tremolo", v.phaseDeg > 20 && v.phaseDeg > t.phaseDeg,
+           fmt("%.0f deg phase, %.0f %% level, peak %.2f V", v.phaseDeg, v.depth * 100, v.level));
+    report("Vib/Trem channel converges on every sample", t.converged && v.converged, "20 mV tone, both switch positions");
+}
+
+void testInputSelection() {
+    // 1 kHz level at the speaker, footswitch open (no modulation).
+    auto level = [](Input in, float normal, float vib) {
+        auto amp = vibAmp(vib, in);
+        amp->setVolume(normal);
+        amp->setVibTremFootswitch(false);
+        const double w = 2.0 * std::numbers::pi * 1000.0 / kVibRate;
+        const int settle = int(kVibRate), n = int(kVibRate * 0.2);
+        double re = 0, im = 0;
+        for (int i = 0; i < settle + n; ++i) {
+            const double y = amp->processSample(float(0.005 * std::sin(w * i)));
+            if (i >= settle) { re += y * std::sin(w * i); im += y * std::cos(w * i); }
+        }
+        return 2.0 * std::hypot(re, im) / n;
+    };
+    const double normal = level(Input::Normal, 0.4f, 0.0f), normalVibUp = level(Input::Normal, 0.4f, 0.6f);
+    const double vib = level(Input::VibTrem, 0.4f, 0.6f), vibOff = level(Input::VibTrem, 0.4f, 0.0f);
+    const double both = level(Input::Both, 0.4f, 0.6f);
+    report("Each input reaches the speaker through its own volume only",
+           normal > 0.1 && vib > 0.1 && std::abs(normalVibUp / normal - 1.0) < 0.05 && vibOff < 0.01 * vib,
+           fmt("Normal %.3f V (Vib/Trem volume up %.3f V), Vib/Trem %.3f V (volume 0: %.5f V)", normal, normalVibUp, vib, vibOff));
+    report("Y cable drives both channels", std::abs(both - normal) > 0.05 * normal && std::abs(both - vib) > 0.05 * vib,
+           fmt("both %.3f V", both));
+}
+
+void testVibTremVolumeFromZero() {
+    auto peakAfter = [](float before) {
+        auto amp = vibAmp(before);
+        run(*amp, 3.0);
+        amp->setVibTremVolume(0.6f);
+        double p = 0;
+        for (int i = 0; i < int(kVibRate); ++i) p = std::max(p, std::abs(double(amp->processSample(0.0f))));
+        return p;
+    };
+    const double fromZero = peakAfter(0.0f), steady = peakAfter(0.6f);
+    report("Vib/Trem volume 0 -> 0.6 without a transient", fromZero < 2.0 * steady + 0.1,
+           fmt("%.3f V peak, %.3f V steady", fromZero, steady));
+}
+
+void testVibTremPedalLevel() {
+    auto amp = vibAmp(0.7f, Input::Both);
+    amp->setVolume(0.55f);
+    const unsigned f0 = amp->getNetwork().getFailures();
+    bool ok = true;
+    int worst = 0;
+    for (int i = 0; i < int(kVibRate * 2.0); ++i) {
+        const double t = i / kVibRate, tn = std::fmod(t, 0.25);
+        const double x = std::exp(-6.0 * tn) * (std::sin(2 * std::numbers::pi * 196.0 * t) + 0.6 * std::sin(2 * std::numbers::pi * 1244.5 * t));
+        ok = ok && std::isfinite(amp->processSample(static_cast<float>(4.0 * std::tanh(8.0 * x)))) && amp->getVibTrem().audioConverged();
+        worst = std::max(worst, amp->getVibTrem().audioIterations());
+    }
+    report("Pedal level into both channels converges on every sample", ok && amp->getNetwork().getFailures() == f0,
+           fmt("at most %.0f iterations in the Vib/Trem network", double(worst)));
+}
 } // namespace
 
 int main() {
@@ -317,6 +509,12 @@ int main() {
     testOutputPower();
     testRateIndependence();
     testPedalLevel();
+    testVibTremIdle();
+    testVibTremOscillator();
+    testVibTremModulation();
+    testInputSelection();
+    testVibTremVolumeFromZero();
+    testVibTremPedalLevel();
     std::printf("CLASS-A 15 SUMMARY: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

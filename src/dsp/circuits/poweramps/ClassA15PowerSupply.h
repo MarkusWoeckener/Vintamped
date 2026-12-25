@@ -15,7 +15,7 @@ namespace dsp::circuits::poweramps {
  *   C40 16 uF 450 V (325 V printed) -> CH1 choke (10-20 H, 100 mA) ->
  *   C41 16 uF (315 V printed): output transformer centre tap, EL84 screens
  *   (100 R each), R4 22k (EF86 node), R16 22k (phase inverter node) and the
- *   Vib/Trem channel.
+ *   Vib/Trem channel through R33 22k (its node C20 is in PowerampClassA15).
  *
  * Boundaries (not printed on the drawing):
  *   - EZ81 law I = k*Vd^1.5 per anode, k fitted to the three Philips EZ81
@@ -25,8 +25,6 @@ namespace dsp::circuits::poweramps {
  *   - Choke: 20 H (upper printed value); DC resistance from the printed drop
  *     325 V -> 315 V at the modelled quiescent current (kChokeOhm).
  *   - Mains 50 Hz (UK); secondary amplitude = printed 300 V rms.
- *   - Vib/Trem channel (V5 ECC83, V6 ECC82, V7 ECC83) is not a signal stage here;
- *     its DC draw is a constant load (vibTremCurrent, see there).
  *
  * States (C40, choke current, C41) use the trapezoidal rule; the rectifier is
  * solved implicitly. Loads are the actual valve currents, supplied each sample.
@@ -41,12 +39,8 @@ public:
         double chokeH = 20.0;          // CH1
         double chokeOhm = 110.0;       // CH1 DCR: (325 - 315) V / ~90 mA quiescent
         double htNodeF = 16.0e-6;      // C41
-        // V5/V6/V7 from the printed voltages: V6 cathodes 4 V across R42 1k5 (2.7 mA);
-        // V5a and V5b about 0.9 mA each (V5b: (210 - 190) V / R39 22k); V7 about
-        // 1 mA. Total about 5.5 mA.
-        double vibTremCurrent = 5.5e-3;
     };
-    struct Loads { double transformer = 0, screen = 0, preamp = 0; };
+    struct Loads { double transformer = 0, screen = 0, preamp = 0; }; // preamp: R4, R16 and R33
     struct Rails { double reservoir = 0, ht = 0, chokeCurrent = 0, rectifierCurrent = 0; };
 
     static constexpr double kEz81 = 0.0019449; // A/V^1.5 per anode
@@ -80,7 +74,7 @@ public:
         const double hR = T_ / (2.0 * p_.reservoirF);
         const double hL = T_ / (2.0 * p_.chokeH);
         const double hS = T_ / (2.0 * p_.htNodeF);
-        const double load = L.transformer + L.screen + L.preamp + p_.vibTremCurrent;
+        const double load = L.transformer + L.screen + L.preamp;
         double irect = 0.0;
         for (int it = 0; it < 8; ++it) {
             double di = 0.0;

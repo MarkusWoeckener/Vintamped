@@ -114,6 +114,8 @@ void testAmpPluginBitIdentical() {
             for (int j = 0; j < 5; ++j) inputs.push_back({"amp_input", j});
             if (preset == dsp::circuits::RigPreset::ClassA30Chime)
                 for (int j = 0; j < 5; ++j) inputs.push_back({"classa30_input", j});
+            if (preset == dsp::circuits::RigPreset::ClassA15EF86)
+                for (int j = 0; j < 3; ++j) inputs.push_back({"classa15_input", j});
             if (preset == dsp::circuits::RigPreset::BritLeadHighGain)
                 for (int j = 0; j < 2; ++j) inputs.push_back({"brit_lead_input", j});
             for (const auto& [id, value] : inputs) {
@@ -128,7 +130,7 @@ void testAmpPluginBitIdentical() {
                     if (first.empty()) first = "amp " + std::to_string(rig) + " " + id + "=" + std::to_string(value);
                 }
             }
-            for (auto* p : {&full, &amp}) { setParam(*p, "amp_input", 0.0f); setParam(*p, "classa30_input", 0.0f); setParam(*p, "brit_lead_input", 0.0f); }
+            for (auto* p : {&full, &amp}) { setParam(*p, "amp_input", 0.0f); setParam(*p, "classa30_input", 0.0f); setParam(*p, "classa15_input", 0.0f); setParam(*p, "brit_lead_input", 0.0f); }
         }
         report("Amp plugin == full plugin without pedal, bit-identical @" + std::to_string(int(sr)) + " Hz",
                mismatches == 0, std::to_string(cases) + " amp/input cases" + (first.empty() ? "" : ", first mismatch: " + first));

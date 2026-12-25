@@ -12,7 +12,8 @@
 namespace dsp::circuits::poweramps {
 
 /**
- * @brief Class-A 15 Normal channel from the input jack to the EL84 grids as ONE
+ * @brief Class-A 15 Normal channel from the input jack to the EL84 grids, with the
+ *        Vib/Trem channel volume at the second phase-inverter grid, as ONE
  *        linear network with nine nonlinear ports (discrete-K / nodal method).
  *
  * Source: JMI drawing OA/031 "AC.15 amplifier circuit No.3" (29-4-60, changes
@@ -27,7 +28,7 @@ namespace dsp::circuits::poweramps {
  *  A --C3 .01u-- A2 --C5 250p-- VT;  SW5 "Brilliance" closed (off) shorts C5
  *  VT ==VR1 500k log (Volume)== 0V, wiper W
  *  W --C6 .01u-- G1 (V2 pin 2);  G1 --R9 1M-- TL
- *  G2 (V2 pin 7) --C10 .01u-- Vib/Trem volume wiper (set to 0: 0V);  G2 --R11 1M-- TL
+ *  G2 (V2 pin 7) --C10 .01u-- WV (Vib/Trem volume VR2 500k log, wiper);  G2 --R11 1M-- TL
  *  cathodes K --R10 1k2-- TL --R8 47k-- 0V                       (56 V printed)
  *  P1 --R17 100k-- PN,  P2 --R18 100k-- PN                       (220 V printed)
  *  PN --C8 8u-- 0V,  PN --R16 22k-- HT
@@ -42,16 +43,17 @@ namespace dsp::circuits::poweramps {
  *
  * Boundaries: the input is an ideal voltage source behind the 34k of the input
  * network (the 1M R7 across the jack only loads the guitar, which the rig's input
- * coupling handles); the Vib/Trem channel volume is at zero; pot taper is the
+ * coupling handles); VR2 is a Thevenin source at its wiper (the C10 load is not fed
+ * back into the Vib/Trem network, ClassA30VibTrem); pot taper is the
  * project's audio-log approximation (w^3); the EF86 and 12AX7 grid-current laws
  * are generic (not on the sheets).
  */
 class ClassA15Network {
 public:
-    static constexpr int N = 18;   // nodes
+    static constexpr int N = 19;   // nodes
     static constexpr int P = 9;    // nonlinear ports
     static constexpr int NC = 12;  // capacitors
-    enum Node { G0 = 0, K0, S, A, BN, A2, VT, W, G1, G2, K, TL, P1, P2, PN, U1, U2, X };
+    enum Node { G0 = 0, K0, S, A, BN, A2, VT, W, G1, G2, K, TL, P1, P2, PN, U1, U2, X, WV };
 
     static constexpr double kRin = 34000.0;      // R5 || R6
     static constexpr double kR4 = 22000.0;       // EF86 supply decoupling
@@ -74,6 +76,9 @@ public:
     void setVolume(double v) noexcept { volume_ = std::clamp(v, 0.0, 1.0); build(); }
     void setCut(double c) noexcept { cut_ = std::clamp(c, 0.0, 1.0); build(); }
     void setBrilliance(bool on) noexcept { brilliance_ = on; build(); }
+    /// Vib/Trem channel volume VR2 [0..1].
+    void setVibTremVolume(double v) noexcept { vibTremVolume_ = std::clamp(v, 0.0, 1.0); build(); }
+    [[nodiscard]] double getVibTremVolume() const noexcept { return vibTremVolume_; }
     [[nodiscard]] double getVolume() const noexcept { return volume_; }
     [[nodiscard]] double getCut() const noexcept { return cut_; }
     [[nodiscard]] bool getBrilliance() const noexcept { return brilliance_; }
@@ -82,7 +87,7 @@ public:
     void resetToOperatingPoint(double vHt, double vkEl84) noexcept {
         buildMatrix(true);
         std::array<double, N> b{};
-        addSources(b, 0.0, vHt);
+        addSources(b, 0.0, 0.0, vHt);
         std::array<double, P> i{};
         // start the EF86 and PI ports near their printed currents
         i[0] = 0.9e-3; i[1] = 0.2e-3; i[3] = 0.55e-3; i[5] = 0.55e-3;
@@ -94,10 +99,10 @@ public:
         last_ = makeOutput(v, i, vHt, vkEl84);
     }
 
-    /// One sample. vIn: input-jack voltage (V); vHt: 315 V node (V); vkEl84: EL84 cathode (V).
-    const Output& process(double vIn, double vHt, double vkEl84) noexcept {
+    /// One sample. vIn: Normal input-jack voltage (V); vVib: top of VR2 (V); vHt: 315 V node (V); vkEl84: EL84 cathode (V).
+    const Output& process(double vIn, double vVib, double vHt, double vkEl84) noexcept {
         std::array<double, N> b{};
-        addSources(b, vIn, vHt);
+        addSources(b, vIn, vVib, vHt);
         for (int c = 0; c < NC; ++c) {
             const double J = gc_[c] * capV_[c] + capI_[c];
             if (capA_[c] >= 0) b[capA_[c]] += J;
@@ -131,10 +136,11 @@ private:
 
     static double nodeV(const std::array<double, N>& v, int n) noexcept { return n < 0 ? 0.0 : v[n]; }
 
-    static void addSources(std::array<double, N>& b, double vIn, double vHt) noexcept {
+    void addSources(std::array<double, N>& b, double vIn, double vVib, double vHt) const noexcept {
         b[G0] += vIn / kRin;
         b[BN] += vHt / kR4;
         b[PN] += vHt / kR16;
+        b[WV] += vVib * gVibSource_;
     }
 
     void build() noexcept { buildMatrix(false); }
@@ -155,6 +161,9 @@ private:
         const double t = std::clamp(volume_ * volume_ * volume_, 1.0e-4, 1.0 - 1.0e-4);
         stamp(VT, W, 1.0 / ((1.0 - t) * 500000.0)); // VR1 upper section
         stamp(W, -1, 1.0 / (t * 500000.0));         // VR1 lower section
+        const double tv = std::clamp(vibTremVolume_ * vibTremVolume_ * vibTremVolume_, 1.0e-4, 1.0 - 1.0e-4);
+        stamp(WV, -1, 1.0 / ((1.0 - tv) * 500000.0) + 1.0 / (tv * 500000.0)); // VR2, top driven by vVib
+        gVibSource_ = 1.0 / ((1.0 - tv) * 500000.0);
         stamp(G1, TL, 1.0 / 1.0e6);        // R9
         stamp(G2, TL, 1.0 / 1.0e6);        // R11
         stamp(K, TL, 1.0 / 1200.0);        // R10
@@ -167,7 +176,7 @@ private:
         const double rc = 250000.0 * (1.0 - cut_) * (1.0 - cut_) * (1.0 - cut_) + 1.0;
         stamp(U1, X, 1.0 / rc);            // VR3
         const int a[NC] = {K0, S, BN, A, A2, W, G2, PN, P1, P2, X, G0};
-        const int bn[NC] = {-1, -1, -1, A2, VT, G1, -1, -1, U1, U2, U2, K0};
+        const int bn[NC] = {-1, -1, -1, A2, VT, G1, WV, -1, U1, U2, U2, K0};
         // C2, C1, C4, C3, C5, C6, C10, C8, C7, C9, C11, EF86 g1-k (Philips: 3.8 pF)
         const double C[NC] = {25e-6, 0.1e-6, 8e-6, 0.01e-6, 250e-12, 0.01e-6, 0.01e-6, 8e-6,
                               0.01e-6, 0.01e-6, 0.005e-6, 3.8e-12};
@@ -346,7 +355,8 @@ private:
 
     wdf::Triode2DLUT lut_;
     double rate_ = 192000.0;
-    double volume_ = 0.5, cut_ = 0.0;
+    double volume_ = 0.5, cut_ = 0.0, vibTremVolume_ = 0.0;
+    double gVibSource_ = 0.0;
     bool brilliance_ = false;
     double R_[N][N] = {};
     double Rn_[N][P] = {};

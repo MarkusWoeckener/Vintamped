@@ -102,6 +102,10 @@ private:
     std::atomic<float>* classA30VibTremVolumeParam_ = nullptr;
     std::atomic<float>* classA30VibTremSpeedParam_ = nullptr;
     std::atomic<float>* classA30VibTremModeParam_ = nullptr;
+    std::atomic<float>* classA15InputParam_ = nullptr;
+    std::atomic<float>* classA15VibTremVolumeParam_ = nullptr;
+    std::atomic<float>* classA15VibTremSpeedParam_ = nullptr;
+    std::atomic<float>* classA15VibTremModeParam_ = nullptr;
     std::atomic<float>* gainParam_ = nullptr;
     std::atomic<float>* bassParam_ = nullptr;
     std::atomic<float>* middleParam_ = nullptr;
