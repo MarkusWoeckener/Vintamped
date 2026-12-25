@@ -14,6 +14,7 @@
 #include "dsp/circuits/pedals/OrangePhase.h"
 #include "dsp/circuits/pedals/BlueChorus.h"
 #include "dsp/circuits/pedals/AnalogEcho.h"
+#include "dsp/circuits/pedals/RedComp.h"
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/utils/SmoothedValue.h"
 
@@ -43,7 +44,7 @@ public:
                p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
                p == PedalType::BritFuzzMk2 || p == PedalType::SustainFuzz || p == PedalType::BritDrive ||
                p == PedalType::OrangePhase || p == PedalType::BlueChorus ||
-               p == PedalType::AnalogEcho;
+               p == PedalType::AnalogEcho || p == PedalType::RedComp;
     }
 
     void prepare(double rate) noexcept {
@@ -62,6 +63,7 @@ public:
         orangePhase_.prepare(rate);
         blueChorus_.prepare(rate);
         analogEcho_.prepare(rate);
+        redComp_.prepare(rate);
     }
 
     void prepareSmoothing(double sampleRate, double rampSeconds) noexcept {
@@ -88,6 +90,7 @@ public:
         orangePhase_.reset();
         blueChorus_.reset();
         analogEcho_.reset();
+        redComp_.reset();
     }
 
     // --- Selection and footswitch ---
@@ -134,6 +137,7 @@ public:
             case PedalType::OrangePhase:       orangePhase_.setSpeed(val); break;
             case PedalType::BlueChorus:        blueChorus_.setRate(val); break;
             case PedalType::AnalogEcho:        analogEcho_.setRepeatRate(val); break;
+            case PedalType::RedComp:           redComp_.setSensitivity(val); break;
         }
         return true;
     }
@@ -172,6 +176,7 @@ public:
             case PedalType::OrangePhase:       return false;
             case PedalType::BlueChorus:        blueChorus_.setDepth(val); break;
             case PedalType::AnalogEcho:        analogEcho_.setIntensity(val); break;
+            case PedalType::RedComp:           redComp_.setOutput(val); break;
         }
         return true;
     }
@@ -230,6 +235,7 @@ public:
             case PedalType::OrangePhase:       return orangePhase_.getOutputImpedance();
             case PedalType::BlueChorus:        return pedals::BlueChorus::getOutputImpedance();
             case PedalType::AnalogEcho:        return pedals::AnalogEcho::getOutputImpedance();
+            case PedalType::RedComp:           return redComp_.getOutputImpedance();
         }
         return kGuitarSourceOhms;
     }
@@ -269,6 +275,7 @@ public:
             case PedalType::OrangePhase:       return pedals::OrangePhase::getInputLoad();
             case PedalType::BlueChorus:        return pedals::BlueChorus::getInputLoad();
             case PedalType::AnalogEcho:        return pedals::AnalogEcho::getInputLoad();
+            case PedalType::RedComp:           return pedals::RedComp::getInputLoad();
             default:                           return {};
         }
     }
@@ -291,6 +298,7 @@ public:
             case PedalType::OrangePhase:       return orangePhase_.getOutputPort();
             case PedalType::BlueChorus:        return pedals::BlueChorus::getOutputPort();
             case PedalType::AnalogEcho:        return pedals::AnalogEcho::getOutputPort();
+            case PedalType::RedComp:           return redComp_.getOutputPort();
         }
         return {static_cast<double>(kGuitarSourceOhms), 0.0, 1.0e12};
     }
@@ -325,6 +333,7 @@ public:
             case PedalType::OrangePhase:       return orangePhase_.processSample(vIn);
             case PedalType::BlueChorus:        return blueChorus_.processSample(vIn);
             case PedalType::AnalogEcho:        return analogEcho_.processSample(vIn);
+            case PedalType::RedComp:           return redComp_.processSample(vIn);
         }
         return vIn;
     }
@@ -351,6 +360,7 @@ public:
     [[nodiscard]] pedals::OrangePhase& orangePhase() noexcept { return orangePhase_; }
     [[nodiscard]] pedals::BlueChorus& blueChorus() noexcept { return blueChorus_; }
     [[nodiscard]] pedals::AnalogEcho& analogEcho() noexcept { return analogEcho_; }
+    [[nodiscard]] pedals::RedComp& redComp() noexcept { return redComp_; }
 
 private:
     /// A pedal is not processed while it is off: its delay line must not bring back old sound.
@@ -379,6 +389,7 @@ private:
             case PedalType::OrangePhase:       orangePhase_.setLoadParameters(r, stop, c); break;
             case PedalType::BlueChorus:        blueChorus_.setLoadParameters(r, stop, c); break;
             case PedalType::AnalogEcho:        analogEcho_.setLoadParameters(r, stop, c); break;
+            case PedalType::RedComp:           redComp_.setLoadParameters(r, stop, c); break;
         }
     }
 
@@ -401,6 +412,7 @@ private:
     pedals::OrangePhase orangePhase_;
     pedals::BlueChorus blueChorus_;
     pedals::AnalogEcho analogEcho_;
+    pedals::RedComp redComp_;
 
     utils::SmoothedValue<float> drive_{0.5f};
     utils::SmoothedValue<float> tone_{0.5f};
