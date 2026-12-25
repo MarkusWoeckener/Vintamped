@@ -115,7 +115,7 @@ controls of its original. Model descriptions: [docs/models.md](docs/models.md).
 
 Pedals: Treble Booster (boost); Yellow Asym OD, Green OD 9, Brit Blues OD, Gold Transparent OD
 (overdrive); Plus Dist, Black Op Dist, Orange Dist 1, Brit Drive (distortion); Brit Fuzz MkII, Round Fuzz
-(germanium or silicon), Sustain Fuzz ('77 or '73) (fuzz); Orange Phase ('74 or '77) (modulation). The menus list the amps by family and
+(germanium or silicon), Sustain Fuzz ('77 or '73) (fuzz); Orange Phase ('74 or '77), Blue Chorus (modulation); Analog Echo (delay). The menus list the amps by family and
 the pedals by type, in the order of the tables here. The original circuits that were studied are listed
 under [Original circuits](#original-circuits).
 
@@ -277,6 +277,8 @@ names appear here only to describe which circuit was studied (see the
 | Round Fuzz | Arbiter/Dallas Fuzz Face (germanium; silicon BC108 version) |
 | Sustain Fuzz | Electro-Harmonix Big Muff Pi |
 | Orange Phase | MXR Phase 90 |
+| Blue Chorus | Boss CE-2 |
+| Analog Echo | Boss DM-2 (MN3005 version) |
 | Cabinet Blackface 1x12 | 1x12 with Jensen C12N |
 | Cabinet Tweed 4x10 | 4x10 with Jensen P10Q |
 | Cabinet Brit 25W 4x12 | 4x12 with Celestion G12M "Greenback" |

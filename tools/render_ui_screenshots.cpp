@@ -74,6 +74,8 @@ int main(int argc, char** argv) {
         {"amp-brit_el34_pedal-sustain_fuzz", RigPreset::BritEL34_69, PedalType::SustainFuzz},
         {"amp-brit_lead_pedal-brit_drive", RigPreset::BritLeadHighGain, PedalType::BritDrive},
         {"amp-blackface_pedal-orange_phase", RigPreset::Blackface65, PedalType::OrangePhase},
+        {"amp-blackface_pedal-blue_chorus", RigPreset::Blackface65, PedalType::BlueChorus},
+        {"amp-blackface_pedal-analog_echo", RigPreset::Blackface65, PedalType::AnalogEcho},
         {"amp-blackface_pedal-none", RigPreset::Blackface65, PedalType::None},
         {"amp-class_a15_pedal-none", RigPreset::ClassA15EF86, PedalType::None},
         {"amp-brit_el34_pedal-none", RigPreset::BritEL34_69, PedalType::None},

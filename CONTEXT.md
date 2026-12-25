@@ -48,6 +48,9 @@
   and the '73 values of the same four-transistor circuit.
 * **Orange Phase version:** `pedal_phase_version` switches between the '74 circuit (default)
   and the '77 circuit with a feedback resistor from the last to the second phase stage.
+* **Bucket-brigade delay:** a chain of capacitors that hands its charge on with every clock
+  period (`src/dsp/circuits/pedals/BucketBrigade.h`). Delay = stages / (2 x clock frequency); the
+  clock runs independently of the sample rate.
 * **Oversampling:** the nonlinear amp chain runs at 176.4/192 kHz (4x at 44.1/48 kHz, 2x at
   88.2/96 kHz) with minimum-phase IIR half-band filters.
 * **Sub-sampled parameter smoothing:** control values are smoothed; WDF port resistances and

@@ -12,6 +12,8 @@
 #include "dsp/circuits/pedals/SustainFuzz.h"
 #include "dsp/circuits/pedals/BritDrive.h"
 #include "dsp/circuits/pedals/OrangePhase.h"
+#include "dsp/circuits/pedals/BlueChorus.h"
+#include "dsp/circuits/pedals/AnalogEcho.h"
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/utils/SmoothedValue.h"
 
@@ -40,7 +42,8 @@ public:
                p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist ||
                p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
                p == PedalType::BritFuzzMk2 || p == PedalType::SustainFuzz || p == PedalType::BritDrive ||
-               p == PedalType::OrangePhase;
+               p == PedalType::OrangePhase || p == PedalType::BlueChorus ||
+               p == PedalType::AnalogEcho;
     }
 
     void prepare(double rate) noexcept {
@@ -57,6 +60,8 @@ public:
         sustainFuzz_.prepare(rate);
         britDrive_.prepare(rate);
         orangePhase_.prepare(rate);
+        blueChorus_.prepare(rate);
+        analogEcho_.prepare(rate);
     }
 
     void prepareSmoothing(double sampleRate, double rampSeconds) noexcept {
@@ -81,14 +86,16 @@ public:
         sustainFuzz_.reset();
         britDrive_.reset();
         orangePhase_.reset();
+        blueChorus_.reset();
+        analogEcho_.reset();
     }
 
     // --- Selection and footswitch ---
     [[nodiscard]] PedalType getType() const noexcept { return type_; }
     /// Sets the type without applying the pots (the caller applies them).
-    void setTypeRaw(PedalType t) noexcept { type_ = t; applyLoad(); }
+    void setTypeRaw(PedalType t) noexcept { type_ = t; clearDelayLine(); applyLoad(); }
     [[nodiscard]] bool isBypassed() const noexcept { return bypass_; }
-    void setBypassRaw(bool b) noexcept { bypass_ = b; }
+    void setBypassRaw(bool b) noexcept { bypass_ = b; if (!b) clearDelayLine(); }
     /// True when the selected pedal is in the signal path.
     [[nodiscard]] bool isActive() const noexcept { return !bypass_ && type_ != PedalType::None; }
     /// True when the selected, switched-on pedal returns the voltage across its load.
@@ -125,6 +132,8 @@ public:
             case PedalType::SustainFuzz:       sustainFuzz_.setSustain(val); break;
             case PedalType::BritDrive:         britDrive_.setGain(val); break;
             case PedalType::OrangePhase:       orangePhase_.setSpeed(val); break;
+            case PedalType::BlueChorus:        blueChorus_.setRate(val); break;
+            case PedalType::AnalogEcho:        analogEcho_.setRepeatRate(val); break;
         }
         return true;
     }
@@ -139,6 +148,7 @@ public:
             case PedalType::OrangeDist:        orangeDist_.setTone(val); break;
             case PedalType::SustainFuzz:       sustainFuzz_.setTone(val); break;
             case PedalType::BritDrive:         britDrive_.setTreble(val); break;
+            case PedalType::AnalogEcho:        analogEcho_.setEcho(val); break;
             default:                           return false;
         }
         return true;
@@ -160,6 +170,8 @@ public:
             case PedalType::SustainFuzz:       sustainFuzz_.setVolume(val); break;
             case PedalType::BritDrive:         britDrive_.setVolume(val); break;
             case PedalType::OrangePhase:       return false;
+            case PedalType::BlueChorus:        blueChorus_.setDepth(val); break;
+            case PedalType::AnalogEcho:        analogEcho_.setIntensity(val); break;
         }
         return true;
     }
@@ -216,6 +228,8 @@ public:
             case PedalType::SustainFuzz:       return sustainFuzz_.getOutputImpedance();
             case PedalType::BritDrive:         return britDrive_.getOutputImpedance();
             case PedalType::OrangePhase:       return orangePhase_.getOutputImpedance();
+            case PedalType::BlueChorus:        return pedals::BlueChorus::getOutputImpedance();
+            case PedalType::AnalogEcho:        return pedals::AnalogEcho::getOutputImpedance();
         }
         return kGuitarSourceOhms;
     }
@@ -253,6 +267,8 @@ public:
             case PedalType::SustainFuzz:       return sustainFuzz_.getInputLoad();
             case PedalType::BritDrive:         return britDrive_.getInputLoad();
             case PedalType::OrangePhase:       return pedals::OrangePhase::getInputLoad();
+            case PedalType::BlueChorus:        return pedals::BlueChorus::getInputLoad();
+            case PedalType::AnalogEcho:        return pedals::AnalogEcho::getInputLoad();
             default:                           return {};
         }
     }
@@ -273,13 +289,16 @@ public:
             case PedalType::SustainFuzz:       return sustainFuzz_.getOutputPort();
             case PedalType::BritDrive:         return britDrive_.getOutputPort();
             case PedalType::OrangePhase:       return orangePhase_.getOutputPort();
+            case PedalType::BlueChorus:        return pedals::BlueChorus::getOutputPort();
+            case PedalType::AnalogEcho:        return pedals::AnalogEcho::getOutputPort();
         }
         return {static_cast<double>(kGuitarSourceOhms), 0.0, 1.0e12};
     }
     /// Pedals that keep a buffer in the signal path when their footswitch is off.
     [[nodiscard]] bool hasBufferedBypass() const noexcept {
         return type_ == PedalType::GreenOD9 || type_ == PedalType::YellowAsymOD ||
-               type_ == PedalType::OrangeDist || type_ == PedalType::GoldTransparentOD;
+               type_ == PedalType::OrangeDist || type_ == PedalType::GoldTransparentOD ||
+               type_ == PedalType::BlueChorus || type_ == PedalType::AnalogEcho;
     }
     /// Output network of that buffer.
     [[nodiscard]] pedals::OutputPort getBypassPort() const noexcept {
@@ -304,6 +323,8 @@ public:
             case PedalType::SustainFuzz:       return sustainFuzz_.processSample(vIn);
             case PedalType::BritDrive:         return britDrive_.processSample(vIn);
             case PedalType::OrangePhase:       return orangePhase_.processSample(vIn);
+            case PedalType::BlueChorus:        return blueChorus_.processSample(vIn);
+            case PedalType::AnalogEcho:        return analogEcho_.processSample(vIn);
         }
         return vIn;
     }
@@ -328,8 +349,15 @@ public:
     [[nodiscard]] pedals::SustainFuzz& sustainFuzz() noexcept { return sustainFuzz_; }
     [[nodiscard]] pedals::BritDrive& britDrive() noexcept { return britDrive_; }
     [[nodiscard]] pedals::OrangePhase& orangePhase() noexcept { return orangePhase_; }
+    [[nodiscard]] pedals::BlueChorus& blueChorus() noexcept { return blueChorus_; }
+    [[nodiscard]] pedals::AnalogEcho& analogEcho() noexcept { return analogEcho_; }
 
 private:
+    /// A pedal is not processed while it is off: its delay line must not bring back old sound.
+    void clearDelayLine() noexcept {
+        if (type_ == PedalType::BlueChorus) blueChorus_.reset();
+        if (type_ == PedalType::AnalogEcho) analogEcho_.reset();
+    }
     struct Load { float rLeak = 1.0e6f, rStopper = 34000.0f, cIn = 200.0e-12f; };
     /// Only the selected pedal is written; the others get the load when they are selected.
     void applyLoad() noexcept {
@@ -349,6 +377,8 @@ private:
             case PedalType::SustainFuzz:       sustainFuzz_.setLoadParameters(r, stop, c); break;
             case PedalType::BritDrive:         britDrive_.setLoadParameters(r, stop, c); break;
             case PedalType::OrangePhase:       orangePhase_.setLoadParameters(r, stop, c); break;
+            case PedalType::BlueChorus:        blueChorus_.setLoadParameters(r, stop, c); break;
+            case PedalType::AnalogEcho:        analogEcho_.setLoadParameters(r, stop, c); break;
         }
     }
 
@@ -369,6 +399,8 @@ private:
     pedals::SustainFuzz sustainFuzz_;
     pedals::BritDrive britDrive_;
     pedals::OrangePhase orangePhase_;
+    pedals::BlueChorus blueChorus_;
+    pedals::AnalogEcho analogEcho_;
 
     utils::SmoothedValue<float> drive_{0.5f};
     utils::SmoothedValue<float> tone_{0.5f};

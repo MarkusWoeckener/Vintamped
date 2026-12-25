@@ -44,7 +44,7 @@ inline constexpr std::array<Entry, plugin_amp::kNumAmps> kAmpMenu{{
 }};
 
 /// Pedals by type, within a type by the year of the original. "None" stays first.
-inline constexpr std::array<Entry, static_cast<int>(PedalType::OrangePhase) + 1> kPedalMenu{{
+inline constexpr std::array<Entry, static_cast<int>(PedalType::AnalogEcho) + 1> kPedalMenu{{
     { nullptr, static_cast<int>(PedalType::None) },
     { "Boost", static_cast<int>(PedalType::TrebleBooster) },
     { "Overdrive", static_cast<int>(PedalType::YellowAsymOD) },
@@ -59,6 +59,8 @@ inline constexpr std::array<Entry, static_cast<int>(PedalType::OrangePhase) + 1>
     { nullptr, static_cast<int>(PedalType::RoundFuzzGe) },
     { nullptr, static_cast<int>(PedalType::SustainFuzz) },
     { "Modulation", static_cast<int>(PedalType::OrangePhase) },
+    { nullptr, static_cast<int>(PedalType::BlueChorus) },
+    { "Delay", static_cast<int>(PedalType::AnalogEcho) },
 }};
 
 /// Every parameter index appears exactly once in a menu table.

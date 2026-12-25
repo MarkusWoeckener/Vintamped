@@ -36,6 +36,8 @@ to identify the source circuit.
 | Round Fuzz | Arbiter/Dallas Fuzz Face (germanium, silicon BC108) | - |
 | Sustain Fuzz | Electro-Harmonix Big Muff Pi ('77 "V3", '73 "Ram's Head") | - |
 | Orange Phase | MXR Phase 90 ('74 "script logo", '77 "block logo") | - |
+| Blue Chorus | Boss CE-2 | - |
+| Analog Echo | Boss DM-2 (first version, MN3005) | - |
 
 ## Amp selection in the plugin
 
@@ -525,6 +527,77 @@ Every sample solves each stage as one implicit equation (Newton, trapezoidal cap
 an outer Newton iteration closes the feedback loop over stages two to four. The mixer is solved
 together with the output network and the amp's input network.
 
+## Blue Chorus (after the CE-2 schematic)
+
+Bucket-brigade chorus with the two original knobs, RATE and DEPTH. Values and designators from the
+factory schematic, checked against the redrawn schematic and part list of ElectroSmash (files and
+hashes in `docs/reference-data/third-party-sources.md`). Supply 9 V, reference 4.5 V.
+
+- Input: R1 1k, C1 47n, R2 470k, emitter follower Q1 (2SC732TM, R3 10k), C2 470n, then an inverting
+  op-amp with treble boost: 47k || (6.8n + 10k) at the input, 47k || 100p feedback. Gain 1 at low
+  frequencies, 5.7 above 2.3 kHz.
+- Dry path: R21 47k straight into the output op-amp, which cuts the treble again with the same parts
+  in its feedback. R25 470, C17 1u, R26 100k at the jack.
+- Wet path: C5 33n / R8 100k and a third-order low-pass around Q2 (three 10k, 3.3n, 8.2n, 470p,
+  about 6.6 kHz), the MN3007 with 1024 stages, the same low-pass around Q3 behind C10 33n / R15 330k,
+  C14 33n and R22 47k into the output op-amp. The coupling capacitors and the filter capacitors
+  divide the signal a little, so the wet path is 2.8 dB below the dry one at 330 Hz.
+- LFO: Schmitt trigger and integrator (R29 33k, R30 47k, R32 1M, C19 100n) give a triangle; RATE
+  runs from 0.32 to 3.56 Hz.
+- Clock: the LFO voltage (R35 220k, C21 10n, Q4, R36 / R37, D1) sets where C22 47p starts to charge
+  through R38 150k; the MN3101 halves that frequency. Clock 110 kHz (4.65 ms) with DEPTH at zero,
+  99 to 124 kHz at noon, 91 to 146 kHz (5.6 to 3.5 ms) at full DEPTH.
+
+A published measurement of a unit gives 110 kHz at DEPTH zero, 100 to 128 kHz at noon and an LFO of
+0.3 to 3.5 Hz (diystompboxes.com topic 89044 and anasounds, both as quoted by
+https://github.com/dataforte-audio/coral-ensemble). The 110 kHz set the one free value, the
+switching time of Q5 and the clock chip (0.7 us); the other figures follow from the parts.
+
+**Bucket brigade** (`src/dsp/circuits/pedals/BucketBrigade.h`): a clocked system, one step per
+clock period. Every sample is taken from the input filter at the clock instant and leaves
+stages / 2 clock periods later; the outputs hold it for one period. The filters are solved exactly
+between the samples, so the clock is not tied to the sample grid and fold-over and images come out
+as in the circuit. Distortion and transfer loss follow the data sheet of the MN3008 (same family,
+15 V: 0.5 % at 0.78 Vrms, 2.5 % at 1.2 Vrms, -3 dB at 10 kHz with a 40 kHz clock); the voltage swing
+scales with the supply, as the 5 V chip V3205 confirms (0.36 Vrms at 2.5 %), and the transfer loss
+with the number of stages and the clock frequency.
+
+Assumptions: transistors with a current gain of 300, op-amp swing of 3 V around the reference (LFO
+op-amp 1 V to 8 V), clock threshold at half the supply, diode D1 0.5 V, bias trimmer set for symmetric
+clipping. The clock residue at the output lies above 90 kHz and is left out. Switching the pedal on
+starts with an empty delay line.
+
+## Analog Echo (after the DM-2 schematic)
+
+Bucket-brigade delay with the three original knobs REPEAT RATE, ECHO and INTENSITY, in the first
+version with the MN3005 (4096 stages). Values and designators from the factory schematic (files and
+hashes in `docs/reference-data/third-party-sources.md`). Supply 9 V, reference 4.5 V.
+
+- Input, treble boost, dry path and output op-amp with the treble cut are those of the Blue Chorus,
+  with R1 10k and C2 1u.
+- Compander NE570 (data sheet ON Semiconductor NE570/D): the first half compresses 2:1 before the
+  delay line, the second half expands behind it. Both rectifiers average over 2.2 ms (10k and 220n),
+  so the attack of a note passes before the gain has followed.
+- Before the delay line a third-order low-pass around Q2 (6.8n, 82n, 330p), behind it a third-order
+  one around Q3 (2.2n, 33n, 1n) and a second-order one around Q4 (39n, 330p). Together they peak near
+  1.6 kHz and cut steeply from about 2.5 kHz. They act on every repeat again.
+- MN3005: the bucket-brigade model of the Blue Chorus with 4096 stages. The CANCEL trimmer joins
+  the two outputs.
+- Clock: RC oscillator of the MN3101 with 100p, 22k and REPEAT RATE (1M linear, clockwise = shorter).
+  Its data-sheet table (5.2 to 440 kHz for 1M to 5k) gives the period. The CLOCK trimmer is set
+  for the specified longest delay of 300 ms (clock 6.8 kHz); the shortest is then 19 ms (specified 20 ms).
+- INTENSITY (50k linear) returns the expander output through 100n and 22k to the compressor, ECHO
+  (50k linear) feeds it through 1u and 47k to the output.
+
+The expander undoes the compressor, so a gain in the loop counts squared. With the peak of the
+filters the loop gain passes one near 1.6 kHz at about three quarters of INTENSITY: the pedal
+oscillates by itself, held by the op-amp swing and the saturation of the delay line.
+
+Assumptions as for the Blue Chorus; also the output swing of the NE570 from 0.7 V to 7.6 V around its
+3.0 V rest voltage, its rectifier bias current (50 nA, data sheet below 100 nA), and trimmers set
+as in the service procedure (symmetric clipping, no clock residue at the output). Switching the pedal
+on starts with an empty delay line.
+
 ## Pedal-to-pedal coupling
 
 In a chain every pedal sees the output network of the pedal before it and is loaded by the input
@@ -536,10 +609,11 @@ of the pedal after it (`src/dsp/circuits/pedals/PedalPort.h`):
   first stage is solved together with that network, as with the guitar's 6.5 k. The Round Fuzz
   behind a buffered pedal gets about 19 dB more signal at very low level than from the guitar.
 - **All other pedals** have high-impedance inputs (Green OD 9 511 k, Yellow Asym OD 480 k, Brit
-  Blues OD 1 M, Plus Dist and Black Op Dist with 1 nF to ground, Gold Transparent OD 1.01 M, Brit Drive 688 k, Orange Phase 480 k).
+  Blues OD 1 M, Plus Dist and Black Op Dist with 1 nF to ground, Gold Transparent OD 1.01 M, Brit Drive 688 k, Orange Phase 480 k,
+  Blue Chorus 396 k, Analog Echo 405 k).
   They load the pedal before them; the Sustain Fuzz enters with its small-signal input
   resistance (44 k '77, 36 k '73).
-- **Bypass:** Green OD 9, Yellow Asym OD, Orange Dist 1 and Gold Transparent OD have a buffered
+- **Bypass:** Green OD 9, Yellow Asym OD, Orange Dist 1, Gold Transparent OD, Blue Chorus and Analog Echo have a buffered
   bypass. Switched off they stay in the chain as a unity-gain buffer between other pedals; the
   others are true bypass and connect their neighbours directly.
 
@@ -550,7 +624,7 @@ the next pedal, and the amp sees the guitar when no pedal is on, also behind a b
 
 ## Pedal-to-amp coupling
 
-Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9 470 ohm,
+Each pedal reports its circuit output impedance (`getOutputImpedance()`): Green OD 9, Blue Chorus and Analog Echo 470 ohm,
 Yellow Asym OD 1 k, Brit Blues OD, Round Fuzz, Treble Booster, Plus Dist, Black Op Dist, Gold Transparent OD, Brit Drive and Brit Fuzz MkII from their volume, OUTPUT, LEVEL or BOOST
 pot position, Orange Dist 1 from its output follower and R22 (1.1 k), Sustain Fuzz from R6 and its VOLUME
 pot position, Orange Phase from its mixer transistor, R29 and R30. Pedals that load their own output solve against the amp's input network (grid
