@@ -116,7 +116,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VintampedAudioProcessor::cre
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "pedal_type", 1 },
         "Pedal Type",
-        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII", "Sustain Fuzz", "Brit Drive", "Orange Phase" },
+        juce::StringArray{ "None", "Brit Blues OD", "Green OD 9", "Yellow Asym OD", "Round Fuzz", "Treble Booster", "Plus Dist", "Black Op Dist", "Gold Transparent OD", "Orange Dist 1", "Brit Fuzz MkII", "Sustain Fuzz", "Brit Drive", "Orange Phase", "Blue Chorus" },
         0
     ));
 

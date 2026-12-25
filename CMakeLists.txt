@@ -868,6 +868,7 @@ add_executable(brit_fuzz_mk2_tests tests/test_brit_fuzz_mk2.cpp)
 add_executable(sustain_fuzz_tests tests/test_sustain_fuzz.cpp)
 add_executable(pedal_chain_tests tests/test_pedal_chain.cpp)
 add_executable(orange_phase_tests tests/test_orange_phase.cpp)
+add_executable(blue_chorus_tests tests/test_blue_chorus.cpp)
 
 add_executable(brit_kt66_tremolo_tests tests/test_brit_kt66_tremolo.cpp)
 

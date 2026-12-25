@@ -41,6 +41,7 @@ MARKS = [
     'ge12a', 'princeton', 'twinreverb', 'twin_reverb', 'hiwatt', 'mesaboogie', 'klon', 'ampeg', 'guitarrig', 'guitar_rig', 'champ', 'mxr', 'dunlop', 'proco', 'centaur', 'ds1',
     'tonebender', 'tone_bender', 'solasound', 'sola_sound', 'muff', 'electroharmonix', 'electro_harmonix', 'ehx',
     'sidekick', 'drivemaster', 'drive_master', 'guvnor', 'phase90', 'phase_90',
+    '(?<![a-z])ce_?2(?![0-9a-z])',
 ]
 MARK_RE = re.compile('|'.join(MARKS), re.I)
 # Parameter IDs from before the rename. They are stored in hosts' projects and
@@ -99,7 +100,7 @@ MODEL_MARKS = [
     'fender', 'bassman', 'deluxe', 'marshall', 'jcm', 'jtm', 'bluesbreaker', 'plexi', 'vox', 'ac30',
     'topboost', 'ibanez', 'tubescreamer', 'screamer', 'ts9', 'ts808', 'boss', 'sd1', 'superoverdrive',
     'dallas', 'arbiter', 'fuzzface', 'rangemaster', 'hiwatt', 'mesaboogie', 'klon', 'ampeg', 'guitarrig', 'champ',
-    'sidekick', 'drivemaster', 'guvnor', 'phase90',
+    'sidekick', 'drivemaster', 'guvnor', 'phase90', '(?<![a-z])ce2(?![0-9])',
 ]
 MODEL_MARK_RE = re.compile('|'.join(MODEL_MARKS), re.I)
 HEADING = re.compile(r'^\s{0,3}#{1,6}\s')
