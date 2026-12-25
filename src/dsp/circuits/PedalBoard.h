@@ -10,6 +10,7 @@
 #include "dsp/circuits/pedals/OrangeDist.h"
 #include "dsp/circuits/pedals/BritFuzzMk2.h"
 #include "dsp/circuits/pedals/SustainFuzz.h"
+#include "dsp/circuits/pedals/BritDrive.h"
 #include "dsp/circuits/RigEnums.h"
 #include "dsp/utils/SmoothedValue.h"
 
@@ -19,7 +20,7 @@ namespace dsp::circuits {
 
 /**
  * @brief One pedal slot: every pedal circuit, the selected pedal, its footswitch and the
- * smoothed DRIVE / TONE / LEVEL pots.
+ * smoothed DRIVE / TONE / LEVEL pots (plus BASS and MIDDLE of the pedals with a tone stack).
  *
  * PedalChain puts several slots in series, in front of the amp (RigManager) or in the pedal
  * plugin (PedalRig). Signals are volts at the guitar jack; the digital level maps
@@ -37,7 +38,7 @@ public:
         return p == PedalType::RoundFuzzGe || p == PedalType::YellowAsymOD || p == PedalType::GreenOD9 ||
                p == PedalType::TrebleBooster || p == PedalType::PlusDist || p == PedalType::BlackOpDist ||
                p == PedalType::GoldTransparentOD || p == PedalType::OrangeDist ||
-               p == PedalType::BritFuzzMk2 || p == PedalType::SustainFuzz;
+               p == PedalType::BritFuzzMk2 || p == PedalType::SustainFuzz || p == PedalType::BritDrive;
     }
 
     void prepare(double rate) noexcept {
@@ -52,12 +53,15 @@ public:
         orangeDist_.prepare(rate);
         britFuzzMk2_.prepare(rate);
         sustainFuzz_.prepare(rate);
+        britDrive_.prepare(rate);
     }
 
     void prepareSmoothing(double sampleRate, double rampSeconds) noexcept {
         drive_.reset(sampleRate, rampSeconds);
         tone_.reset(sampleRate, rampSeconds);
         level_.reset(sampleRate, rampSeconds);
+        bass_.reset(sampleRate, rampSeconds);
+        middle_.reset(sampleRate, rampSeconds);
     }
 
     void reset() noexcept {
@@ -72,6 +76,7 @@ public:
         orangeDist_.reset();
         britFuzzMk2_.reset();
         sustainFuzz_.reset();
+        britDrive_.reset();
     }
 
     // --- Selection and footswitch ---
@@ -89,11 +94,14 @@ public:
     [[nodiscard]] utils::SmoothedValue<float>& drive() noexcept { return drive_; }
     [[nodiscard]] utils::SmoothedValue<float>& tone() noexcept { return tone_; }
     [[nodiscard]] utils::SmoothedValue<float>& level() noexcept { return level_; }
+    [[nodiscard]] utils::SmoothedValue<float>& bass() noexcept { return bass_; }
+    [[nodiscard]] utils::SmoothedValue<float>& middle() noexcept { return middle_; }
     [[nodiscard]] const utils::SmoothedValue<float>& drive() const noexcept { return drive_; }
     [[nodiscard]] const utils::SmoothedValue<float>& tone() const noexcept { return tone_; }
     [[nodiscard]] const utils::SmoothedValue<float>& level() const noexcept { return level_; }
     [[nodiscard]] bool isSmoothing() const noexcept {
-        return drive_.isSmoothing() || tone_.isSmoothing() || level_.isSmoothing();
+        return drive_.isSmoothing() || tone_.isSmoothing() || level_.isSmoothing() ||
+               bass_.isSmoothing() || middle_.isSmoothing();
     }
 
     /// Writes a pot into the selected pedal. Returns false when that pedal has no such pot.
@@ -111,6 +119,7 @@ public:
             case PedalType::OrangeDist:        orangeDist_.setDist(val); break;
             case PedalType::BritFuzzMk2:       britFuzzMk2_.setAttack(val); break;
             case PedalType::SustainFuzz:       sustainFuzz_.setSustain(val); break;
+            case PedalType::BritDrive:         britDrive_.setGain(val); break;
         }
         return true;
     }
@@ -124,6 +133,7 @@ public:
             case PedalType::GoldTransparentOD: goldOD_.setTreble(val); break;
             case PedalType::OrangeDist:        orangeDist_.setTone(val); break;
             case PedalType::SustainFuzz:       sustainFuzz_.setTone(val); break;
+            case PedalType::BritDrive:         britDrive_.setTreble(val); break;
             default:                           return false;
         }
         return true;
@@ -143,7 +153,20 @@ public:
             case PedalType::OrangeDist:        orangeDist_.setLevel(val); break;
             case PedalType::BritFuzzMk2:       britFuzzMk2_.setLevel(val); break;
             case PedalType::SustainFuzz:       sustainFuzz_.setVolume(val); break;
+            case PedalType::BritDrive:         britDrive_.setVolume(val); break;
         }
+        return true;
+    }
+
+    bool applyBass(float val) noexcept {
+        if (type_ != PedalType::BritDrive) return false;
+        britDrive_.setBass(val);
+        return true;
+    }
+
+    bool applyMiddle(float val) noexcept {
+        if (type_ != PedalType::BritDrive) return false;
+        britDrive_.setMiddle(val);
         return true;
     }
 
@@ -182,6 +205,7 @@ public:
             case PedalType::OrangeDist:        return orangeDist_.getOutputImpedance();
             case PedalType::BritFuzzMk2:       return britFuzzMk2_.getOutputImpedance();
             case PedalType::SustainFuzz:       return sustainFuzz_.getOutputImpedance();
+            case PedalType::BritDrive:         return britDrive_.getOutputImpedance();
         }
         return kGuitarSourceOhms;
     }
@@ -217,6 +241,7 @@ public:
             case PedalType::GoldTransparentOD: return goldOD_.getInputLoad();
             case PedalType::OrangeDist:        return orangeDist_.getInputLoad();
             case PedalType::SustainFuzz:       return sustainFuzz_.getInputLoad();
+            case PedalType::BritDrive:         return britDrive_.getInputLoad();
             default:                           return {};
         }
     }
@@ -235,6 +260,7 @@ public:
             case PedalType::OrangeDist:        return orangeDist_.getOutputPort();
             case PedalType::BritFuzzMk2:       return britFuzzMk2_.getOutputPort();
             case PedalType::SustainFuzz:       return sustainFuzz_.getOutputPort();
+            case PedalType::BritDrive:         return britDrive_.getOutputPort();
         }
         return {static_cast<double>(kGuitarSourceOhms), 0.0, 1.0e12};
     }
@@ -264,6 +290,7 @@ public:
             case PedalType::OrangeDist:        return orangeDist_.processSample(vIn);
             case PedalType::BritFuzzMk2:       return britFuzzMk2_.processSample(vIn);
             case PedalType::SustainFuzz:       return sustainFuzz_.processSample(vIn);
+            case PedalType::BritDrive:         return britDrive_.processSample(vIn);
         }
         return vIn;
     }
@@ -286,6 +313,7 @@ public:
     [[nodiscard]] pedals::OrangeDist& orangeDist() noexcept { return orangeDist_; }
     [[nodiscard]] pedals::BritFuzzMk2& britFuzzMk2() noexcept { return britFuzzMk2_; }
     [[nodiscard]] pedals::SustainFuzz& sustainFuzz() noexcept { return sustainFuzz_; }
+    [[nodiscard]] pedals::BritDrive& britDrive() noexcept { return britDrive_; }
 
 private:
     struct Load { float rLeak = 1.0e6f, rStopper = 34000.0f, cIn = 200.0e-12f; };
@@ -305,6 +333,7 @@ private:
             case PedalType::OrangeDist:        orangeDist_.setLoadParameters(r, stop, c); break;
             case PedalType::BritFuzzMk2:       britFuzzMk2_.setLoadParameters(r, stop, c); break;
             case PedalType::SustainFuzz:       sustainFuzz_.setLoadParameters(r, stop, c); break;
+            case PedalType::BritDrive:         britDrive_.setLoadParameters(r, stop, c); break;
         }
     }
 
@@ -323,10 +352,13 @@ private:
     pedals::OrangeDist orangeDist_;
     pedals::BritFuzzMk2 britFuzzMk2_;
     pedals::SustainFuzz sustainFuzz_;
+    pedals::BritDrive britDrive_;
 
     utils::SmoothedValue<float> drive_{0.5f};
     utils::SmoothedValue<float> tone_{0.5f};
     utils::SmoothedValue<float> level_{0.5f};
+    utils::SmoothedValue<float> bass_{0.5f};
+    utils::SmoothedValue<float> middle_{0.5f};
 };
 
 } // namespace dsp::circuits

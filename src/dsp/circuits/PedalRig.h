@@ -66,9 +66,13 @@ public:
     void setPedalDrive(float v, int slot = 0) noexcept { if (pedals_.setDrive(slot, v)) updateCoupling(); }
     void setPedalTone(float v, int slot = 0) noexcept { if (pedals_.setTone(slot, v)) updateCoupling(); }
     void setPedalLevel(float v, int slot = 0) noexcept { if (pedals_.setLevel(slot, v)) updateCoupling(); }
+    void setPedalBass(float v, int slot = 0) noexcept { if (pedals_.setBass(slot, v)) updateCoupling(); }
+    void setPedalMiddle(float v, int slot = 0) noexcept { if (pedals_.setMiddle(slot, v)) updateCoupling(); }
     void setTargetPedalDrive(float v, int slot = 0) noexcept { pedals_.slot(slot).drive().setTargetValue(v); }
     void setTargetPedalTone(float v, int slot = 0) noexcept { pedals_.slot(slot).tone().setTargetValue(v); }
     void setTargetPedalLevel(float v, int slot = 0) noexcept { pedals_.slot(slot).level().setTargetValue(v); }
+    void setTargetPedalBass(float v, int slot = 0) noexcept { pedals_.slot(slot).bass().setTargetValue(v); }
+    void setTargetPedalMiddle(float v, int slot = 0) noexcept { pedals_.slot(slot).middle().setTargetValue(v); }
 
     void setGreenOD9CleanMod(bool on, int slot = 0) noexcept { pedals_.slot(slot).setGreenOD9CleanMod(on); }
     void setBritBluesODFirstVersion(bool first, int slot = 0) noexcept { pedals_.slot(slot).setBritBluesODFirstVersion(first); }

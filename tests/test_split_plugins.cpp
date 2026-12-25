@@ -236,7 +236,7 @@ void testPedalIntoAmpMatchesFull() {
         auto& fullRt = *fullRtOwner;
         for (auto* p : {&full, &pedals, &amp, &fullRt}) prepare(*p, sr, kBlock);
         for (auto* p : {&full, &amp, &fullRt}) setParam(*p, "rig_preset", static_cast<float>(rig));
-        for (int pedal = 1; pedal <= static_cast<int>(dsp::circuits::PedalType::SustainFuzz); ++pedal) {
+        for (int pedal = 1; pedal <= static_cast<int>(dsp::circuits::PedalType::BritDrive); ++pedal) {
             for (auto* p : {&full, &pedals, &fullRt}) setParam(*p, "pedal_type", static_cast<float>(pedal));
             for (int o = 0; o < total; o += kBlock) {
                 runBlock(full, x.data() + o, yFull.data() + o, kBlock, buf);

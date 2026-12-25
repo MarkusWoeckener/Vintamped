@@ -77,7 +77,7 @@ private:
  * Every slot is a PedalBoard with its own pedal, footswitch and pots. The slots are played
  * in the order set by setOrder(). Neighbours load each other as their circuits do:
  *
- *  - A high-impedance input (op-amp and buffered pedals, Sustain Fuzz) is an R || C load
+ *  - A high-impedance input (op-amp and buffered pedals, Sustain Fuzz, Brit Drive) is an R || C load
  *    in the output network of the pedal in front of it.
  *  - A low-impedance input (Round Fuzz, Brit Fuzz MkII, Treble Booster) is solved together
  *    with the output network of the pedal in front of it, which delivers its open-circuit
@@ -149,6 +149,8 @@ public:
     bool setDrive(int i, float v) noexcept { slot(i).drive().setCurrentAndTargetValue(v); return written(slot(i).applyDrive(v)); }
     bool setTone(int i, float v) noexcept { slot(i).tone().setCurrentAndTargetValue(v); return written(slot(i).applyTone(v)); }
     bool setLevel(int i, float v) noexcept { slot(i).level().setCurrentAndTargetValue(v); return written(slot(i).applyLevel(v)); }
+    bool setBass(int i, float v) noexcept { slot(i).bass().setCurrentAndTargetValue(v); return written(slot(i).applyBass(v)); }
+    bool setMiddle(int i, float v) noexcept { slot(i).middle().setCurrentAndTargetValue(v); return written(slot(i).applyMiddle(v)); }
     // Version switches that change the pedal's input or output network.
     void setRoundFuzzSilicon(int i, bool silicon) noexcept {
         if (slot(i).getRoundFuzzSilicon() == silicon) return;
@@ -172,6 +174,8 @@ public:
             changed |= advance(s.drive(), &PedalBoard::applyDrive);
             changed |= advance(s.tone(), &PedalBoard::applyTone);
             changed |= advance(s.level(), &PedalBoard::applyLevel);
+            changed |= advance(s.bass(), &PedalBoard::applyBass);
+            changed |= advance(s.middle(), &PedalBoard::applyMiddle);
         }
         if (changed) updateLinks();
         return changed;
@@ -261,6 +265,8 @@ private:
         s.applyDrive(s.drive().getCurrentValue());
         s.applyTone(s.tone().getCurrentValue());
         s.applyLevel(s.level().getCurrentValue());
+        s.applyBass(s.bass().getCurrentValue());
+        s.applyMiddle(s.middle().getCurrentValue());
     }
     bool rewire() noexcept {
         updateLinks();

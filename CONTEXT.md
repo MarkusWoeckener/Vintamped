@@ -63,6 +63,7 @@
   (`ModelMemory.h`); RESET returns only the active amp or pedal to its factory settings.
 * **Flat APVTS parameter scheme:** flat parameter IDs for DAW compatibility: `rig_preset`,
   `pedal_type`, `jcm800_model`, `cab_type`, `pedal_drive`, `pedal_tone`, `pedal_level`,
+  `pedal_bass`, `pedal_middle` (pedals with a tone stack; `pedal_tone` is their TREBLE),
   `pedal_bypass`, `pedal_ts9_mod`, `pedal_bb_version`, `pedal_fuzz_version`, `pedal_sustain_version`, `gain`, `bass`, `middle`, `treble`,
   `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`, `reverb_mix`,
   `reverb_dwell`, `reverb_type`, `output_db`, `volume_normal`, `amp_input`, `tremolo_speed`,

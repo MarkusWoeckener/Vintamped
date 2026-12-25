@@ -593,6 +593,11 @@ public:
     inline void setTargetPedalLevel(float val, int slot = 0) noexcept { pedals_.slot(slot).level().setTargetValue(val); }
     [[nodiscard]] inline float getSmoothedPedalLevel(int slot = 0) const noexcept { return pedals_.slot(slot).level().getCurrentValue(); }
 
+    inline void setPedalBass(float val, int slot = 0) noexcept { if (pedals_.setBass(slot, val)) updateInputCoupling(); }
+    inline void setTargetPedalBass(float val, int slot = 0) noexcept { pedals_.slot(slot).bass().setTargetValue(val); }
+    inline void setPedalMiddle(float val, int slot = 0) noexcept { if (pedals_.setMiddle(slot, val)) updateInputCoupling(); }
+    inline void setTargetPedalMiddle(float val, int slot = 0) noexcept { pedals_.slot(slot).middle().setTargetValue(val); }
+
     inline void setGain(float val) noexcept {
         smoothedGain_.setCurrentAndTargetValue(val);
         applyGain(val);
@@ -1367,6 +1372,7 @@ public:
     [[nodiscard]] inline pedals::OrangeDist& getOrangeDistPedal(int slot = 0) noexcept { return pedals_.slot(slot).orangeDist(); }
     [[nodiscard]] inline pedals::BritFuzzMk2& getBritFuzzMk2Pedal(int slot = 0) noexcept { return pedals_.slot(slot).britFuzzMk2(); }
     [[nodiscard]] inline pedals::SustainFuzz& getSustainFuzzPedal(int slot = 0) noexcept { return pedals_.slot(slot).sustainFuzz(); }
+    [[nodiscard]] inline pedals::BritDrive& getBritDrivePedal(int slot = 0) noexcept { return pedals_.slot(slot).britDrive(); }
     [[nodiscard]] inline PedalBoard& getPedalBoard(int slot = 0) noexcept { return pedals_.slot(slot); }
     [[nodiscard]] inline PedalChain& getPedalChain() noexcept { return pedals_; }
 
