@@ -778,7 +778,7 @@ public:
             case RigPreset::Blackface65_2x12: return 13.4f;
             case RigPreset::SolidState85_1x10: return 11.7f;
             case RigPreset::BritKT66_65:      return 6.8f;
-            case RigPreset::BritGraphic120_72: return 0.0f;
+            case RigPreset::BritGraphic120_72: return 4.1f;
             case RigPreset::Custom:           return 0.0f;
         }
         return 0.0f;

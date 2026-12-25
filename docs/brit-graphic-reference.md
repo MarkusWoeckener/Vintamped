@@ -96,3 +96,7 @@ Brit 30W 4x12 (simulated, four Celestion G12H 30 W, closed back). A surviving 4x
 still has its original T1217 G12H speakers. Outer size 780 x 740 x 370 mm and 18 mm birch
 plywood are those of the current PPC412; driver data and estimates are in
 `research/speaker-116/params/`.
+
+The strong motor of the G12H (Bl 16 T*m) damps the resonance more than the G12M or the Vintage 30
+do: driven by the same voltage, the close microphone gives 5 to 8 dB less at 63 Hz against
+1 kHz than the other two closed 4x12 boxes. This depends on the estimated Bl and moving mass.

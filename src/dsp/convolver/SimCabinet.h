@@ -39,7 +39,7 @@ struct SimCabinet {
         {-8.824494,-5.327177,-5.796566},
         {-13.166127,-11.736369,-10.632524},
         {-8.822694,-5.480277,-5.272566},
-        {-11.063080,-8.586895,-9.875902},
+        {-11.665939, -10.160057, -11.371086},
     };
     static bool available(dsp::circuits::CabType cab) noexcept {
         const auto i = static_cast<std::size_t>(cab);
