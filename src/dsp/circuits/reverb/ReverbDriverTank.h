@@ -57,6 +57,13 @@ public:
         prevOut_ = currOut_ = 0.0f; out_ = 0.0;
     }
 
+    /// Stops the springs; the driver keeps its state.
+    void clearSprings() noexcept {
+        tank_.reset();
+        i1_ = i2_ = 0.0;
+        prevOut_ = currOut_ = 0.0f; out_ = 0.0;
+    }
+
     void setSupplyVoltage(double vb) noexcept { vb_ = vb; updateSource(); }
 
     /// Tank output coil voltage for this sample (interpolated from the tank rate).

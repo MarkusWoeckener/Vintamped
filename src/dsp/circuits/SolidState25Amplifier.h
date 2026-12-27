@@ -167,6 +167,16 @@ public:
     double getDriverOutput() const noexcept { return drv_.node(D_O); }
     double getCoilCurrent() const noexcept { return coilI_; }
     double getTankOutput() const noexcept { return vTank_; }
+    /// Stops the springs and the op-amp stages that drive them, which all rest at 0 V.
+    void clearSprings() noexcept {
+        pre_.reset(); pres_.reset(); drv_.reset(); rec_.reset();
+        vD_ = vM3_ = vn3_ = 0.0;
+        c13v_ = c13i_ = 0.0;
+        tank_.reset();
+        coilI_ = coilVL_ = coilVC_ = 0.0;
+        s1_ = s2_ = i1_ = i2_ = 0.0; accum_ = 0.0;
+        prevOut_ = currOut_ = 0.0; vTank_ = 0.0;
+    }
     double getReturnVoltage() const noexcept { return vn3_; }
     double getPowerAmpInput() const noexcept { return post_.node(F_PIN); }
     double getOutput() const noexcept { return post_.node(F_X); }

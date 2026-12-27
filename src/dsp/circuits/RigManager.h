@@ -795,9 +795,13 @@ public:
 
     /**
      * @brief Real-time safe start of a prepared rig that was not processing: clears the
-     *        output path (speaker, cabinet, resampler) and fades in over 50 ms.
+     *        reverb springs and the output path (speaker, cabinet, resampler), fades in over 50 ms.
      */
     void activate() noexcept {
+        preampBlackface_.clearSprings();
+        blackface1x10Amplifier_.clearSprings();
+        blackface2x12Amplifier_.clearSprings();
+        solidState25Amplifier_.clearSprings();
         speaker_.reset();
         coneBreakup_.reset();
         cabConvolverL_.reset();

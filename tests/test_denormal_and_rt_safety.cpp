@@ -227,6 +227,53 @@ void testOversamplingSwitchWhilePlaying() {
     }
 }
 
+// A note played before OVERSAMPLING was switched away must not ring on when it is switched
+// back later: the springs of the rig that did not run still held it (about 0 dB vs the note).
+// What stays, 30 dB or more below, is the amplifier settling from the state it stopped in.
+void testOversamplingSwitchClearsReverb() {
+    std::cout << "\n--- Test 4: no old reverb tail after switching OVERSAMPLING away and back ---\n";
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    juce::MidiBuffer midi;
+    for (const int amp : {static_cast<int>(dsp::circuits::RigPreset::Blackface65), static_cast<int>(dsp::circuits::RigPreset::Blackface65_1x10),
+                          static_cast<int>(dsp::circuits::RigPreset::Blackface65_2x12), static_cast<int>(dsp::circuits::RigPreset::SolidState85_1x10)}) {
+        VintampedAudioProcessor p;
+        auto set = [&](const char* id, float v) {
+            auto* param = p.getAPVTS().getParameter(id);
+            param->setValueNotifyingHost(param->convertTo0to1(v));
+        };
+        set("rig_preset", static_cast<float>(amp));
+        p.flushPendingModelSwitch();
+        set("reverb_mix", 1.0f);
+        p.setPlayConfigDetails(2, 2, sampleRate, blockSize);
+        p.prepareToPlay(sampleRate, blockSize);
+        // RMS of the output over a number of blocks, with or without a 440 Hz sine at the input.
+        auto run = [&](int blocks, float amplitude) {
+            juce::AudioBuffer<float> buffer(2, blockSize);
+            double sum = 0.0;
+            for (int b = 0; b < blocks; ++b) {
+                for (int i = 0; i < blockSize; ++i) {
+                    const auto x = amplitude * static_cast<float>(std::sin(2.0 * 3.14159265358979 * 440.0 * (b * blockSize + i) / sampleRate));
+                    buffer.setSample(0, i, x);
+                    buffer.setSample(1, i, x);
+                }
+                p.processBlock(buffer, midi);
+                for (int i = 0; i < blockSize; ++i) sum += static_cast<double>(buffer.getSample(0, i)) * buffer.getSample(0, i);
+            }
+            return std::sqrt(sum / (static_cast<double>(blocks) * blockSize));
+        };
+        const double note = run(200, 0.1f);
+        set("oversampling_enabled", 0.0f);
+        run(100, 0.0f);
+        set("oversampling_enabled", 1.0f);
+        const double tail = run(200, 0.0f);
+        const double db = 20.0 * std::log10((tail + 1e-12) / (note + 1e-12));
+        std::ostringstream msg;
+        msg << std::fixed << std::setprecision(1) << "silent input after the switch back: " << db << " dB vs the note";
+        reportResult("Amp " + std::to_string(amp) + " reverb tail", note > 1e-4 && db < -30.0, msg.str());
+    }
+}
+
 } // namespace
 
 int main() {
@@ -244,6 +291,7 @@ int main() {
         testDenormalStallImmunity();
         testAudioCallbackRTSafety();
         testOversamplingSwitchWhilePlaying();
+        testOversamplingSwitchClearsReverb();
     } catch (const std::exception& e) {
         std::cerr << "Exception during RT safety tests: " << e.what() << std::endl;
         return 1;
