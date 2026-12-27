@@ -21,7 +21,8 @@ cmake --build build --config Release --parallel
 python tools/ci/run_tests.py --suite accuracy --build-dir build/Release --log-dir ci-logs/accuracy
 ```
 
-Requires Python with numpy. Do not add `/DNDEBUG`: several gates are `assert()`s.
+Requires Python with numpy and clang 20 or newer for `realtime_check`; without such a clang on
+the `PATH`, `pip install ziglang` provides one. Do not add `/DNDEBUG`: several gates are `assert()`s.
 The suite starts with `trademark_check` (`tools/check_trademarks.py`): it fails
 when a trademark model or manufacturer name appears in an identifier, a key-like string or
 a file name under `src/`, `tests/`, `tools/`, `cmake/` or `CMakeLists.txt`. Comments and
@@ -31,6 +32,15 @@ amp or pedal mark only inside "(after the ...)") and local machine paths;
 `docs/reference-data/` is source data and is not checked. New code uses the neutral names (Tweed 5F6-A,
 Brit KT66, Brit Lead, Class-A 30, Green OD 9, ...); `tools/trademarks/rename_rules.py`
 holds the full old-to-new list.
+
+`realtime_check` (`tools/realtime_check/check.py`) finds code in `src/dsp` that may allocate
+memory, lock, do I/O or initialise a static variable on the audio thread. It needs no build:
+it marks the `noexcept` functions of a temporary copy as `[[clang::nonblocking]]` and compiles
+every amp and pedal with `-Wfunction-effects`. `noexcept` functions named `prepare` and
+constructors are not checked, and neither is the plugin code in `src/plugin`. Fix a
+finding in the code. When it is safe, add it to `tools/realtime_check/allowed.json` with
+the reason. A planted fault in `probe.cpp` makes the check fail if the analysis does not run.
+
 A Linux build (GCC/Clang) in the cloud is a useful pre-check, but Windows/clang-cl
 remains the reference for the gate.
 

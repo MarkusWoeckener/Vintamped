@@ -1,0 +1,189 @@
+{
+  "allowed": [
+    {
+      "file": "src/dsp/circuits/Blackface1x10Amplifier.h",
+      "code": "static const double knee =",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/Blackface2x12Amplifier.h",
+      "code": "static const double knee =",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/Tweed1x8Amplifier.h",
+      "code": "static const double knee =",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/Tweed5E3Amplifier.h",
+      "code": "static const double knee =",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/pedals/SustainFuzz.h",
+      "code": "static const double vCrit",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/Poweramp6V6.h",
+      "code": "static const GridTermTable t;",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/Tube6L6GC.h",
+      "code": "static const SpaceTable t;",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/Tube6V6GT.h",
+      "code": "static const SpaceTable t;",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/TubeKT66.h",
+      "code": "static const SpaceTable t;",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/PowerampBritEL34.h",
+      "code": "static const IdlePoint",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/PowerampBritKT66Head.h",
+      "code": "static const IdlePoint",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/PowerampEL34.h",
+      "code": "static const IdlePoint",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/wdf/Triode12AX7.h",
+      "code": "static const auto ",
+      "reason": "Table or constant built on first use. The constructor or prepare() of the model already uses it, so it exists before the audio thread runs."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/PowerampBritEL34.h",
+      "code": "PhaseInverterBritLead pi;",
+      "reason": "Runs once inside idleOperatingPoint(), which the constructor calls."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/PowerampBritEL34.h",
+      "code": "preamps::BritEL34Preamp pre;",
+      "reason": "Runs once inside idleOperatingPoint(), which the constructor calls."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/PowerampBritKT66Head.h",
+      "code": "PhaseInverterBritLead pi;",
+      "reason": "Runs once inside idleOperatingPoint(), which the constructor calls."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/PowerampBritKT66Head.h",
+      "code": "preamps::BritKT66HeadPreamp pre;",
+      "reason": "Runs once inside idleOperatingPoint(), which the constructor calls."
+    },
+    {
+      "file": "src/dsp/circuits/poweramps/PowerampEL34.h",
+      "code": "}();",
+      "reason": "Runs once inside idleOperatingPoint(), which the constructor calls."
+    },
+    {
+      "file": "src/dsp/wdf/Triode12AX7.h",
+      "code": "}();",
+      "reason": "Runs once inside the first use of the shared table, in the constructor of the first valve."
+    },
+    {
+      "file": "src/dsp/circuits/RigManager.h",
+      "code": "ampBuffer1x_.resize(numSamples);",
+      "reason": "Only grows when a chunk is larger than the block size given to prepare(). Chunks never exceed the host block or kSubsampleInterval."
+    },
+    {
+      "file": "src/dsp/circuits/RigManager.h",
+      "code": "oversampler_.getOversampledBuffer(numSamples)",
+      "reason": "Only grows when a chunk is larger than the block size given to prepare(). Chunks never exceed the host block or kSubsampleInterval."
+    },
+    {
+      "file": "src/dsp/circuits/PedalRig.h",
+      "code": "oversampler_.getOversampledBuffer(n)",
+      "reason": "processBlock() splits to the block size given to prepare(), so it never grows."
+    },
+    {
+      "file": "src/dsp/circuits/RigManager.h",
+      "code": "prepare(sampleRate_, maxBlockSize_);",
+      "reason": "setOversamplingEnabled(): the plugin calls it before playback only and switches between two prepared rigs while playing."
+    },
+    {
+      "file": "src/dsp/circuits/PedalRig.h",
+      "code": "prepare(sampleRate_, maxBlockSize_);",
+      "reason": "setOversamplingEnabled(): keeps the block size, so the buffers are not reallocated, and only pedal states are recomputed."
+    },
+    {
+      "file": "src/dsp/circuits/TweedAmplifier.h",
+      "code": "beforePreamp",
+      "reason": "Copies plain values and shared_ptr references to tables that stay alive. The count never reaches zero, so nothing is freed."
+    },
+    {
+      "file": "src/dsp/convolver/PartitionedConvolver.h",
+      "code": "prevInputBlock_ = currInputBlock_;",
+      "reason": "Both vectors have the same fixed size, so the copy does not reallocate."
+    },
+    {
+      "file": "src/dsp/wdf/Triode12AX7.h",
+      "code": "_.prepare(sampleRate_);",
+      "reason": "Virtual WDF prepare() of a capacitor and an adaptor: arithmetic only."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "static thread_local double A[N][2 * N];",
+      "reason": "Scratch matrix of plain doubles without a constructor: no initialisation at run time."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "for (int r = 0; r < N; ++r) for (int c = 0; c < N; ++c) { A[r][c] = Gm[r][c]; A[r][N + c] = (r == c); }",
+      "reason": "Accesses the scratch matrix of invert(), see the entry above."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "int p = c; for (int r = c + 1; r < N; ++r) if (std::abs(A[r][c]) > std::abs(A[p][c])) p = r;",
+      "reason": "Accesses the scratch matrix of invert(), see the entry above."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "if (p != c) for (int k = 0; k < 2 * N; ++k) std::swap(A[c][k], A[p][k]);",
+      "reason": "Accesses the scratch matrix of invert(), see the entry above."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "const double inv = 1.0 / A[c][c];",
+      "reason": "Accesses the scratch matrix of invert(), see the entry above."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "for (int k = 0; k < 2 * N; ++k) A[c][k] *= inv;",
+      "reason": "Accesses the scratch matrix of invert(), see the entry above."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "for (int r = 0; r < N; ++r) if (r != c && A[r][c] != 0.0) {",
+      "reason": "Accesses the scratch matrix of invert(), see the entry above."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "const double f = A[r][c];",
+      "reason": "Accesses the scratch matrix of invert(), see the entry above."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "for (int k = 0; k < 2 * N; ++k) A[r][k] -= f * A[c][k];",
+      "reason": "Accesses the scratch matrix of invert(), see the entry above."
+    },
+    {
+      "file": "src/dsp/circuits/preamps/TriodeNodalNetwork.h",
+      "code": "for (int r = 0; r < N; ++r) for (int c = 0; c < N; ++c) R_(r, c) = A[r][N + c];",
+      "reason": "Accesses the scratch matrix of invert(), see the entry above."
+    }
+  ]
+}

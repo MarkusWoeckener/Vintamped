@@ -81,6 +81,7 @@ public:
 
     PowerampBritKT66Head() noexcept {
         (void)idleOperatingPoint();
+        (void)Tube::SpaceTable::instance(); // built here, not at the first sample on the audio thread
         reset();
     }
 
