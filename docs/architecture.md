@@ -69,6 +69,9 @@ differ. The output is written to both channels.
 
 ### Oversampling
 
+The plugin keeps two prepared rigs, one with and one without oversampling. The OVERSAMPLING
+switch only selects which one processes, with a 50 ms fade-in.
+
 The nonlinear chain from the pedal to the output stage runs at 176.4/192 kHz: 4x oversampling
 at 44.1/48 kHz, 2x at 88.2/96 kHz. Up- and down-sampling use minimum-phase IIR half-band
 filters (direct form II transposed) for low latency: 3.44 samples at 4x, 2.29 samples at 2x.

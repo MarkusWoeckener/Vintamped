@@ -9,6 +9,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <sstream>
 #include <array>
 #include <cassert>
 
@@ -149,6 +150,83 @@ void testAudioCallbackRTSafety() {
                  "500 consecutive low-latency blocks processed with zero NaN/Inf and zero lock contention");
 }
 
+// =============================================================================
+// Test 3: OVERSAMPLING switched while playing, every amp
+// =============================================================================
+// The switch must not prepare a rig inside processBlock() (hundreds of ms). The first
+// block after the switch may take far longer than a normal one on a loaded machine, so
+// the limit sits well above scheduling noise and well below one preparation. The
+// rig switched to then plays at the level of a processor that started with that setting
+// and has played for as long.
+void testOversamplingSwitchWhilePlaying() {
+    std::cout << "\n--- Test 3: OVERSAMPLING switched while playing ---\n";
+    constexpr double sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    constexpr double maxSwitchMs = 50.0;
+    constexpr int settleBlocks = 400, measureBlocks = 75; // 1.07 s, then 88 cycles of 440 Hz
+
+    juce::MidiBuffer midi;
+    auto make = [&](int amp, bool oversampling) {
+        auto p = std::make_unique<VintampedAudioProcessor>();
+        auto set = [&](const char* id, float v) {
+            auto* param = p->getAPVTS().getParameter(id);
+            param->setValueNotifyingHost(param->convertTo0to1(v));
+        };
+        set("rig_preset", static_cast<float>(amp));
+        p->flushPendingModelSwitch();
+        set("oversampling_enabled", oversampling ? 1.0f : 0.0f);
+        p->setPlayConfigDetails(2, 2, sampleRate, blockSize);
+        p->prepareToPlay(sampleRate, blockSize);
+        return p;
+    };
+    // Runs blocks of a 440 Hz sine; returns the RMS and whether every sample is finite.
+    auto run = [&](VintampedAudioProcessor& p, long& pos, int blocks, bool& finite) {
+        juce::AudioBuffer<float> buffer(2, blockSize);
+        double sum = 0.0;
+        for (int b = 0; b < blocks; ++b) {
+            for (int i = 0; i < blockSize; ++i, ++pos) {
+                const auto x = static_cast<float>(0.1 * std::sin(2.0 * 3.14159265358979 * 440.0 * static_cast<double>(pos) / sampleRate));
+                buffer.setSample(0, i, x);
+                buffer.setSample(1, i, x);
+            }
+            p.processBlock(buffer, midi);
+            for (int i = 0; i < blockSize; ++i) {
+                const double y = buffer.getSample(0, i);
+                finite = finite && std::isfinite(y);
+                sum += y * y;
+            }
+        }
+        return std::sqrt(sum / (static_cast<double>(blocks) * blockSize));
+    };
+
+    const int numAmps = static_cast<int>(dsp::circuits::RigPreset::Custom);
+    for (int amp = 0; amp < numAmps; ++amp) {
+        for (const bool target : {false, true}) {
+            bool finite = true;
+            auto switched = make(amp, !target);
+            auto reference = make(amp, target);
+            long pos = 0, refPos = 0;
+            run(*switched, pos, 100, finite);
+            auto* param = switched->getAPVTS().getParameter("oversampling_enabled");
+            param->setValueNotifyingHost(target ? 1.0f : 0.0f);
+            const auto start = std::chrono::steady_clock::now();
+            run(*switched, pos, 1, finite);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            run(*switched, pos, settleBlocks, finite);
+            const double level = run(*switched, pos, measureBlocks, finite);
+            run(*reference, refPos, 1 + settleBlocks, finite); // as long as the rig switched to
+            const double refLevel = run(*reference, refPos, measureBlocks, finite);
+            const double diffDb = 20.0 * std::log10((level + 1e-12) / (refLevel + 1e-12));
+            const bool latencyOk = switched->getLatencySamples() == reference->getLatencySamples();
+            const bool ok = finite && ms < maxSwitchMs && refLevel > 1e-5 && std::abs(diffDb) < 0.1 && latencyOk;
+            std::ostringstream msg;
+            msg << std::fixed << std::setprecision(2) << "first block " << ms << " ms, level "
+                << diffDb << " dB vs started that way" << (latencyOk ? "" : ", wrong latency") << (finite ? "" : ", not finite");
+            reportResult("Amp " + std::to_string(amp) + " oversampling " + (target ? "on" : "off"), ok, msg.str());
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -165,6 +243,7 @@ int main() {
     try {
         testDenormalStallImmunity();
         testAudioCallbackRTSafety();
+        testOversamplingSwitchWhilePlaying();
     } catch (const std::exception& e) {
         std::cerr << "Exception during RT safety tests: " << e.what() << std::endl;
         return 1;

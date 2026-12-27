@@ -189,6 +189,7 @@ public:
     void prepare(double sampleRate, size_t maxBlockSize = 64) noexcept {
         sampleRate_ = std::max(sampleRate, 1000.0);
         maxBlockSize_ = std::max(maxBlockSize, size_t(1));
+        prepared_ = true;
         outputGainRamp_ = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate_ * 0.020)));
         currentOutputGain_ = targetOutputGain_;
         const double ampRate = oversamplingEnabled_ ? (sampleRate_ * dsp::wdf::Oversampler4x::factorForRate(sampleRate_)) : sampleRate_;
@@ -783,11 +784,29 @@ public:
 
     [[nodiscard]] inline bool getCabBypass() const noexcept { return cabBypass_; }
 
+    /// Once prepared, a change re-prepares every amp and cabinet: hundreds of ms, never on the
+    /// audio thread (the plugin keeps one prepared rig per setting instead).
     inline void setOversamplingEnabled(bool enabled) noexcept {
         if (oversamplingEnabled_ != enabled) {
             oversamplingEnabled_ = enabled;
-            prepare(sampleRate_, maxBlockSize_);
+            if (prepared_) prepare(sampleRate_, maxBlockSize_);
         }
+    }
+
+    /**
+     * @brief Real-time safe start of a prepared rig that was not processing: clears the
+     *        output path (speaker, cabinet, resampler) and fades in over 50 ms.
+     */
+    void activate() noexcept {
+        speaker_.reset();
+        coneBreakup_.reset();
+        cabConvolverL_.reset();
+        cabConvolverR_.reset();
+        oversampler_.reset();
+        subsonicFilterL_.reset();
+        subsonicFilterR_.reset();
+        backEMF_ = 0.0f;
+        fadeGain_ = 0.0f;
     }
 
     [[nodiscard]] inline bool isOversamplingEnabled() const noexcept {
@@ -1695,6 +1714,7 @@ private:
     // 4x Minimum-Phase Oversampling
     dsp::wdf::Oversampler4x oversampler_;
     bool oversamplingEnabled_ = true;
+    bool prepared_ = false;
     std::vector<float> ampBuffer1x_;
 
     // Sub-sampled Parameter Smoothing
