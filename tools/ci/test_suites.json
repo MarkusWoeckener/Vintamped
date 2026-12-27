@@ -7,6 +7,10 @@
         "command": ["{python}", "tools/check_trademarks.py"]
       },
       {
+        "name": "realtime_check",
+        "command": ["{python}", "tools/realtime_check/check.py"]
+      },
+      {
         "name": "wdf_tests"
       },
       {
