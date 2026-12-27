@@ -376,22 +376,24 @@ void VintampedAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
         return;
     }
 
-    for (size_t ch = 0; ch < kMaxChannels; ++ch) {
-        rigManagers_[ch].setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
-        rigManagers_[ch].setLevelMatch(levelMatchParam_->load(std::memory_order_relaxed) > 0.5f);
-        rigManagers_[ch].prepare(validSampleRate, validBlockSize);
+    for (size_t i = 0; i < kNumRigs; ++i) {
+        rigManagers_[i].setOutputLevelDb(outputLevelParam_->load(std::memory_order_relaxed));
+        rigManagers_[i].setLevelMatch(levelMatchParam_->load(std::memory_order_relaxed) > 0.5f);
+        rigManagers_[i].setOversamplingEnabled(i == rigIndex(true));
+        rigManagers_[i].prepare(validSampleRate, validBlockSize);
     }
+    lastOversamplingEnabled_ = oversamplingParam_->load(std::memory_order_relaxed) > 0.5f;
 
     monoInput_.assign(std::max<size_t>(validBlockSize, 4096), 0.0f);
-    setLatencySamples(static_cast<int>(std::round(rigManagers_[0].getLatencyInSamples())));
+    setLatencySamples(static_cast<int>(std::round(rigManagers_[rigIndex(lastOversamplingEnabled_)].getLatencyInSamples())));
 }
 
 void VintampedAudioProcessor::releaseResources() {
     pedalRig_.reset();
     // The pedal plugin never prepares the amp rigs; an unprepared rig must not be reset.
     if (edition_ == plugin_edition::Edition::Pedals) return;
-    for (size_t ch = 0; ch < kMaxChannels; ++ch) {
-        rigManagers_[ch].reset();
+    for (size_t i = 0; i < kNumRigs; ++i) {
+        rigManagers_[i].reset();
     }
 }
 
@@ -414,7 +416,6 @@ bool VintampedAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts)
 
 namespace {
 void applyParamsToRig(dsp::circuits::RigManager& rig,
-                      bool oversamplingEnabled,
                       dsp::circuits::PedalType pedalType,
                       bool pedalBypass,
                       float pedalDrive, float pedalTone, float pedalLevel,
@@ -423,7 +424,6 @@ void applyParamsToRig(dsp::circuits::RigManager& rig,
                       float presence, float sagAmount, float master,
                       bool cabBypass, dsp::circuits::CabType cabType,
                       float reverbMix) noexcept {
-    rig.setOversamplingEnabled(oversamplingEnabled);
     rig.setPedalType(pedalType);
     rig.setPedalBypass(pedalBypass);
     rig.setTargetPedalDrive(pedalDrive);
@@ -517,6 +517,7 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
                   dsp::wdf::Oversampler4x::factorForRate(getSampleRate()))))
             : 0);
         lastOversamplingEnabled_ = oversamplingEnabled;
+        rigManagers_[rigIndex(oversamplingEnabled)].activate();
     }
 
     const auto rigPreset = plugin_amp::ampFromIndex(rigPresetIdx);
@@ -560,8 +561,8 @@ void VintampedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         rig.setBrightSwitches(amp(brightParam_, plugin_memory::kIdx<ampParamIndex("bright")>) > .5f,
                               amp(normalBrightParam_, plugin_memory::kIdx<ampParamIndex("bright_normal")>) > .5f);
     }
-    auto& mainRig = rigManagers_[0];
-    applyParamsToRig(mainRig, oversamplingEnabled, pedalType, pedalBypass,
+    auto& mainRig = rigManagers_[rigIndex(oversamplingEnabled)];
+    applyParamsToRig(mainRig, pedalType, pedalBypass,
                      pedalDrive, pedalTone, pedalLevel, pedalGreenOD9Mod, bbFirstVersion, fuzzSilicon, sustain73,
                      gain, bass, middle, treble, presence, sagAmount,
                      master, cabBypass, cabType,

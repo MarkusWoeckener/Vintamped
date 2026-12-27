@@ -237,6 +237,7 @@ public:
     const preamps::AB763Tremolo& getTremolo() const noexcept { return trem_; }
     const reverb::ReverbDriverTank& getReverbPath() const noexcept { return reverb_; }
     double getTankOutput() const noexcept { return vTank_; }
+    void clearSprings() noexcept { reverb_.clearSprings(); vTank_ = 0.0; }
     /// Current of ONE valve on side 0 (PI 82k plate) or side 1 (100k plate).
     double getPlateCurrent(int side) const noexcept { return side == 0 ? ia1_ : ia2_; }
     double getScreenCurrent(int side) const noexcept { return side == 0 ? ig21_ : ig22_; }

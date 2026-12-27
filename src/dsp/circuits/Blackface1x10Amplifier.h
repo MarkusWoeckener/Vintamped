@@ -208,6 +208,7 @@ public:
     const preamps::Blackface1x10Tremolo& getTremolo() const noexcept { return trem_; }
     const reverb::ReverbDriverTank& getReverbPath() const noexcept { return reverb_; }
     double getTankOutput() const noexcept { return vTank_; }
+    void clearSprings() noexcept { reverb_.clearSprings(); vTank_ = 0.0; }
     double getPlateCurrent(int side) const noexcept { return side == 0 ? ia1_ : ia2_; }
     double getScreenCurrent(int side) const noexcept { return side == 0 ? ig21_ : ig22_; }
     double getPlateVoltage(int side) const noexcept { return side == 0 ? va1_ : va2_; }

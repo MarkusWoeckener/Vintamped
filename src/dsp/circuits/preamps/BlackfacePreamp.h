@@ -195,6 +195,12 @@ public:
         tankPrev_ = tankCurr_ = 0.0f;
     }
 
+    void clearSprings() noexcept {
+        tank_.reset();
+        ai_s1_ = ai_s2_ = 0.0;
+        tankPrev_ = tankCurr_ = 0.0f; tankOut_ = 0.0f;
+    }
+
     /**
      * @brief Quiescent node-D voltage; re-solves every DC operating point and resets state.
      */

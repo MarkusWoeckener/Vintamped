@@ -128,9 +128,11 @@ private:
     int lastRigPreset_ = -1;
     bool lastOversamplingEnabled_ = false;
 
-    // Hard real-time DSP RigManager instances per audio channel (Dual-Mono / Stereo)
-    static constexpr size_t kMaxChannels = 2;
-    std::array<dsp::circuits::RigManager, kMaxChannels> rigManagers_;
+    // One prepared rig per OVERSAMPLING setting, so the switch only changes which one
+    // processes: preparing a rig takes hundreds of ms and must not run in processBlock().
+    static constexpr size_t kNumRigs = 2;
+    static constexpr size_t rigIndex(bool oversampling) noexcept { return oversampling ? 0 : 1; }
+    std::array<dsp::circuits::RigManager, kNumRigs> rigManagers_;
     /// The pedal on its own (Vintamped Pedals edition only).
     dsp::circuits::PedalRig pedalRig_;
     void processPedalsEdition(juce::AudioBuffer<float>& buffer);
