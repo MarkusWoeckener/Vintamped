@@ -10,7 +10,8 @@ copies src/ to a temporary folder, marks every `noexcept` function there as
 Findings that are safe are listed with a reason in allowed.json. An entry matches by file
 and a piece of the source line, so it survives line shifts.
 
-Needs clang 20 or newer. Without one on the PATH: `pip install ziglang` (contains clang).
+Needs `pip install ziglang`: it contains clang 20 or newer and the Linux headers for the fixed
+target, so the result is the same on Windows and Linux.
 """
 import argparse
 import importlib.util
@@ -24,7 +25,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-MIN_CLANG = 20
 # The analysis does not depend on the platform; one fixed target gives the same result everywhere.
 FLAGS = ["-target", "x86_64-linux-gnu", "-std=c++20", "-mavx2", "-mfma", "-fsyntax-only",
          "-Wfunction-effects", "-ferror-limit=0", "-fno-color-diagnostics"]
@@ -40,16 +40,9 @@ STATIC_NOTE = re.compile(r"^(?P<path>.+?):(?P<line>\d+):\d+: (?:warning|note): .
 def find_compiler(requested):
     if requested:
         return [requested]
-    clang = shutil.which("clang++")
-    if clang:
-        out = subprocess.run([clang, "--version"], capture_output=True, text=True).stdout
-        m = re.search(r"clang version (\d+)", out)
-        if m and int(m[1]) >= MIN_CLANG and "Apple" not in out:
-            return [clang]
     if importlib.util.find_spec("ziglang"):
         return [sys.executable, "-m", "ziglang", "c++"]
-    sys.exit(f"realtime_check: needs clang {MIN_CLANG} or newer. Install it, or run: "
-             f"{sys.executable} -m pip install ziglang")
+    sys.exit(f"realtime_check: needs the ziglang package: {sys.executable} -m pip install ziglang")
 
 
 def annotate(text):
@@ -92,7 +85,7 @@ def drop_constexpr_statics(output):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--compiler", help="clang++ 20 or newer (default: from the PATH, else the ziglang package)")
+    ap.add_argument("--compiler", help="clang++ 20 or newer that can compile for x86_64 Linux (default: the ziglang package)")
     ap.add_argument("--source", type=Path, default=ROOT / "src", help="source folder to check (default: src)")
     args = ap.parse_args()
     compiler = find_compiler(args.compiler)

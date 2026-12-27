@@ -21,8 +21,8 @@ cmake --build build --config Release --parallel
 python tools/ci/run_tests.py --suite accuracy --build-dir build/Release --log-dir ci-logs/accuracy
 ```
 
-Requires Python with numpy and clang 20 or newer for `realtime_check`; without such a clang on
-the `PATH`, `pip install ziglang` provides one. Do not add `/DNDEBUG`: several gates are `assert()`s.
+Requires Python with numpy and, for `realtime_check`, ziglang (`pip install ziglang`, a clang
+that brings the headers it needs). Do not add `/DNDEBUG`: several gates are `assert()`s.
 The suite starts with `trademark_check` (`tools/check_trademarks.py`): it fails
 when a trademark model or manufacturer name appears in an identifier, a key-like string or
 a file name under `src/`, `tests/`, `tools/`, `cmake/` or `CMakeLists.txt`. Comments and
