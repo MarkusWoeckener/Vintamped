@@ -22,7 +22,7 @@
 namespace plugin_memory {
 
 /// Controls that belong to an amp (its panel, its built-in reverb and its cabinet).
-inline constexpr std::array<const char*, 32> kAmpParams{
+inline constexpr std::array<const char*, 33> kAmpParams{
     "gain", "bass", "middle", "treble", "presence", "sag_amount", "master",
     "volume_normal", "amp_input", "treble_normal", "bass_normal", "reverb_footswitch",
     "tremolo_speed", "tremolo_intensity", "tremolo_enabled",
@@ -32,7 +32,8 @@ inline constexpr std::array<const char*, 32> kAmpParams{
     "classa30_input", "classa30_normal_volume", "classa30_vibtrem_volume",
     "classa30_vibtrem_speed", "classa30_vibtrem_mode",
     "brilliance", "brit_el34_model",
-    "middle_normal", "bright", "bright_normal"};
+    "middle_normal", "bright", "bright_normal",
+    "graphic_fac"};
 
 /// Controls that belong to a pedal. The footswitch (pedal_bypass) is not a pedal
 /// setting: it stays as it is when the pedal changes.

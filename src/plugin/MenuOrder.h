@@ -40,6 +40,7 @@ inline constexpr std::array<Entry, plugin_amp::kNumAmps> kAmpMenu{{
     { "UK Brit", static_cast<int>(RigPreset::BritKT66_62) },
     { nullptr, static_cast<int>(RigPreset::BritKT66_65) },
     { nullptr, static_cast<int>(RigPreset::BritEL34_69) },
+    { nullptr, static_cast<int>(RigPreset::BritGraphic120_72) },
     { nullptr, static_cast<int>(RigPreset::BritLeadHighGain) },
 }};
 

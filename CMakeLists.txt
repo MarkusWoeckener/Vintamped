@@ -399,6 +399,18 @@ if(NOT MSVC)
     target_compile_options(brit_kt66_head_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
 endif()
 
+add_executable(brit_graphic_tests
+    tests/test_brit_graphic.cpp
+)
+target_include_directories(brit_graphic_tests PRIVATE
+    src
+    src/dsp
+)
+target_compile_features(brit_graphic_tests PRIVATE cxx_std_20)
+if(NOT MSVC)
+    target_compile_options(brit_graphic_tests PRIVATE -O3 -fno-fast-math -mavx2 -mfma -ffp-contract=off)
+endif()
+
 add_executable(tweed_5e3_tests
     tests/test_tweed_5e3.cpp
 )

@@ -250,6 +250,7 @@ private:
     KnobControl presenceKnob_;
     KnobControl sagKnob_;
     KnobControl masterKnob_;
+    KnobControl facKnob_; // F.A.C. switch of the Brit Graphic (six positions)
 
     // Switches: Cabinet Convolver Bypass & 4x Oversampling Toggle
     juce::ToggleButton cabBypassButton_;

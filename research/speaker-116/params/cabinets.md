@@ -210,9 +210,22 @@ Research date 2026-12-14. Template already modelled: Fender Deluxe Reverb AB763 
 
 ---
 
+## 12. Orange 4x12 of the early 1970s (closed back, 30 W G12H) -> "BritG12H4x12"
+
+| Parameter | Value | Source / estimate |
+|---|---|---|
+| Outer W x H x D | 780 x 740 x 370 mm | [P] current PPC412, https://orangeamps.com/products/ppc412/; assumed equal to the 1970s cabinet |
+| Shell, baffle, back | 18 mm birch ply | [P] shell of the PPC412; baffle and back [E] same |
+| Speaker cutouts / centres | 279 mm; (+-180, 200) and (+-180, 540) mm | [E] as the other 4x12 cabinets |
+| Back panel | single closed panel | [P] |
+| Net volume | about 158 L | [E] inner size minus four drivers |
+| Speakers | 4 x Celestion G12H 30 W (T1217), series-parallel | [P] an August 1972 cabinet with its original T1217 speakers, https://vintageandrare.com (listing 70449) |
+
+---
+
 ## Open gaps (highest impact for the FDTD model first)
 
-1. **Speaker centre coordinates** are estimated for all eleven cabinets. Only the Marshall 4x12 plan gives a hint ("6.? in from edge"). Measured baffle drawings would fix them: the Scott Cole 5E3 plans, the DuelTone Champ plan (on AmpGarage, attachment only), and the dimensioned MEF drawings embedded as images (filedata 813064 is an AC30 repro drawing whose numbers are bitmaps).
+1. **Speaker centre coordinates** are estimated for all cabinets. Only the Marshall 4x12 plan gives a hint ("6.? in from edge"). Measured baffle drawings would fix them: the Scott Cole 5E3 plans, the DuelTone Champ plan (on AmpGarage, attachment only), and the dimensioned MEF drawings embedded as images (filedata 813064 is an AC30 repro drawing whose numbers are bitmaps).
 2. **Back-panel heights** have published values only for the AC30 (upper 8 in, repro lower 7 in). All Fender, Bluesbreaker and AC15 panel heights are scaled from the Deluxe Reverb template. They control the open-back dipole cancellation strongly, so sweep ±30%.
 3. **Tweed baffle tilt:** 3.5° is measured on a 5F4 Super and about 1 in set-back on a Deluxe-type build. No direct 5F6-A or 5F1 value was found.
 4. **Bluesbreaker outer size conflict** (30 x 24 x 12 vs 32 x 23 x 10.5 in). The chosen Series II value needs confirmation from a measured 1965-66 original.

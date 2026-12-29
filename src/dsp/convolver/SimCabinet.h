@@ -26,7 +26,7 @@ struct SimCabinet {
     static constexpr int kMics = 3;
     static constexpr double kHeadroomDb = 6.5;
     /// Level gain in dB per cabinet (CabType order) and microphone position.
-    static constexpr double kLevelDb[12][kMics] = {
+    static constexpr double kLevelDb[13][kMics] = {
         {-12.901189,-11.108703,-10.309269},
         {-12.259417,-7.155505,-9.356355},
         {-11.063080,-8.586895,-9.875902},
@@ -39,6 +39,7 @@ struct SimCabinet {
         {-8.824494,-5.327177,-5.796566},
         {-13.166127,-11.736369,-10.632524},
         {-8.822694,-5.480277,-5.272566},
+        {-11.665939, -10.160057, -11.371086},
     };
     static bool available(dsp::circuits::CabType cab) noexcept {
         const auto i = static_cast<std::size_t>(cab);

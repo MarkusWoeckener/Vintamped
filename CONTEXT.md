@@ -63,7 +63,8 @@
   `presence`, `sag_amount`, `master`, `cab_bypass`, `oversampling_enabled`, `reverb_mix`,
   `reverb_dwell`, `reverb_type`, `output_db`, `volume_normal`, `amp_input`, `tremolo_speed`,
   `tremolo_intensity`, `tremolo_enabled`, `bassman_power`, `bassman_standby_play`,
-  `bassman_ground`, `treble_normal`, `bass_normal`, `reverb_footswitch`, `brit_lead_input`.
+  `bassman_ground`, `treble_normal`, `bass_normal`, `reverb_footswitch`, `brit_lead_input`,
+  `graphic_fac`.
   `reverb_dwell`, `reverb_type`, `bassman_power`, `bassman_standby_play` and
   `bassman_ground` have no effect; they stay registered so that saved projects load and the
   host parameter list keeps its order.
@@ -84,7 +85,7 @@
 ### Speaker & acoustics
 * **Nonlinear speaker:** physical simulation of excursion $x$, cone nonlinearity $K_{ms}(x)$
   and back-EMF into the amp.
-* **Cabinet responses:** all eleven factory cabinets are physical simulations of their drivers
+* **Cabinet responses:** all factory cabinets are physical simulations of their drivers
   in their enclosures (motor, cone, suspension, enclosure and air; `docs/simulated-cabinets.md`),
   not measured or licensed IRs. Mono, 48 kHz, resampled to the host rate in `prepare`; three
   microphone positions (MIC POSITION: Close, Close Axis, Room 1 m).
